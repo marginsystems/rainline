@@ -22,6 +22,7 @@ import { createTouchControls } from './hud/touch-controls.ts';
 import { createQualityGovernor, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
 import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import { createStage } from './render/stage.ts';
+import { createArcadeScores, readArcade } from './portal/arcade.ts';
 import { NO_PORTAL, type PortalSdk } from './portal/portal.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
@@ -123,6 +124,7 @@ async function boot(): Promise<void> {
     portal = started;
   });
   const info = venueInfo(chooseVenue(window.location.search, storedVenue()));
+  const arcade = createArcadeScores(captureModeOf(window.location.search) ? null : readArcade(window), info.id);
   const hud = createHud(element('#hud', HTMLDivElement), { options: VENUES, current: info.id, tagline: info.tagline, kicks: info.id === 'beaver' });
   const stage = createStage(element('#game', HTMLCanvasElement));
   const controls = createControls(window);
@@ -248,6 +250,7 @@ async function boot(): Promise<void> {
     }
   };
   let traffic = freshTraffic();
+  let lapKicksFrom = 0;
   let bumpRest = 0;
   let captureKickDue = 0;
 
@@ -263,6 +266,7 @@ async function boot(): Promise<void> {
     race = createRace();
     drift = createDriftScore();
     traffic = freshTraffic();
+    lapKicksFrom = 0;
     if (crowd) resetCrowd(crowd, car.distance, Math.random);
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     accumulator = 0;
@@ -465,6 +469,7 @@ async function boot(): Promise<void> {
       audio.play('score-bank', 0.7);
       hud.driftBanked();
       hud.toast(`${driftEvent.best ? 'Best drift  ' : ''}+${driftEvent.points.toLocaleString('en-US')}`, driftEvent.best ? 'best' : 'good');
+      if (driftEvent.best) arcade.drift(driftEvent.points);
     }
     if (driftEvent?.kind === 'fail' && driftEvent.lost > 0) {
       audio.play('drift-fail', 0.7);
@@ -474,6 +479,9 @@ async function boot(): Promise<void> {
 
     const raceEvent = stepRace(race, car.distance, track.length, STEP);
     if (raceEvent?.kind === 'lap') {
+      const kicked = traffic ? traffic.kicked : 0;
+      arcade.lap(raceEvent.seconds, kicked - lapKicksFrom);
+      lapKicksFrom = kicked;
       const repaired = car.damage > 0 || debris.count > 0;
       mend();
       audio.play(raceEvent.best ? 'best-lap' : 'lap-complete', 0.8);
