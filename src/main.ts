@@ -138,17 +138,23 @@ async function boot(): Promise<void> {
   try {
     rider = info.id === 'beaver' ? await loadRider() : null;
     carVisual = rider ?? await loadCar();
-    trafficView = info.traffic === 'none' ? null : await loadTrafficView();
   } catch (error) {
     console.error(error);
     hud.toast('Could not load the models. Reload to try again.', 'bad');
     return;
   }
+  const trafficLoading = info.traffic === 'none' ? null : loadTrafficView().catch((error: unknown) => {
+    console.error(error);
+    hud.toast('Could not load the traffic. Reload to try again.', 'bad');
+    return null;
+  });
   const pops = rider ? new ComicPops() : null;
-  if (trafficView) {
-    stage.scene.add(trafficView.group);
-    for (const pane of trafficView.glass) stage.hideFromAo(pane);
-  }
+  void trafficLoading?.then((view) => {
+    if (!view) return;
+    stage.scene.add(view.group);
+    for (const pane of view.glass) stage.hideFromAo(pane);
+    trafficView = view;
+  });
   if (pops) {
     stage.scene.add(pops.object);
     stage.hideFromAo(pops.object);
@@ -716,6 +722,7 @@ async function boot(): Promise<void> {
     requestAnimationFrame(frame);
   }
 
+  await stage.renderer.compileAsync(stage.scene, stage.camera).catch((error: unknown) => console.error(error));
   requestAnimationFrame(frame);
 }
 

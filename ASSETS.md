@@ -43,25 +43,25 @@ The traffic cars are fictional makes. The game uses no real car brand, logo or l
 |---|---|---|---|
 | `public/hdr/dusk_1k.hdr` | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky), Poly Haven | 1k | CC0 1.0 |
 | `public/hdr/city_night_1k.hdr` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night), Poly Haven | 1k | CC0 1.0 |
-| `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | | CC0 1.0 |
-| `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | | CC0 1.0 |
-| `public/textures/asphalt_rough.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | | CC0 1.0 |
-| `public/textures/bark_diff.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | | CC0 1.0 |
-| `public/textures/bark_nor_gl.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | | CC0 1.0 |
-| `public/textures/concrete_diff.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | | CC0 1.0 |
-| `public/textures/concrete_nor_gl.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | | CC0 1.0 |
-| `public/textures/concrete_rough.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | | CC0 1.0 |
-| `public/textures/grass_diff.jpg` | [Leafy Grass](https://polyhaven.com/a/leafy_grass), Poly Haven | | CC0 1.0 |
-| `public/textures/grass_nor_gl.jpg` | [Leafy Grass](https://polyhaven.com/a/leafy_grass), Poly Haven | | CC0 1.0 |
-| `public/textures/gravel_diff.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | | CC0 1.0 |
-| `public/textures/gravel_nor_gl.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | | CC0 1.0 |
-| `public/textures/gravel_rough.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | | CC0 1.0 |
-| `public/textures/rock_diff.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | | CC0 1.0 |
-| `public/textures/rock_nor_gl.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | | CC0 1.0 |
-| `public/textures/rock_rough.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | | CC0 1.0 |
-| `public/textures/tiles_diff.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | | CC0 1.0 |
-| `public/textures/tiles_nor_gl.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | | CC0 1.0 |
-| `public/textures/tiles_rough.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | | CC0 1.0 |
+| `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/asphalt_rough.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/bark_diff.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/bark_nor_gl.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/concrete_diff.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/concrete_nor_gl.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/concrete_rough.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/grass_diff.jpg` | [Leafy Grass](https://polyhaven.com/a/leafy_grass), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/grass_nor_gl.jpg` | [Leafy Grass](https://polyhaven.com/a/leafy_grass), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/gravel_diff.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/gravel_nor_gl.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/gravel_rough.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/rock_diff.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/rock_nor_gl.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/rock_rough.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/tiles_diff.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/tiles_nor_gl.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/tiles_rough.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 
 ## Sounds
 

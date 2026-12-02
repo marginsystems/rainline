@@ -86,8 +86,9 @@ export async function loadTrafficView(): Promise<TrafficView> {
   const kinds: VehicleKind[] = ['car', 'van', 'truck', 'bus'];
   const looks = new Map<VehicleKind, VehicleModel[]>();
   const glass: THREE.Object3D[] = [];
-  for (const kind of kinds) {
-    const loaded = await Promise.all(TRAFFIC_LOOK.models[kind].map((name) => loader.loadAsync(`${TRAFFIC_LOOK.directory}/${name}.glb`)));
+  const files = await Promise.all(kinds.map((kind) => Promise.all(TRAFFIC_LOOK.models[kind].map((name) => loader.loadAsync(`${TRAFFIC_LOOK.directory}/${name}.glb`)))));
+  for (const [at, kind] of kinds.entries()) {
+    const loaded = files[at] ?? [];
     looks.set(kind, loaded.map((gltf) => {
       const model: VehicleModel = { parts: [], painted: null, count: 0 };
       for (const [material, geometry] of partsByMaterial(gltf.scene)) {
