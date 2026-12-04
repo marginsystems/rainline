@@ -174,6 +174,16 @@ Every Splice sound of the hosted game has a CC0 stand-in here under the same nam
 | `public/audio/gear-shift-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 | `public/audio/gear-shift-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 | `public/audio/gear-shift-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/radio-static-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/radio-static-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/passby-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/passby-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/passby-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/police-siren-loop.ogg` | Generated for Rainline with ElevenLabs Sound Effects | looped, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/police-radio-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/police-radio-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/wanted-up.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/chase-escaped.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 
 ## Images
 

@@ -13,9 +13,14 @@ export const MIX = {
   gravel: 0.6,
   scrape: 0.32,
   nitro: 0.6,
+  siren: 0.42,
   impact: 0.3,
   lobbyEngine: 0.22,
   musicFadeSeconds: 0.45,
+  tunnelRadioHz: 2600,
+  openRadioHz: 18000,
+  tunnelResonanceHz: 260,
+  tunnelResonanceDb: 5.5,
   smoothing: 0.06,
 } as const;
 
@@ -33,6 +38,8 @@ export interface AudioFrame {
   readonly wallContact: boolean;
   readonly boosting: boolean;
   readonly rain: number;
+  readonly shelter?: number;
+  readonly pursuit?: number;
 }
 
 export interface GameAudio {
@@ -53,8 +60,10 @@ interface LoopVoice {
 interface Rig {
   readonly context: AudioContext;
   readonly sfx: GainNode;
+  readonly sfxTone: BiquadFilterNode;
   readonly ambience: GainNode;
   readonly music: GainNode;
+  readonly musicFilter: BiquadFilterNode;
   readonly master: GainNode;
 }
 
@@ -225,13 +234,25 @@ export function createAudio(): GameAudio {
       master.gain.value = muted ? 0 : MIX.master * volume;
       const compressor = context.createDynamicsCompressor();
       master.connect(compressor).connect(context.destination);
-      const bus = (busVolume: number): GainNode => {
-        const gain = context.createGain();
-        gain.gain.value = busVolume;
-        gain.connect(master);
-        return gain;
-      };
-      rig = { context, sfx: bus(1), ambience: bus(1), music: bus(MIX.music), master };
+      const sfx = context.createGain();
+      const sfxTone = context.createBiquadFilter();
+      sfxTone.type = 'peaking';
+      sfxTone.frequency.value = MIX.tunnelResonanceHz;
+      sfxTone.Q.value = 1.1;
+      sfxTone.gain.value = 0;
+      sfx.connect(sfxTone).connect(master);
+
+      const ambience = context.createGain();
+      ambience.connect(master);
+
+      const music = context.createGain();
+      music.gain.value = MIX.music;
+      const musicFilter = context.createBiquadFilter();
+      musicFilter.type = 'lowpass';
+      musicFilter.frequency.value = MIX.openRadioHz;
+      music.connect(musicFilter).connect(master);
+
+      rig = { context, sfx, sfxTone, ambience, music, musicFilter, master };
       document.addEventListener('visibilitychange', () => settle(context));
       settle(context);
       void boot(rig);
@@ -257,6 +278,13 @@ export function createAudio(): GameAudio {
       setLoop('gravel-loop', !frame.onRoad ? MIX.gravel * clamp01(frame.speed / 20) : 0, 0.8 + speed01 * 0.6);
       setLoop('scrape-loop', frame.wallContact ? MIX.scrape * clamp01(frame.speed / 15) : 0, 0.8 + speed01 * 0.5);
       setLoop('nitro-loop', frame.boosting ? MIX.nitro : 0);
+      const pursuit = clamp01(frame.pursuit ?? 0);
+      setLoop('police-siren-loop', pursuit > 0.01 ? MIX.siren * pursuit : 0, 0.94 + pursuit * 0.14);
+      const shelter = clamp01(frame.shelter ?? 0);
+      const now = rig.context.currentTime;
+      const targetRadioHz = MIX.openRadioHz + (MIX.tunnelRadioHz - MIX.openRadioHz) * shelter;
+      rig.musicFilter.frequency.setTargetAtTime(targetRadioHz, now, 0.18);
+      rig.sfxTone.gain.setTargetAtTime(MIX.tunnelResonanceDb * shelter, now, 0.18);
     },
     play(name, shotVolume = 1, rate = 1) {
       const buffer = buffers.get(name);

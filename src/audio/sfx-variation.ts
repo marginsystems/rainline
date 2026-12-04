@@ -10,6 +10,8 @@ export const SFX_PACE = {
   boostEndMinHold: 0.45,
   gearShiftCooldown: 0.45,
   chirpCooldown: 0.85,
+  passbyCooldown: 0.55,
+  radioStaticCooldown: 0.18,
   pitchMin: 0.93,
   pitchMax: 1.07,
   volumeMin: 0.86,
