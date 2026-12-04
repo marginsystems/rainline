@@ -4,12 +4,13 @@ import { createCrowd, kickCrowd, resetCrowd, stepCrowd, type Bonk, type Crowd } 
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { createRace, formatLapTime, stepRace } from '../sim/race.ts';
+import { createPassByTracker } from '../sim/passby.ts';
 import { frameAlong, locate, sampleAt, type TrackFrame } from '../sim/track.ts';
 import { bumpRider, checkNearMisses, createTraffic, kickTraffic, resolveCarTraffic, stepTraffic, TRAFFIC, type Launch, type Traffic } from '../sim/traffic.ts';
 import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
-import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, MEME_AIRHORNS, MEME_BOINGS, MEME_CRASHES, MEME_FANFARES, MEME_HORNS, MEME_KICKS, MEME_OUCHES, MEME_VOCALS, MEME_WHISTLES, MEME_WHOOSHES, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
+import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, MEME_AIRHORNS, MEME_BOINGS, MEME_CRASHES, MEME_FANFARES, MEME_HORNS, MEME_KICKS, MEME_OUCHES, MEME_VOCALS, MEME_WHISTLES, MEME_WHOOSHES, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
 import { CAPTURE, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { ComicPops } from './fx/comic-pops.ts';
@@ -221,8 +222,8 @@ async function boot(): Promise<void> {
     if (announce) hud.toast(trackNow ? `${station.dial} FM  ${trackNow.title}` : station.name, 'good');
   }
   syncRadio();
-  const tuneRadio = (): void => { nextStation(radio); writeStorage(RADIO_STORAGE_KEY, currentStation(radio).id); audio.play('ui-click', 0.55); syncRadio(true); };
-  const skipRadio = (): void => { if (!nextTrack(radio)) return; audio.play('ui-click', 0.55); syncRadio(true); };
+  const tuneRadio = (): void => { nextStation(radio); writeStorage(RADIO_STORAGE_KEY, currentStation(radio).id); playVaried('radio-static', RADIO_STATICS, SFX_PACE.radioStaticCooldown, 0.45); syncRadio(true); };
+  const skipRadio = (): void => { if (!nextTrack(radio)) return; playVaried('radio-static', RADIO_STATICS, SFX_PACE.radioStaticCooldown, 0.35); syncRadio(true); };
   hud.onRadioStation(tuneRadio);
   hud.onRadioNext(skipRadio);
 
@@ -244,6 +245,7 @@ async function boot(): Promise<void> {
   let wasBoosting = false;
   let wasOnRoad = true;
   const sfx = createSfxVariator();
+  const passBys = createPassByTracker();
   const playVaried = (group: string, pool: readonly ShotSound[], cooldown: number, baseVolume: number): boolean => {
     const shot = sfx.pick(group, pool, seconds, cooldown, baseVolume);
     if (!shot) return false;
@@ -435,6 +437,9 @@ async function boot(): Promise<void> {
     if (!traffic) return;
     const launches = stepTraffic(traffic, car.distance, STEP, Math.random, venue.terrain, (distance) => sampleAt(track, Math.round(distance / track.spacing)).curvature);
     for (const launch of launches) cheer(launch);
+    const s = sampleAt(track, car.trackIndex);
+    const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
+    if (pass) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
     if (info.traffic !== 'kicks') {
       const impactBefore = car.impact;
       ram(false);
@@ -779,7 +784,8 @@ async function boot(): Promise<void> {
       onRoad: car.onRoad,
       wallContact: car.wallContact && car.speed > 3,
       boosting: car.boosting,
-      rain: rainStrength,
+      rain: rainStrength * (1 - shelter),
+      shelter,
     });
 
     if (observeFrame(governor, frameMs)) applyQuality();

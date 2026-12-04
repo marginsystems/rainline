@@ -2,13 +2,14 @@ import { localSoundUrl } from '../local-assets.ts';
 
 export const LOOP_SOUNDS = [
   'engine-loop', 'engine-idle-loop', 'engine-low-loop', 'engine-mid-loop', 'engine-high-loop', 'skid-loop', 'skid-loop-2', 'rain-loop', 'rain-heavy-loop',
-  'wind-loop', 'road-wet-loop', 'gravel-loop', 'scrape-loop', 'nitro-loop',
+  'wind-loop', 'road-wet-loop', 'gravel-loop', 'scrape-loop', 'nitro-loop', 'police-siren-loop',
 ] as const;
 
 export const SHOT_SOUNDS = [
   'impact', 'impact-heavy', 'impact-light', 'boost', 'boost-1', 'boost-2', 'boost-3', 'boost-end', 'boost-end-1', 'boost-end-2', 'boost-end-3',
   'engine-start', 'gear-shift', 'gear-shift-1', 'gear-shift-2', 'gear-shift-3', 'turbo-blowoff', 'turbo-blowoff-1', 'turbo-blowoff-2', 'turbo-blowoff-3', 'turbo-blowoff-4',
   'backfire-1', 'backfire-2', 'backfire-3', 'backfire-4', 'tyre-chirp', 'splash',
+  'radio-static-1', 'radio-static-2', 'passby-1', 'passby-2', 'passby-3', 'police-radio-1', 'police-radio-2', 'wanted-up', 'chase-escaped',
   'thunder-1', 'thunder-2', 'ui-hover', 'ui-click', 'ui-start', 'countdown-beep', 'countdown-go', 'lap-complete', 'best-lap', 'score-bank', 'combo-up', 'drift-fail', 'horn',
   'meme-kick-1', 'meme-kick-2', 'meme-kick-3', 'meme-kick-4', 'meme-kick-5', 'meme-kick-6', 'meme-kick-7', 'meme-kick-8',
   'meme-whoosh', 'meme-whoosh-2', 'meme-whoosh-3', 'meme-slide-whistle', 'meme-slide-whistle-2', 'meme-slide-whistle-3', 'meme-airhorn', 'meme-airhorn-2',
@@ -54,6 +55,9 @@ export const BACKFIRES: readonly ShotSound[] = ['backfire-1', 'backfire-2', 'bac
 export const BOOST_STARTS: readonly ShotSound[] = ['boost-1', 'boost-2', 'boost-3'];
 export const BOOST_ENDS: readonly ShotSound[] = ['boost-end-1', 'boost-end-2', 'boost-end-3'];
 export const GEAR_SHIFTS: readonly ShotSound[] = ['gear-shift-1', 'gear-shift-2', 'gear-shift-3'];
+export const RADIO_STATICS: readonly ShotSound[] = ['radio-static-1', 'radio-static-2'];
+export const PASSBYS: readonly ShotSound[] = ['passby-1', 'passby-2', 'passby-3'];
+export const POLICE_RADIOS: readonly ShotSound[] = ['police-radio-1', 'police-radio-2'];
 export const MEME_KICKS: readonly ShotSound[] = ['meme-kick-1', 'meme-kick-2', 'meme-kick-3', 'meme-kick-4', 'meme-kick-5', 'meme-kick-6', 'meme-kick-7', 'meme-kick-8'];
 export const MEME_VOCALS: readonly ShotSound[] = ['meme-vocal-1', 'meme-vocal-2', 'meme-vocal-3', 'meme-vocal-4', 'meme-vocal-5', 'meme-vocal-6', 'meme-vocal-7', 'meme-vocal-8', 'meme-vocal-9'];
 export const MEME_WHOOSHES: readonly ShotSound[] = ['meme-whoosh', 'meme-whoosh-2', 'meme-whoosh-3'];
