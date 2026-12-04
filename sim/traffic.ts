@@ -100,6 +100,10 @@ export const TRAFFIC = {
   scrapeYawKick: 1.4,
   maxScrapeYawRate: 2.4,
   glancingSpeedKeep: 0.88,
+  glancingShoveMinClosing: 4,
+  glancingShoveGain: 0.85,
+  glancingShoveBase: 3,
+  glancingShoveMax: 14,
   glancingYawKick: 0.42,
   ramYawKick: 0.08,
   maxYawKick: 0.65,
@@ -503,7 +507,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
       const sep = Math.max(lateralOverlap, 0.05) + 0.04;
       rammerBody.position.x += pushSide * sep * (1 - share);
       vehicle.body.position.x -= pushSide * sep * share;
-      const shoveSide = Math.min(Math.max(lateralClosing, 4) * 0.85 + 3, 14);
+      const shoveSide = Math.min(Math.max(lateralClosing, TRAFFIC.glancingShoveMinClosing) * TRAFFIC.glancingShoveGain + TRAFFIC.glancingShoveBase, TRAFFIC.glancingShoveMax);
       const shoveAlong = Math.max(0, startAlong - vehicle.body.velocity.z) * 0.35;
       applyImpulse(vehicle.body, hit.point, vec(-pushSide * vehicle.body.mass * shoveSide, vehicle.body.mass * 2.2, vehicle.body.mass * shoveAlong));
       vehicle.distance = vehicle.body.position.z;
@@ -526,6 +530,8 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const impact = collide(rammerBody, vehicle.body, hit);
     if (wasDriving && impact <= 0) {
       vehicle.flying = false;
+      vehicle.lateral = vehicle.body.position.x;
+      vehicle.distance = vehicle.body.position.z;
       hold(vehicle);
       if (!bestVehicle) {
         bestImpact = 0;

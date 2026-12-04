@@ -7,7 +7,7 @@ import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { createRace, formatLapTime, stepRace } from '../sim/race.ts';
 import { createPassByTracker } from '../sim/passby.ts';
 import { frameAlong, locate, sampleAt, type TrackFrame } from '../sim/track.ts';
-import { bumpRider, checkNearMisses, createTraffic, kickTraffic, resolveCarTraffic, stepTraffic, TRAFFIC, type Launch, type Traffic } from '../sim/traffic.ts';
+import { bumpRider, checkNearMisses, createTraffic, kickTraffic, resolveCarTraffic, stepTraffic, TRAFFIC, type Launch, type Ram, type Traffic } from '../sim/traffic.ts';
 import { carTuneFor } from '../sim/tuning.ts';
 import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
@@ -417,10 +417,11 @@ async function boot(): Promise<void> {
     }
   }
 
-  function ram(wrecksOnly: boolean): void {
-    if (!traffic) return;
+  function ram(wrecksOnly: boolean): Ram | null {
+    if (!traffic) return null;
     const hit = resolveCarTraffic(traffic, car, track, Boolean(rider), wrecksOnly);
     if (hit?.scraping && car.speed > 6) burst(sparks, car.x + hit.nx * 0.9, FX.impactContactHeight, car.z + hit.nz * 0.9, 2, 5, [3.2, 1.6, 0.4]);
+    return hit;
   }
 
   function simulateTraffic(): void {
@@ -428,12 +429,10 @@ async function boot(): Promise<void> {
     const launches = stepTraffic(traffic, car.distance, STEP, Math.random, venue.terrain, (distance) => sampleAt(track, Math.round(distance / track.spacing)).curvature);
     for (const launch of launches) cheer(launch);
     const s = sampleAt(track, car.trackIndex);
-    const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
-    if (pass) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
     if (info.traffic !== 'kicks') {
-      const impactBefore = car.impact;
-      ram(false);
-      if (car.impact <= impactBefore) {
+      const hit = ram(false);
+      const struck = hit !== null && hit.impact > 0;
+      if (!struck) {
         for (const miss of checkNearMisses(traffic, car.distance, car.lateral, car.speed)) {
           drift.total += miss.points;
           car.boost = Math.min(BOOST_FULL, car.boost + miss.boostGain);
@@ -442,11 +441,13 @@ async function boot(): Promise<void> {
           hud.driftBanked();
           hud.toast(`${miss.oncoming ? 'ONCOMING' : 'NEAR MISS'}  +${miss.points.toLocaleString('en-US')}${miss.streak > 1 ? `  ×${miss.streak}` : ''}`, miss.oncoming || miss.streak > 2 ? 'best' : 'good');
         }
-        const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
-        if (pass) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
       }
+      const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
+      if (pass && !struck) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
       return;
     }
+    const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
+    if (pass) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
     const people = crowdInPlay();
     if (people) for (const bonk of stepCrowd(people, traffic, car, STEP, Math.random, venue.terrain)) cheerBonk(bonk);
     ram(true);

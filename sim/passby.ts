@@ -6,6 +6,9 @@ export const PASSBY = {
   maxLateralDistance: 7.2,
   minRelativeSpeed: 26,
   fullRelativeSpeed: 68,
+  minSpeedShare: 0.2,
+  minCloseness: 0.25,
+  minIntensity: 0.2,
   rearmDistance: 16,
 } as const;
 
@@ -38,9 +41,9 @@ export function createPassByTracker(): PassByTracker {
         const relSpeed = Math.abs(playerSpeed - vehicle.pace * vehicle.direction);
         if (relSpeed < PASSBY.minRelativeSpeed) continue;
         passed.add(vehicle);
-        const speedShare = clamp((relSpeed - PASSBY.minRelativeSpeed) / (PASSBY.fullRelativeSpeed - PASSBY.minRelativeSpeed), 0.2, 1);
-        const closeness = clamp(1 - lateralGap / PASSBY.maxLateralDistance, 0.25, 1);
-        const intensity = clamp(speedShare * closeness, 0.2, 1);
+        const speedShare = clamp((relSpeed - PASSBY.minRelativeSpeed) / (PASSBY.fullRelativeSpeed - PASSBY.minRelativeSpeed), PASSBY.minSpeedShare, 1);
+        const closeness = clamp(1 - lateralGap / PASSBY.maxLateralDistance, PASSBY.minCloseness, 1);
+        const intensity = clamp(speedShare * closeness, PASSBY.minIntensity, 1);
         if (!best || intensity > best.intensity) {
           best = { intensity, oncoming: vehicle.direction < 0, heavy: vehicle.kind === 'truck' || vehicle.kind === 'bus' };
         }
