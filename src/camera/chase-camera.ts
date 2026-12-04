@@ -63,7 +63,7 @@ export class ChaseCamera {
   private trauma = 0;
   private seconds = 0;
   private mode: CameraMode = 'orbit';
-  private view: ChaseView = 'chase';
+  private view: ChaseView = 'far';
   private blend = 1;
   private readonly wanted = createPose();
   private readonly from = createPose();
@@ -97,7 +97,7 @@ export class ChaseCamera {
     resetFreeLook(this.look);
     if (mode === 'chase') {
       this.yaw = car.yaw;
-      this.distance = CHASE.distance;
+      this.distance = CHASE.distance + (this.view === 'far' ? CHASE.farExtraDistance : 0);
       this.fov = CHASE.fov;
       this.bank = 0;
     }
