@@ -431,7 +431,8 @@ async function boot(): Promise<void> {
     const s = sampleAt(track, car.trackIndex);
     if (info.traffic !== 'kicks') {
       const hit = ram(false);
-      if (!hit) {
+      const struck = hit !== null && hit.impact > 0;
+      if (!struck) {
         for (const miss of checkNearMisses(traffic, car.distance, car.lateral, car.speed)) {
           drift.total += miss.points;
           car.boost = Math.min(BOOST_FULL, car.boost + miss.boostGain);
@@ -442,7 +443,7 @@ async function boot(): Promise<void> {
         }
       }
       const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
-      if (pass && !hit) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
+      if (pass && !struck) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
       return;
     }
     const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
