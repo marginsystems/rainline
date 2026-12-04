@@ -4,6 +4,8 @@ import type { Block, BlockKind, World } from '../../../sim/world/world.ts';
 import { seededRandom } from '../random.ts';
 import { buildSkyline, stack, type SkylinePlan } from '../skyline.ts';
 import { surfaceMaps } from '../surfaces.ts';
+import { balconyProps, windowRoom } from './town-rooms.ts';
+import { coastalHome, coastalRoof, entrance, porch, roofGeometry, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
 const BUILDINGS = {
   studioHeight: 3.25,
@@ -17,10 +19,11 @@ const BUILDINGS = {
   balconyDepth: 1.65,
   railHeight: 1.04,
   recessDepth: 0.19,
-  farmhouseRoof: 2.7,
   warehouseRoof: 2.5,
   warehouseBays: 5,
   maxDetailedBlocks: 24,
+  maxWindowBlocks: 8,
+  windowReach: 68,
   claddingMetres: 2.45,
   walls: { house: [0xb4a38e, 0x9aa9a1, 0xd0bd9e], shop: [0x9c7866, 0xb2aa94, 0x849a91], office: [0x73797b, 0x9d9284, 0x8d9497], tower: [0x8c8d83, 0x757e85, 0x837770], warehouse: [0x738086, 0x9e8e73, 0x866e63], garage: [0x867e70] },
   trim: [0xaaaba2, 0x363b3e, 0x696760],
@@ -31,18 +34,13 @@ const BUILDINGS = {
   roof: 0x555c5c,
 } as const;
 
-type MaterialKey = 'wall' | 'metal' | 'glass' | 'lit' | 'roof' | 'paving';
-interface Piece {
-  readonly kind: MaterialKey;
-  readonly x: number; readonly y: number; readonly z: number; readonly yaw: number;
-  readonly size: readonly [number, number, number]; readonly tint: number;
-}
 interface BuildingDetail {
   readonly centreX: number; readonly centreZ: number; readonly radius: number;
   readonly pieces: readonly Piece[];
+  readonly near: readonly Piece[];
 }
 type Pieces = Record<MaterialKey, Piece[]>;
-const empty = (): Pieces => ({ wall: [], metal: [], glass: [], lit: [], roof: [], paving: [] });
+const empty = (): Pieces => ({ wall: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [] });
 
 const palette = (kind: BlockKind, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
@@ -58,18 +56,20 @@ function facingRoad(world: World, x: number, z: number): number {
 }
 
 function facade(
-  out: Piece[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
+  out: Piece[], near: Piece[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
   span: number, depth: number, front: boolean, tone: number,
 ): void {
   const sine = Math.sin(yaw), cosine = Math.cos(yaw);
-  const add = (kind: MaterialKey, u: number, y: number, outset: number, size: Piece['size'], tint: number): void => {
+  const facadeParts = (parts: Piece[]): AddPart => (kind, u, y, outset, size, tint) => {
     const v = depth / 2 + outset;
-    out.push({ kind, x: x + u * cosine + v * sine, y, z: z - u * sine + v * cosine, yaw, size, tint });
+    parts.push({ kind, x: x + u * cosine + v * sine, y, z: z - u * sine + v * cosine, yaw, size, tint });
   };
+  const add = facadeParts(out), addNear = facadeParts(near);
   const [stone, rail, fascia] = BUILDINGS.trim;
   const hood = BUILDINGS.hoods[Math.floor(tone * BUILDINGS.hoods.length)] ?? BUILDINGS.hoods[0];
   const lit = (): number => BUILDINGS.litWindow[Math.floor(tone * BUILDINGS.litWindow.length)] ?? BUILDINGS.litWindow[0];
   const { kind } = block;
+  const home = kind === 'house' ? coastalHome(tone) : null;
   add('wall', 0, appliedHeight - 0.12, 0.11, [span + 0.3, 0.32, 0.38], stone);
   add('wall', 0, 0.32, 0.09, [span, 0.64, 0.24], fascia);
   if (kind === 'garage') {
@@ -112,12 +112,26 @@ function facade(
       const w = bay * (retail ? 0.86 : BUILDINGS.windowShare);
       const h = floorHeight * (retail ? 0.7 : 0.51);
       const y = base + floorHeight * 0.5;
+      const doorway = front && floor === 0 && column === Math.floor(bays / 2) && (home !== null || retail || kind === 'office');
+      if (doorway) {
+        entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
+        continue;
+      }
       const warm = (column + floor * 5 + Math.floor(tone * 9)) % 5 === 0 || retail;
       add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], warm ? lit() : BUILDINGS.windowDark);
       add('wall', u, y - h / 2, 0.22, [w + 0.26, 0.16, 0.47], stone);
       if (front && (retail || kind !== 'office')) {
         add('metal', u, y, 0.15, [0.084, h, 0.12], rail);
         add('wall', u, y + h / 2, 0.15, [w + 0.26, 0.13, 0.34], fascia);
+      }
+      if (front && home?.shutters && !retail && w > 1.65) for (const side of [-1, 1]) {
+        const shutter = u + side * (w / 2 + 0.24);
+        add('metal', shutter, y, 0.13, [0.42, h, 0.103], home.door);
+        for (let slat = -2; slat <= 2; slat++) add('metal', shutter, y + slat * h * 0.16, 0.196, [0.34, 0.067, 0.042], home.trim);
+      }
+      const variant = Math.floor(tone * 100) + column * 3 + floor;
+      if (front && floor === 0 && w > 1.5 && ((home && column % 2 === 0) || (retail && column % 3 !== 1))) {
+        windowRoom(addNear, { x: u, y, width: w, height: h, retail, variant });
       }
       const balcony = front && floor > 0 && (kind === 'house' || kind === 'shop' || (kind === 'tower' && floor <= 2))
         && (column + Math.floor(tone * 7)) % 3 !== 0;
@@ -127,15 +141,15 @@ function facade(
         add('wall', u, deck, d / 2, [w + 0.55, 0.23, d], stone);
         add('metal', u, deck + BUILDINGS.railHeight, d, [w + 0.42, 0.09, 0.11], rail);
         for (const railU of [-0.48, -0.24, 0, 0.24, 0.48]) add('metal', u + railU * w, deck + BUILDINGS.railHeight / 2, d, [0.085, BUILDINGS.railHeight, 0.087], rail);
-        for (const side of [-1, 1]) add('metal', u + side * (w / 2 + 0.1), deck + BUILDINGS.railHeight, d / 2, [0.105, 0.09, d], rail);
+        for (const side of [-1, 1]) {
+          add('metal', u + side * (w / 2 + 0.1), deck + BUILDINGS.railHeight, d / 2, [0.105, 0.09, d], rail);
+          add('metal', u + side * (w / 2 + 0.1), deck + BUILDINGS.railHeight * 0.55, d / 2, [0.086, 0.78, 0.078], rail);
+        }
+        if (variant % 3 !== 0) balconyProps(addNear, u, deck, w, d, variant);
       }
     }
   }
-  if (front && kind === 'house') {
-    add('wall', 0, 0.2, 0.9, [span * 0.72, 0.4, 1.8], stone);
-    add('metal', 0, floorHeight - 0.12, 0.95, [span * 0.74, 0.18, 1.9], hood);
-    for (const side of [-1, 1]) add('wall', side * span * 0.31, floorHeight / 2, 1.77, [0.22, floorHeight, 0.22], stone);
-  }
+  if (front && home) porch(add, home, span, floorHeight, bay);
 }
 
 export function buildTownBuildings(world: World): { group: THREE.Group; update(x: number, z: number, reach: number, daylight: number): void } {
@@ -147,7 +161,8 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
     const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2, w = maxX - minX, d = maxZ - minZ;
     const high = kind === 'tower' || kind === 'office';
     const height = high ? Math.min(BUILDINGS.podium, block.height) : block.height;
-    const tint = palette(kind, tone);
+    const home = kind === 'house' ? coastalHome(tone) : null;
+    const tint = home?.walls ?? palette(kind, tone);
     const face = facingRoad(world, x, z);
     shell.wall.push({ kind: 'wall', x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
     if (high && block.height > height) {
@@ -156,30 +171,35 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
       const width = Math.min(w * 0.22, 9), depth = Math.min(d * 0.3, 10);
       shell.metal.push({ kind: 'metal', x: x + w * 0.29, y: height + 1.3, z, yaw: 0, size: [width, 2.6, depth], tint: BUILDINGS.roof });
     }
-    const gabled = kind === 'house' || (kind === 'warehouse' && tone > 0.44);
-    if (gabled) shell.roof.push({ kind: 'roof', x, y: height - 0.08, z, yaw: w > d ? Math.PI / 2 : 0, size: [Math.min(w, d) + 0.55, kind === 'house' ? BUILDINGS.farmhouseRoof : BUILDINGS.warehouseRoof, Math.max(w, d) + 0.55], tint: BUILDINGS.roof });
+    if (home) {
+      const parts: Piece[] = [];
+      coastalRoof(parts, home, x, z, height, face, w, d);
+      for (const part of parts) shell[part.kind].push(part);
+    } else if (kind === 'warehouse' && tone > 0.44) shell.roof.push({ kind: 'roof', x, y: height - 0.08, z, yaw: w > d ? Math.PI / 2 : 0, size: [Math.min(w, d) + 0.55, BUILDINGS.warehouseRoof, Math.max(w, d) + 0.55], tint: BUILDINGS.roof });
     else shell.metal.push({ kind: 'metal', x, y: height - 0.02, z, yaw: 0, size: [w + 0.3, 0.22, d + 0.3], tint: BUILDINGS.roof });
     if (kind === 'warehouse' || kind === 'shop') {
       const side = Math.abs(Math.sin(face)) > 0.5 ? w : d;
       shell.paving.push({ kind: 'paving', x: x + Math.sin(face) * (side / 2), y: 0.027, z: z + Math.cos(face) * (side / 2), yaw: face, size: [Math.abs(Math.sin(face)) > 0.5 ? d : w, 0.055, 4.8], tint: BUILDINGS.asphalt });
     }
-    const pieces: Piece[] = [];
+    const pieces: Piece[] = [], near: Piece[] = [];
     for (let quarter = 0; quarter < 4; quarter++) {
       const yaw = face + quarter * Math.PI / 2;
       const side = Math.abs(Math.sin(yaw)) > 0.5;
-      facade(pieces, block, x, z, yaw, height, side ? d : w, side ? w : d, quarter === 0, tone);
+      facade(pieces, near, block, x, z, yaw, height, side ? d : w, side ? w : d, quarter === 0, tone);
     }
-    detail.push({ centreX: x, centreZ: z, radius: Math.hypot(w, d) / 2, pieces });
+    detail.push({ centreX: x, centreZ: z, radius: Math.hypot(w, d) / 2, pieces, near });
   }
   const skyline = plan.boxes.length > 0 ? buildSkyline(plan) : null;
   if (skyline) group.add(skyline);
   const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xc8ab82, emissiveIntensity: 0.18, roughness: 0.26, metalness: 0.13 });
+  const roofing = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.88 });
   const mats: Record<MaterialKey, THREE.Material> = {
     wall: new THREE.MeshStandardMaterial({ ...surfaceMaps('facade', 1, 1), roughness: 0.94 }),
     metal: new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0.44 }),
     glass: new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.45 }),
     lit,
-    roof: new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.97 }),
+    roof: roofing, 'hip-roof': roofing, 'shed-roof': roofing,
+    window: new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.21, depthWrite: false, roughness: 0.22, metalness: 0.35 }),
     paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.9 }),
   };
   mats.wall.onBeforeCompile = (shader) => {
@@ -199,15 +219,16 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
 #endif`);
   };
   const box = new THREE.BoxGeometry();
-  const gable = new THREE.Shape().moveTo(-0.5, 0).lineTo(0.5, 0).lineTo(0, 1).lineTo(-0.5, 0);
-  const roof = new THREE.ExtrudeGeometry(gable, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+  const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
   const mat = new THREE.Matrix4(), point = new THREE.Vector3(), scale = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion(), tint = new THREE.Color();
   const make = (kind: MaterialKey, count: number, distant: boolean): THREE.InstancedMesh => {
-    const mesh = new THREE.InstancedMesh(kind === 'roof' ? roof : box, mats[kind], count);
+    const geometry = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : box;
+    const mesh = new THREE.InstancedMesh(geometry, mats[kind], count);
+    mesh.name = `Town ${distant ? 'shell' : 'detail'} ${kind}`;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.castShadow = distant && (kind === 'wall' || kind === 'roof');
+    mesh.castShadow = distant && (kind === 'wall' || geometry !== box);
     if (!distant) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
     return mesh;
@@ -225,7 +246,9 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
       pieces.forEach((piece, index) => set(mesh, index, piece));
     }
     const counts = detail.map((building) => building.pieces.filter((piece) => piece.kind === key).length).sort((a, b) => b - a);
-    const capacity = counts.slice(0, BUILDINGS.maxDetailedBlocks).reduce((sum, count) => sum + count, 0);
+    const roomCounts = detail.map((building) => building.near.filter((piece) => piece.kind === key).length).sort((a, b) => b - a);
+    const capacity = counts.slice(0, BUILDINGS.maxDetailedBlocks).reduce((sum, count) => sum + count, 0)
+      + roomCounts.slice(0, BUILDINGS.maxWindowBlocks).reduce((sum, count) => sum + count, 0);
     if (capacity > 0) batches.set(key, make(key, capacity, false));
   }
   const skylineFacade = skyline?.getObjectByName('Skyline facades');
@@ -249,10 +272,18 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
       }
       close.sort((a, b) => a.distance - b.distance);
       for (const mesh of batches.values()) mesh.count = 0;
-      for (const { building } of close.slice(0, BUILDINGS.maxDetailedBlocks)) {
-        for (const piece of building.pieces) {
+      const upload = (parts: readonly Piece[]): void => {
+        for (const piece of parts) {
           const mesh = batches.get(piece.kind);
           if (mesh) set(mesh, mesh.count++, piece);
+        }
+      };
+      let windows = 0;
+      for (const { building, distance } of close.slice(0, BUILDINGS.maxDetailedBlocks)) {
+        upload(building.pieces);
+        if (windows < BUILDINGS.maxWindowBlocks && building.near.length && distance < Math.min(BUILDINGS.windowReach, reach * 0.82)) {
+          upload(building.near);
+          windows++;
         }
       }
       for (const mesh of batches.values()) {

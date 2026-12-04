@@ -38,6 +38,15 @@ float damp = uWetness * mix(0.67, 1.0, drainage);
 #include <map_fragment>
 diffuseColor.rgb *= mix(1.06, 0.65, damp) * (1.0 - wheelPath * 0.09 - puddle * 0.17) * mix(0.91, 1.1, aggregate);`;
 
+const MALIBU_ASPHALT = `
+float roadJoint = 1.0 - smoothstep(0.025, 0.08, abs(abs(roadMetres.x) - uRoadEdge + 0.43));
+float patchedBinder = smoothstep(0.52, 0.79, roadNoise(vRoadWorld.xz * vec2(0.41, 0.97)));
+float exposedStone = smoothstep(0.48, 0.75, roadNoise(vRoadWorld.xz * 5.5 + 31.0));
+float waterCut = uWetness * (1.0 - shoulder * 0.55);
+diffuseColor.rgb *= (1.0 - roadJoint * (0.13 + waterCut * 0.13)) * mix(0.9, 1.08, exposedStone);
+diffuseColor.rgb *= mix(1.0, 0.8 + waterCut * 0.1, patchedBinder);
+`;
+
 const ROAD_REFLECTION = `if (uMirror > 0.0 && vReflectionCoord.w > 0.0) {
   vec3 roadView = normalize(cameraPosition - vRoadWorld);
   float roadFresnel = 0.025 + 0.975 * pow(max(1.0 - roadView.y, 0.0), 5.0);
@@ -54,7 +63,7 @@ export interface RoadSurface {
   readonly wetness: THREE.IUniform<number>;
 }
 
-export function createRoadSurface(reflection: PlanarReflection, laneWidth: number, edge: number, mirrorGain: number = 1): RoadSurface {
+export function createRoadSurface(reflection: PlanarReflection, laneWidth: number, edge: number, mirrorGain: number = 1, wornMalibu: boolean = false): RoadSurface {
   const wetness: THREE.IUniform<number> = { value: 1 };
   const material = new THREE.MeshStandardMaterial({
     ...surfaceMaps('asphalt'),
@@ -63,6 +72,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     metalness: 0,
     envMapIntensity: ROAD.environmentIntensity,
   });
+  material.customProgramCacheKey = () => wornMalibu ? 'malibu-worn-asphalt' : 'pbr-wet-road';
   material.onBeforeCompile = (shader) => {
     shader.uniforms['tReflection'] = { value: reflection.target.texture };
     shader.uniforms['uReflectionMatrix'] = { value: reflection.textureMatrix };
@@ -76,7 +86,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 roadWorld = modelMatrix * vec4(transformed, 1.0);\nvRoadWorld = roadWorld.xyz;\nvReflectionCoord = uReflectionMatrix * roadWorld;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROAD_PARS}`)
-      .replace('#include <map_fragment>', ASPHALT)
+      .replace('#include <map_fragment>', ASPHALT + (wornMalibu ? MALIBU_ASPHALT : ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max(mix(roughnessFactor * mix(1.0, 0.62, damp), 0.19, puddle), 0.19);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, puddle * 0.9));')
       .replace('#include <opaque_fragment>', `${ROAD_REFLECTION}\n#include <opaque_fragment>`);
@@ -91,7 +101,13 @@ export function roadPaint(colour: number, roughness: number): THREE.MeshStandard
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPaintWorld;\nvarying float vPaintAcross;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaintWorld = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPaintAcross = uv.x;');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vec4 paintPosition = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  paintPosition = instanceMatrix * paintPosition;
+#endif
+vPaintWorld = (modelMatrix * paintPosition).xz;
+vPaintAcross = uv.x;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vPaintWorld;\nvarying float vPaintAcross;\n${ROAD_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>

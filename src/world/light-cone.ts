@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 
 const CONE_VERTEX = `varying float vAlong; varying float vFacing;
+#ifdef USE_CONE_TINT
+  varying vec3 vConeTint;
+#endif
 void main(){
   mat4 local = modelMatrix;
   #ifdef USE_INSTANCING
@@ -10,15 +13,25 @@ void main(){
   vec3 outward = normalize(mat3(local) * normal);
   vFacing = abs(dot(outward, normalize(cameraPosition - world.xyz)));
   vAlong = uv.y;
+  #ifdef USE_CONE_TINT
+    vConeTint = instanceColor;
+  #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const CONE_FRAGMENT = `uniform vec3 uColour; uniform float uStrength;
 varying float vAlong; varying float vFacing;
+#ifdef USE_CONE_TINT
+  varying vec3 vConeTint;
+#endif
 void main(){
   float along = max(vAlong, 0.0);
   float facing = max(vFacing, 0.0);
-  gl_FragColor = vec4(uColour, along * along * (1.0 - along * 0.6) * facing * facing * uStrength);
+  vec3 colour = uColour;
+  #ifdef USE_CONE_TINT
+    colour *= vConeTint;
+  #endif
+  gl_FragColor = vec4(colour, along * along * (1.0 - along * 0.6) * facing * facing * uStrength);
 }`;
 
 export function lightConeGeometry(radius: number, length: number): THREE.ConeGeometry {
@@ -27,8 +40,9 @@ export function lightConeGeometry(radius: number, length: number): THREE.ConeGeo
   return cone;
 }
 
-export function lightConeMaterial(colour: readonly [number, number, number], strength: number): THREE.ShaderMaterial {
+export function lightConeMaterial(colour: readonly [number, number, number], strength: number, instanceTint = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    defines: instanceTint ? { USE_CONE_TINT: 1 } : {},
     uniforms: { uColour: { value: new THREE.Vector3(...colour) }, uStrength: { value: strength } },
     vertexShader: CONE_VERTEX,
     fragmentShader: CONE_FRAGMENT,

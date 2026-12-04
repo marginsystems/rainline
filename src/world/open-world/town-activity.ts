@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { CarState } from '../../../sim/car.ts';
-import { smoothstep } from '../../../sim/math.ts';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { damp, smoothstep } from '../../../sim/math.ts';
 import { bumpPedestrian, bumpTownTraffic, createPedestrian, createTownTraffic, signalAt, stepPedestrian, stepTownTraffic, TOWN, type Crossing, type Pedestrian } from '../../../sim/world/town.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
+import { footPose, GAIT, walkingFoot } from './town-gait.ts';
 import { loadFleetView, type FleetCar, type FleetView } from './fleet-view.ts';
 
 const LIFE = {
-  pedestrianParts: 15,
+  pedestrianParts: 22,
   pedestrianReach: 102,
   pedestrianLowReach: 64,
   bodyModel: 'models/traffic/sedan.glb',
@@ -18,16 +20,20 @@ const LIFE = {
   hair: 0x2e2620,
   shoes: 0x37322c,
   torsoHeight: 1.2,
-  hipHeight: 0.89,
-  upperLeg: 0.43,
-  lowerLeg: 0.41,
   upperArm: 0.31,
   lowerArm: 0.29,
-  strideLength: 1.34,
   walkSwing: 0.56,
   fallRadians: 1.47,
   getUpSeconds: 0.52,
   fallInSeconds: 0.34,
+  insideStep: 0.107,
+  sole: 0x666159,
+  collar: 0x9d9585,
+  bag: 0x464739,
+  seams: 0x343637,
+  scale: [1, 0.94, 1.04, 0.975, 1.015],
+  lookByLane: 0.55,
+  lookSeconds: 3.5,
 } as const;
 
 export interface TownActivity {
@@ -51,19 +57,25 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
       for (const overlay of [...view.glass, ...view.overlays]) hideFromAo(overlay);
     }).catch((error: unknown) => console.warn('Malibu ambient traffic could not load.', error));
   }
-  const mesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.5, 9, 7),
-    new THREE.MeshStandardMaterial({ roughness: 0.87, metalness: 0 }),
-    people.length * LIFE.pedestrianParts,
-  );
-  mesh.name = 'Malibu articulated pedestrians';
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  mesh.count = 0;
-  mesh.layers.set(UNREFLECTED_LAYER);
-  group.add(mesh);
-  hideFromAo(mesh);
+  const fabric = new THREE.MeshStandardMaterial({ roughness: 0.87, metalness: 0 });
+  const make = (geometry: THREE.BufferGeometry, name: string): THREE.InstancedMesh => {
+    const batch = new THREE.InstancedMesh(geometry, fabric, people.length * LIFE.pedestrianParts);
+    batch.name = name;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    batch.frustumCulled = false;
+    batch.receiveShadow = true;
+    batch.count = 0;
+    batch.layers.set(UNREFLECTED_LAYER);
+    group.add(batch);
+    hideFromAo(batch);
+    return batch;
+  };
+  const mesh = make(new THREE.SphereGeometry(0.5, 9, 7), 'Malibu articulated pedestrians');
+  const structured = make(new RoundedBoxGeometry(1, 1, 1, 1, 0.19), 'Malibu jackets, footwear, and bags');
+  const batches = [mesh, structured];
+  const movements = new Float32Array(people.length);
+  const leg = footPose();
+  let previousDraw: number | null = null;
 
   const yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
   const translate = new THREE.Vector3(), scale = new THREE.Vector3();
@@ -71,39 +83,55 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
   const facing = new THREE.Quaternion(), rotate = new THREE.Quaternion();
   const root = new THREE.Matrix4(), part = new THREE.Matrix4(), worldPart = new THREE.Matrix4();
   const colour = new THREE.Color();
-  const append = (x: number, y: number, z: number, width: number, height: number, depth: number, pitch: number, tint: number): void => {
+  const append = (x: number, y: number, z: number, width: number, height: number, depth: number, pitch: number, tint: number, batch = mesh): void => {
     part.compose(translate.set(x, y, z), rotate.setFromAxisAngle(xAxis, pitch), scale.set(width, height, depth));
-    mesh.setMatrixAt(mesh.count, worldPart.multiplyMatrices(root, part));
-    mesh.setColorAt(mesh.count, colour.setHex(tint));
-    mesh.count++;
+    batch.setMatrixAt(batch.count, worldPart.multiplyMatrices(root, part));
+    batch.setColorAt(batch.count, colour.setHex(tint));
+    batch.count++;
   };
-  const pose = (ped: Pedestrian, index: number): void => {
+  const pose = (ped: Pedestrian, index: number, seconds: number, dt: number): void => {
     const fallAge = TOWN.fallSeconds - ped.down;
     const fallen = ped.down > 0 ? smoothstep(0, LIFE.fallInSeconds, fallAge) * smoothstep(0, LIFE.getUpSeconds, ped.down) : 0;
-    const spin = ped.stride * Math.PI * 2 / LIFE.strideLength;
-    const swing = ped.walking ? Math.sin(spin) * LIFE.walkSwing : 0;
-    const bob = ped.walking ? Math.abs(Math.sin(spin)) * 0.035 : 0;
-    const origin = LIFE.hipHeight;
+    const pace = damp(movements[index] ?? 0, ped.walking ? 1 : 0, GAIT.stopDamping, dt);
+    movements[index] = pace;
+    const spin = ped.stride * Math.PI * 2 / GAIT.stride;
+    const swing = Math.sin(spin) * LIFE.walkSwing * pace;
+    const bob = Math.abs(Math.sin(spin)) * GAIT.bounce * pace;
+    const origin = GAIT.hipHeight;
     facing.setFromAxisAngle(yAxis, ped.yaw);
     facing.multiply(rotate.setFromAxisAngle(xAxis, -fallen * LIFE.fallRadians));
-    root.compose(rootAt.set(ped.x, ped.y + origin * (1 - fallen) + fallen * 0.22 + bob, ped.z), facing, unit);
+    const stature = LIFE.scale[index % LIFE.scale.length] ?? 1;
+    root.compose(rootAt.set(ped.x, ped.y + (origin * (1 - fallen) + fallen * 0.22 + bob) * stature, ped.z), facing, unit.setScalar(stature));
     const skin = LIFE.skin[index % LIFE.skin.length] ?? LIFE.skin[0];
     const jacket = LIFE.jacket[index % LIFE.jacket.length] ?? LIFE.jacket[0];
     const pants = LIFE.pants[index % LIFE.pants.length] ?? LIFE.pants[0];
-    append(0, LIFE.torsoHeight - origin, 0, 0.44, 0.61, 0.28, -0.045, jacket);
+    const watch = ped.waiting ? Math.sin(seconds * Math.PI * 2 / LIFE.lookSeconds + index) * LIFE.lookByLane : 0;
+    const breath = Math.sin(seconds * 2.1 + index) * 0.016 * (1 - pace);
+    const head = Math.sin(watch) * 0.043;
+    const coat = index % 3 === 0;
+    append(0, LIFE.torsoHeight - origin + breath, 0, coat ? 0.43 : 0.4, coat ? 0.55 : 0.51, 0.263, -0.045, jacket, structured);
     append(0, 0, 0, 0.38, 0.23, 0.25, 0, pants);
-    append(0, 0.58, 0, 0.12, 0.16, 0.13, 0, skin);
-    append(0, 0.72, 0.01, 0.205, 0.25, 0.2, 0, skin);
-    append(0, 0.785, -0.019, 0.223, 0.158, 0.207, 0, LIFE.hair);
+    append(0, 0.55 + breath, 0, 0.22, 0.095, 0.21, 0, LIFE.collar, structured);
+    append(head, 0.71 + breath, 0.019, 0.205, 0.24, 0.19, 0, skin);
+    append(head * 0.73, 0.772 + breath, -0.025, 0.215, 0.149, 0.2, 0, LIFE.hair);
+    append(head + Math.sin(watch) * 0.058, 0.697 + breath, 0.102 - Math.abs(watch) * 0.041, 0.072, 0.067, 0.067, 0, skin);
+    if (index % 3 === 1) {
+      append(0.014, 0.295, -0.169, 0.291, 0.371, 0.164, -0.085, LIFE.bag, structured);
+      append(0.114, 0.36, 0.139, 0.039, 0.39, 0.052, -0.13, LIFE.bag, structured);
+    } else if (index % 3 === 2) {
+      append(head, 0.806, 0.016, 0.23, 0.106, 0.217, 0, LIFE.seams);
+      append(head, 0.792, 0.126, 0.189, 0.031, 0.125, 0, LIFE.seams, structured);
+    }
     for (const side of [-1, 1]) {
-      const leg = side * swing;
-      const knee = leg + Math.max(0, -leg) * -0.52 - 0.11;
-      const upperY = -Math.cos(leg) * LIFE.upperLeg, upperZ = -Math.sin(leg) * LIFE.upperLeg;
-      const lowerY = -Math.cos(knee) * LIFE.lowerLeg, lowerZ = -Math.sin(knee) * LIFE.lowerLeg;
-      append(side * 0.11, upperY / 2, upperZ / 2, 0.17, 0.5, 0.175, leg, pants);
-      append(side * 0.11, upperY + lowerY / 2, upperZ + lowerZ / 2, 0.13, 0.46, 0.135, knee, pants);
-      append(side * 0.11, upperY + lowerY - 0.015, upperZ + lowerZ + 0.063, 0.14, 0.105, 0.25, leg * 0.18, LIFE.shoes);
-      const arm = -side * swing * 0.74 + fallen * 0.76;
+      walkingFoot(ped.stride, side, pace, bob, leg);
+      const thigh = Math.atan2(-leg.kneeZ, -leg.kneeY);
+      const shin = Math.atan2(leg.kneeZ - leg.z, leg.kneeY - leg.y);
+      const hip = side * LIFE.insideStep;
+      append(hip, leg.kneeY / 2, leg.kneeZ / 2, 0.165, GAIT.femur + 0.075, 0.175, thigh, pants);
+      append(hip, (leg.kneeY + leg.y) / 2, (leg.kneeZ + leg.z) / 2, 0.125, GAIT.shin + 0.061, 0.128, shin, pants);
+      append(hip, leg.y, leg.z + 0.064, 0.135, 0.105, 0.251, 0, LIFE.shoes, structured);
+      append(hip, leg.y - 0.052, leg.z + 0.062, 0.141, 0.023, 0.256, 0, LIFE.sole, structured);
+      const arm = -side * swing * 0.74 + fallen * 0.76 + (side > 0 && ped.waiting ? 0.14 * Math.sin(seconds * 1.8 + index) : 0);
       const elbow = arm - 0.21;
       const handY = -Math.cos(arm) * LIFE.upperArm, handZ = -Math.sin(arm) * LIFE.upperArm;
       append(side * 0.23, 0.43 + handY / 2, handZ / 2, 0.126, 0.38, 0.132, arm, jacket);
@@ -127,15 +155,24 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
     },
     draw(x, z, detail, seconds, camera) {
       const limit = detail >= 70 ? LIFE.pedestrianReach : LIFE.pedestrianLowReach;
-      const hadPeople = mesh.count > 0;
-      mesh.count = 0;
+      const dt = Math.min(0.1, seconds - (previousDraw ?? seconds));
+      previousDraw = seconds;
+      for (const batch of batches) batch.count = 0;
       people.forEach((ped, index) => {
-        if ((ped.x - x) ** 2 + (ped.z - z) ** 2 < limit ** 2) pose(ped, index);
+        if ((ped.x - x) ** 2 + (ped.z - z) ** 2 < limit ** 2) pose(ped, index, seconds, dt);
       });
-      mesh.visible = mesh.count > 0;
-      if (hadPeople || mesh.visible) {
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      for (const batch of batches) {
+        batch.visible = batch.count > 0;
+        if (!batch.visible) continue;
+        batch.instanceMatrix.clearUpdateRanges();
+        batch.instanceMatrix.addUpdateRange(0, batch.count * 16);
+        batch.instanceMatrix.needsUpdate = true;
+        const colors = batch.instanceColor;
+        if (colors) {
+          colors.clearUpdateRanges();
+          colors.addUpdateRange(0, batch.count * 3);
+          colors.needsUpdate = true;
+        }
       }
       if (!fleet) return;
       vehicleViews.length = 0;

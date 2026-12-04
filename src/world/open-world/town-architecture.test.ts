@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { coastalHome, coastalRoof, entrance, roofGeometry, type ArchitecturePart } from './town-architecture.ts';
+
+test('the four home styles keep distinct profiles, trim, and palettes', () => {
+  const styles = [0.08, 0.28, 0.61, 0.95].map(coastalHome);
+  assert.equal(new Set(styles.map((style) => style.name)).size, 4);
+  assert.equal(new Set(styles.map((style) => style.roof)).size, 3);
+  assert.equal(new Set(styles.map((style) => style.rise)).size, 4);
+  assert.equal(new Set(styles.map((style) => style.door)).size, 4);
+  for (const style of styles) {
+    const pieces: ArchitecturePart[] = [];
+    coastalRoof(pieces, style, 12, -8, 7, Math.PI / 2, 18, 21);
+    const roof = pieces.find((part) => part.kind === style.roof);
+    assert.ok(roof && roof.size[0] > 18 && roof.size[2] > 18 && roof.y + roof.size[1] > 8);
+    assert.ok(pieces.some((part) => part.kind === 'metal' && part.tint === style.trim));
+  }
+});
+
+test('roof geometry presents outward slopes and closes its footprint', () => {
+  const hip = roofGeometry('hip-roof');
+  const points = hip.getAttribute('position'), normals = hip.getAttribute('normal');
+  const slopes = [0, 3, 6, 9, 12, 15];
+  for (const offset of slopes) {
+    assert.ok(normals.getY(offset) > 0);
+    const mx = (points.getX(offset) + points.getX(offset + 1) + points.getX(offset + 2)) / 3;
+    const mz = (points.getZ(offset) + points.getZ(offset + 1) + points.getZ(offset + 2)) / 3;
+    assert.ok(mx * normals.getX(offset) + mz * normals.getZ(offset) > 0);
+  }
+  for (const kind of ['roof', 'hip-roof', 'shed-roof'] as const) {
+    const geometry = roofGeometry(kind);
+    geometry.computeBoundingBox();
+    assert.equal(geometry.boundingBox?.min.y, 0);
+    assert.equal(geometry.boundingBox?.max.y, 1);
+  }
+});
+
+test('ground level doors have a step, surround, glazed insert, and handle', () => {
+  const kinds: ArchitecturePart['kind'][] = [];
+  entrance((kind) => kinds.push(kind), 3, 0, 1.1, 0x445566, 0xeeeeee, false);
+  assert.ok(kinds.filter((kind) => kind === 'wall').length >= 4);
+  assert.ok(kinds.filter((kind) => kind === 'metal').length >= 2);
+  assert.ok(kinds.includes('glass') && kinds.includes('lit'));
+});

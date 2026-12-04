@@ -5,7 +5,8 @@ import type { Track } from '../../../sim/track.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { townBridge, townCrossings, TOWN, type Crossing } from '../../../sim/world/town.ts';
-import { faultyLamp, townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
+import { lampProfile, type LampProfile } from '../../../sim/world/town-fixtures.ts';
+import { townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
 import { buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { createNightSky } from '../../render/night-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
@@ -13,13 +14,14 @@ import type { Stage } from '../../render/stage.ts';
 import { buildStreetLamps, type LampSpot, type StreetLamps } from '../coast/lamps.ts';
 import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
 import { seededRandom } from '../random.ts';
-import { createRoadSurface, ROAD } from '../road-material.ts';
+import { createRoadSurface, ROAD, roadPaint } from '../road-material.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { bannerTexture, radialGlowTexture } from '../textures.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildTownBuildings } from './town-buildings.ts';
+import { buildPavementWear } from './town-pavement.ts';
 import { buildTownStreets } from './town-streets.ts';
 
 export const OPEN_WORLD_LOOK = {
@@ -37,7 +39,6 @@ export const OPEN_WORLD_LOOK = {
   centreYellow: 0xba9f57,
   crossingGap: 3.1,
   garageDriveGap: 6,
-  lampFailureStride: 21,
   sidewalkTint: 0x8c8f93,
   grassTint: 0x3c4636,
   grassSize: 5200,
@@ -131,7 +132,7 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
-  const surface = createRoadSurface(stage.reflection, look.laneMetres, look.shoulderMetres);
+  const surface = createRoadSurface(stage.reflection, look.laneMetres, look.shoulderMetres, 1, true);
   const asphalt: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [], paint: THREE.BufferGeometry[] = [], walks: THREE.BufferGeometry[] = [];
   const curbs: THREE.BufferGeometry[] = [], yellow: THREE.BufferGeometry[] = [];
   const junctions = new Map<string, number>();
@@ -181,10 +182,10 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const roads = new THREE.Mesh(mergeGeometries(asphalt), surface.material);
   roads.receiveShadow = true;
   roads.layers.set(UNREFLECTED_LAYER);
-  const lines = new THREE.Mesh(mergeGeometries(paint), new THREE.MeshStandardMaterial({ color: 0xb9bab4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const lines = new THREE.Mesh(mergeGeometries(paint), roadPaint(0xb9bab4, 0.68));
   lines.receiveShadow = true;
   overlays.push(lines);
-  const yellowLines = new THREE.Mesh(mergeGeometries(yellow), new THREE.MeshStandardMaterial({ color: look.centreYellow, roughness: 0.72 }));
+  const yellowLines = new THREE.Mesh(mergeGeometries(yellow), roadPaint(look.centreYellow, 0.74));
   yellowLines.receiveShadow = true;
   overlays.push(yellowLines);
   const sidewalks = new THREE.Mesh(mergeGeometries(walks), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.sidewalkTint, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
@@ -512,36 +513,35 @@ function buildLamps(world: World, crossings: readonly Crossing[]): { group: THRE
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
-  const wiring: { lamps: StreetLamps; fault: number | null }[] = [];
+  const wiring: StreetLamps[] = [];
   let serial = 0;
   for (const road of world.roads) {
     if (road.kind === 'pier') continue;
     const every = road.kind === 'canyon' ? look.canyonLampEveryMetres : look.lampEveryMetres;
     const crossingPositions = crossings.filter((crossing) => crossing.road === road).map((crossing) => crossing.s);
-    const spots: LampSpot[] = [], faulty: LampSpot[] = [];
+    const spots: LampSpot[] = [], profiles: LampProfile[] = [];
     let side = 1;
     for (let s = every / 2; s < road.length - 4; s += every) {
+      const fixture = serial++;
       if (!lampClearsCrossings(road.length, road.closed, s, crossingPositions, look.lampCrossingClearance)) {
         side = -side;
         continue;
       }
-      const branch = serial++ % look.lampFailureStride === 0 ? faulty : spots;
-      branch.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
+      profiles.push(lampProfile(fixture));
+      spots.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
       side = -side;
     }
-    for (const [branch, fault] of [[spots, null], [faulty, serial * 0.83]] as const) {
-      if (branch.length === 0) continue;
-      const lamps = buildStreetLamps(roadTrack(road), branch);
-      group.add(lamps.group);
-      overlays.push(...lamps.overlays);
-      wiring.push({ lamps, fault });
-    }
+    if (spots.length === 0) continue;
+    const lamps = buildStreetLamps(roadTrack(road), spots, profiles);
+    group.add(lamps.group);
+    overlays.push(...lamps.overlays);
+    wiring.push(lamps);
   }
   return {
     group, overlays,
     update(day, seconds) {
       const night = 1 - day;
-      for (const { lamps, fault } of wiring) lamps.setOutput(fault === null ? night : night * faultyLamp(seconds, fault));
+      for (const lamps of wiring) lamps.setOutput(night, seconds);
     },
   };
 }
@@ -558,16 +558,17 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
   const crossings = townCrossings(world);
   const sky = createNightSky(stage.scene, stage.renderer);
   const roads = buildRoads(world, stage, crossings);
+  const wear = buildPavementWear(world.pavement, roads.road.wetness);
   const hills = buildHills(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
-  const lamps = buildLamps(world, crossings);
   const rails = buildRails(world);
   const buildings = buildTownBuildings(world);
-  const streets = buildTownStreets(crossings, townBridge(world));
+  const streets = buildTownStreets(crossings, townBridge(world), world.loop);
+  const lamps = buildLamps(world, [...crossings, ...streets.lampExclusions]);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object));
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, hills.group, buildings.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  group.add(buildGround(world), roads.group, wear.group, hills.group, buildings.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
   const atmosphere: TownWeather = townWeather(0);
   const venue: Venue = {
     info,
@@ -575,12 +576,13 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...hills.foliage, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
+    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
     terrain: FLAT_TERRAIN,
     update(view) {
+      wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
       buildings.update(view.x, view.z, view.townDetailMetres ?? 120, atmosphere.day);

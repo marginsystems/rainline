@@ -1,5 +1,5 @@
 import type { CarState } from '../car.ts';
-import { clamp, dampAngle, lerp, mod } from '../math.ts';
+import { clamp, dampAngle, lerp, mod, smoothstep } from '../math.ts';
 import { DRIVE } from './drive.ts';
 import { MALIBU_OVERPASS } from './malibu.ts';
 import { roadIndexAt, roadSample, type Road } from './roads.ts';
@@ -26,6 +26,8 @@ export const TOWN = {
   sidewalkLeg: 10,
   pedRadius: 0.29,
   pedHeight: 1.76,
+  curbRampMetres: 0.68,
+  walkLookRate: 3.5,
   fallSeconds: 2.45,
   recoverGrace: 0.9,
   impactFloor: 0.85,
@@ -100,7 +102,7 @@ export interface Pedestrian {
   readonly crossing: Crossing;
   readonly route: readonly WalkPoint[];
   readonly speed: number;
-  x: number; z: number; y: number; yaw: number; stride: number; walking: boolean;
+  x: number; z: number; y: number; yaw: number; stride: number; walking: boolean; waiting: boolean;
   next: number; crossingStarted: boolean; down: number; grace: number; vx: number; vz: number;
 }
 
@@ -119,7 +121,7 @@ export function createPedestrian(crossing: Crossing, index: number): Pedestrian 
   return {
     crossing, route: [near, far, end, { ...far, needsWalk: false }, { ...near, needsWalk: true }, start],
     speed: TOWN.walkSpeed + (index % 2) * TOWN.paceVariation, ...start,
-    yaw: Math.atan2(near.x - start.x, near.z - start.z), stride: 0, walking: false,
+    yaw: Math.atan2(near.x - start.x, near.z - start.z), stride: 0, walking: false, waiting: false,
     next: 0, crossingStarted: false, down: 0, grace: 0, vx: 0, vz: 0,
   };
 }
@@ -127,6 +129,7 @@ export function createPedestrian(crossing: Crossing, index: number): Pedestrian 
 export function stepPedestrian(ped: Pedestrian, signal: SignalState, dt: number): void {
   ped.grace = Math.max(0, ped.grace - dt);
   ped.walking = false;
+  ped.waiting = false;
   if (ped.down > 0) {
     ped.down = Math.max(0, ped.down - dt);
     const decay = Math.exp(-TOWN.fallDamping * dt);
@@ -141,7 +144,11 @@ export function stepPedestrian(ped: Pedestrian, signal: SignalState, dt: number)
   const dx = goal.x - ped.x, dz = goal.z - ped.z;
   const distance = Math.hypot(dx, dz);
   if (goal.needsWalk && !ped.crossingStarted) {
-    if (signal.phase !== 'walk' || signal.remaining + TOWN.clearSeconds < distance / ped.speed) return;
+    if (signal.phase !== 'walk' || signal.remaining + TOWN.clearSeconds < distance / ped.speed) {
+      ped.waiting = true;
+      ped.yaw = dampAngle(ped.yaw, Math.atan2(dx, dz), TOWN.walkLookRate, dt);
+      return;
+    }
     ped.crossingStarted = true;
   }
   const step = Math.min(distance, ped.speed * dt);
@@ -154,7 +161,7 @@ export function stepPedestrian(ped: Pedestrian, signal: SignalState, dt: number)
   }
   const c = ped.crossing;
   const lateral = Math.abs((ped.x - c.x) * c.nx + (ped.z - c.z) * c.nz);
-  ped.y = lateral < c.road.halfWidth ? 0.015 : goal.y;
+  ped.y = lerp(0.015, goal.y, smoothstep(c.road.halfWidth - TOWN.curbRampMetres / 2, c.road.halfWidth + TOWN.curbRampMetres / 2, lateral));
   if (step === distance) {
     ped.next = (ped.next + 1) % ped.route.length;
     ped.crossingStarted = false;

@@ -1,5 +1,6 @@
 import { clamp } from '../math.ts';
 import type { Track } from '../track.ts';
+import { planPavement, potholeDepth, type Pavement } from './town-pavement.ts';
 import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type WorldMap } from './malibu.ts';
 import { buildRoad, indexRoads, nearestRoad, onAnyRoad, roadAsTrack, roadIndexAt, roadSample, type Road, type RoadHit, type RoadIndex } from './roads.ts';
 
@@ -45,6 +46,7 @@ export interface World {
   readonly ramps: readonly RampSpec[];
   readonly mounds: readonly MoundSpec[];
   readonly overpassSupports: readonly OverpassSupport[];
+  readonly pavement: Pavement;
   readonly blockCells: ReadonlyMap<number, readonly number[]>;
   readonly beachLine: readonly number[];
   readonly beachFromX: number;
@@ -267,7 +269,7 @@ export function buildWorld(map: WorldMap): World {
   const beachFromX = map.bounds.minX;
   const beachLine: number[] = [];
   for (let x = beachFromX; x <= map.bounds.maxX; x += WORLD.beachStepMetres) beachLine.push(pchZ(loop, x) + loop.halfWidth + WORLD.sandBeyondRoad);
-  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, blockCells: indexBlocks(blocks), beachLine, beachFromX };
+  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), blockCells: indexBlocks(blocks), beachLine, beachFromX };
 }
 
 export function sandStartAt(world: World, x: number): number {
@@ -295,7 +297,7 @@ export function groundHeight(world: World, x: number, z: number): number {
   for (const ramp of world.ramps) height = Math.max(height, rampHeight(ramp, x, z));
   if (height > 0) return height;
   if (z > shoreAt(world.map, x) && !onAnyRoad(world.index, x, z)) return -WORLD.waterDepth;
-  return 0;
+  return -potholeDepth(world.pavement, x, z) || 0;
 }
 
 export function blocksNear(world: World, x: number, z: number): readonly number[] {
