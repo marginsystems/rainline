@@ -60,7 +60,7 @@ export function stepStorm(storm: StormState, rainStrength: number, dt: number, r
     storm.thunderIn -= dt;
     if (storm.thunderIn <= 0) {
       storm.thunderIn = -1;
-      thunder = rainStrength > 0.15;
+      thunder = true;
     }
   }
 

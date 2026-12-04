@@ -60,7 +60,7 @@ export function createTrafficControl(storage: Storage | null, onPick?: () => voi
     button.textContent = trafficDensityLabel(option);
     button.addEventListener('click', () => {
       button.blur();
-      commit(option);
+      if (option !== density) commit(option);
       onPick?.();
     });
     buttons.push({ value: option, button });
