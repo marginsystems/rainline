@@ -140,7 +140,7 @@ export class ChaseCamera {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
-  update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number): void {
+  update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number, altitude = 0): void {
     this.seconds += dt;
     if (this.mode === 'chase') this.chase(car, x, z, yaw, dt);
     else this.orbit(x, z, yaw);
@@ -156,10 +156,10 @@ export class ChaseCamera {
     const t = this.seconds;
     camera.position.set(
       this.shown.position.x + Math.sin(t * 61) * shake,
-      this.shown.position.y + Math.sin(t * 47 + 1.3) * shake,
+      this.shown.position.y + altitude + Math.sin(t * 47 + 1.3) * shake,
       this.shown.position.z + Math.sin(t * 53 + 2.1) * shake,
     );
-    camera.lookAt(this.shown.target);
+    camera.lookAt(this.shown.target.x, this.shown.target.y + altitude, this.shown.target.z);
     const targetBank = this.mode === 'chase' && this.view !== 'hood' ? clamp(-car.slip * CHASE.driftBankPerSlip, -CHASE.maxDriftBank, CHASE.maxDriftBank) : 0;
     this.bank = damp(this.bank, targetBank, CHASE.bankDampRate, dt);
     camera.rotateZ(this.bank + Math.sin(t * 39) * shake * 0.06);

@@ -1,0 +1,337 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FLAT_TERRAIN } from '../../../sim/body.ts';
+import type { Track } from '../../../sim/track.ts';
+import { MALIBU } from '../../../sim/world/malibu.ts';
+import { ROADS, roadSample, type Road } from '../../../sim/world/roads.ts';
+import { buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
+import { createNightSky } from '../../render/night-sky.ts';
+import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
+import type { Stage } from '../../render/stage.ts';
+import { buildStreetLamps, type LampSpot } from '../coast/lamps.ts';
+import { seededRandom } from '../random.ts';
+import { createRoadSurface, ROAD } from '../road-material.ts';
+import { buildSkyline, stack, type SkylinePlan } from '../skyline.ts';
+import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { bannerTexture, radialGlowTexture } from '../textures.ts';
+import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
+import type { Venue, VenueInfo } from '../venue.ts';
+
+export const OPEN_WORLD_LOOK = {
+  rainColour: [0.5, 0.58, 0.75],
+  roadLift: { highway: 0, canyon: 0.002, street: 0.004, pier: 0.006 },
+  laneMetres: 3.6,
+  shoulderMetres: 7,
+  lineLift: 0.012,
+  lineWidth: 0.16,
+  lineInset: 0.35,
+  dashMetres: 6,
+  sidewalkMetres: 4,
+  sidewalkLift: 0.008,
+  sidewalkTint: 0x8c8f93,
+  grassTint: 0x3c4636,
+  grassSize: 5200,
+  grassTileMetres: 6,
+  sandColour: 0x8a7a5e,
+  sandTileMetres: 5,
+  sandStepMetres: 8,
+  sandBeyondShore: 70,
+  sandDepth: 1.4,
+  seaColour: 0x1a2229,
+  seaRoughness: 0.3,
+  seaLevel: -0.32,
+  seaSize: 9000,
+  pierTint: 0x6b5643,
+  pilingEveryMetres: 12,
+  pilingDepth: 6,
+  pilingMetres: 0.5,
+  moundSegments: 28,
+  moundTint: 0x40493a,
+  treesPerMound: 60,
+  parkTrees: 26,
+  lampEveryMetres: 62,
+  canyonLampEveryMetres: 140,
+  lampBeyondRoad: 1.6,
+  rampTint: 0x9a9fa6,
+  garageSignSize: [12, 3],
+  garageSignGain: 2.2,
+  garageSignColour: [1, 0.72, 0.32],
+  garagePadColour: [0.9, 0.62, 0.2],
+  garagePadStrength: 0.5,
+  garagePadMetres: 22,
+  overlayLift: 0.01,
+} as const;
+
+interface Strip {
+  readonly lateral: number;
+  readonly y: number;
+  readonly u: number;
+}
+
+function roadStrip(road: Road, a: Strip, b: Strip, vScale: number, include: (s: number) => boolean = () => true): THREE.BufferGeometry {
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+  const count = road.samples.length + (road.closed ? 1 : 0);
+  for (let i = 0; i < count; i++) {
+    const sample = roadSample(road, i);
+    const s = i * road.spacing;
+    for (const edge of [a, b]) {
+      positions.push(sample.x + sample.nx * edge.lateral, edge.y, sample.z + sample.nz * edge.lateral);
+      uvs.push(edge.u, s * vScale);
+    }
+    if (i === count - 1 || !include(s)) continue;
+    const k = i * 2;
+    if (b.lateral >= a.lateral) indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    else indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+const roadTrack = (road: Road): Track => ({ samples: road.samples, length: road.length, spacing: road.spacing, halfWidth: road.halfWidth, kerbWidth: ROADS.kerbWidth, wallOffset: road.halfWidth + OPEN_WORLD_LOOK.sidewalkMetres });
+
+function buildRoads(world: World, stage: Stage): { group: THREE.Group; overlays: THREE.Object3D[]; road: ReturnType<typeof createRoadSurface> } {
+  const look = OPEN_WORLD_LOOK;
+  const group = new THREE.Group();
+  const overlays: THREE.Object3D[] = [];
+  const surface = createRoadSurface(stage.reflection, look.laneMetres, look.shoulderMetres);
+  const asphalt: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [], paint: THREE.BufferGeometry[] = [], walks: THREE.BufferGeometry[] = [];
+  for (const road of world.roads) {
+    const hw = road.halfWidth, y = look.roadLift[road.kind];
+    const body = roadStrip(road, { lateral: -hw, y, u: -hw / ROAD.tileMetres }, { lateral: hw, y, u: hw / ROAD.tileMetres }, 1 / ROAD.tileMetres);
+    (road.kind === 'pier' ? deck : asphalt).push(body);
+    if (road.kind === 'pier') continue;
+    const line = y + look.lineLift, inner = hw - look.lineInset - look.lineWidth;
+    for (const side of [1, -1]) paint.push(roadStrip(road, { lateral: side * inner, y: line, u: 0 }, { lateral: side * (inner + look.lineWidth), y: line, u: 1 }, 1));
+    paint.push(roadStrip(road, { lateral: -look.lineWidth / 2, y: line, u: 0 }, { lateral: look.lineWidth / 2, y: line, u: 1 }, 1, (s) => Math.floor(s / look.dashMetres) % 3 === 0));
+    if (road.kind === 'street') for (const side of [1, -1]) walks.push(roadStrip(road, { lateral: side * hw, y: look.sidewalkLift, u: 0 }, { lateral: side * (hw + look.sidewalkMetres), y: look.sidewalkLift, u: 1 }, 1 / 3));
+  }
+  const roads = new THREE.Mesh(mergeGeometries(asphalt), surface.material);
+  roads.receiveShadow = true;
+  roads.layers.set(UNREFLECTED_LAYER);
+  const lines = new THREE.Mesh(mergeGeometries(paint), new THREE.MeshStandardMaterial({ color: 0xb9bab4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  lines.receiveShadow = true;
+  overlays.push(lines);
+  const sidewalks = new THREE.Mesh(mergeGeometries(walks), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.sidewalkTint, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  sidewalks.receiveShadow = true;
+  const wood = new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('bark', 'diff'), true, 1, 1), normalMap: tiledTexture(surfaceUrl('bark', 'nor_gl'), false, 1, 1), color: look.pierTint, roughness: 0.9 });
+  const pierDeck = new THREE.Mesh(mergeGeometries(deck), wood);
+  pierDeck.receiveShadow = true;
+  group.add(roads, lines, sidewalks, pierDeck);
+  const pier = world.roads.find((road) => road.kind === 'pier');
+  if (pier) {
+    const pilings: THREE.BufferGeometry[] = [];
+    for (let s = 0; s < pier.length; s += look.pilingEveryMetres) {
+      const sample = roadSample(pier, Math.round(s / pier.spacing));
+      if (sample.z < shoreAt(world.map, sample.x) - 10) continue;
+      for (const side of [1, -1]) {
+        const lateral = side * (pier.halfWidth - 0.4);
+        pilings.push(new THREE.CylinderGeometry(look.pilingMetres / 2, look.pilingMetres / 2, look.pilingDepth, 10).translate(sample.x + sample.nx * lateral, -look.pilingDepth / 2, sample.z + sample.nz * lateral));
+      }
+    }
+    if (pilings.length > 0) {
+      const piling = new THREE.Mesh(mergeGeometries(pilings), wood);
+      piling.layers.set(UNREFLECTED_LAYER);
+      group.add(piling);
+    }
+  }
+  return { group, overlays, road: surface };
+}
+
+function buildGround(world: World): THREE.Group {
+  const look = OPEN_WORLD_LOOK;
+  const group = new THREE.Group();
+  const { minX, maxX } = world.map.bounds;
+  const grass = new THREE.Mesh(
+    new THREE.PlaneGeometry(look.grassSize, look.grassSize).rotateX(-Math.PI / 2).translate(0, -0.03, world.map.shoreZ - look.grassSize / 2 - 60),
+    new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres), normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres), color: look.grassTint, roughness: 1 }),
+  );
+  grass.receiveShadow = true;
+  grass.layers.set(UNREFLECTED_LAYER);
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+  const reach = 600;
+  let columns = 0;
+  for (let x = minX - reach; x <= maxX + reach; x += look.sandStepMetres) {
+    const from = Math.min(sandStartAt(world, Math.min(Math.max(x, minX), maxX)) - 4, shoreAt(world.map, x) - 12);
+    const shore = shoreAt(world.map, x);
+    const rows: readonly (readonly [number, number])[] = [[from, -0.015], [shore - 6, -0.04], [shore + 8, -0.6], [shore + look.sandBeyondShore, -look.sandDepth]];
+    for (const [z, y] of rows) {
+      positions.push(x, y, z);
+      uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
+    }
+    columns++;
+  }
+  for (let c = 0; c < columns - 1; c++) {
+    for (let r = 0; r < 3; r++) {
+      const i = c * 4 + r;
+      indices.push(i, i + 1, i + 4, i + 1, i + 5, i + 4);
+    }
+  }
+  const sandGeometry = new THREE.BufferGeometry();
+  sandGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  sandGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  sandGeometry.setIndex(indices);
+  sandGeometry.computeVertexNormals();
+  const sand = new THREE.Mesh(sandGeometry, new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 1, 1), color: look.sandColour, roughness: 1 }));
+  sand.receiveShadow = true;
+  sand.layers.set(UNREFLECTED_LAYER);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(look.seaSize, look.seaSize).rotateX(-Math.PI / 2).translate(0, look.seaLevel, world.map.shoreZ + look.seaSize / 2 - 20), new THREE.MeshStandardMaterial({ color: look.seaColour, roughness: look.seaRoughness }));
+  sea.layers.set(UNREFLECTED_LAYER);
+  group.add(grass, sand, sea);
+  return group;
+}
+
+function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D[]; update: Forest['update'] } {
+  const look = OPEN_WORLD_LOOK;
+  const random = seededRandom(world.map.seed + 3);
+  const group = new THREE.Group();
+  const pieces: THREE.BufferGeometry[] = [];
+  const spots: TreeSpot[] = [];
+  for (const mound of world.mounds) {
+    const dome = new THREE.SphereGeometry(1, look.moundSegments, look.moundSegments / 2, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.scale(mound.rx, mound.height, mound.rz).translate(mound.x, -0.5, mound.z);
+    pieces.push(dome);
+    for (let i = 0; i < look.treesPerMound; i++) {
+      const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * 0.92;
+      const u = Math.cos(angle) * r, v = Math.sin(angle) * r;
+      const height = mound.height * Math.sqrt(Math.max(0, 1 - r * r)) - 0.5;
+      spots.push({ x: mound.x + u * mound.rx, y: height - 0.4, z: mound.z + v * mound.rz, size: 0.8 + random() * 0.7 });
+    }
+  }
+  for (const [px, pz] of world.map.parks) {
+    for (let i = 0; i < look.parkTrees; i++) {
+      const x = px + (random() - 0.5) * 150, z = pz + (random() - 0.5) * 150;
+      if (world.ramps.some((ramp) => Math.hypot(ramp.x - x, ramp.z - z) < ramp.length * 1.4)) continue;
+      spots.push({ x, y: -0.3, z, size: 0.7 + random() * 0.5 });
+    }
+  }
+  const hills = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, 18, 18), normalMap: tiledTexture(surfaceUrl('rock', 'nor_gl'), false, 18, 18), color: look.moundTint, roughness: 1 }));
+  hills.receiveShadow = true;
+  hills.castShadow = true;
+  const forest = forestOf(spots, 61);
+  group.add(hills, forest.group);
+  return { group, foliage: forest.foliage, update: forest.update };
+}
+
+function buildBuildings(world: World): THREE.Group {
+  const random = seededRandom(world.map.seed + 7);
+  const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
+  for (const block of world.blocks) {
+    const width = block.maxX - block.minX, depth = block.maxZ - block.minZ;
+    const x = (block.minX + block.maxX) / 2, z = (block.minZ + block.maxZ) / 2;
+    if (block.kind === 'tower') plan.boxes.push(...stack(random, x, z, 0, block.height, width, depth));
+    else plan.boxes.push({ x, z, base: 0, width, depth, height: block.height, yaw: 0, seed: block.tone, crown: [0, 0, 0] });
+    if (block.kind === 'tower' && block.height > 120) plan.spires.push({ x, z, base: block.height, height: 14 + block.tone * 26 });
+  }
+  return buildSkyline(plan);
+}
+
+function wedge(width: number, length: number, height: number): THREE.BufferGeometry {
+  const w = width / 2, l = length / 2;
+  const p: readonly (readonly [number, number, number])[] = [[-w, 0, -l], [w, 0, -l], [w, 0, l], [-w, 0, l], [-w, height, l], [w, height, l]];
+  const faces: readonly (readonly number[])[] = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [3, 4, 5], [3, 5, 2], [0, 4, 3], [1, 2, 5]];
+  const positions: number[] = [];
+  for (const face of faces) for (const index of [...face].reverse()) positions.push(...(p[index] ?? [0, 0, 0]));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const uvs: number[] = [];
+  for (let i = 0; i < positions.length / 3; i++) uvs.push((positions[i * 3] ?? 0) / 2, (positions[i * 3 + 2] ?? 0) / 2);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function buildRamps(world: World): THREE.Group {
+  const group = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: OPEN_WORLD_LOOK.rampTint, roughness: 0.95 });
+  for (const ramp of world.ramps) {
+    const mesh = new THREE.Mesh(wedge(ramp.width, ramp.length, ramp.height), material);
+    mesh.position.set(ramp.x, 0, ramp.z);
+    mesh.rotation.y = ramp.yaw;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
+  const look = OPEN_WORLD_LOOK;
+  const group = new THREE.Group();
+  const overlays: THREE.Object3D[] = [];
+  const pad = new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: new THREE.Color().setRGB(look.garagePadColour[0] * look.garagePadStrength, look.garagePadColour[1] * look.garagePadStrength, look.garagePadColour[2] * look.garagePadStrength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  for (const garage of world.garages) {
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(look.garagePadMetres, look.garagePadMetres).rotateX(-Math.PI / 2), pad);
+    glow.position.set(garage.x, look.overlayLift, garage.z);
+    glow.layers.set(UNREFLECTED_LAYER);
+    overlays.push(glow);
+    const b = garage.building;
+    const facing = garage.yaw;
+    const front = { x: Math.sin(facing), z: Math.cos(facing) };
+    const halfDepth = Math.abs(front.x) * (b.maxX - b.minX) / 2 + Math.abs(front.z) * (b.maxZ - b.minZ) / 2;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(...look.garageSignSize), new THREE.MeshBasicMaterial({ map: bannerTexture('GARAGE'), color: new THREE.Color().setRGB(look.garageSignColour[0] * look.garageSignGain, look.garageSignColour[1] * look.garageSignGain, look.garageSignColour[2] * look.garageSignGain) }));
+    sign.position.set(cx + front.x * (halfDepth + 0.2), b.height - 1.2, cz + front.z * (halfDepth + 0.2));
+    sign.rotation.y = facing;
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.4), new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.6, roughness: 0.4 }));
+    door.position.set(cx + front.x * (halfDepth + 0.05), 2.2, cz + front.z * (halfDepth + 0.05));
+    door.rotation.y = facing;
+    group.add(glow, sign, door);
+  }
+  return { group, overlays };
+}
+
+function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
+  const look = OPEN_WORLD_LOOK;
+  const group = new THREE.Group();
+  const overlays: THREE.Object3D[] = [];
+  for (const road of world.roads) {
+    if (road.kind === 'pier') continue;
+    const every = road.kind === 'canyon' ? look.canyonLampEveryMetres : look.lampEveryMetres;
+    const spots: LampSpot[] = [];
+    let side = 1;
+    for (let s = every / 2; s < road.length - 4; s += every) {
+      spots.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
+      side = -side;
+    }
+    if (spots.length === 0) continue;
+    const lamps = buildStreetLamps(roadTrack(road), spots);
+    group.add(lamps.group);
+    overlays.push(...lamps.overlays);
+  }
+  return { group, overlays };
+}
+
+export interface OpenWorldVenue {
+  readonly venue: Venue;
+  readonly world: World;
+}
+
+export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVenue {
+  const world = buildWorld(MALIBU);
+  const sky = createNightSky(stage.scene, stage.renderer);
+  const roads = buildRoads(world, stage);
+  const hills = buildHills(world);
+  const garages = buildGarages(world);
+  const lamps = buildLamps(world);
+  const group = new THREE.Group();
+  group.add(buildGround(world), roads.group, hills.group, buildBuildings(world), buildRamps(world), garages.group, lamps.group);
+  const venue: Venue = {
+    info,
+    track: world.loopTrack,
+    sky,
+    road: roads.road,
+    group,
+    overlays: [...roads.overlays, ...hills.foliage, ...garages.overlays, ...lamps.overlays],
+    rainColour: OPEN_WORLD_LOOK.rainColour,
+    terrain: FLAT_TERRAIN,
+    update(view) {
+      hills.update(view.x, view.z, view.treeDetailMetres);
+      return 0;
+    },
+  };
+  return { venue, world };
+}

@@ -132,7 +132,7 @@ void main(){
   #include <fog_fragment>
 }`;
 
-function stack(random: Random, x: number, z: number, yaw: number, height: number, width: number, depth: number): TowerBox[] {
+export function stack(random: Random, x: number, z: number, yaw: number, height: number, width: number, depth: number): TowerBox[] {
   const seed = random();
   const crown = SKYLINE.crownColours[Math.floor(random() * SKYLINE.crownColours.length)] ?? SKYLINE.crownColours[0];
   const dark: readonly [number, number, number] = [0, 0, 0];

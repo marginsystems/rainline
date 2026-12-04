@@ -71,15 +71,18 @@ export class VehicleProbe {
     const previousFace = renderer.getActiveCubeFace();
     const previousMip = renderer.getActiveMipmapLevel();
     const shadowUpdate = renderer.shadowMap.needsUpdate;
+    const shadows = renderer.shadowMap.enabled;
     const mirrorStrength = mirror.value;
     try {
       renderer.shadowMap.needsUpdate = false;
+      renderer.shadowMap.enabled = false;
       mirror.value = 0;
       renderer.setRenderTarget(this.target, this.face);
       renderer.clear();
       renderer.render(this.scene, camera);
     } finally {
       mirror.value = mirrorStrength;
+      renderer.shadowMap.enabled = shadows;
       renderer.shadowMap.needsUpdate = shadowUpdate;
       renderer.setRenderTarget(previous, previousFace, previousMip);
     }

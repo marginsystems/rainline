@@ -1,0 +1,375 @@
+import { clamp } from '../math.ts';
+import type { Track } from '../track.ts';
+import type { GarageSpec, MoundSpec, RampSpec, WorldMap } from './malibu.ts';
+import { buildRoad, indexRoads, nearestRoad, onAnyRoad, roadAsTrack, roadIndexAt, roadSample, type Road, type RoadHit, type RoadIndex } from './roads.ts';
+
+export type BlockKind = 'tower' | 'office' | 'shop' | 'house' | 'warehouse' | 'garage';
+
+export interface Block {
+  readonly kind: BlockKind;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly height: number;
+  readonly tone: number;
+}
+
+export interface Garage {
+  readonly id: string;
+  readonly name: string;
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly exitX: number;
+  readonly exitZ: number;
+  readonly exitYaw: number;
+  readonly building: Block;
+}
+
+export type Surface = 'road' | 'sand' | 'grass' | 'water';
+
+export interface World {
+  readonly map: WorldMap;
+  readonly roads: readonly Road[];
+  readonly index: RoadIndex;
+  readonly loop: Road;
+  readonly loopTrack: Track;
+  readonly blocks: readonly Block[];
+  readonly garages: readonly Garage[];
+  readonly ramps: readonly RampSpec[];
+  readonly mounds: readonly MoundSpec[];
+  readonly blockCells: ReadonlyMap<number, readonly number[]>;
+  readonly beachLine: readonly number[];
+  readonly beachFromX: number;
+}
+
+export const WORLD = {
+  streetSetback: 15,
+  highwaySetback: 17,
+  alley: 7,
+  lotsPerSide: 2,
+  lotFill: [0.62, 0.9],
+  towerHeights: [55, 150],
+  officeHeights: [22, 48],
+  shopHeights: [7, 16],
+  houseHeights: [6, 10],
+  warehouseHeights: [9, 15],
+  coreRadius: 330,
+  beachHouseRow: [8, 26],
+  beachHouseWidth: [16, 26],
+  beachHouseGap: [8, 18],
+  warehouseSize: [40, 80],
+  warehouseGap: 22,
+  roadClearance: 3,
+  garageSize: [16, 8, 18],
+  garageBack: 9,
+  garagePadRadius: 9,
+  garageClearance: 30,
+  parkClearance: 95,
+  cellMetres: 40,
+  beachStepMetres: 4,
+  sandBeyondRoad: 1.5,
+  waterDepth: 0.55,
+} as const;
+
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const between = (random: () => number, range: readonly [number, number]): number => range[0] + (range[1] - range[0]) * random();
+
+export function shoreAt(map: WorldMap, x: number): number {
+  return map.shoreZ + map.shoreWave[0] * Math.sin(x / map.shoreWave[1]);
+}
+
+function roadById(roads: readonly Road[], id: string): Road {
+  const road = roads.find((candidate) => candidate.id === id);
+  if (!road) throw new Error(`no road ${id}`);
+  return road;
+}
+
+const overlaps = (a: Block, b: { minX: number; maxX: number; minZ: number; maxZ: number }, margin: number): boolean =>
+  a.minX - margin < b.maxX && a.maxX + margin > b.minX && a.minZ - margin < b.maxZ && a.maxZ + margin > b.minZ;
+
+function touchesRoad(index: RoadIndex, block: Block): boolean {
+  const step = 4;
+  for (let x = block.minX; x <= block.maxX + step - 0.01; x += step) {
+    for (let z = block.minZ; z <= block.maxZ + step - 0.01; z += step) {
+      const px = Math.min(x, block.maxX), pz = Math.min(z, block.maxZ);
+      const hit = nearestRoad(index, px, pz, 16);
+      if (hit && hit.distance < hit.road.halfWidth + WORLD.roadClearance) return true;
+    }
+  }
+  return false;
+}
+
+function placeGarage(roads: readonly Road[], spec: GarageSpec): Garage {
+  const road = roadById(roads, spec.road);
+  const sample = roadSample(road, roadIndexAt(road, spec.at));
+  const out = road.halfWidth + WORLD.garagePadRadius;
+  const x = sample.x + sample.nx * spec.side * out, z = sample.z + sample.nz * spec.side * out;
+  const [width, height, depth] = WORLD.garageSize;
+  const bx = x + sample.nx * spec.side * (WORLD.garageBack + depth / 2), bz = z + sample.nz * spec.side * (WORLD.garageBack + depth / 2);
+  const alongX = Math.abs(sample.nx) > Math.abs(sample.nz);
+  const halfX = alongX ? depth / 2 : width / 2, halfZ = alongX ? width / 2 : depth / 2;
+  return {
+    id: spec.id,
+    name: spec.name,
+    x,
+    z,
+    yaw: Math.atan2(-sample.nx * spec.side, -sample.nz * spec.side),
+    exitX: sample.x + sample.nx * spec.side * road.halfWidth * 0.45,
+    exitZ: sample.z + sample.nz * spec.side * road.halfWidth * 0.45,
+    exitYaw: Math.atan2(sample.tx, sample.tz),
+    building: { kind: 'garage', minX: bx - halfX, maxX: bx + halfX, minZ: bz - halfZ, maxZ: bz + halfZ, height, tone: 0.5 },
+  };
+}
+
+function downtownBlocks(map: WorldMap, random: () => number): Block[] {
+  const blocks: Block[] = [];
+  const xs = [...map.avenues].sort((a, b) => a - b);
+  const zEdges = [-640, ...[...map.streets].sort((a, b) => a - b), 520];
+  for (let i = 0; i < xs.length - 1; i++) {
+    for (let j = 0; j < zEdges.length - 1; j++) {
+      const x0 = xs[i], x1 = xs[i + 1], z0 = zEdges[j], z1 = zEdges[j + 1];
+      if (x0 === undefined || x1 === undefined || z0 === undefined || z1 === undefined) continue;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      if (map.parks.some(([px, pz]) => Math.abs(px - cx) < 1 && Math.abs(pz - cz) < 1)) continue;
+      const minX = x0 + WORLD.streetSetback, maxX = x1 - WORLD.streetSetback;
+      const minZ = z0 + (j === 0 ? WORLD.highwaySetback : WORLD.streetSetback), maxZ = z1 - (j === zEdges.length - 2 ? WORLD.highwaySetback : WORLD.streetSetback);
+      const lotW = (maxX - minX - WORLD.alley) / WORLD.lotsPerSide, lotD = (maxZ - minZ - WORLD.alley) / WORLD.lotsPerSide;
+      const fromCore = Math.hypot(cx, cz + 80);
+      const nearBeach = z1 >= 520;
+      for (let a = 0; a < WORLD.lotsPerSide; a++) {
+        for (let b = 0; b < WORLD.lotsPerSide; b++) {
+          const lx = minX + a * (lotW + WORLD.alley), lz = minZ + b * (lotD + WORLD.alley);
+          const w = lotW * between(random, WORLD.lotFill), d = lotD * between(random, WORLD.lotFill);
+          const ox = a === 0 ? 0 : lotW - w, oz = b === 0 ? 0 : lotD - d;
+          const core = fromCore < WORLD.coreRadius;
+          const kind: BlockKind = nearBeach ? 'shop' : core ? (random() < 0.65 ? 'tower' : 'office') : random() < 0.5 ? 'office' : 'shop';
+          const heights = kind === 'tower' ? WORLD.towerHeights : kind === 'office' ? WORLD.officeHeights : WORLD.shopHeights;
+          const height = between(random, heights) * (core ? 1 : 0.8);
+          blocks.push({ kind, minX: lx + ox, maxX: lx + ox + w, minZ: lz + oz, maxZ: lz + oz + d, height, tone: random() });
+        }
+      }
+    }
+  }
+  return blocks;
+}
+
+function beachHouses(map: WorldMap, loop: Road, random: () => number, fromX: number, toX: number): Block[] {
+  const blocks: Block[] = [];
+  let x = fromX;
+  while (x < toX) {
+    const width = between(random, WORLD.beachHouseWidth);
+    const centre = x + width / 2;
+    const roadZ = pchZ(loop, centre);
+    const minZ = roadZ + loop.halfWidth + WORLD.beachHouseRow[0], maxZ = roadZ + loop.halfWidth + WORLD.beachHouseRow[1] + random() * 6;
+    if (maxZ < shoreAt(map, centre) - 30) blocks.push({ kind: 'house', minX: x, maxX: x + width, minZ, maxZ, height: between(random, WORLD.houseHeights), tone: random() });
+    x += width + between(random, WORLD.beachHouseGap);
+  }
+  return blocks;
+}
+
+function harborBlocks(district: { minX: number; maxX: number; minZ: number; maxZ: number }, random: () => number): Block[] {
+  const blocks: Block[] = [];
+  for (let x = district.minX; x < district.maxX; ) {
+    const width = between(random, WORLD.warehouseSize);
+    for (let z = district.minZ; z < district.maxZ; ) {
+      const depth = between(random, WORLD.warehouseSize);
+      const tall = random() < 0.15;
+      blocks.push({ kind: tall ? 'office' : 'warehouse', minX: x, maxX: Math.min(x + width, district.maxX), minZ: z, maxZ: Math.min(z + depth, district.maxZ), height: between(random, tall ? WORLD.officeHeights : WORLD.warehouseHeights), tone: random() });
+      z += depth + WORLD.warehouseGap;
+    }
+    x += width + WORLD.warehouseGap;
+  }
+  return blocks;
+}
+
+function pchZ(loop: Road, x: number): number {
+  let best = Number.POSITIVE_INFINITY, z = 0;
+  for (const sample of loop.samples) {
+    if (sample.z < 300) continue;
+    const d = Math.abs(sample.x - x);
+    if (d < best) { best = d; z = sample.z; }
+  }
+  return z;
+}
+
+const blockCellKey = (cx: number, cz: number): number => (cx + 2048) * 4096 + (cz + 2048);
+
+function indexBlocks(blocks: readonly Block[]): Map<number, number[]> {
+  const cells = new Map<number, number[]>();
+  blocks.forEach((block, i) => {
+    for (let cx = Math.floor(block.minX / WORLD.cellMetres); cx <= Math.floor(block.maxX / WORLD.cellMetres); cx++) {
+      for (let cz = Math.floor(block.minZ / WORLD.cellMetres); cz <= Math.floor(block.maxZ / WORLD.cellMetres); cz++) {
+        const key = blockCellKey(cx, cz);
+        const list = cells.get(key) ?? [];
+        list.push(i);
+        cells.set(key, list);
+      }
+    }
+  });
+  return cells;
+}
+
+export function buildWorld(map: WorldMap): World {
+  const roads = map.roads.map(buildRoad);
+  const index = indexRoads(roads);
+  const loop = roadById(roads, map.loop);
+  const random = seeded(map.seed);
+  const garages = map.garages.map((spec) => placeGarage(roads, spec));
+  const clearings = [
+    ...garages.map((garage) => ({ minX: garage.x - WORLD.garageClearance, maxX: garage.x + WORLD.garageClearance, minZ: garage.z - WORLD.garageClearance, maxZ: garage.z + WORLD.garageClearance })),
+    ...map.ramps.map((ramp) => ({ minX: ramp.x - ramp.length, maxX: ramp.x + ramp.length, minZ: ramp.z - ramp.length, maxZ: ramp.z + ramp.length })),
+  ];
+  const candidates: Block[] = [];
+  for (const district of map.districts) {
+    if (district.kind === 'downtown') candidates.push(...downtownBlocks(map, random));
+    else if (district.kind === 'harbor') candidates.push(...harborBlocks(district, random));
+    else candidates.push(...beachHouses(map, loop, random, district.minX, district.maxX));
+  }
+  const blocks: Block[] = garages.map((garage) => garage.building);
+  for (const block of candidates) {
+    if (clearings.some((area) => overlaps(block, area, 0))) continue;
+    if (map.mounds.some((mound) => overlaps(block, { minX: mound.x - mound.rx, maxX: mound.x + mound.rx, minZ: mound.z - mound.rz, maxZ: mound.z + mound.rz }, 4))) continue;
+    if (touchesRoad(index, block)) continue;
+    blocks.push(block);
+  }
+  const beachFromX = map.bounds.minX;
+  const beachLine: number[] = [];
+  for (let x = beachFromX; x <= map.bounds.maxX; x += WORLD.beachStepMetres) beachLine.push(pchZ(loop, x) + loop.halfWidth + WORLD.sandBeyondRoad);
+  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, garages, ramps: map.ramps, mounds: map.mounds, blockCells: indexBlocks(blocks), beachLine, beachFromX };
+}
+
+export function sandStartAt(world: World, x: number): number {
+  const at = clamp(Math.round((x - world.beachFromX) / WORLD.beachStepMetres), 0, world.beachLine.length - 1);
+  return world.beachLine[at] ?? world.map.shoreZ;
+}
+
+export function surfaceAt(world: World, x: number, z: number): Surface {
+  if (onAnyRoad(world.index, x, z)) return 'road';
+  if (z > shoreAt(world.map, x)) return 'water';
+  if (z > sandStartAt(world, x)) return 'sand';
+  return 'grass';
+}
+
+export function rampHeight(ramp: RampSpec, x: number, z: number): number {
+  const fx = Math.sin(ramp.yaw), fz = Math.cos(ramp.yaw);
+  const dx = x - ramp.x, dz = z - ramp.z;
+  const along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+  if (Math.abs(across) > ramp.width / 2 || along < -ramp.length / 2 || along > ramp.length / 2) return 0;
+  return ramp.height * (along / ramp.length + 0.5);
+}
+
+export function groundHeight(world: World, x: number, z: number): number {
+  let height = 0;
+  for (const ramp of world.ramps) height = Math.max(height, rampHeight(ramp, x, z));
+  if (height > 0) return height;
+  if (z > shoreAt(world.map, x) && !onAnyRoad(world.index, x, z)) return -WORLD.waterDepth;
+  return 0;
+}
+
+export function blocksNear(world: World, x: number, z: number): readonly number[] {
+  return world.blockCells.get(blockCellKey(Math.floor(x / WORLD.cellMetres), Math.floor(z / WORLD.cellMetres))) ?? [];
+}
+
+export interface Push {
+  readonly x: number;
+  readonly z: number;
+  readonly nx: number;
+  readonly nz: number;
+  readonly depth: number;
+}
+
+export function pushOutOfBlocks(world: World, x: number, z: number, radius: number, bottom: number = 0): Push | null {
+  let best: Push | null = null;
+  const consider = (push: Push | null): void => {
+    if (push && (!best || push.depth > best.depth)) best = push;
+  };
+  const seen = new Set<number>();
+  for (const dx of [-radius, radius]) {
+    for (const dz of [-radius, radius]) {
+      for (const i of blocksNear(world, x + dx, z + dz)) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        const block = world.blocks[i];
+        if (block && block.height > bottom) consider(circleOutOfBox(block, x, z, radius));
+      }
+    }
+  }
+  for (const mound of world.mounds) {
+    const u = (x - mound.x) / mound.rx, v = (z - mound.z) / mound.rz;
+    if (mound.height * Math.sqrt(Math.max(0, 1 - u * u - v * v)) >= bottom) consider(circleOutOfMound(mound, x, z, radius));
+  }
+  consider(circleInsideBounds(world.map.bounds, x, z, radius));
+  return best;
+}
+
+export function circleOutOfBox(block: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number, radius: number): Push | null {
+  const cx = clamp(x, block.minX, block.maxX), cz = clamp(z, block.minZ, block.maxZ);
+  const dx = x - cx, dz = z - cz;
+  const d2 = dx * dx + dz * dz;
+  if (d2 > radius * radius) return null;
+  if (d2 > 1e-8) {
+    const d = Math.sqrt(d2);
+    return { x: (dx / d) * (radius - d), z: (dz / d) * (radius - d), nx: dx / d, nz: dz / d, depth: radius - d };
+  }
+  const exits = [
+    { depth: x - block.minX + radius, nx: -1, nz: 0 },
+    { depth: block.maxX - x + radius, nx: 1, nz: 0 },
+    { depth: z - block.minZ + radius, nx: 0, nz: -1 },
+    { depth: block.maxZ - z + radius, nx: 0, nz: 1 },
+  ].sort((a, b) => a.depth - b.depth);
+  const exit = exits[0];
+  if (!exit) return null;
+  return { x: exit.nx * exit.depth, z: exit.nz * exit.depth, nx: exit.nx, nz: exit.nz, depth: exit.depth };
+}
+
+function circleOutOfMound(mound: MoundSpec, x: number, z: number, radius: number): Push | null {
+  const ux = (x - mound.x) / (mound.rx + radius), uz = (z - mound.z) / (mound.rz + radius);
+  const r = Math.hypot(ux, uz);
+  if (r >= 1) return null;
+  if (r < 1e-6) return { x: mound.rx + radius, z: 0, nx: 1, nz: 0, depth: mound.rx + radius };
+  const ex = mound.x + (ux / r) * (mound.rx + radius), ez = mound.z + (uz / r) * (mound.rz + radius);
+  const gx = ux / (mound.rx + radius), gz = uz / (mound.rz + radius);
+  const g = Math.hypot(gx, gz) || 1;
+  const depth = Math.hypot(ex - x, ez - z);
+  return { x: ex - x, z: ez - z, nx: gx / g, nz: gz / g, depth };
+}
+
+function circleInsideBounds(bounds: WorldMap['bounds'], x: number, z: number, radius: number): Push | null {
+  const pushes: Push[] = [];
+  if (x - radius < bounds.minX) pushes.push({ x: bounds.minX - (x - radius), z: 0, nx: 1, nz: 0, depth: bounds.minX - (x - radius) });
+  if (x + radius > bounds.maxX) pushes.push({ x: bounds.maxX - (x + radius), z: 0, nx: -1, nz: 0, depth: x + radius - bounds.maxX });
+  if (z - radius < bounds.minZ) pushes.push({ x: 0, z: bounds.minZ - (z - radius), nx: 0, nz: 1, depth: bounds.minZ - (z - radius) });
+  if (z + radius > bounds.maxZ) pushes.push({ x: 0, z: bounds.maxZ - (z + radius), nx: 0, nz: -1, depth: z + radius - bounds.maxZ });
+  return pushes.sort((a, b) => b.depth - a.depth)[0] ?? null;
+}
+
+export function garageAt(world: World, x: number, z: number): Garage | null {
+  return world.garages.find((garage) => Math.hypot(garage.x - x, garage.z - z) < WORLD.garagePadRadius) ?? null;
+}
+
+export function nearestGarage(world: World, x: number, z: number): Garage {
+  let best = world.garages[0];
+  if (!best) throw new Error('the world has no garages');
+  for (const garage of world.garages) if (Math.hypot(garage.x - x, garage.z - z) < Math.hypot(best.x - x, best.z - z)) best = garage;
+  return best;
+}
+
+export function nearestRoadTo(world: World, x: number, z: number): RoadHit | null {
+  for (const reach of [40, 160, 600, 3000]) {
+    const hit = nearestRoad(world.index, x, z, reach);
+    if (hit) return hit;
+  }
+  return null;
+}

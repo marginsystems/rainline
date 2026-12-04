@@ -39,6 +39,8 @@ import { CarDamage } from './world/car-damage.ts';
 import { CAR_LOOK, CAR_PAINTS, loadCar, PAINT_STORAGE_KEY, paintById, type CarVisual } from './world/car-model.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
+import { buildOpenWorldVenue } from './world/open-world/venue.ts';
+import { createWorldMode, type WorldMode } from './open-world/world-mode.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
 import { between } from './world/random.ts';
 import { loadRider, type Rider } from './world/rider.ts';
@@ -82,6 +84,7 @@ const FX = {
   debrisPerImpactSpeed: 0.8,
   debrisSpeedShare: 0.5,
   impactContactHeight: 0.5,
+
 } as const;
 
 const readStorage = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
@@ -107,7 +110,8 @@ async function boot(): Promise<void> {
   const controls = createControls(window);
   element('#hud', HTMLDivElement).append(createTouchControls(controls, info.id === 'beaver'));
   const audio = createAudio();
-  const venue = info.id === 'city' ? buildCityVenue(info, stage) : buildCoastVenue(info, stage);
+  const openWorld = info.id === 'world' ? buildOpenWorldVenue(info, stage) : null;
+  const venue = openWorld?.venue ?? (info.id === 'city' ? buildCityVenue(info, stage) : buildCoastVenue(info, stage));
   const track = venue.track;
   const sky = venue.sky;
   let rider: Rider | null = null;
@@ -121,7 +125,7 @@ async function boot(): Promise<void> {
     hud.toast('Could not load the models. Reload to try again.', 'bad');
     return;
   }
-  const trafficLoading = info.traffic === 'none' ? null : loadTrafficView(info.id !== 'city').catch((error: unknown) => {
+  const trafficLoading = info.traffic === 'none' || openWorld !== null ? null : loadTrafficView(info.id !== 'city').catch((error: unknown) => {
     console.error(error);
     hud.toast('Could not load the traffic. Reload to try again.', 'bad');
     return null;
@@ -138,6 +142,17 @@ async function boot(): Promise<void> {
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
   const skids = new SkidMarks(carVisual.wheels.length);
   const debris = new Debris();
+  const roam: WorldMode | null = openWorld ? createWorldMode(openWorld.world, stage.scene, element('#hud', HTMLDivElement), (object) => stage.hideFromAo(object), initialPaint, {
+    toast: (text, tone) => hud.toast(text, tone),
+    play: (sound, volume) => audio.play(sound, volume),
+    shake: (amount) => camera.shake(amount),
+    points: (points) => { drift.total += points; hud.driftBanked(); },
+    storage: { read: readStorage, write: (key, value) => void writeStorage(key, value) },
+    repair: () => {
+      carVisual.damage.repair();
+      debris.clear();
+    },
+  }) : null;
   for (const object of [rain.object, smoke.object, sparks.object, skids.object]) object.layers.set(UNREFLECTED_LAYER);
   sparks.object.layers.enable(0);
   stage.scene.add(venue.group, carVisual.root, debris.object, rain.object, skids.object, smoke.object, sparks.object);
@@ -146,6 +161,7 @@ async function boot(): Promise<void> {
 
   const camera = new ChaseCamera();
   camera.confine = (position) => {
+    if (roam) return roam.confine(position);
     const location = locate(track, position.x, position.z, car.trackIndex);
     const over = Math.abs(location.lateral) - (track.wallOffset - CAMERA_WALL_MARGIN);
     if (over <= 0) return 0;
@@ -226,14 +242,14 @@ async function boot(): Promise<void> {
   let perfDue = 0;
   const sprayFrame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   const freshTraffic = (density: TrafficDensity = hud.traffic): Traffic | null => {
-    if (info.traffic === 'none') return null;
+    if (info.traffic === 'none' || roam) return null;
     const count = trafficCountFor(info.id, density);
     if (info.traffic === 'kicks') return createTraffic(car.distance, Math.random, count);
     return createTraffic(car.distance, Math.random, count, { twoWay: true, lanes: info.id === 'city' ? TRAFFIC.cityLanes : TRAFFIC.lanes });
   };
   let traffic = freshTraffic();
   let lapKicksFrom = 0;
-  hud.onTraffic((density) => { traffic = freshTraffic(density); lapKicksFrom = 0; if (info.traffic !== 'none') hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good'); });
+  hud.onTraffic((density) => { traffic = freshTraffic(density); lapKicksFrom = 0; if (info.traffic !== 'none' && !roam) hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good'); });
   hud.onTune((id) => hud.toast(`Handling  ${carTuneFor(id).name}`, 'good'));
   let bumpRest = 0;
   let captureKickDue = 0;
@@ -247,6 +263,7 @@ async function boot(): Promise<void> {
   function enterLobby(): void {
     mode = 'lobby';
     car = createCar(track);
+    roam?.spawn(car);
     race = createRace();
     drift = createDriftScore();
     traffic = freshTraffic();
@@ -285,7 +302,12 @@ async function boot(): Promise<void> {
     hud.setMode('leaving');
     window.setTimeout(() => window.location.assign(destination), springSeconds(UI_SPRINGS.smooth) * 1000);
   });
-  hud.onPaint((id) => { carVisual.setPaint?.(id); writeStorage(PAINT_STORAGE_KEY, id); audio.play('ui-hover', 0.65); });
+  hud.onPaint((id) => {
+    carVisual.setPaint?.(id);
+    roam?.setPaint(id);
+    writeStorage(PAINT_STORAGE_KEY, id);
+    audio.play('ui-hover', 0.65);
+  });
   hud.onHover(() => audio.play('ui-hover', 0.5));
   hud.setReady();
   void portalStarted.then(() => portal.ready());
@@ -358,7 +380,7 @@ async function boot(): Promise<void> {
   }
 
   function ram(wrecksOnly: boolean): Ram | null {
-    if (!traffic) return null;
+    if (!traffic || roam) return null;
     const hit = resolveCarTraffic(traffic, car, track, Boolean(rider), wrecksOnly);
     if (hit?.scraping && car.speed > 6) burst(sparks, car.x + hit.nx * 0.9, FX.impactContactHeight, car.z + hit.nz * 0.9, 2, 5, [3.2, 1.6, 0.4]);
     return hit;
@@ -403,9 +425,11 @@ async function boot(): Promise<void> {
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     const gearBefore = car.gear;
-    const rawDraft = traffic && !rider ? measureDraft(traffic.vehicles, car.distance, car.lateral, car.forwardSpeed) : 0;
+    const rawDraft = traffic && !rider && !roam ? measureDraft(traffic.vehicles, car.distance, car.lateral, car.forwardSpeed) : 0;
     draftLevel = damp(draftLevel, rawDraft, rawDraft > draftLevel ? DRAFT.riseRate : DRAFT.decayRate, STEP);
-    stepCar(car, input, track, STEP, { draft: draftLevel, tune: carTuneFor(hud.tune) });
+    if (roam) {
+      if (roam.step(car, input, STEP, carTuneFor(hud.tune))) previous = { x: car.x, z: car.z, yaw: car.yaw };
+    } else stepCar(car, input, track, STEP, { draft: draftLevel, tune: carTuneFor(hud.tune) });
     simulateTraffic();
 
     if (car.impact > FX.impactSoundFrom) crash();
@@ -450,7 +474,7 @@ async function boot(): Promise<void> {
       hud.toast('Drift lost', 'bad');
     }
 
-    const raceEvent = stepRace(race, car.distance, track.length, STEP);
+    const raceEvent = roam ? null : stepRace(race, car.distance, track.length, STEP);
     if (raceEvent?.kind === 'lap') {
       const kicked = traffic ? traffic.kicked : 0;
       arcade.lap(raceEvent.seconds, kicked - lapKicksFrom);
@@ -626,7 +650,8 @@ async function boot(): Promise<void> {
       hud.toast(rainTarget > 0.5 ? 'Rain' : 'Clearing up', 'good');
     }
     if (controls.consume('KeyR') && mode === 'racing') {
-      resetToTrack(car, track);
+      if (roam) roam.respawn(car);
+      else resetToTrack(car, track);
       wrongWaySeconds = 0;
       previous = { x: car.x, z: car.z, yaw: car.yaw };
     }
@@ -664,9 +689,10 @@ async function boot(): Promise<void> {
     const yaw = previous.yaw + wrapAngle(car.yaw - previous.yaw) * alpha;
 
     carVisual.place(x, z, yaw);
+    roam?.pose(carVisual.root, alpha);
     const beside = sampleAt(track, car.trackIndex);
     const towardWall = Math.sin(yaw) * beside.nx + Math.cos(yaw) * beside.nz;
-    const wallAhead = Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
+    const wallAhead = roam || Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
     carVisual.update(car, driving, wallAhead, dt);
     carVisual.damage.update(dt);
     if (traffic && trafficView) trafficView.update(traffic, track, alpha, seconds);
@@ -697,7 +723,7 @@ async function boot(): Promise<void> {
     if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);
     camera.lookBack(mode === 'racing' && (looking.back || (!rider && looking.backKey)));
     if (mode === 'racing' && car.boosting) camera.shake(dt * 0.9);
-    camera.update(stage.camera, car, x, z, yaw, dt);
+    camera.update(stage.camera, car, x, z, yaw, dt, carVisual.root.position.y);
     stage.camera.updateMatrixWorld();
     stage.setExhaustHeat(carVisual.root.matrixWorld, carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt);
     sky.update(stage.camera, seconds);
@@ -707,8 +733,9 @@ async function boot(): Promise<void> {
     stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), FX.aberration + rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0));
 
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
-    wrongWaySeconds = mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
+    wrongWaySeconds = !roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
 
+    roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving);
     hud.update({
       speedKmh: car.speed * METRES_PER_SECOND_TO_KMH,
       gear: car.gear,
@@ -744,6 +771,7 @@ async function boot(): Promise<void> {
       boosting: car.boosting,
       rain: liveRain * (1 - shelter),
       shelter,
+      pursuit: roam?.pursuit ?? 0,
     });
 
     if (observeFrame(governor, frameMs)) applyQuality();

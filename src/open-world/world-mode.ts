@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import { IDLE_INPUT, type CarInput, type CarState } from '../../sim/car.ts';
+import { createAir, placeCar, stepFreeCar, type Air } from '../../sim/world/drive.ts';
+import type { CarTune } from '../../sim/tuning.ts';
+import { buildGraph, findRoute, spotNear, type Route } from '../../sim/world/gps.ts';
+import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
+import { roadSample } from '../../sim/world/roads.ts';
+import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
+import type { ShotSound } from '../audio/sounds.ts';
+import { createNameTags, type NameTagView } from '../hud/name-tags.ts';
+import { createWorldHud, type GarageChoice, type MapDot } from '../hud/world-hud.ts';
+import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime.ts';
+import { CAR_PAINTS, paintById } from '../world/car-model.ts';
+import { loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
+
+export const WORLD_MODE = {
+  storageKey: 'rainline.garage',
+  garageEnterSpeed: 9,
+  garageCooldownSeconds: 3,
+  drownSeconds: 1.6,
+  routeEverySeconds: 0.75,
+  bigAirSeconds: 1.1,
+  bigAirPoints: 500,
+  copCapacity: 16,
+  friendCapacity: 32,
+  copModel: 'models/traffic/police.glb',
+  friendModel: 'models/car.glb',
+  respawnReach: 1,
+  cameraRadius: 0.7,
+  netWorld: 'malibu',
+  stateAngles: [3],
+  hitTrafficFrom: 4,
+  witnessRange: 90,
+} as const;
+
+export interface WorldModeHooks {
+  toast(text: string, tone: 'good' | 'best' | 'bad'): void;
+  play(sound: ShotSound, volume: number): void;
+  shake(amount: number): void;
+  points(points: number): void;
+  storage: { read(key: string): string | null; write(key: string, value: string): void };
+  repair(): void;
+}
+
+export interface WorldMode {
+  readonly air: Air;
+  readonly inGarage: boolean;
+  readonly pursuit: number;
+  spawn(car: CarState): void;
+  step(car: CarState, input: CarInput, dt: number, tune: CarTune): boolean;
+  respawn(car: CarState): void;
+  trafficHit(car: CarState, impact: number): void;
+  confine(position: THREE.Vector3): number;
+  pose(root: THREE.Object3D, alpha: number): void;
+  frame(car: CarState, x: number, z: number, yaw: number, dt: number, seconds: number, camera: THREE.Camera, input: CarInput): void;
+  setPaint(id: string): void;
+}
+
+type Destination = { readonly kind: 'garage'; readonly garage: Garage } | { readonly kind: 'place'; readonly id: string; readonly label: string; readonly x: number; readonly z: number };
+
+export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLElement, hideFromAo: (object: THREE.Object3D) => void, paint: string, hooks: WorldModeHooks): WorldMode {
+  const air = createAir();
+  const police = createPolice(world);
+  const graph = buildGraph(world);
+  const hud = createWorldHud(world);
+  hudRoot.dataset['world'] = 'on';
+  hudRoot.append(hud.element);
+  const nameTags = createNameTags();
+  hud.element.prepend(nameTags.element);
+  const random = Math.random;
+  const places: Destination[] = [
+    ...world.garages.map((garage): Destination => ({ kind: 'garage', garage })),
+    ...world.ramps.slice(0, 1).map((ramp): Destination => ({ kind: 'place', id: ramp.id, label: 'Beach ramp', x: ramp.x, z: ramp.z - 40 })),
+    { kind: 'place', id: 'pier', label: 'Malibu Pier', x: 700, z: 760 },
+    { kind: 'place', id: 'canyon', label: 'Latigo Canyon', x: -900, z: -10 },
+  ];
+  const placeId = (place: Destination): string => (place.kind === 'garage' ? place.garage.id : place.id);
+  const placeLabel = (place: Destination): string => (place.kind === 'garage' ? place.garage.name : place.label);
+  const placePoint = (place: Destination): { x: number; z: number } => (place.kind === 'garage' ? { x: place.garage.x, z: place.garage.z } : { x: place.x, z: place.z });
+  let destination: Destination | null = null;
+  let route: Route | null = null;
+  let routeIn = 0;
+  let garage: Garage | null = null;
+  let garageCooldown = 0;
+  let garageArmed = false;
+  let pendingAir = 0;
+  let currentPaint = paint;
+  let cops: FleetView | null = null;
+  let friends: FleetView | null = null;
+  let link: RealtimeLink | null = null;
+  let online = '';
+  let exitAsked = false;
+  let previousY = 0;
+
+  void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity).then((view) => {
+    cops = view;
+    scene.add(view.group);
+    for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
+  }).catch((error: unknown) => console.error(error));
+  void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity).then((view) => {
+    friends = view;
+    scene.add(view.group);
+    for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
+  }).catch((error: unknown) => console.error(error));
+
+  void findSession(window).then((session) => {
+    if (!session) return;
+    link = connectRealtime(window, WORLD_MODE.netWorld, { paint: currentPaint }, session);
+    const describe = (): void => {
+      if (!link) return;
+      const others = link.remotes.size;
+      online = link.status === 'online' ? `${others + 1} driver${others === 0 ? '' : 's'} online` : link.status === 'connecting' ? 'Connecting' : link.status === 'offline' ? 'Reconnecting' : link.status === 'elsewhere' ? 'Playing in another tab' : '';
+    };
+    link.onStatus(describe);
+    link.onJoin((remote) => { describe(); hooks.toast(`${remote.name} joined`, 'good'); });
+    link.onLeave((remote) => { describe(); hooks.toast(`${remote.name} left`, 'good'); });
+    link.onEvent((remote, event) => {
+      if (event['kind'] === 'wanted' && typeof event['level'] === 'number' && event['level'] >= 3) hooks.toast(`${remote.name} is wanted  ${'★'.repeat(Math.min(event['level'], POLICE.thresholds.length))}`, 'bad');
+    });
+    describe();
+  }).catch((error: unknown) => console.error(error));
+
+  const lastGarage = (): Garage => {
+    const id = hooks.storage.read(WORLD_MODE.storageKey);
+    return world.garages.find((candidate) => candidate.id === id) ?? world.garages[Math.floor(random() * world.garages.length)] ?? nearestGarage(world, 0, 0);
+  };
+
+  const putAtGarage = (car: CarState, at: Garage): void => {
+    placeCar(car, air, at.exitX, at.exitZ, at.exitYaw);
+    car.trackIndex = 0;
+    car.lateral = 1e6;
+    car.damage = 0;
+    garageCooldown = WORLD_MODE.garageCooldownSeconds;
+  };
+
+  const chooseDestination = (id: string): void => {
+    destination = places.find((place) => placeId(place) === id) ?? null;
+    routeIn = 0;
+    if (destination) hooks.toast(`GPS  ${placeLabel(destination)}`, 'good');
+  };
+
+  const enterGarage = (car: CarState, at: Garage): void => {
+    garage = at;
+    hooks.storage.write(WORLD_MODE.storageKey, at.id);
+    car.vx = 0;
+    car.vz = 0;
+    car.damage = 0;
+    car.impact = 0;
+    hooks.repair();
+    if (police.heat.level > 0) clearHeat(police, world, car);
+    garageArmed = false;
+    const choices: GarageChoice[] = places.filter((place) => !(place.kind === 'garage' && place.garage === at)).map((place) => ({ id: placeId(place), label: placeLabel(place) }));
+    hud.openGarage(at.name, choices, destination ? placeId(destination) : '');
+    hooks.play('ui-start', 0.6);
+  };
+
+  hud.onDestination(chooseDestination);
+
+  const handle = (event: PoliceEvent): void => {
+    switch (event.kind) {
+      case 'wanted':
+        hooks.play('countdown-beep', 0.7);
+        hooks.shake(0.25);
+        hud.flash(`WANTED  ${'★'.repeat(event.level)}`, 'wanted');
+        link?.event({ kind: 'wanted', level: event.level });
+        break;
+      case 'heat':
+        break;
+      case 'cop-hit':
+        hooks.play(event.impact > 9 ? 'impact-heavy' : 'impact', 0.7);
+        break;
+      case 'cop-wrecked':
+        hooks.points(1000);
+        hooks.toast('COP WRECKED  +1,000', 'best');
+        break;
+      case 'escaped':
+        hooks.play('best-lap', 0.8);
+        hud.flash('LOST THEM', 'clear');
+        hooks.points(250 * Math.max(1, event.level));
+        link?.event({ kind: 'wanted', level: 0 });
+        break;
+      case 'busted':
+        hooks.play('drift-fail', 0.8);
+        hud.flash('BUSTED', 'busted');
+        link?.event({ kind: 'wanted', level: 0 });
+        break;
+    }
+  };
+
+  const mode: WorldMode = {
+    air,
+    get inGarage() { return garage !== null; },
+    get pursuit() { return police.heat.level / POLICE.thresholds.length; },
+    spawn(car) {
+      const at = garage ?? lastGarage();
+      garage = null;
+      hud.closeGarage();
+      putAtGarage(car, at);
+      previousY = 0;
+      pendingAir = 0;
+    },
+    step(car, input, dt, tune) {
+      garageCooldown = Math.max(0, garageCooldown - dt);
+      previousY = air.y;
+      if (garage) {
+        car.vx = 0;
+        car.vz = 0;
+        stepFreeCar(car, air, IDLE_INPUT, world, dt, tune);
+        return false;
+      }
+      const wasAirborne = air.airborne;
+      stepFreeCar(car, air, input, world, dt, tune);
+      if (wasAirborne) pendingAir = air.airSeconds;
+      if (!air.airborne && pendingAir > 0) {
+        if (pendingAir > WORLD_MODE.bigAirSeconds) {
+          const points = Math.round(WORLD_MODE.bigAirPoints * pendingAir);
+          hooks.points(points);
+          hooks.toast(`BIG AIR  ${pendingAir.toFixed(1)} s  +${points.toLocaleString('en-US')}`, 'best');
+          const seen = copWitnesses(police, car.x, car.z, WORLD_MODE.witnessRange);
+          const jumped = reportCrime(police, 'jump', seen);
+          if (jumped) handle(jumped);
+        }
+        pendingAir = 0;
+      }
+      for (const event of stepPolice(police, world, car, dt, random)) handle(event);
+      let respawned = false;
+      if (air.waterSeconds > WORLD_MODE.drownSeconds) {
+        hooks.play('splash', 0.9);
+        hooks.toast('Splash', 'bad');
+        mode.respawn(car);
+        respawned = true;
+      }
+      const pad = garageCooldown <= 0 && !air.airborne && car.speed < WORLD_MODE.garageEnterSpeed ? garageAt(world, car.x, car.z) : null;
+      if (pad) enterGarage(car, pad);
+      return respawned;
+    },
+    respawn(car) {
+      if (garage) return;
+      const hit = nearestRoadTo(world, car.x, car.z);
+      if (!hit) return;
+      const sample = roadSample(hit.road, hit.index);
+      const lane = -hit.road.halfWidth * 0.45;
+      placeCar(car, air, sample.x + sample.nx * lane, sample.z + sample.nz * lane, Math.atan2(sample.tx, sample.tz));
+      car.lateral = 1e6;
+      pendingAir = 0;
+      previousY = air.y;
+    },
+    trafficHit(car, impact) {
+      if (impact < WORLD_MODE.hitTrafficFrom) return;
+      const event = reportCrime(police, 'hit-traffic', copWitnesses(police, car.x, car.z, WORLD_MODE.witnessRange));
+      if (event) handle(event);
+    },
+    confine(position) {
+      const push = pushOutOfBlocks(world, position.x, position.z, WORLD_MODE.cameraRadius);
+      if (!push) return 0;
+      position.x += push.x;
+      position.z += push.z;
+      return push.depth;
+    },
+    pose(root, alpha) {
+      root.rotation.order = 'YXZ';
+      root.position.y = previousY + (air.y - previousY) * alpha;
+      root.rotation.x = air.pitch;
+    },
+    frame(car, x, z, yaw, dt, seconds, camera, input) {
+      if (garage) {
+        if (input.throttle <= 0.5) garageArmed = true;
+        if (exitAsked || (garageArmed && input.throttle > 0.5 && garageCooldown <= 0)) mode.spawn(car);
+      }
+      exitAsked = false;
+      routeIn -= dt;
+      if (routeIn <= 0) {
+        routeIn = WORLD_MODE.routeEverySeconds;
+        const target = destination ? placePoint(destination) : null;
+        const start = spotNear(world, x, z), goal = target ? spotNear(world, target.x, target.z) : null;
+        route = start && goal ? findRoute(graph, start, goal) : null;
+        if (destination && target && Math.hypot(target.x - x, target.z - z) < 30) {
+          hooks.toast(`Arrived  ${placeLabel(destination)}`, 'good');
+          destination = null;
+          route = null;
+        }
+      }
+      const dots: MapDot[] = police.cops.filter((cop) => cop.mode !== 'wrecked').map((cop) => ({ x: cop.x, z: cop.z, kind: 'cop', flash: cop.mode === 'chase' }));
+      const now = performance.now();
+      const friendCars: FleetCar[] = [];
+      const tagViews: NameTagView[] = [];
+      if (link) {
+        link.send([car.x, car.z, air.y, car.yaw, car.speed, car.steer, (input.brake > 0.1 ? 1 : 0) + (car.boosting ? 2 : 0), police.heat.level, air.pitch], now);
+        for (const remote of link.remotes.values()) {
+          if (friendCars.length >= WORLD_MODE.friendCapacity) break;
+          const state = link.stateOf(remote, now, new Set(WORLD_MODE.stateAngles));
+          if (!state) continue;
+          const [rx, rz, ry = 0, ryaw = 0, , , , wanted = 0, rpitch = 0] = state;
+          if (rx === undefined || rz === undefined) continue;
+          if (rx < world.map.bounds.minX || rx > world.map.bounds.maxX || rz < world.map.bounds.minZ || rz > world.map.bounds.maxZ) continue;
+          const remotePaint = typeof remote.profile['paint'] === 'string' ? paintById(remote.profile['paint']).colour : CAR_PAINTS[0]?.colour ?? 0xffffff;
+          friendCars.push({ x: rx, y: ry, z: rz, yaw: ryaw, pitch: rpitch, paint: remotePaint, strobe: false, dim: false });
+          dots.push({ x: rx, z: rz, kind: 'friend', flash: wanted > 0 });
+          tagViews.push({ id: remote.id, name: remote.name, x: rx, y: ry, z: rz, wanted: wanted > 0 });
+        }
+      }
+      cops?.update(police.cops.map((cop): FleetCar => ({ x: cop.x, y: 0, z: cop.z, yaw: cop.yaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked' })), seconds, camera);
+      friends?.update(friendCars, seconds, camera);
+      nameTags.update(tagViews, camera, dt);
+      const road = nearestRoadTo(world, x, z);
+      const onRoad = road && road.distance < road.road.halfWidth + 3 ? road.road.name : air.surface === 'sand' ? 'Zuma Beach' : air.surface === 'water' ? 'Pacific Ocean' : 'Malibu';
+      const pad = garage ? null : world.garages.find((candidate) => Math.hypot(candidate.x - x, candidate.z - z) < 40) ?? null;
+      hud.update({
+        x, z, yaw,
+        wanted: police.heat.level,
+        evade: evadeShare(police),
+        bust: bustShare(police),
+        route: route?.points ?? null,
+        destination: destination ? placeLabel(destination) : '',
+        metres: route ? route.metres : null,
+        road: onRoad,
+        dots,
+        online,
+        garagePrompt: garage ? 'Throttle to drive out' : pad ? `${pad.name}  ·  pull onto the light` : null,
+      }, dt);
+    },
+    setPaint(id) {
+      currentPaint = id;
+      link?.setProfile({ paint: id });
+    },
+  };
+  hud.onDriveOut(() => {
+    exitAsked = true;
+  });
+  return mode;
+}

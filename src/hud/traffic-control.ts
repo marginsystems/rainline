@@ -14,6 +14,7 @@ const LABELS: Record<TrafficDensity, string> = {
 };
 
 const COUNTS: Record<VenueId, Record<TrafficDensity, number>> = {
+  world: { off: 0, low: 14, medium: 26, high: 38 },
   coast: { off: 0, low: 10, medium: 22, high: 36 },
   city: { off: 0, low: 6, medium: 12, high: 22 },
   beaver: { off: 0, low: 16, medium: 30, high: 38 },

@@ -6,7 +6,17 @@ import { CAR_TUNES, type CarTune } from './tuning.ts';
 export interface StepCarOptions {
   readonly draft?: number;
   readonly tune?: CarTune;
+  readonly roughDrag?: number;
 }
+
+export interface CarDrive {
+  readonly boosting: boolean;
+  readonly steerCurve: number;
+  readonly traction: number;
+  readonly draft: number;
+}
+
+export const COASTING: CarDrive = { boosting: false, steerCurve: 0, traction: 1, draft: 0 };
 
 export interface CarInput {
   readonly throttle: number;
@@ -310,7 +320,7 @@ function collideWithWalls(car: CarState, track: Track, dt: number): void {
   }
 }
 
-export function stepCar(car: CarState, input: CarInput, track: Track, dt: number, options: StepCarOptions = {}): void {
+export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: number, options: StepCarOptions = {}): CarDrive {
   const tune = options.tune ?? CAR_TUNES.street;
   const draft = clamp(options.draft ?? 0, 0, 1);
   const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
@@ -318,7 +328,6 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   let forward = car.vx * fx + car.vz * fz;
   let lateral = car.vx * lx + car.vz * lz;
   const speed = Math.hypot(forward, lateral);
-  const offRoad = Math.abs(car.lateral) > track.halfWidth + track.kerbWidth;
 
   const steerIn = lerp(CAR.steerInRate, CAR.steerHighSpeedRate, smoothstep(CAR.steerSpeedLow, CAR.steerSpeedHigh, speed));
   car.steer = damp(car.steer, input.steer, Math.abs(input.steer) > Math.abs(car.steer) ? steerIn : CAR.steerOutRate, dt);
@@ -360,7 +369,7 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
     forward *= scale;
     lateral *= scale;
   }
-  const dragScale = Math.exp(-(CAR.drag + (offRoad ? CAR.offRoadDrag : 0)) * dt);
+  const dragScale = Math.exp(-(CAR.drag + (offRoad ? options.roughDrag ?? CAR.offRoadDrag : 0)) * dt);
   forward *= dragScale;
   lateral *= dragScale;
 
@@ -385,8 +394,11 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
 
   car.x += car.vx * dt;
   car.z += car.vz * dt;
+  return { boosting, steerCurve, traction, draft };
+}
 
-  const location = locate(track, car.x, car.z, car.trackIndex);
+export function followTrack(car: CarState, track: Track, hint: number | null): void {
+  const location = locate(track, car.x, car.z, hint);
   let advanced = location.progress - car.progress;
   if (advanced > track.length / 2) advanced -= track.length;
   if (advanced < -track.length / 2) advanced += track.length;
@@ -394,7 +406,10 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   car.trackIndex = location.index;
   car.lateral = location.lateral;
   car.progress = location.progress;
-  collideWithWalls(car, track, dt);
+}
+
+export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, drive: CarDrive, dt: number): void {
+  const { boosting, steerCurve, traction, draft } = drive;
 
   car.speed = Math.hypot(car.vx, car.vz);
   car.forwardSpeed = car.vx * Math.sin(car.yaw) + car.vz * Math.cos(car.yaw);
@@ -447,4 +462,12 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const driftWheel = clamp(car.slip * CAR.wheelDriftSlipShare + steerCurve * CAR.maxSteerAngle * CAR.wheelDriftSteerShare, -CAR.maxSteerAngle, CAR.maxSteerAngle);
   const wheelTarget = lerp(steerWheel, driftWheel, slideBias);
   car.wheelAngle = damp(car.wheelAngle, wheelTarget, CAR.wheelVisualRate, dt);
+}
+
+export function stepCar(car: CarState, input: CarInput, track: Track, dt: number, options: StepCarOptions = {}): void {
+  const offRoad = Math.abs(car.lateral) > track.halfWidth + track.kerbWidth;
+  const drive = driveCar(car, input, offRoad, dt, options);
+  followTrack(car, track, car.trackIndex);
+  collideWithWalls(car, track, dt);
+  finishCarStep(car, input, offRoad, drive, dt);
 }
