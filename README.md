@@ -2,6 +2,8 @@
 
 An arcade drifting game in the browser, on Three.js and TypeScript. Two tracks in the rain, one car, and a score for every slide.
 
+If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
+
 **Play it:** https://rainline.openwebarcade.com
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0 or made for the game; see [ASSETS.md](ASSETS.md).
