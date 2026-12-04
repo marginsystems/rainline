@@ -444,21 +444,22 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const sideBrush = wasDriving && Math.abs(hit.normal.x) >= TRAFFIC.scrapeSideNormalMin && closing < TRAFFIC.scrapeToWreckImpact;
 
     if (sideBrush) {
-      scraping = true;
       rammerBody.position.x += hit.normal.x * hit.depth * (1 - share);
       rammerBody.position.z += hit.normal.z * hit.depth * (1 - share);
       vehicle.lateral -= hit.normal.x * hit.depth * share;
-      vehicle.latVel -= hit.normal.x * Math.max(closing, TRAFFIC.scrapeShove) * share * 0.85;
-      vehicle.steerYaw = clamp(vehicle.steerYaw - hit.normal.x * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
+      vehicle.distance -= hit.normal.z * hit.depth * share;
       if (closing > 0) {
+        scraping = true;
+        vehicle.latVel -= hit.normal.x * Math.max(closing, TRAFFIC.scrapeShove) * share * 0.85;
+        vehicle.steerYaw = clamp(vehicle.steerYaw - hit.normal.x * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
         rammerBody.velocity.x += hit.normal.x * closing * (1.15 - share * 0.65);
         rammerBody.velocity.z += hit.normal.z * closing * (1.15 - share * 0.65);
+        rammerBody.velocity.z *= 1 - TRAFFIC.scrapeFriction;
+        const leverZ = hit.point.z - rammerBody.position.z;
+        yawKick += clamp(-leverZ * hit.normal.x * Math.max(closing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
       }
-      rammerBody.velocity.z *= 1 - TRAFFIC.scrapeFriction;
       hold(vehicle);
-      const leverZ = hit.point.z - rammerBody.position.z;
-      yawKick += clamp(-leverZ * hit.normal.x * Math.max(closing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
-      const effectiveImpact = Math.max(0.5, closing);
+      const effectiveImpact = closing > 0 ? Math.max(0.5, closing) : 0;
       if (effectiveImpact > bestImpact) {
         bestImpact = effectiveImpact;
         bestVehicle = vehicle;
