@@ -273,7 +273,7 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
       const rolling = car.forwardSpeed / wheelRadius;
       const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
       for (const wheel of wheels) {
-        if (wheel.front) wheel.pivot.rotation.y = car.wheelAngle;
+        if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
       }
