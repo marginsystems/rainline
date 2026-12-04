@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score';
+export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score' | 'radio' | 'skip';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
@@ -35,6 +35,15 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
   ],
   score: [
     { tag: 'path', attrs: { d: 'M12 3.5l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8L12 3.5z' } },
+  ],
+  radio: [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2', fill: 'currentColor', stroke: 'none' } },
+    { tag: 'path', attrs: { d: 'M8.2 15.8a5.4 5.4 0 0 1 0-7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6' } },
+    { tag: 'path', attrs: { d: 'M5.2 18.8a9.6 9.6 0 0 1 0-13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6' } },
+  ],
+  skip: [
+    { tag: 'path', attrs: { d: 'M6 6.5l8 5.5-8 5.5V6.5z', fill: 'currentColor', stroke: 'none' } },
+    { tag: 'path', attrs: { d: 'M17.5 6.5v11' } },
   ],
 };
 

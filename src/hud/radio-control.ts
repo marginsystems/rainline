@@ -1,3 +1,4 @@
+import { createHudIcon } from './icons.ts';
 import { createSwapText } from './swap-text.ts';
 
 export interface RadioControl {
@@ -7,11 +8,12 @@ export interface RadioControl {
   onNext(handler: () => void): void;
 }
 
-function button(className: string, text: string, title: string): HTMLButtonElement {
+function button(className: string, title: string, content: string | SVGSVGElement): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.className = className;
-  element.textContent = text;
+  if (typeof content === 'string') element.textContent = content;
+  else element.append(content);
   element.title = title;
   element.setAttribute('aria-label', title);
   return element;
@@ -23,14 +25,18 @@ export function createRadioControl(): RadioControl {
 
   const meta = document.createElement('div');
   meta.className = 'radio-meta';
+  const head = document.createElement('div');
+  head.className = 'radio-head';
+  const signal = createHudIcon('radio', 'hud-icon radio-icon');
   const station = createSwapText('radio-station', '');
+  head.append(signal, station.element);
   const track = createSwapText('radio-track', '');
-  meta.append(station.element, track.element);
+  meta.append(head, track.element);
 
   const actions = document.createElement('div');
   actions.className = 'radio-actions';
-  const tuneButton = button('radio-btn', 'FM', 'Next station (Q)');
-  const nextButton = button('radio-btn', '››', 'Next track (E)');
+  const tuneButton = button('radio-btn', 'Next station (Q)', 'FM');
+  const nextButton = button('radio-btn radio-skip', 'Next track (E)', createHudIcon('skip', 'hud-icon radio-skip-icon'));
   actions.append(tuneButton, nextButton);
 
   element.append(meta, actions);

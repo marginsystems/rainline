@@ -21,6 +21,18 @@ export const MIX = {
   openRadioHz: 18000,
   tunnelResonanceHz: 260,
   tunnelResonanceDb: 5.5,
+  nitroPresenceDb: 3.2,
+  nitroBaseRate: 0.9,
+  nitroSpeedRate: 0.35,
+  heavyRainStart: 0.55,
+  heavyRainShare: 0.55,
+  tunnelWindKeep: 0.45,
+  speedRef: 70,
+  skidSpeedRef: 14,
+  gravelSpeedRef: 20,
+  scrapeSpeedRef: 15,
+  shotMinGap: 0.08,
+  filterSmoothing: 0.18,
   smoothing: 0.06,
 } as const;
 
@@ -271,37 +283,40 @@ export function createAudio(): GameAudio {
     frame(frame) {
       if (!rig || !loaded) return;
       const available = LOOP_SOUNDS.filter((name) => loops.has(name));
-      const speed01 = clamp01(frame.speed / 70);
+      const speed01 = clamp01(frame.speed / MIX.speedRef);
+      const shelter = clamp01(frame.shelter ?? 0);
       const engineVolume = frame.racing ? MIX.engine * (0.35 + 0.45 * frame.throttle + 0.2 * frame.rpm) : MIX.engine * MIX.lobbyEngine;
       const mix = engineMix(frame.racing ? frame.rpm : 0.2, available);
       for (const layer of LOOP_SOUNDS.filter((name) => name.startsWith('engine'))) {
         const part = mix.find((entry) => entry.name === layer);
         setLoop(layer, part ? part.volume * engineVolume : 0, part ? part.rate : 1);
       }
-      const sliding = frame.racing && frame.drifting && frame.onRoad ? clamp01((Math.abs(frame.slip) - 0.1) * 2.2) * clamp01(frame.speed / 14) : 0;
+      const sliding = frame.racing && frame.drifting && frame.onRoad ? clamp01((Math.abs(frame.slip) - 0.1) * 2.2) * clamp01(frame.speed / MIX.skidSpeedRef) : 0;
       const deep = clamp01((Math.abs(frame.slip) - 0.45) * 3) * (loops.has('skid-loop-2') ? 1 : 0);
       setLoop('skid-loop', MIX.skid * sliding * (1 - deep * 0.7), 0.9 + speed01 * 0.3);
       setLoop('skid-loop-2', MIX.skid * sliding * deep, 0.9 + speed01 * 0.25);
+      const heavyRain = clamp01((frame.rain - MIX.heavyRainStart) / (1 - MIX.heavyRainStart));
       setLoop('rain-loop', MIX.rain * frame.rain);
-      setLoop('rain-heavy-loop', MIX.rain * 0.5 * frame.rain);
-      setLoop('wind-loop', MIX.wind * speed01 * speed01, 0.8 + speed01 * 0.5);
+      setLoop('rain-heavy-loop', MIX.rain * MIX.heavyRainShare * heavyRain);
+      const windShelter = 1 - shelter * (1 - MIX.tunnelWindKeep);
+      setLoop('wind-loop', MIX.wind * speed01 * speed01 * windShelter, 0.8 + speed01 * 0.5);
       setLoop('road-wet-loop', frame.onRoad ? MIX.road * speed01 * frame.rain : 0, 0.8 + speed01 * 0.5);
-      setLoop('gravel-loop', !frame.onRoad ? MIX.gravel * clamp01(frame.speed / 20) : 0, 0.8 + speed01 * 0.6);
-      setLoop('scrape-loop', frame.wallContact ? MIX.scrape * clamp01(frame.speed / 15) : 0, 0.8 + speed01 * 0.5);
-      setLoop('nitro-loop', frame.boosting ? MIX.nitro : 0);
+      setLoop('gravel-loop', !frame.onRoad ? MIX.gravel * clamp01(frame.speed / MIX.gravelSpeedRef) : 0, 0.8 + speed01 * 0.6);
+      setLoop('scrape-loop', frame.wallContact ? MIX.scrape * clamp01(frame.speed / MIX.scrapeSpeedRef) : 0, 0.8 + speed01 * 0.5);
+      setLoop('nitro-loop', frame.boosting ? MIX.nitro : 0, MIX.nitroBaseRate + speed01 * MIX.nitroSpeedRate);
       const pursuit = clamp01(frame.pursuit ?? 0);
       setLoop('police-siren-loop', pursuit > 0.01 ? MIX.siren * pursuit : 0, 0.94 + pursuit * 0.14);
-      const shelter = clamp01(frame.shelter ?? 0);
       const now = rig.context.currentTime;
       const targetRadioHz = MIX.openRadioHz + (MIX.tunnelRadioHz - MIX.openRadioHz) * shelter;
-      rig.radioFilter.frequency.setTargetAtTime(targetRadioHz, now, 0.18);
-      rig.engineTone.gain.setTargetAtTime(MIX.tunnelResonanceDb * shelter, now, 0.18);
+      const targetEngineDb = MIX.tunnelResonanceDb * shelter + (frame.boosting ? MIX.nitroPresenceDb : 0);
+      rig.radioFilter.frequency.setTargetAtTime(targetRadioHz, now, MIX.filterSmoothing);
+      rig.engineTone.gain.setTargetAtTime(targetEngineDb, now, MIX.filterSmoothing);
     },
     play(name, shotVolume = 1, rate = 1) {
       const buffer = buffers.get(name);
       if (!rig || !buffer) return;
       const now = rig.context.currentTime;
-      if (now - (lastPlayed.get(name) ?? -1) < 0.08) return;
+      if (now - (lastPlayed.get(name) ?? -1) < MIX.shotMinGap) return;
       lastPlayed.set(name, now);
       const source = rig.context.createBufferSource();
       source.buffer = buffer;

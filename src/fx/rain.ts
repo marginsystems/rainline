@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { damp } from '../../sim/math.ts';
 
 export const RAIN = {
   drops: 9000,
@@ -6,6 +7,13 @@ export const RAIN = {
   fall: [-3.5, -17, 1.5],
   streakSeconds: 0.028,
   opacity: 0.26,
+  velocityStreakShare: 0.45,
+  maxCameraSpeed: 65,
+  teleportMetres: 18,
+  minDeltaSeconds: 1e-4,
+  maxDeltaSeconds: 0.25,
+  velocityDampRate: 8,
+  visibleThreshold: 0.01,
 } as const;
 
 export interface Rain {
@@ -30,6 +38,8 @@ export function createRain(colour: readonly [number, number, number]): Rain {
   const uniforms = {
     uTime: { value: 0 },
     uCamera: { value: new THREE.Vector3() },
+    uVelocity: { value: new THREE.Vector3() },
+    uVelocityShare: { value: RAIN.velocityStreakShare },
     uBox: { value: new THREE.Vector3(...RAIN.box) },
     uFall: { value: new THREE.Vector3(...RAIN.fall) },
     uStreak: { value: RAIN.streakSeconds },
@@ -41,14 +51,15 @@ export function createRain(colour: readonly [number, number, number]): Rain {
     transparent: true,
     depthWrite: false,
     vertexShader: `attribute float aEnd; attribute float aSeed;
-uniform float uTime; uniform vec3 uCamera; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak;
+uniform float uTime; uniform vec3 uCamera; uniform vec3 uVelocity; uniform float uVelocityShare; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak;
 varying float vAlpha;
 void main(){
   vec3 fall = uFall * (0.7 + 0.6 * aSeed);
   vec3 drop = position * uBox + fall * uTime;
   drop.x += sin(uTime * 0.41 + position.z * 3.0) * 0.65;
   vec3 world = uCamera + mod(drop - uCamera + uBox * 0.5, uBox) - uBox * 0.5;
-  world -= fall * uStreak * mix(0.55, 1.4, aSeed) * aEnd;
+  vec3 streak = fall - uVelocity * uVelocityShare;
+  world -= streak * uStreak * mix(0.55, 1.4, aSeed) * aEnd;
   float reach = distance(world, uCamera);
   vAlpha = (1.0 - aEnd * 0.84) * mix(0.45, 1.0, aSeed) * smoothstep(0.6, 2.7, reach) * (1.0 - smoothstep(17.0, uBox.x * 0.5, reach));
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
@@ -58,13 +69,37 @@ void main(){ gl_FragColor = vec4(uColour, vAlpha * uOpacity); }`,
   });
   const object = new THREE.LineSegments(geometry, material);
   object.frustumCulled = false;
+  const current = new THREE.Vector3();
+  const previous = new THREE.Vector3();
+  let lastSeconds = Number.NaN;
   return {
     object,
     update(camera, seconds, strength) {
+      current.setFromMatrixPosition(camera.matrixWorld);
+      const dt = seconds - lastSeconds;
+      if (Number.isFinite(dt) && dt > RAIN.minDeltaSeconds && dt < RAIN.maxDeltaSeconds) {
+        const dx = current.x - previous.x, dy = current.y - previous.y, dz = current.z - previous.z;
+        const jump = Math.hypot(dx, dy, dz);
+        if (jump <= RAIN.teleportMetres) {
+          const speed = jump / dt;
+          const cap = speed > RAIN.maxCameraSpeed ? RAIN.maxCameraSpeed / speed : 1;
+          uniforms.uVelocity.value.set(
+            damp(uniforms.uVelocity.value.x, (dx / dt) * cap, RAIN.velocityDampRate, dt),
+            damp(uniforms.uVelocity.value.y, (dy / dt) * cap, RAIN.velocityDampRate, dt),
+            damp(uniforms.uVelocity.value.z, (dz / dt) * cap, RAIN.velocityDampRate, dt),
+          );
+        } else {
+          uniforms.uVelocity.value.set(0, 0, 0);
+        }
+      } else {
+        uniforms.uVelocity.value.set(0, 0, 0);
+      }
+      previous.copy(current);
+      lastSeconds = seconds;
       uniforms.uTime.value = seconds;
-      uniforms.uCamera.value.setFromMatrixPosition(camera.matrixWorld);
+      uniforms.uCamera.value.copy(current);
       uniforms.uOpacity.value = RAIN.opacity * strength;
-      object.visible = strength > 0.01;
+      object.visible = strength > RAIN.visibleThreshold;
     },
   };
 }

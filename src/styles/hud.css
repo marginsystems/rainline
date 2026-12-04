@@ -426,11 +426,13 @@ html, body {
   position: absolute;
   top: 10vh;
   left: 50%;
-  padding: 8px 16px;
-  border-radius: var(--radius);
-  background: var(--glass);
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 90, 74, 0.45);
+  background: linear-gradient(160deg, rgba(36, 10, 12, 0.86), rgba(14, 6, 10, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 24px rgba(255, 90, 74, 0.24);
   color: var(--red);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
   font-style: italic;
   letter-spacing: 0.16em;
@@ -448,24 +450,28 @@ html, body {
   display: flex;
   align-items: center;
   gap: 14px;
-  min-width: 210px;
+  min-width: 224px;
   padding: 10px 12px 10px 14px;
 }
 
 .hud[data-mode='racing'] .radio, .hud[data-mode='countdown'] .radio { pointer-events: auto; }
-.radio.off .radio-station { color: var(--dim); }
-.radio-meta { display: grid; gap: 2px; min-width: 124px; }
+.radio.off .radio-station, .radio.off .radio-icon { color: var(--dim); filter: none; }
+.radio-meta { display: grid; gap: 3px; min-width: 132px; }
+.radio-head { display: inline-flex; align-items: center; gap: 6px; }
+.radio-icon { width: 13px; height: 13px; color: var(--cyan); filter: drop-shadow(0 0 6px rgba(98, 228, 255, 0.45)); transition: color var(--spring-snappy-ms) var(--spring-snappy), filter var(--spring-snappy-ms) var(--spring-snappy); }
 .radio-station { font-size: 10.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
 .radio-track { font-size: 15px; font-weight: 800; font-style: italic; letter-spacing: 0.03em; color: var(--ink); min-height: 1.2em; }
 .radio-actions { display: flex; gap: 6px; }
 
 .radio-btn {
+  display: inline-grid;
+  place-items: center;
   height: 28px;
   min-width: 34px;
   padding: 0 8px;
-  border: 0;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
   color: var(--ink);
   font: inherit;
   font-size: 11px;
@@ -475,6 +481,8 @@ html, body {
   outline: none;
   transition: transform var(--spring-bouncy-ms) var(--spring-bouncy), background-color var(--spring-smooth-ms) var(--spring-smooth), opacity var(--spring-smooth-ms) var(--spring-smooth);
 }
+
+.radio-skip-icon { width: 13px; height: 13px; }
 
 .radio-btn:hover { background: rgba(255, 255, 255, 0.18); transform: scale(1.06); }
 .radio-btn:active { transform: scale(0.92); }

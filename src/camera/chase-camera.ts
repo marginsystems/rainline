@@ -17,13 +17,22 @@ export const CHASE = {
   hoodLookAhead: 18,
   hoodLookHeight: 0.92,
   hoodFov: 68,
+  hoodFovMinSpeed: 10,
+  hoodFovMaxSpeed: 72,
+  hoodFovSpeedShare: 0.6,
+  hoodFovDampRate: 5,
   yawRate: 5.8,
-  lowSpeedYawRate: 4.2,
+  lowSpeedYawRate: 3.8,
+  crawlYawRate: 2.3,
+  crawlMaxSpeed: 6,
+  reverseSpeedThreshold: -0.5,
+  velocityYawMinSpeed: 4,
   velocityBlend: 0.64,
   velocityBlendMinSpeed: 10,
   velocityBlendFullSpeed: 24,
   distanceMinSpeed: 12,
   distanceFullSpeed: 48,
+  distanceDampRate: 4.5,
   accelDistanceGain: 0.018,
   accelDistanceMin: -0.2,
   accelDistanceMax: 0.34,
@@ -31,11 +40,20 @@ export const CHASE = {
   accelDistanceFullSpeed: 30,
   driftBankPerSlip: 0.055,
   maxDriftBank: 0.042,
+  bankDampRate: 6,
+  driftLookOffset: 1.15,
+  driftLookMinSpeed: 10,
+  driftLookRate: 5.5,
+  freeLookNeutralYaw: 0.05,
   fov: 60,
   fovAtSpeed: 17,
+  fovMinSpeed: 14,
+  fovMaxSpeed: 78,
+  fovDampRate: 4.5,
   boostFov: 7.5,
   boostDistance: 0.95,
   speedShakeFrom: 46,
+  speedShakeTopSpeed: 68,
   speedShakeMax: 0.022,
   shakeDecay: 2.4,
   shakeMetres: 0.3,
@@ -46,6 +64,7 @@ export const CHASE = {
   orbitOffsetMetres: 2.0,
   confinedLiftPerMetre: 0.7,
   confinedLiftMax: 3,
+  liftDampRate: 5,
   blendSeconds: 0.85,
 } as const;
 
@@ -80,6 +99,8 @@ export class ChaseCamera {
   private readonly shown = createPose();
   confine: ((position: THREE.Vector3) => number) | null = null;
   private lift = 0;
+  private driftLookX = 0;
+  private driftLookZ = 0;
   private readonly look = createFreeLook();
   private lookingBack = false;
 
@@ -110,6 +131,8 @@ export class ChaseCamera {
       this.distance = CHASE.distance + (this.view === 'far' ? CHASE.farExtraDistance : 0);
       this.fov = CHASE.fov;
       this.bank = 0;
+      this.driftLookX = 0;
+      this.driftLookZ = 0;
     }
   }
 
@@ -128,7 +151,7 @@ export class ChaseCamera {
     this.shown.fov = lerp(this.from.fov, this.wanted.fov, mix);
 
     this.trauma = Math.max(0, this.trauma - CHASE.shakeDecay * dt);
-    const speedRumble = this.mode === 'chase' ? smoothstep(CHASE.speedShakeFrom, 68, car.speed) * CHASE.speedShakeMax : 0;
+    const speedRumble = this.mode === 'chase' ? smoothstep(CHASE.speedShakeFrom, CHASE.speedShakeTopSpeed, car.speed) * CHASE.speedShakeMax : 0;
     const shake = this.trauma * this.trauma * CHASE.shakeMetres + speedRumble;
     const t = this.seconds;
     camera.position.set(
@@ -138,7 +161,7 @@ export class ChaseCamera {
     );
     camera.lookAt(this.shown.target);
     const targetBank = this.mode === 'chase' && this.view !== 'hood' ? clamp(-car.slip * CHASE.driftBankPerSlip, -CHASE.maxDriftBank, CHASE.maxDriftBank) : 0;
-    this.bank = damp(this.bank, targetBank, 6, dt);
+    this.bank = damp(this.bank, targetBank, CHASE.bankDampRate, dt);
     camera.rotateZ(this.bank + Math.sin(t * 39) * shake * 0.06);
     if (Math.abs(camera.fov - this.shown.fov) > 0.01) {
       camera.fov = this.shown.fov;
@@ -151,35 +174,45 @@ export class ChaseCamera {
       const lookYaw = yaw + (this.lookingBack ? Math.PI : 0);
       const sin = Math.sin(lookYaw), cos = Math.cos(lookYaw);
       const carSin = Math.sin(yaw), carCos = Math.cos(yaw);
-      const wantedFov = CHASE.hoodFov + CHASE.fovAtSpeed * 0.6 * smoothstep(10, 72, car.speed) + (car.boosting ? CHASE.boostFov : 0);
-      this.fov = damp(this.fov, wantedFov, 5, dt);
+      const wantedFov = CHASE.hoodFov + CHASE.fovAtSpeed * CHASE.hoodFovSpeedShare * smoothstep(CHASE.hoodFovMinSpeed, CHASE.hoodFovMaxSpeed, car.speed) + (car.boosting ? CHASE.boostFov : 0);
+      this.fov = damp(this.fov, wantedFov, CHASE.hoodFovDampRate, dt);
       this.wanted.position.set(x + carSin * CHASE.hoodForward, CHASE.hoodHeight, z + carCos * CHASE.hoodForward);
       this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight, z + cos * CHASE.hoodLookAhead);
       this.wanted.fov = this.fov;
       return;
     }
-    const velocityYaw = car.speed > 4 && car.forwardSpeed > 0 ? Math.atan2(car.vx, car.vz) : yaw;
+    const reversing = car.forwardSpeed < CHASE.reverseSpeedThreshold;
+    const velocityYaw = car.speed > CHASE.velocityYawMinSpeed && !reversing ? Math.atan2(car.vx, car.vz) : yaw;
     const speedBlend = smoothstep(CHASE.velocityBlendMinSpeed, CHASE.velocityBlendFullSpeed, car.speed);
+    const crawlBlend = smoothstep(0, CHASE.crawlMaxSpeed, car.speed);
     const target = yaw + wrapAngle(velocityYaw - yaw) * speedBlend * CHASE.velocityBlend;
-    const followRate = lerp(CHASE.lowSpeedYawRate, CHASE.yawRate, speedBlend);
+    const followRate = reversing ? CHASE.crawlYawRate : lerp(CHASE.crawlYawRate, lerp(CHASE.lowSpeedYawRate, CHASE.yawRate, speedBlend), crawlBlend);
     this.yaw = dampAngle(this.yaw, target, followRate, dt);
     const extraDist = this.view === 'far' ? CHASE.farExtraDistance : 0;
     const extraHeight = this.view === 'far' ? CHASE.farExtraHeight : 0;
     const accelPull = clamp(car.longAccel * CHASE.accelDistanceGain, CHASE.accelDistanceMin, CHASE.accelDistanceMax) * smoothstep(CHASE.accelDistanceMinSpeed, CHASE.accelDistanceFullSpeed, car.speed);
     const speedStretch = car.speed * CHASE.distancePerSpeed * smoothstep(CHASE.distanceMinSpeed, CHASE.distanceFullSpeed, car.speed);
     const wantedDistance = CHASE.distance + extraDist + speedStretch + accelPull + (car.boosting ? CHASE.boostDistance : 0);
-    this.distance = damp(this.distance, wantedDistance, 4.5, dt);
-    const wantedFov = CHASE.fov + CHASE.fovAtSpeed * smoothstep(14, 78, car.speed) + (car.boosting ? CHASE.boostFov : 0);
-    this.fov = damp(this.fov, wantedFov, 4.5, dt);
+    this.distance = damp(this.distance, wantedDistance, CHASE.distanceDampRate, dt);
+    const wantedFov = CHASE.fov + CHASE.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + (car.boosting ? CHASE.boostFov : 0);
+    this.fov = damp(this.fov, wantedFov, CHASE.fovDampRate, dt);
     stepFreeLook(this.look, this.lookingBack, car.speed, dt);
     const viewYaw = this.yaw + freeLookYaw(this.look);
     const sin = Math.sin(viewYaw), cos = Math.cos(viewYaw);
     const reach = this.distance * Math.cos(this.look.pitch);
     this.wanted.position.set(x - sin * reach, CHASE.height + extraHeight + car.speed * CHASE.heightPerSpeed + this.distance * Math.sin(this.look.pitch), z - cos * reach);
     const pushed = this.confine ? this.confine(this.wanted.position) : 0;
-    this.lift = damp(this.lift, Math.min(CHASE.confinedLiftMax, pushed * CHASE.confinedLiftPerMetre), 5, dt);
+    this.lift = damp(this.lift, Math.min(CHASE.confinedLiftMax, pushed * CHASE.confinedLiftPerMetre), CHASE.liftDampRate, dt);
     this.wanted.position.y += this.lift;
-    this.wanted.target.set(x + sin * CHASE.lookAhead, CHASE.lookHeight, z + cos * CHASE.lookAhead);
+    let wantDriftX = 0, wantDriftZ = 0;
+    if (car.drifting && car.speed > CHASE.driftLookMinSpeed && !this.lookingBack && Math.abs(this.look.yaw) < CHASE.freeLookNeutralYaw) {
+      const driftWeight = clamp(Math.abs(car.slip), 0, 1) * CHASE.driftLookOffset;
+      wantDriftX = (car.vx / car.speed - sin) * driftWeight;
+      wantDriftZ = (car.vz / car.speed - cos) * driftWeight;
+    }
+    this.driftLookX = damp(this.driftLookX, wantDriftX, CHASE.driftLookRate, dt);
+    this.driftLookZ = damp(this.driftLookZ, wantDriftZ, CHASE.driftLookRate, dt);
+    this.wanted.target.set(x + sin * CHASE.lookAhead + this.driftLookX, CHASE.lookHeight, z + cos * CHASE.lookAhead + this.driftLookZ);
     this.wanted.fov = this.fov;
   }
 
