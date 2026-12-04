@@ -286,6 +286,7 @@ async function boot(): Promise<void> {
     race = createRace();
     drift = createDriftScore();
     traffic = freshTraffic();
+    draftLevel = 0;
     lapKicksFrom = 0;
     if (crowd) resetCrowd(crowd, car.distance, Math.random);
     previous = { x: car.x, z: car.z, yaw: car.yaw };
@@ -519,13 +520,13 @@ async function boot(): Promise<void> {
     }
   }
 
-  function emit(dt: number, input: CarInput): void {
+  function emit(dt: number, input: CarInput, rain: number): void {
     const sliding = car.drifting && car.speed > 4 ? clamp((Math.abs(car.slip) - 0.1) * 2.2, 0, 1) : 0;
     const spinning = car.wheelSpin > 0.4 ? 0.6 : 0;
     const smokeRate = car.onRoad ? Math.max(sliding, spinning) * FX.tyreSmokePerSecond : 0;
     const dirtRate = !car.onRoad ? clamp(car.speed / 20, 0, 1) * FX.dirtPerSecond : 0;
     smokeDebt += (smokeRate + dirtRate) * dt;
-    sprayDebt += (car.onRoad ? smoothstep(12, 45, car.speed) * FX.sprayPerSecond * rainStrength : 0) * dt;
+    sprayDebt += (car.onRoad ? smoothstep(12, 45, car.speed) * FX.sprayPerSecond * rain : 0) * dt;
     const rear = carVisual.wheels.filter((wheel) => wheel.rear);
     carVisual.wheels.forEach((wheel, i) => {
       carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
@@ -579,8 +580,8 @@ async function boot(): Promise<void> {
         life: 0.5 + Math.random() * 0.5, startSize: 0.22, endSize: 1 + Math.random() * 0.7, colour: FX.exhaustColour, alpha: FX.exhaustAlpha,
       });
     }
-    if (traffic && rainStrength > 0.25) {
-      trafficSprayDebt += TRAFFIC_SPRAY_PER_SECOND * rainStrength * dt;
+    if (traffic && rain > 0.25) {
+      trafficSprayDebt += TRAFFIC_SPRAY_PER_SECOND * rain * dt;
       while (trafficSprayDebt >= 1) {
         trafficSprayDebt -= 1;
         const vehicle = traffic.vehicles[Math.floor(Math.random() * traffic.vehicles.length)];
@@ -705,18 +706,17 @@ async function boot(): Promise<void> {
     if (traffic && trafficView) trafficView.update(traffic, track, alpha, seconds);
     if (cast?.group.visible && crowd) cast.update(track, crowd, alpha, dt);
     carVisual.root.updateMatrixWorld(true);
-    emit(dt, driving);
-    smoke.update(dt);
-    sparks.update(dt);
-    confetti.update(dt);
-    debris.update(dt);
-    pops?.update(dt, stage.camera.position);
-
     rainStrength = damp(rainStrength, rainTarget, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
     const liveRain = clamp(rainStrength * weather.rainScale, 0, 1.15);
     venue.road.wetness.value = lerp(DRY_WETNESS, 1, clamp(liveRain, 0, 1));
     if (weather.thunder) audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.38 + Math.random() * 0.3);
+    emit(dt, driving, liveRain);
+    smoke.update(dt);
+    sparks.update(dt);
+    confetti.update(dt);
+    debris.update(dt);
+    pops?.update(dt, stage.camera.position);
 
     sky.follow(x, z);
     const drawn = stage.drawnSize();
