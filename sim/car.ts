@@ -1,5 +1,12 @@
+import { DRAFT } from './drafting.ts';
 import { clamp, damp, lerp, mod, wrapAngle } from './math.ts';
 import { locate, sampleAt, type Track } from './track.ts';
+import { CAR_TUNES, type CarTune } from './tuning.ts';
+
+export interface StepCarOptions {
+  readonly draft?: number;
+  readonly tune?: CarTune;
+}
 
 export interface CarInput {
   readonly throttle: number;
@@ -172,13 +179,13 @@ function rpmFor(forwardSpeed: number, gear: number): number {
   return clamp(0.28 + 0.72 * (Math.abs(forwardSpeed) - low) / (high - low), 0.2, 1);
 }
 
-function driveAcceleration(input: CarInput, forwardSpeed: number, boosting: boolean, thrust: number, dt: number): number {
+function driveAcceleration(input: CarInput, forwardSpeed: number, boosting: boolean, thrust: number, draft: number, accelScale: number, dt: number): number {
   let next = forwardSpeed;
   if (input.throttle > 0) {
     if (next < -0.5) next = Math.min(0, next + CAR.brakeDecel * input.throttle * dt);
     else {
-      const top = boosting ? CAR.boostTopSpeed : CAR.topSpeed;
-      const pull = CAR.engineAccel + (boosting ? CAR.boostAccel : 0);
+      const top = (boosting ? CAR.boostTopSpeed : CAR.topSpeed) + draft * DRAFT.topSpeedBonus;
+      const pull = (CAR.engineAccel * accelScale * (1 + draft * DRAFT.accelBonus)) + (boosting ? CAR.boostAccel : 0);
       next += input.throttle * pull * thrust * Math.max(0, 1 - (Math.max(next, 0) / top) ** 2) * dt;
     }
   }
@@ -229,7 +236,9 @@ function collideWithWalls(car: CarState, track: Track, dt: number): void {
   if (outward > CAR.hardImpact) car.yawRate *= 0.6;
 }
 
-export function stepCar(car: CarState, input: CarInput, track: Track, dt: number): void {
+export function stepCar(car: CarState, input: CarInput, track: Track, dt: number, options: StepCarOptions = {}): void {
+  const tune = options.tune ?? CAR_TUNES.street;
+  const draft = clamp(options.draft ?? 0, 0, 1);
   const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
   const lx = fz, lz = -fx;
   let forward = car.vx * fx + car.vz * fz;
@@ -248,16 +257,17 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   if (!car.drifting) car.drifting = provoked || (speed > CAR.driftMinSpeed && Math.abs(slip) > CAR.driftEnterSlip);
   else if (speed < 1.2 || (!provoked && Math.abs(slip) < CAR.driftExitSlip)) car.drifting = false;
 
-  let gripTarget: number = CAR.gripFull;
+  let gripTarget: number = CAR.gripFull * tune.gripScale;
   if (input.handbrake && speed > 3) gripTarget = CAR.gripHandbrake;
-  else if (car.drifting) gripTarget = input.throttle > 0.15 ? CAR.gripPowerSlide : CAR.gripCoastSlide;
+  else if (car.drifting) gripTarget = (input.throttle > 0.15 ? CAR.gripPowerSlide : CAR.gripCoastSlide) * tune.slideGripScale;
   car.grip = damp(car.grip, gripTarget, gripTarget < car.grip ? CAR.gripLossRate : CAR.gripRecoveryRate, dt);
-  const traction = clamp((car.grip - CAR.gripHandbrake) / (CAR.gripFull - CAR.gripHandbrake), 0, 1);
+  const gripSpan = Math.max(0.5, CAR.gripFull * tune.gripScale - CAR.gripHandbrake);
+  const traction = clamp((car.grip - CAR.gripHandbrake) / gripSpan, 0, 1);
 
   const boosting = input.boost && input.throttle > 0.1 && car.boost > (car.boosting ? 0 : BOOST_MIN_TO_FIRE);
   const slideThrust = car.drifting ? CAR.driftThrust : 1;
   const thrust = (powerOver ? CAR.donutThrust : slideThrust) * (1 - CAR.damagedPullLoss * car.damage);
-  const driven = driveAcceleration(input, forward, boosting, thrust, dt);
+  const driven = driveAcceleration(input, forward, boosting, thrust, draft, tune.accelScale, dt);
   car.longAccel = damp(car.longAccel, (driven - forward) / dt, 8, dt);
   forward = driven;
 
@@ -279,8 +289,8 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
 
   const direction = forward < -0.5 ? -1 : 1;
   const rolling = clamp(speed / 6, 0, 1);
-  const gripYaw = Math.min(CAR.maxYawRate, CAR.lateralAccelLimit / Math.max(speed, 1));
-  const slideYaw = powerOver ? CAR.donutYawRate : CAR.driftYawRate;
+  const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, (CAR.lateralAccelLimit * tune.lateralLimitScale) / Math.max(speed, 1));
+  const slideYaw = (powerOver ? CAR.donutYawRate : CAR.driftYawRate) * tune.driftYawScale;
   let yawTarget = car.steer * lerp(slideYaw, gripYaw, traction) * rolling * direction;
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
   car.yawRate = damp(car.yawRate, yawTarget, lerp(CAR.driftYawResponse, CAR.yawResponse, traction), dt);
@@ -309,7 +319,8 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   if (boosting) car.boost = Math.max(0, car.boost - CAR.boostDrain * dt);
   else {
     const earning = car.drifting && car.onRoad && car.speed > CAR.driftMinSpeed ? CAR.boostDriftGain * clamp(Math.abs(car.slip) / 0.6, 0, 1) : 0;
-    car.boost = Math.min(BOOST_FULL, car.boost + (CAR.boostPassiveGain + earning) * dt);
+    const draftGain = draft * DRAFT.boostGainPerSecond;
+    car.boost = Math.min(BOOST_FULL, car.boost + (CAR.boostPassiveGain + earning + draftGain) * dt);
   }
 
   car.gear = gearFor(car.forwardSpeed, car.gear);

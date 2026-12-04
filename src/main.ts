@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, stepCar, type CarInput } from '../sim/car.ts';
 import { createCrowd, kickCrowd, resetCrowd, stepCrowd, type Bonk, type Crowd } from '../sim/crowd.ts';
+import { DRAFT, measureDraft } from '../sim/drafting.ts';
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { createRace, formatLapTime, stepRace } from '../sim/race.ts';
 import { createPassByTracker } from '../sim/passby.ts';
 import { frameAlong, locate, sampleAt, type TrackFrame } from '../sim/track.ts';
 import { bumpRider, checkNearMisses, createTraffic, kickTraffic, resolveCarTraffic, stepTraffic, TRAFFIC, type Launch, type Traffic } from '../sim/traffic.ts';
+import { carTuneFor } from '../sim/tuning.ts';
 import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
@@ -18,6 +20,7 @@ import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createRain } from './fx/rain.ts';
 import { SkidMarks } from './fx/skid-marks.ts';
+import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
 import { trafficCountFor, trafficDensityLabel, type TrafficDensity } from './hud/traffic-control.ts';
@@ -45,7 +48,6 @@ const STEP = 1 / 120;
 const MAX_STEPS_PER_FRAME = 8;
 const COUNTDOWN_SECONDS = 3;
 const METRES_PER_SECOND_TO_KMH = 3.6;
-const THUNDER_SECONDS: readonly [number, number] = [22, 55];
 const DRY_WETNESS = 0.12;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
@@ -238,7 +240,8 @@ async function boot(): Promise<void> {
   let seconds = 0;
   let rainTarget = 1;
   let rainStrength = 1;
-  let thunderIn = lerp(THUNDER_SECONDS[0], THUNDER_SECONDS[1], Math.random());
+  const storm = createStorm();
+  let draftLevel = 0;
   let lastThrottle = 0;
   let throttleHeld = 0;
   let boostHeld = 0;
@@ -268,10 +271,8 @@ async function boot(): Promise<void> {
     return createTraffic(car.distance, Math.random, count, { twoWay: true, lanes: info.id === 'city' ? TRAFFIC.cityLanes : TRAFFIC.lanes });
   };
   let traffic = freshTraffic();
-  hud.onTraffic((density) => {
-    traffic = freshTraffic(density);
-    hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good');
-  });
+  hud.onTraffic((density) => { traffic = freshTraffic(density); hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good'); });
+  hud.onTune((id) => hud.toast(`Handling  ${carTuneFor(id).name}`, 'good'));
   let lapKicksFrom = 0;
   let bumpRest = 0;
   let captureKickDue = 0;
@@ -469,7 +470,9 @@ async function boot(): Promise<void> {
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     const gearBefore = car.gear;
-    stepCar(car, input, track, STEP);
+    const rawDraft = traffic && !rider ? measureDraft(traffic.vehicles, car.distance, car.lateral, car.speed) : 0;
+    draftLevel = damp(draftLevel, rawDraft, rawDraft > draftLevel ? DRAFT.riseRate : DRAFT.decayRate, STEP);
+    stepCar(car, input, track, STEP, { draft: draftLevel, tune: carTuneFor(hud.tune) });
     simulateTraffic();
 
     if (car.impact > FX.impactSoundFrom) crash();
@@ -720,18 +723,16 @@ async function boot(): Promise<void> {
     pops?.update(dt, stage.camera.position);
 
     rainStrength = damp(rainStrength, rainTarget, 0.6, dt);
-    venue.road.wetness.value = lerp(DRY_WETNESS, 1, rainStrength);
-    thunderIn -= dt * rainStrength;
-    if (thunderIn <= 0) {
-      thunderIn = lerp(THUNDER_SECONDS[0], THUNDER_SECONDS[1], Math.random());
-      audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.35 + Math.random() * 0.3);
-    }
+    const weather = stepStorm(storm, rainStrength, dt);
+    const liveRain = clamp(rainStrength * weather.rainScale, 0, 1.15);
+    venue.road.wetness.value = lerp(DRY_WETNESS, 1, clamp(liveRain, 0, 1));
+    if (weather.thunder) audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.38 + Math.random() * 0.3);
 
     sky.follow(x, z);
     const drawn = stage.drawnSize();
     const shelter = venue.update({ x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height });
-    stage.setExposure(sky.exposure);
-    stage.setLensDrops(rainStrength * (1 - shelter));
+    stage.setExposure(sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));
+    stage.setLensDrops(clamp(liveRain, 0, 1) * (1 - shelter));
     const looking = controls.look();
     if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);
     camera.lookBack(mode === 'racing' && (looking.back || (!rider && looking.backKey)));
@@ -739,7 +740,7 @@ async function boot(): Promise<void> {
     camera.update(stage.camera, car, x, z, yaw, dt);
     stage.camera.updateMatrixWorld();
     sky.update(stage.camera, seconds);
-    rain.update(stage.camera, seconds, rainStrength * (1 - shelter));
+    rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), FX.aberration + rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0));
 
@@ -764,6 +765,7 @@ async function boot(): Promise<void> {
       total: drift.total,
       bestDrift: traffic && info.traffic === 'kicks' ? traffic.kicked : drift.best,
       wrongWay: wrongWaySeconds > WRONG_WAY_DELAY_SECONDS,
+      drafting: draftLevel > 0.25,
     }, dt);
 
     audio.frame({
