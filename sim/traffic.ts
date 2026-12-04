@@ -13,32 +13,42 @@ export interface VehicleShape {
 }
 
 export const VEHICLES: Record<VehicleKind, VehicleShape> = {
-  car: { length: 4.9, width: 1.9, height: 1.5, mass: 1.4, points: 100, share: 0.5 },
-  van: { length: 5, width: 2.3, height: 2.1, mass: 2.3, points: 150, share: 0.22 },
-  truck: { length: 6, width: 2.6, height: 2.85, mass: 6, points: 300, share: 0.16 },
-  bus: { length: 10.5, width: 2.56, height: 2.6, mass: 11, points: 500, share: 0.12 },
+  car: { length: 4.9, width: 1.9, height: 1.5, mass: 1.4, points: 100, share: 0.56 },
+  van: { length: 5, width: 2.3, height: 2.1, mass: 2.3, points: 150, share: 0.2 },
+  truck: { length: 6, width: 2.6, height: 2.85, mass: 6, points: 300, share: 0.14 },
+  bus: { length: 10.5, width: 2.56, height: 2.6, mass: 11, points: 500, share: 0.1 },
 };
 
 export const TRAFFIC = {
   count: 38,
-  lightCount: 20,
+  lightCount: 24,
+  cityCount: 12,
   lanes: [-5.55, -1.85, 1.85, 5.55],
+  cityLanes: [-3.6, 3.6],
   overtakingLanes: [-5.55, 5.55],
   spawnAhead: [130, 560],
+  oncomingSpawnAhead: [180, 620],
   firstSpawnAhead: [-70, 560],
   spawnBehind: [-70, -30],
-  clearOfRider: 12,
+  clearOfRider: 16,
   outrunAhead: 320,
   outrunMargin: 2,
   riderSpeedRate: 4,
   fastestRider: 120,
   dropBehind: 70,
-  speeds: [13, 23],
-  laneGap: 14,
-  followGap: 9,
-  accel: 4,
-  wreckBrakeGap: 28,
-  wreckBrake: 9,
+  speeds: [15, 25],
+  oncomingSpeeds: [16, 26],
+  laneGap: 18,
+  followGap: 11,
+  overtakeTriggerGap: 18,
+  overtakeClearGap: 26,
+  laneChangeSpeed: 2.6,
+  laneChangeMaxYaw: 0.11,
+  laneTolerance: 1.6,
+  accel: 4.5,
+  followBrake: 8,
+  wreckBrakeGap: 32,
+  wreckBrake: 10,
   kickAlong: 1.7,
   kickSideGap: [-0.3, 3.3],
   kickSideSpeed: 15,
@@ -59,20 +69,38 @@ export const TRAFFIC = {
   riderHalfWidth: 0.45,
   riderHalfLength: 1,
   riderHalfHeight: 0.75,
-  rammer: { rider: { mass: 3, halfWidth: 0.45 }, car: { mass: 1.5, halfWidth: 0.85 } },
+  rammer: { rider: { mass: 3, halfWidth: 0.45 }, car: { mass: 1.5, halfWidth: 0.92 } },
   bumpKeep: 0.85,
   bumpShove: 5,
   slowestBumpSpeed: 0.01,
+  nearMissMinSpeed: 22,
+  nearMissAlong: 1.8,
+  nearMissSideGap: 1.75,
+  nearMissPoints: 250,
+  nearMissOncomingPoints: 400,
+  nearMissBoost: 0.09,
+  nearMissOncomingBoost: 0.15,
+  nearMissStreakSeconds: 4.5,
   palettes: 60,
 } as const;
+
+export interface TrafficOptions {
+  readonly twoWay?: boolean;
+  readonly lanes?: readonly number[];
+}
 
 export interface Vehicle {
   kind: VehicleKind;
   distance: number;
   lateral: number;
+  targetLane: number;
+  direction: 1 | -1;
+  steerYaw: number;
   speed: number;
   pace: number;
   shove: number;
+  braking: boolean;
+  nearMissed: boolean;
   flying: boolean;
   wreckSeconds: number;
   palette: number;
@@ -86,6 +114,10 @@ export interface Traffic {
   combo: number;
   comboSeconds: number;
   kicked: number;
+  readonly twoWay?: boolean;
+  readonly lanes?: readonly number[];
+  nearMissStreak?: number;
+  nearMissSeconds?: number;
 }
 
 export type TrafficRandom = () => number;
@@ -95,6 +127,14 @@ export interface Launch {
   readonly points: number;
   readonly combo: number;
   readonly domino: boolean;
+}
+
+export interface NearMiss {
+  readonly vehicle: Vehicle;
+  readonly oncoming: boolean;
+  readonly points: number;
+  readonly boostGain: number;
+  readonly streak: number;
 }
 
 const KINDS: readonly VehicleKind[] = ['car', 'van', 'truck', 'bus'];
@@ -109,6 +149,10 @@ function pickKind(random: TrafficRandom): VehicleKind {
 }
 
 const alongGap = (a: Vehicle, b: Vehicle): number => Math.abs(a.distance - b.distance) - (VEHICLES[a.kind].length + VEHICLES[b.kind].length) / 2;
+
+const activeLanes = (traffic: Traffic): readonly number[] => traffic.lanes ?? TRAFFIC.lanes;
+
+const laneDirection = (traffic: Traffic, lateral: number): 1 | -1 => (traffic.twoWay && lateral > 0 ? -1 : 1);
 
 function shapeBody(vehicle: Vehicle): void {
   const shape = VEHICLES[vehicle.kind];
@@ -125,38 +169,82 @@ function hold(vehicle: Vehicle): void {
   body.position.z = vehicle.distance;
   body.velocity.x = 0;
   body.velocity.y = 0;
-  body.velocity.z = vehicle.pace + vehicle.shove;
+  body.velocity.z = (vehicle.pace + vehicle.shove) * vehicle.direction;
 }
 
-function place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range: readonly [number, number], random: TrafficRandom): void {
+function place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range: readonly [number, number], random: TrafficRandom, forceSameWay: boolean = false): void {
+  const lanes = activeLanes(traffic);
+  const sameWayLanes = lanes.filter((lane) => laneDirection(traffic, lane) === 1);
   vehicle.kind = pickKind(random);
-  vehicle.speed = TRAFFIC.speeds[0] + (TRAFFIC.speeds[1] - TRAFFIC.speeds[0]) * random();
-  vehicle.pace = vehicle.speed;
   vehicle.shove = 0;
+  vehicle.steerYaw = 0;
+  vehicle.braking = false;
+  vehicle.nearMissed = false;
   vehicle.palette = Math.floor(random() * TRAFFIC.palettes);
   vehicle.flying = false;
   vehicle.wreckSeconds = 0;
   for (let attempt = 0; attempt < 24; attempt++) {
-    vehicle.distance = riderDistance + range[0] + (range[1] - range[0]) * random();
-    const lanes = vehicle.distance < riderDistance ? TRAFFIC.overtakingLanes : TRAFFIC.lanes;
-    vehicle.lateral = lanes[Math.floor(random() * lanes.length)] ?? 0;
+    const candidateLanes = forceSameWay
+      ? (sameWayLanes.length > 0 ? sameWayLanes : lanes)
+      : lanes;
+    const pickedLane = candidateLanes[Math.floor(random() * candidateLanes.length)] ?? 0;
+    const direction = laneDirection(traffic, pickedLane);
+    const span = direction < 0 ? TRAFFIC.oncomingSpawnAhead : range;
+    vehicle.distance = riderDistance + span[0] + (span[1] - span[0]) * random();
+    if (!traffic.twoWay && vehicle.distance < riderDistance) {
+      vehicle.lateral = TRAFFIC.overtakingLanes[Math.floor(random() * TRAFFIC.overtakingLanes.length)] ?? pickedLane;
+    } else {
+      vehicle.lateral = pickedLane;
+    }
+    vehicle.targetLane = vehicle.lateral;
+    vehicle.direction = laneDirection(traffic, vehicle.lateral);
     if (Math.abs(vehicle.distance - riderDistance) < TRAFFIC.clearOfRider) continue;
-    const crowded = traffic.vehicles.some((other) => other !== vehicle && !other.flying && other.lateral === vehicle.lateral && alongGap(vehicle, other) < TRAFFIC.laneGap);
+    const crowded = traffic.vehicles.some((other) => other !== vehicle && !other.flying && Math.abs(other.lateral - vehicle.lateral) < TRAFFIC.laneTolerance && alongGap(vehicle, other) < TRAFFIC.laneGap);
     if (!crowded) break;
   }
+  const speedRange = vehicle.direction < 0 ? TRAFFIC.oncomingSpeeds : TRAFFIC.speeds;
+  vehicle.speed = speedRange[0] + (speedRange[1] - speedRange[0]) * random();
+  vehicle.pace = vehicle.speed;
   shapeBody(vehicle);
-  placeBody(vehicle.body, vehicle.lateral, vehicle.distance, vehicle.pace);
+  placeBody(vehicle.body, vehicle.lateral, vehicle.distance, vehicle.pace * vehicle.direction);
 }
 
-export function createVehicle(kind: VehicleKind, distance: number, lateral: number, speed: number): Vehicle {
+export function createVehicle(kind: VehicleKind, distance: number, lateral: number, speed: number, direction: 1 | -1 = 1): Vehicle {
   const shape = VEHICLES[kind];
-  const vehicle: Vehicle = { kind, distance, lateral, speed, pace: speed, shove: 0, flying: false, wreckSeconds: 0, palette: 0, body: createBody(vec(shape.width / 2, shape.height / 2, shape.length / 2), shape.mass) };
-  placeBody(vehicle.body, lateral, distance, speed);
+  const vehicle: Vehicle = {
+    kind,
+    distance,
+    lateral,
+    targetLane: lateral,
+    direction,
+    steerYaw: 0,
+    speed,
+    pace: speed,
+    shove: 0,
+    braking: false,
+    nearMissed: false,
+    flying: false,
+    wreckSeconds: 0,
+    palette: 0,
+    body: createBody(vec(shape.width / 2, shape.height / 2, shape.length / 2), shape.mass),
+  };
+  placeBody(vehicle.body, lateral, distance, speed * direction);
   return vehicle;
 }
 
-export function createTraffic(riderDistance: number, random: TrafficRandom, count: number = TRAFFIC.count): Traffic {
-  const traffic: Traffic = { vehicles: [], riderDistance, riderSpeed: 0, combo: 0, comboSeconds: 0, kicked: 0 };
+export function createTraffic(riderDistance: number, random: TrafficRandom, count: number = TRAFFIC.count, options: TrafficOptions = {}): Traffic {
+  const traffic: Traffic = {
+    vehicles: [],
+    riderDistance,
+    riderSpeed: 0,
+    combo: 0,
+    comboSeconds: 0,
+    kicked: 0,
+    twoWay: options.twoWay ?? false,
+    lanes: options.lanes ?? TRAFFIC.lanes,
+    nearMissStreak: 0,
+    nearMissSeconds: 0,
+  };
   for (let i = 0; i < count; i++) {
     const vehicle = createVehicle('car', 0, 0, 0);
     traffic.vehicles.push(vehicle);
@@ -184,6 +272,7 @@ function score(traffic: Traffic, vehicle: Vehicle, domino: boolean): Launch {
 function setFlying(vehicle: Vehicle): void {
   if (!vehicle.flying) hold(vehicle);
   vehicle.flying = true;
+  vehicle.braking = false;
   vehicle.wreckSeconds = 0;
   wake(vehicle.body);
 }
@@ -202,7 +291,7 @@ export function kickTraffic(traffic: Traffic, riderDistance: number, riderLatera
     nearestGap = gap;
   }
   if (!nearest) return null;
-  const forward = nearest.flying ? 0 : nearest.pace;
+  const forward = nearest.flying ? 0 : nearest.pace * nearest.direction;
   setFlying(nearest);
   const lift = heft(nearest.kind), body = nearest.body;
   body.velocity.x = side * TRAFFIC.kickSideSpeed * lift;
@@ -294,26 +383,83 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   return null;
 }
 
+export function checkNearMisses(traffic: Traffic, playerDistance: number, playerLateral: number, playerSpeed: number): NearMiss[] {
+  if (playerSpeed < TRAFFIC.nearMissMinSpeed) return [];
+  const misses: NearMiss[] = [];
+  for (const vehicle of traffic.vehicles) {
+    if (vehicle.flying || vehicle.nearMissed) continue;
+    const shape = VEHICLES[vehicle.kind];
+    if (Math.abs(vehicle.distance - playerDistance) > shape.length / 2 + TRAFFIC.nearMissAlong) continue;
+    const sideClearance = Math.abs(vehicle.lateral - playerLateral) - (shape.width / 2 + TRAFFIC.rammer.car.halfWidth);
+    if (sideClearance < 0.05 || sideClearance > TRAFFIC.nearMissSideGap) continue;
+    vehicle.nearMissed = true;
+    const streak = (traffic.nearMissStreak ?? 0) + 1;
+    traffic.nearMissStreak = streak;
+    traffic.nearMissSeconds = TRAFFIC.nearMissStreakSeconds;
+    const oncoming = vehicle.direction < 0;
+    const base = oncoming ? TRAFFIC.nearMissOncomingPoints : TRAFFIC.nearMissPoints;
+    const boostGain = oncoming ? TRAFFIC.nearMissOncomingBoost : TRAFFIC.nearMissBoost;
+    misses.push({ vehicle, oncoming, points: base * streak, boostGain, streak });
+  }
+  return misses;
+}
+
 function wreckAhead(wrecks: readonly Vehicle[], vehicle: Vehicle): boolean {
   const shape = VEHICLES[vehicle.kind];
   for (const wreck of wrecks) {
     const reach = Math.hypot(wreck.body.half.x, wreck.body.half.z);
     if (Math.abs(wreck.body.position.x - vehicle.lateral) > shape.width / 2 + reach) continue;
-    const gap = wreck.body.position.z - vehicle.distance - shape.length / 2 - reach;
+    const gap = (wreck.body.position.z - vehicle.distance) * vehicle.direction - shape.length / 2 - reach;
     if (gap > -reach && gap < TRAFFIC.wreckBrakeGap) return true;
   }
   return false;
 }
 
+function adjacentFreeLane(traffic: Traffic, wrecks: readonly Vehicle[], vehicle: Vehicle): number | null {
+  if (!traffic.twoWay) return null;
+  const sameSide = activeLanes(traffic).filter((lane) => laneDirection(traffic, lane) === vehicle.direction && Math.abs(lane - vehicle.targetLane) > 0.5);
+  for (const candidate of sameSide) {
+    const blockedByCar = traffic.vehicles.some((other) => other !== vehicle && !other.flying && Math.abs(other.lateral - candidate) < TRAFFIC.laneTolerance && alongGap(vehicle, other) < TRAFFIC.overtakeClearGap);
+    if (blockedByCar) continue;
+    const blockedByWreck = wrecks.some((wreck) => Math.abs(wreck.body.position.x - candidate) < VEHICLES[vehicle.kind].width + 1.5 && Math.abs(wreck.body.position.z - vehicle.distance) < TRAFFIC.wreckBrakeGap);
+    if (!blockedByWreck) return candidate;
+  }
+  return null;
+}
+
 function drive(traffic: Traffic, wrecks: readonly Vehicle[], vehicle: Vehicle, dt: number): void {
+  const previousPace = vehicle.pace;
   let pace = Math.min(vehicle.speed, vehicle.pace + TRAFFIC.accel * dt);
+  let blockedBySlower = false;
   for (const other of traffic.vehicles) {
-    if (other === vehicle || other.flying || other.lateral !== vehicle.lateral || other.distance <= vehicle.distance) continue;
-    if (alongGap(vehicle, other) < TRAFFIC.followGap) pace = Math.min(pace, other.pace);
+    if (other === vehicle || other.flying || other.direction !== vehicle.direction) continue;
+    if (Math.abs(other.lateral - vehicle.lateral) > TRAFFIC.laneTolerance) continue;
+    const ahead = (other.distance - vehicle.distance) * vehicle.direction;
+    if (ahead <= 0) continue;
+    const gap = alongGap(vehicle, other);
+    if (gap < TRAFFIC.overtakeTriggerGap && other.pace + 1.2 < vehicle.speed) blockedBySlower = true;
+    if (gap < TRAFFIC.followGap) pace = Math.min(pace, Math.max(other.pace, vehicle.pace - TRAFFIC.followBrake * dt));
+  }
+  if (blockedBySlower && Math.abs(vehicle.lateral - vehicle.targetLane) < 0.05) {
+    const open = adjacentFreeLane(traffic, wrecks, vehicle);
+    if (open !== null) vehicle.targetLane = open;
   }
   if (wrecks.length > 0 && wreckAhead(wrecks, vehicle)) pace = Math.min(pace, Math.max(0, vehicle.pace - TRAFFIC.wreckBrake * dt));
+  vehicle.braking = pace < previousPace - 0.02 || (pace < 0.5 && previousPace < 0.5);
   vehicle.pace = pace;
-  vehicle.distance += (vehicle.pace + vehicle.shove) * dt;
+  vehicle.distance += (vehicle.pace + vehicle.shove) * vehicle.direction * dt;
+
+  const laneDelta = vehicle.targetLane - vehicle.lateral;
+  if (Math.abs(laneDelta) > 0.01) {
+    const step = Math.sign(laneDelta) * Math.min(Math.abs(laneDelta), TRAFFIC.laneChangeSpeed * dt);
+    vehicle.lateral += step;
+    const targetYaw = clamp((laneDelta * vehicle.direction) * 0.06, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
+    vehicle.steerYaw += (targetYaw - vehicle.steerYaw) * Math.min(1, 8 * dt);
+  } else {
+    vehicle.lateral = vehicle.targetLane;
+    vehicle.steerYaw += (0 - vehicle.steerYaw) * Math.min(1, 10 * dt);
+  }
+
   settle(vehicle.body);
   hold(vehicle);
   vehicle.shove = 0;
@@ -346,6 +492,10 @@ export function stepTraffic(traffic: Traffic, riderDistance: number, dt: number,
   traffic.riderDistance = riderDistance;
   traffic.comboSeconds = Math.max(0, traffic.comboSeconds - dt);
   if (traffic.comboSeconds === 0) traffic.combo = 0;
+  if ((traffic.nearMissSeconds ?? 0) > 0) {
+    traffic.nearMissSeconds = Math.max(0, (traffic.nearMissSeconds ?? 0) - dt);
+    if (traffic.nearMissSeconds === 0) traffic.nearMissStreak = 0;
+  }
   const wrecks = traffic.vehicles.filter((vehicle) => vehicle.flying);
   for (const vehicle of traffic.vehicles) {
     if (!vehicle.flying) {
@@ -371,9 +521,9 @@ export function stepTraffic(traffic: Traffic, riderDistance: number, dt: number,
     const behind = riderDistance - vehicle.distance;
     const gone = vehicle.flying
       ? behind > TRAFFIC.dropBehind || vehicle.body.position.y < TRAFFIC.sunkBelow || vehicle.wreckSeconds > TRAFFIC.wreckLongestSeconds || (vehicle.wreckSeconds > TRAFFIC.wreckSeconds && behind > TRAFFIC.wreckBehindRider)
-      : behind > TRAFFIC.dropBehind || vehicle.distance > riderDistance + TRAFFIC.spawnAhead[1] * 1.5;
-    const outrun = !vehicle.flying && -behind > TRAFFIC.outrunAhead && vehicle.pace > traffic.riderSpeed + TRAFFIC.outrunMargin;
-    if (outrun) place(traffic, vehicle, riderDistance, TRAFFIC.spawnBehind, random);
+      : behind > TRAFFIC.dropBehind || vehicle.distance > riderDistance + TRAFFIC.oncomingSpawnAhead[1] * 1.4;
+    const outrun = !vehicle.flying && vehicle.direction > 0 && -behind > TRAFFIC.outrunAhead && vehicle.pace > traffic.riderSpeed + TRAFFIC.outrunMargin;
+    if (outrun) place(traffic, vehicle, riderDistance, TRAFFIC.spawnBehind, random, true);
     else if (gone) place(traffic, vehicle, riderDistance, TRAFFIC.spawnAhead, random);
   }
   return launches;

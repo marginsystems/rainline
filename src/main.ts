@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, stepCar, strikeCar, type CarInput } from '../sim/car.ts';
+import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, stepCar, strikeCar, type CarInput } from '../sim/car.ts';
 import { createCrowd, kickCrowd, resetCrowd, stepCrowd, type Bonk, type Crowd } from '../sim/crowd.ts';
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { createRace, formatLapTime, stepRace } from '../sim/race.ts';
-import { locate, sampleAt } from '../sim/track.ts';
-import { bumpRider, createTraffic, kickTraffic, ramTraffic, stepTraffic, TRAFFIC, type Launch, type Rammer, type Traffic } from '../sim/traffic.ts';
+import { frameAlong, locate, sampleAt, type TrackFrame } from '../sim/track.ts';
+import { bumpRider, checkNearMisses, createTraffic, kickTraffic, ramTraffic, stepTraffic, TRAFFIC, type Launch, type Rammer, type Traffic } from '../sim/traffic.ts';
 import { createAudio, MIX } from './audio/audio.ts';
 import { MEME_AIRHORNS, MEME_BOINGS, MEME_CRASHES, MEME_FANFARES, MEME_HORNS, MEME_KICKS, MEME_OUCHES, MEME_VOCALS, MEME_WHISTLES, MEME_WHOOSHES } from './audio/sounds.ts';
 import { CAPTURE, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
-import { ChaseCamera } from './camera/chase-camera.ts';
+import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { ComicPops } from './fx/comic-pops.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
@@ -28,7 +28,7 @@ import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.ts';
 import { CarDamage } from './world/car-damage.ts';
-import { CAR_LOOK, loadCar, type CarVisual } from './world/car-model.ts';
+import { CAR_LOOK, CAR_PAINTS, loadCar, PAINT_STORAGE_KEY, paintById, type CarVisual } from './world/car-model.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
@@ -45,6 +45,9 @@ const THUNDER_SECONDS: readonly [number, number] = [22, 55];
 const DRY_WETNESS = 0.12;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
+const WRONG_WAY_DELAY_SECONDS = 1.2;
+const TRAFFIC_SPRAY_RANGE = 85;
+const TRAFFIC_SPRAY_PER_SECOND = 28;
 const MEME = {
   cheers: ['YEET', 'BONK', 'SEE YA', 'GET DAMMED', 'TIMBER', 'BEAVER KICK'],
   names: { car: 'car', van: 'van', truck: 'truck', bus: 'BUS' },
@@ -94,17 +97,17 @@ const FX = {
   impactContactHeight: 0.5,
 } as const;
 
-function storedVenue(): string | null {
+function readStorage(key: string): string | null {
   try {
-    return window.localStorage.getItem(VENUE_STORAGE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function rememberVenue(id: string): boolean {
+function writeStorage(key: string, value: string): boolean {
   try {
-    window.localStorage.setItem(VENUE_STORAGE_KEY, id);
+    window.localStorage.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -123,9 +126,10 @@ async function boot(): Promise<void> {
   const portalStarted = startPortal().then((started) => {
     portal = started;
   });
-  const info = venueInfo(chooseVenue(window.location.search, storedVenue()));
+  const info = venueInfo(chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY)));
+  const initialPaint = paintById(readStorage(PAINT_STORAGE_KEY)).id;
   const arcade = createArcadeScores(captureModeOf(window.location.search) ? null : readArcade(window), info.id);
-  const hud = createHud(element('#hud', HTMLDivElement), { options: VENUES, current: info.id, tagline: info.tagline, kicks: info.id === 'beaver' });
+  const hud = createHud(element('#hud', HTMLDivElement), { options: VENUES, current: info.id, tagline: info.tagline, kicks: info.id === 'beaver', paints: info.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: initialPaint });
   const stage = createStage(element('#game', HTMLCanvasElement));
   const controls = createControls(window);
   element('#hud', HTMLDivElement).append(createTouchControls(controls, info.id === 'beaver'));
@@ -139,7 +143,7 @@ async function boot(): Promise<void> {
   let cast: RoadsideCast | null = null;
   try {
     rider = info.id === 'beaver' ? await loadRider() : null;
-    carVisual = rider ?? await loadCar();
+    carVisual = rider ?? await loadCar(initialPaint);
   } catch (error) {
     console.error(error);
     hud.toast('Could not load the models. Reload to try again.', 'bad');
@@ -154,7 +158,7 @@ async function boot(): Promise<void> {
   void trafficLoading?.then((view) => {
     if (!view) return;
     stage.scene.add(view.group);
-    for (const pane of view.glass) stage.hideFromAo(pane);
+    for (const object of [...view.glass, ...view.overlays]) stage.hideFromAo(object);
     trafficView = view;
   });
   if (pops) {
@@ -238,16 +242,16 @@ async function boot(): Promise<void> {
   let flameDebt = 0;
   let wreckDebt = 0;
   let exhaustDebt = 0;
+  let trafficSprayDebt = 0;
+  let wrongWaySeconds = 0;
   let perfDue = 0;
+  const sprayFrame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   const freshTraffic = (): Traffic | null => {
-    switch (info.traffic) {
-      case 'none':
-        return null;
-      case 'kicks':
-        return createTraffic(car.distance, Math.random);
-      case 'ram':
-        return createTraffic(car.distance, Math.random, TRAFFIC.lightCount);
-    }
+    if (info.traffic === 'none') return null;
+    if (info.traffic === 'kicks') return createTraffic(car.distance, Math.random);
+    return info.id === 'city'
+      ? createTraffic(car.distance, Math.random, TRAFFIC.cityCount, { twoWay: true, lanes: TRAFFIC.cityLanes })
+      : createTraffic(car.distance, Math.random, TRAFFIC.lightCount, { twoWay: true, lanes: TRAFFIC.lanes });
   };
   let traffic = freshTraffic();
   let lapKicksFrom = 0;
@@ -298,10 +302,15 @@ async function boot(): Promise<void> {
 
   hud.onStart(advance);
   hud.onTrack((id) => {
-    const destination = venueAddress(window.location.pathname, id, rememberVenue(id));
+    const destination = venueAddress(window.location.pathname, id, writeStorage(VENUE_STORAGE_KEY, id));
     mode = 'leaving';
     hud.setMode('leaving');
     window.setTimeout(() => window.location.assign(destination), springSeconds(UI_SPRINGS.smooth) * 1000);
+  });
+  hud.onPaint((id) => {
+    carVisual.setPaint?.(id);
+    writeStorage(PAINT_STORAGE_KEY, id);
+    audio.play('ui-hover', 0.65);
   });
   hud.onHover(() => audio.play('ui-hover', 0.5));
   hud.setReady();
@@ -414,7 +423,18 @@ async function boot(): Promise<void> {
     const launches = stepTraffic(traffic, car.distance, STEP, Math.random, venue.terrain);
     for (const launch of launches) cheer(launch);
     if (info.traffic !== 'kicks') {
+      const impactBefore = car.impact;
       ram(false);
+      if (car.impact <= impactBefore) {
+        for (const miss of checkNearMisses(traffic, car.distance, car.lateral, car.speed)) {
+          drift.total += miss.points;
+          car.boost = Math.min(BOOST_FULL, car.boost + miss.boostGain);
+          audio.play('meme-whoosh', 0.28, miss.oncoming ? 1.25 : 0.98);
+          if (miss.streak > 1) audio.play('combo-up', 0.45, 0.9 + Math.min(miss.streak, 6) * 0.08);
+          hud.driftBanked();
+          hud.toast(`${miss.oncoming ? 'ONCOMING' : 'NEAR MISS'}  +${miss.points.toLocaleString('en-US')}${miss.streak > 1 ? `  ×${miss.streak}` : ''}`, miss.oncoming || miss.streak > 2 ? 'best' : 'good');
+        }
+      }
       return;
     }
     const people = crowdInPlay();
@@ -549,6 +569,22 @@ async function boot(): Promise<void> {
         life: 0.5 + Math.random() * 0.5, startSize: 0.22, endSize: 1 + Math.random() * 0.7, colour: FX.exhaustColour, alpha: FX.exhaustAlpha,
       });
     }
+    if (traffic && rainStrength > 0.25) {
+      trafficSprayDebt += TRAFFIC_SPRAY_PER_SECOND * rainStrength * dt;
+      while (trafficSprayDebt >= 1) {
+        trafficSprayDebt -= 1;
+        const vehicle = traffic.vehicles[Math.floor(Math.random() * traffic.vehicles.length)];
+        if (!vehicle || vehicle.flying || vehicle.pace < 10 || Math.abs(vehicle.distance - car.distance) > TRAFFIC_SPRAY_RANGE) continue;
+        frameAlong(track, vehicle.distance - vehicle.body.half.z * vehicle.direction, sprayFrame);
+        const side = (Math.random() < 0.5 ? -1 : 1) * vehicle.body.half.x * 0.72;
+        const driftSpeed = vehicle.pace * vehicle.direction * 0.35;
+        smoke.spawn({
+          x: sprayFrame.x + sprayFrame.nx * (vehicle.lateral + side), y: 0.22, z: sprayFrame.z + sprayFrame.nz * (vehicle.lateral + side),
+          vx: sprayFrame.tx * driftSpeed + (Math.random() - 0.5) * 1.4, vy: 0.7 + Math.random() * 1.1, vz: sprayFrame.tz * driftSpeed + (Math.random() - 0.5) * 1.4,
+          life: 0.45 + Math.random() * 0.35, startSize: 0.85, endSize: 2.5, colour: FX.sprayColour, alpha: FX.sprayAlpha * 0.9,
+        });
+      }
+    }
     flameDebt += (car.boosting ? FX.flamesPerSecond : 0) * dt;
     while (flameDebt >= 1) {
       flameDebt -= 1;
@@ -606,12 +642,17 @@ async function boot(): Promise<void> {
       kick(Math.random() < 0.5 ? 1 : -1);
     }
     if (controls.consume('KeyG')) cycleQuality();
+    if (controls.consume('KeyV') && mode === 'racing') {
+      const next = camera.cycleView();
+      hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good');
+    }
     if (controls.consume('KeyT')) {
       rainTarget = rainTarget > 0.5 ? 0 : 1;
       hud.toast(rainTarget > 0.5 ? 'Rain' : 'Clearing up', 'good');
     }
     if (controls.consume('KeyR') && mode === 'racing') {
       resetToTrack(car, track);
+      wrongWaySeconds = 0;
       previous = { x: car.x, z: car.z, yaw: car.yaw };
     }
 
@@ -653,7 +694,7 @@ async function boot(): Promise<void> {
     const wallAhead = Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : (track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall);
     carVisual.update(car, driving, wallAhead, dt);
     carVisual.damage.update(dt);
-    if (traffic && trafficView) trafficView.update(traffic, track, alpha);
+    if (traffic && trafficView) trafficView.update(traffic, track, alpha, seconds);
     if (cast?.group.visible && crowd) cast.update(track, crowd, alpha, dt);
     carVisual.root.updateMatrixWorld(true);
     emit(dt, driving);
@@ -687,6 +728,9 @@ async function boot(): Promise<void> {
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), FX.aberration + rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0));
 
+    const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
+    wrongWaySeconds = mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
+
     hud.update({
       speedKmh: car.speed * METRES_PER_SECOND_TO_KMH,
       gear: car.gear,
@@ -704,6 +748,7 @@ async function boot(): Promise<void> {
       driftActive: drift.active,
       total: drift.total,
       bestDrift: traffic && info.traffic === 'kicks' ? traffic.kicked : drift.best,
+      wrongWay: wrongWaySeconds > WRONG_WAY_DELAY_SECONDS,
     }, dt);
 
     audio.frame({

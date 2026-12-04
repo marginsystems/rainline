@@ -4,25 +4,30 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-from car_shape import ARCH_CLEARANCE, ARCH_INNER_FRONT, ARCH_INNER_REAR, ARCH_RADIUS, ARCH_SIDES, CAP_COLUMNS, CAP_CREASE, FLARE_OUT, FRONT_AXLE, FRONT_CAP, FRONT_LEAN, LENGTH_CREASES, NOSE, REAR_AXLE, REAR_CAP, REAR_LEAN, RING_CREASES, SEGMENT_MATERIALS, STATIONS, WHEEL_RADIUS, WIDTH, at, lin, section
+from car_shape import ARCH_CLEARANCE, ARCH_INNER_FRONT, ARCH_INNER_REAR, ARCH_RADIUS, ARCH_SIDES, CAP_COLUMNS, CAP_CREASE, FLARE_OUT, FRONT_AXLE, FRONT_CAP, FRONT_LEAN, LENGTH_CREASES, NOSE, REAR_AXLE, REAR_CAP, REAR_LEAN, RING_CREASES, SEGMENT_MATERIALS, STATIONS, TAIL, WHEEL_RADIUS, WIDTH, at, lin, section
 from car_parts import slab
 from car_surface import apply_modifiers, object_from, smooth_by_angle
 
-BODY_SMOOTH_ANGLE = math.radians(14)
+BODY_SMOOTH_ANGLE = math.radians(24)
 SUBDIVISION_LEVELS = 2
 NO_LEAN = (0.0,) * 9
-FLARE_START = math.radians(-12.0)
-FLARE_END = math.radians(192.0)
-FLARE_STEPS = 24
-FLARE_REACH = 0.038
-FLARE_BACK = 0.05
+FLARE_START = math.radians(-14.0)
+FLARE_END = math.radians(194.0)
+FLARE_STEPS = 28
+FLARE_REACH = 0.044
+FLARE_BACK = 0.056
 CUT_SUBDIVISIONS = 3
 FLARE_LIP = 0.004
-ARCH_OUTSET = 0.3
-GRILLE_SLOT: list[tuple[float, float]] = [(-0.42, 0.548), (0.42, 0.548), (0.44, 0.528), (0.42, 0.508), (-0.42, 0.508), (-0.44, 0.528)]
-LOWER_INTAKE: list[tuple[float, float]] = [(-0.46, 0.33), (0.46, 0.33), (0.44, 0.285), (-0.44, 0.285)]
-FRONT_CUT_START = NOSE - 0.03
-FRONT_CUT_DEPTH = 0.4
+ARCH_OUTSET = 0.34
+GRILLE_SLOT: list[tuple[float, float]] = [(-0.4, 0.48), (0.4, 0.48), (0.43, 0.455), (0.4, 0.43), (-0.4, 0.43), (-0.43, 0.455)]
+LOWER_INTAKE: list[tuple[float, float]] = [(-0.48, 0.34), (0.48, 0.34), (0.44, 0.21), (-0.44, 0.21)]
+SIDE_DUCT_LEFT: list[tuple[float, float]] = [(-0.74, 0.33), (-0.54, 0.33), (-0.54, 0.22), (-0.7, 0.22)]
+SIDE_DUCT_RIGHT: list[tuple[float, float]] = [(0.54, 0.33), (0.74, 0.33), (0.7, 0.22), (0.54, 0.22)]
+REAR_DIFFUSER_CUT: list[tuple[float, float]] = [(-0.68, 0.33), (0.68, 0.33), (0.64, 0.16), (-0.64, 0.16)]
+FRONT_CUT_START = NOSE + 0.06
+FRONT_CUT_DEPTH = 0.24
+REAR_CUT_START = TAIL - 0.06
+REAR_CUT_DEPTH = 0.16
 
 
 def ring_for(bm: bmesh.types.BMesh, u: float, lean: tuple[float, ...]) -> list[bmesh.types.BMVert]:
@@ -108,9 +113,11 @@ def cut_away(body: bpy.types.Object, cutter: bpy.types.Object, trim: bpy.types.M
 
 
 def cut_openings(body: bpy.types.Object, trim: bpy.types.Material) -> None:
-    for outline in (GRILLE_SLOT, LOWER_INTAKE):
+    for outline in (GRILLE_SLOT, LOWER_INTAKE, SIDE_DUCT_LEFT, SIDE_DUCT_RIGHT):
         mouth = [Vector(at(x, FRONT_CUT_START, z)) for x, z in outline]
-        cut_away(body, slab("MouthCut", trim, mouth, Vector((0.0, -FRONT_CUT_DEPTH, 0.0)), cuts=CUT_SUBDIVISIONS), trim)
+        cut_away(body, slab("MouthCut", trim, mouth, Vector((0.0, FRONT_CUT_DEPTH, 0.0)), cuts=CUT_SUBDIVISIONS), trim)
+    diffuser = [Vector(at(x, REAR_CUT_START, z)) for x, z in REAR_DIFFUSER_CUT]
+    cut_away(body, slab("RearCut", trim, diffuser, Vector((0.0, -REAR_CUT_DEPTH, 0.0)), cuts=CUT_SUBDIVISIONS), trim)
 
 
 def cut_arches(body: bpy.types.Object, trim: bpy.types.Material) -> None:
@@ -129,7 +136,7 @@ def arch_angles(first: int, count: int) -> list[float]:
 def arch_flare(axle: float, side: float, paint: bpy.types.Material, trim: bpy.types.Material) -> bpy.types.Object:
     outer = lin(WIDTH, axle) + FLARE_OUT
     lip = WHEEL_RADIUS + ARCH_CLEARANCE - FLARE_LIP
-    profile = [(outer - FLARE_BACK, lip), (outer, lip), (outer, lip + 0.55 * FLARE_REACH), (outer - FLARE_BACK, lip + FLARE_REACH)]
+    profile = [(outer - FLARE_BACK, lip), (outer, lip), (outer, lip + 0.52 * FLARE_REACH), (outer - FLARE_BACK, lip + FLARE_REACH)]
     bm = bmesh.new()
     rings: list[list[bmesh.types.BMVert]] = []
     for k in range(FLARE_STEPS + 1):
