@@ -20,6 +20,7 @@ export const WORLD_MODE = {
   garageCooldownSeconds: 3,
   drownSeconds: 1.6,
   routeEverySeconds: 0.75,
+  roadLabelEverySeconds: 0.1,
   bigAirSeconds: 1.1,
   bigAirPoints: 500,
   copCapacity: 16,
@@ -85,6 +86,8 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let destination: Destination | null = null;
   let route: Route | null = null;
   let routeIn = 0;
+  let roadLabelIn = 0;
+  let roadLabel = 'Malibu';
   let garage: Garage | null = null;
   let garageCooldown = 0;
   let garageArmed = false;
@@ -224,6 +227,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       putAtGarage(car, at);
       previousY = 0;
       pendingAir = 0;
+      roadLabelIn = 0;
     },
     step(car, input, dt, tune) {
       garageCooldown = Math.max(0, garageCooldown - dt);
@@ -279,6 +283,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       car.lateral = 1e6;
       pendingAir = 0;
       previousY = air.y;
+      roadLabelIn = 0;
     },
     trafficHit(car, impact) {
       if (impact < WORLD_MODE.hitTrafficFrom) return;
@@ -343,8 +348,12 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       cops?.update(copCars, seconds, camera);
       friends?.update(friendCars, seconds, camera);
       nameTags.update(tagViews, camera, dt);
-      const road = nearestRoadTo(world, x, z);
-      const onRoad = road && road.distance < road.road.halfWidth + 3 ? road.road.name : air.surface === 'sand' ? 'Zuma Beach' : air.surface === 'water' ? 'Pacific Ocean' : 'Malibu';
+      roadLabelIn -= dt;
+      if (roadLabelIn <= 0) {
+        roadLabelIn = WORLD_MODE.roadLabelEverySeconds;
+        const road = nearestRoadTo(world, x, z);
+        roadLabel = road && road.distance < road.road.halfWidth + 3 ? road.road.name : air.surface === 'sand' ? 'Zuma Beach' : air.surface === 'water' ? 'Pacific Ocean' : 'Malibu';
+      }
       const pad = garage ? null : world.garages.find((candidate) => Math.hypot(candidate.x - x, candidate.z - z) < 40) ?? null;
       hud.update({
         x, z, yaw,
@@ -354,7 +363,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         route: route?.points ?? null,
         destination: destination ? placeLabel(destination) : '',
         metres: route ? route.metres : null,
-        road: onRoad,
+        road: roadLabel,
         dots,
         online,
         garagePrompt: garage ? 'Throttle to drive out' : pad ? `${pad.name}  ·  pull onto the light` : null,

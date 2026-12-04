@@ -4,6 +4,8 @@ import { clamp, lerp } from '../../sim/math.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { createHudIcon } from './icons.ts';
 import { createSwapText } from './swap-text.ts';
+import { arrestVisual, starVisual } from './world-hud-visuals.ts';
+export { arrestVisual, starVisual } from './world-hud-visuals.ts';
 import '../styles/world.css';
 
 export const MINIMAP = {
@@ -203,6 +205,10 @@ export function createWorldHud(world: World): WorldHud {
   const arrestShown: SpringState = { x: 0, v: 0 };
   const wantedGlow: SpringState = { x: 0, v: 0 };
   const evadeBlend: SpringState = { x: 0, v: 0 };
+  const lastStarOpacity: string[] = starElements.map(() => '');
+  const lastStarTransform: string[] = starElements.map(() => '');
+  let lastBustTransform = '', lastArrestOpacity = '', lastArrestTransform = '';
+  let coneGrad: CanvasGradient | null = null, coneGradLen = -1;
   let redrawIn = 0, bannerTimer = 0, seconds = 0;
 
   const draw = (view: WorldHudView): void => {
@@ -276,9 +282,12 @@ export function createWorldHud(world: World): WorldHud {
     context.save();
     context.translate(half, half);
     const coneLen = MINIMAP.visionConeLength * unit;
-    const coneGrad = context.createRadialGradient(0, 0, 0, 0, 0, coneLen);
-    coneGrad.addColorStop(0, 'rgba(243, 246, 251, 0.22)');
-    coneGrad.addColorStop(1, 'rgba(243, 246, 251, 0)');
+    if (!coneGrad || Math.abs(coneLen - coneGradLen) > 1e-3) {
+      coneGradLen = coneLen;
+      coneGrad = context.createRadialGradient(0, 0, 0, 0, 0, coneLen);
+      coneGrad.addColorStop(0, 'rgba(243, 246, 251, 0.22)');
+      coneGrad.addColorStop(1, 'rgba(243, 246, 251, 0)');
+    }
     context.fillStyle = coneGrad;
     context.beginPath();
     context.moveTo(0, 0);
@@ -347,17 +356,34 @@ export function createWorldHud(world: World): WorldHud {
         stepSpring(fill, view.wanted > i ? 1 : 0, UI_SPRINGS.bouncy, dt);
         const star = starElements[i];
         if (!star) return;
-        star.style.opacity = (0.18 + 0.82 * Math.max(0, Math.min(1, fill.x))).toFixed(3);
-        star.style.transform = `scale(${(0.7 + 0.3 * fill.x).toFixed(3)})`;
+        const next = starVisual(fill.x);
+        if (next.opacity !== lastStarOpacity[i]) {
+          lastStarOpacity[i] = next.opacity;
+          star.style.opacity = next.opacity;
+        }
+        if (next.transform !== lastStarTransform[i]) {
+          lastStarTransform[i] = next.transform;
+          star.style.transform = next.transform;
+        }
       });
       stepSpring(bust, view.bust, UI_SPRINGS.snappy, dt);
-      bustFill.style.transform = `scaleX(${Math.max(0, Math.min(1, bust.x)).toFixed(3)})`;
+      const bustTransform = `scaleX(${clamp(bust.x, 0, 1).toFixed(3)})`;
+      if (bustTransform !== lastBustTransform) {
+        lastBustTransform = bustTransform;
+        bustFill.style.transform = bustTransform;
+      }
       stepSpring(arrestShown, view.wanted > 0 && view.bust > MINIMAP.arrestShowFrom ? 1 : 0, UI_SPRINGS.bouncy, dt);
       stepSpring(wantedGlow, view.wanted > 0 ? 1 : 0, UI_SPRINGS.smooth, dt);
       stepSpring(evadeBlend, view.wanted > 0 && view.evade > MINIMAP.evadeShowFrom ? 1 : 0, UI_SPRINGS.smooth, dt);
-      const shown = Math.max(0, Math.min(1.2, arrestShown.x));
-      arrest.style.opacity = Math.min(1, shown).toFixed(3);
-      arrest.style.transform = `translateY(${((1 - shown) * -10).toFixed(2)}px) scale(${(0.94 + 0.06 * shown).toFixed(3)})`;
+      const arrestStyle = arrestVisual(arrestShown.x);
+      if (arrestStyle.opacity !== lastArrestOpacity) {
+        lastArrestOpacity = arrestStyle.opacity;
+        arrest.style.opacity = arrestStyle.opacity;
+      }
+      if (arrestStyle.transform !== lastArrestTransform) {
+        lastArrestTransform = arrestStyle.transform;
+        arrest.style.transform = arrestStyle.transform;
+      }
       arrest.classList.toggle('urgent', view.bust > MINIMAP.arrestUrgentFrom);
       wanted.classList.toggle('hot', view.wanted > 0);
       wanted.classList.toggle('evading', view.evade > MINIMAP.evadeShowFrom);

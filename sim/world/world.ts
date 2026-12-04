@@ -290,21 +290,39 @@ export interface Push {
   readonly depth: number;
 }
 
+const ROAD_SEARCH_REACHES: readonly number[] = [40, 160, 600, 3000];
+const seenBlocks = new Set<number>();
+
 export function pushOutOfBlocks(world: World, x: number, z: number, radius: number, bottom: number = 0): Push | null {
   let best: Push | null = null;
   const consider = (push: Push | null): void => {
     if (push && (!best || push.depth > best.depth)) best = push;
   };
-  const seen = new Set<number>();
-  for (const dx of [-radius, radius]) {
-    for (const dz of [-radius, radius]) {
-      for (const i of blocksNear(world, x + dx, z + dz)) {
-        if (seen.has(i)) continue;
-        seen.add(i);
+  const minCx = Math.floor((x - radius) / WORLD.cellMetres), maxCx = Math.floor((x + radius) / WORLD.cellMetres);
+  const minCz = Math.floor((z - radius) / WORLD.cellMetres), maxCz = Math.floor((z + radius) / WORLD.cellMetres);
+  if (minCx === maxCx && minCz === maxCz) {
+    const list = world.blockCells.get(blockCellKey(minCx, minCz));
+    if (list) {
+      for (const i of list) {
         const block = world.blocks[i];
         if (block && block.height > bottom) consider(circleOutOfBox(block, x, z, radius));
       }
     }
+  } else {
+    seenBlocks.clear();
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = world.blockCells.get(blockCellKey(cx, cz));
+        if (!list) continue;
+        for (const i of list) {
+          if (seenBlocks.has(i)) continue;
+          seenBlocks.add(i);
+          const block = world.blocks[i];
+          if (block && block.height > bottom) consider(circleOutOfBox(block, x, z, radius));
+        }
+      }
+    }
+    seenBlocks.clear();
   }
   for (const mound of world.mounds) {
     const u = (x - mound.x) / mound.rx, v = (z - mound.z) / mound.rz;
@@ -347,12 +365,24 @@ function circleOutOfMound(mound: MoundSpec, x: number, z: number, radius: number
 }
 
 function circleInsideBounds(bounds: WorldMap['bounds'], x: number, z: number, radius: number): Push | null {
-  const pushes: Push[] = [];
-  if (x - radius < bounds.minX) pushes.push({ x: bounds.minX - (x - radius), z: 0, nx: 1, nz: 0, depth: bounds.minX - (x - radius) });
-  if (x + radius > bounds.maxX) pushes.push({ x: bounds.maxX - (x + radius), z: 0, nx: -1, nz: 0, depth: x + radius - bounds.maxX });
-  if (z - radius < bounds.minZ) pushes.push({ x: 0, z: bounds.minZ - (z - radius), nx: 0, nz: 1, depth: bounds.minZ - (z - radius) });
-  if (z + radius > bounds.maxZ) pushes.push({ x: 0, z: bounds.maxZ - (z + radius), nx: 0, nz: -1, depth: z + radius - bounds.maxZ });
-  return pushes.sort((a, b) => b.depth - a.depth)[0] ?? null;
+  let best: Push | null = null;
+  if (x - radius < bounds.minX) {
+    const depth = bounds.minX - (x - radius);
+    best = { x: depth, z: 0, nx: 1, nz: 0, depth };
+  }
+  if (x + radius > bounds.maxX) {
+    const depth = x + radius - bounds.maxX;
+    if (!best || depth > best.depth) best = { x: -depth, z: 0, nx: -1, nz: 0, depth };
+  }
+  if (z - radius < bounds.minZ) {
+    const depth = bounds.minZ - (z - radius);
+    if (!best || depth > best.depth) best = { x: 0, z: depth, nx: 0, nz: 1, depth };
+  }
+  if (z + radius > bounds.maxZ) {
+    const depth = z + radius - bounds.maxZ;
+    if (!best || depth > best.depth) best = { x: 0, z: -depth, nx: 0, nz: -1, depth };
+  }
+  return best;
 }
 
 export function garageAt(world: World, x: number, z: number): Garage | null {
@@ -367,7 +397,7 @@ export function nearestGarage(world: World, x: number, z: number): Garage {
 }
 
 export function nearestRoadTo(world: World, x: number, z: number): RoadHit | null {
-  for (const reach of [40, 160, 600, 3000]) {
+  for (const reach of ROAD_SEARCH_REACHES) {
     const hit = nearestRoad(world.index, x, z, reach);
     if (hit) return hit;
   }

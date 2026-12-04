@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MALIBU } from './malibu.ts';
 import { onAnyRoad, roadSample } from './roads.ts';
-import { buildWorld, circleOutOfBox, garageAt, groundHeight, nearestGarage, pushOutOfBlocks, rampHeight, shoreAt, surfaceAt } from './world.ts';
+import { buildWorld, circleOutOfBox, garageAt, groundHeight, nearestGarage, nearestRoadTo, pushOutOfBlocks, rampHeight, shoreAt, surfaceAt } from './world.ts';
 
 const world = buildWorld(MALIBU);
 
@@ -79,4 +79,18 @@ test('every garage pad is reachable off its road and has its building behind it'
 test('the world edge holds the car in', () => {
   const push = pushOutOfBlocks(world, MALIBU.bounds.maxX + 1, 0, 1);
   assert.ok(push && push.nx < 0);
+  const corner = pushOutOfBlocks(world, MALIBU.bounds.minX - 5, MALIBU.bounds.minZ - 2, 1);
+  assert.ok(corner && corner.nx > 0 && corner.nz === 0);
+});
+
+test('pushOutOfBlocks catches buildings straddling spatial cells and nearestRoadTo finds roads cleanly', () => {
+  const block = world.blocks[0];
+  assert.ok(block);
+  const cx = (block.minX + block.maxX) / 2, cz = (block.minZ + block.maxZ) / 2;
+  const hit = pushOutOfBlocks(world, block.minX - 0.5, cz, 2);
+  assert.ok(hit && hit.depth > 0);
+  const multiCell = pushOutOfBlocks(world, cx, cz, 90);
+  assert.ok(multiCell && multiCell.depth > 0);
+  const road = nearestRoadTo(world, 0, 520);
+  assert.ok(road && road.distance < 5);
 });
