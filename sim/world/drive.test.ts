@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCar, IDLE_INPUT, type CarInput } from '../car.ts';
-import { createAir, placeCar, stepFreeCar } from './drive.ts';
+import { createCar, driveCar, IDLE_INPUT, STOCK_HANDLING, type CarHandling, type CarInput } from '../car.ts';
+import { CITY_HANDLING, createAir, placeCar, stepFreeCar } from './drive.ts';
 import { MALIBU } from './malibu.ts';
 import { buildWorld } from './world.ts';
 
@@ -77,4 +77,22 @@ test('driving into the sea counts time in the water', () => {
 test('the car follows the coast loop so traffic knows where it is', () => {
   const { car } = run(1, IDLE_INPUT, 0, 520, Math.PI / 2);
   assert.ok(Math.abs(car.lateral) < 1, `lateral ${car.lateral}`);
+});
+
+function handbrakeTurn(handling: CarHandling): { speed: number; turned: number; swung: number } {
+  const car = createCar(world.loopTrack);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = 32;
+  const input: CarInput = { ...IDLE_INPUT, steer: 1, handbrake: true };
+  for (let t = 0; t < 1.2; t += STEP) driveCar(car, input, false, STEP, { handling });
+  return { speed: Math.hypot(car.vx, car.vz), turned: Math.abs(Math.atan2(car.vx, car.vz)), swung: Math.abs(car.yaw) };
+}
+
+test('a handbrake turn at city speed scrubs speed and swings the car round much more than the circuit handling', () => {
+  const circuit = handbrakeTurn(STOCK_HANDLING);
+  const city = handbrakeTurn(CITY_HANDLING);
+  assert.ok(city.speed < circuit.speed * 0.6, `${city.speed} vs ${circuit.speed}`);
+  assert.ok(city.turned > circuit.turned * 1.5, `${city.turned} vs ${circuit.turned}`);
+  assert.ok(city.swung > circuit.swung * 1.3, `${city.swung} vs ${circuit.swung}`);
 });

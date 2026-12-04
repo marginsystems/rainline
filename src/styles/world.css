@@ -54,8 +54,30 @@
 }
 
 .wanted .heat { font-size: 11px; font-weight: 800; letter-spacing: 0.2em; color: var(--red); min-height: 1.2em; }
-.wanted .bar.bust { width: 140px; }
-.wanted .bar.bust i { background: linear-gradient(90deg, var(--amber), var(--red)); }
+.arrest {
+  top: 112px;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 260px;
+  padding: 10px 16px 12px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.hud .panel.arrest { transition: none; }
+
+.arrest .arrest-label { font-size: 12px; font-weight: 900; letter-spacing: 0.32em; color: var(--amber); transition: color var(--spring-smooth-ms) var(--spring-smooth); }
+.arrest.urgent .arrest-label { color: var(--red); animation: arrest-pulse 0.5s ease-in-out infinite alternate; }
+.arrest .bar.bust { width: 100%; height: 10px; }
+.arrest .bar.bust i { background: linear-gradient(90deg, var(--amber), var(--red)); }
+
+@keyframes arrest-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.55; }
+}
 
 .minimap {
   top: 22px;
@@ -145,6 +167,7 @@
 @media (max-width: 760px), (pointer: coarse) {
   .wanted { top: 96px; min-width: 140px; padding: 6px 10px; }
   .wanted .star { font-size: 17px; }
+  .arrest { top: 170px; width: 200px; padding: 8px 12px 10px; }
   .minimap { top: auto; bottom: 150px; left: max(18px, env(safe-area-inset-left)); width: 132px; }
   .minimap .map { width: 132px; height: 132px; }
   .minimap .where, .minimap .online { display: none; }

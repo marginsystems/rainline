@@ -137,7 +137,7 @@ async function boot(): Promise<void> {
     trafficView = view;
   });
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
-  const rain = createRain(venue.rainColour);
+  const rain = createRain(venue.rainColour, venue.rainDensity);
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2 });
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
   const skids = new SkidMarks(carVisual.wheels.length);
@@ -699,7 +699,7 @@ async function boot(): Promise<void> {
     carVisual.root.updateMatrixWorld(true);
     rainStrength = damp(rainStrength, rainTarget, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
-    const liveRain = clamp(rainStrength * weather.rainScale, 0, 1.15);
+    const liveRain = clamp(rainStrength * weather.rainScale * venue.rainAmount, 0, 1.15);
     venue.road.wetness.value = lerp(DRY_WETNESS, 1, clamp(liveRain, 0, 1));
     if (weather.thunder) audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.38 + Math.random() * 0.3);
 

@@ -21,7 +21,7 @@ export interface Rain {
   update(camera: THREE.Camera, seconds: number, strength: number): void;
 }
 
-export function createRain(colour: readonly [number, number, number]): Rain {
+export function createRain(colour: readonly [number, number, number], density = 1): Rain {
   const positions = new Float32Array(RAIN.drops * 6);
   const ends = new Float32Array(RAIN.drops * 2);
   const seeds = new Float32Array(RAIN.drops * 2);
@@ -67,6 +67,7 @@ void main(){
     fragmentShader: `uniform float uOpacity; uniform vec3 uColour; varying float vAlpha;
 void main(){ gl_FragColor = vec4(uColour, vAlpha * uOpacity); }`,
   });
+  geometry.setDrawRange(0, Math.round(RAIN.drops * Math.max(0, Math.min(1, density))) * 2);
   const object = new THREE.LineSegments(geometry, material);
   object.frustumCulled = false;
   const current = new THREE.Vector3();

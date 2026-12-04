@@ -22,6 +22,8 @@ export const MINIMAP = {
   friendColour: '#7dffb0',
   dotRadius: 4,
   redrawSeconds: 1 / 30,
+  arrestShowFrom: 0.01,
+  arrestUrgentFrom: 0.65,
   stars: 5,
 } as const;
 
@@ -114,10 +116,12 @@ export function createWorldHud(world: World): WorldHud {
     stars.append(star);
     starElements.push(star);
   }
+  const heatLabel = createSwapText('heat', '');
+  wanted.append(stars, heatLabel.element);
+  const arrest = make('div', 'panel arrest');
   const bustBar = make('div', 'bar bust'), bustFill = make('i', '');
   bustBar.append(bustFill);
-  const heatLabel = createSwapText('heat', '');
-  wanted.append(stars, heatLabel.element, bustBar);
+  arrest.append(make('div', 'arrest-label', 'ARREST'), bustBar);
 
   const map = make('div', 'panel minimap');
   const canvas = make('canvas', 'map');
@@ -138,7 +142,7 @@ export function createWorldHud(world: World): WorldHud {
   const driveOut = make('button', 'start drive-out', 'Drive out');
   driveOut.type = 'button';
   garage.append(make('div', 'label', 'Garage'), garageTitle.element, make('div', 'label', 'GPS'), routeList, driveOut);
-  root.append(wanted, map, prompt.element, banner.element, garage);
+  root.append(wanted, arrest, map, prompt.element, banner.element, garage);
 
   const atlas = drawAtlas(world);
   const context = canvas.getContext('2d');
@@ -150,6 +154,7 @@ export function createWorldHud(world: World): WorldHud {
   });
   const fills: SpringState[] = starElements.map(() => ({ x: 0, v: 0 }));
   const bust: SpringState = { x: 0, v: 0 };
+  const arrestShown: SpringState = { x: 0, v: 0 };
   let redrawIn = 0, bannerTimer = 0, seconds = 0;
 
   const draw = (view: WorldHudView): void => {
@@ -220,6 +225,11 @@ export function createWorldHud(world: World): WorldHud {
       });
       stepSpring(bust, view.bust, UI_SPRINGS.snappy, dt);
       bustFill.style.transform = `scaleX(${Math.max(0, Math.min(1, bust.x)).toFixed(3)})`;
+      stepSpring(arrestShown, view.wanted > 0 && view.bust > MINIMAP.arrestShowFrom ? 1 : 0, UI_SPRINGS.bouncy, dt);
+      const shown = Math.max(0, Math.min(1.2, arrestShown.x));
+      arrest.style.opacity = Math.min(1, shown).toFixed(3);
+      arrest.style.transform = `translateY(${((1 - shown) * -10).toFixed(2)}px) scale(${(0.94 + 0.06 * shown).toFixed(3)})`;
+      arrest.classList.toggle('urgent', view.bust > MINIMAP.arrestUrgentFrom);
       wanted.classList.toggle('hot', view.wanted > 0);
       wanted.classList.toggle('evading', view.evade > 0.05);
       redrawIn -= dt;

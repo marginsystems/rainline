@@ -61,11 +61,14 @@ export const POLICE = {
   turnRate: 2.3,
   lead: 0.5,
   rammingGap: 14,
-  rammingExtraSpeed: 5,
+  rammingExtraSpeed: 1.5,
+  backOffShare: 0.8,
   radius: 1.3,
   bodyOffsets: [1.2, -1.2],
   contactGap: 3.3,
   restitution: 0.3,
+  shoveShare: 0.4,
+  playerPushShare: 0.35,
   hitFrom: 3,
   hardHit: 9,
   health: 3,
@@ -75,10 +78,13 @@ export const POLICE = {
   sightPerLevel: 15,
   evadeSeconds: 7,
   evadePerLevel: 2,
-  bustRadius: 10,
-  bustSpeed: 3.2,
-  bustSeconds: 3,
-  bustRecovery: 2,
+  bustRadius: 8,
+  bustSpeed: 9,
+  bustSeconds: 4,
+  bustRecovery: 1.2,
+  bustMaxCops: 3,
+  bustTouchBonus: 1,
+  bustTouchGap: 4,
   speedingSpeed: 42,
   speedingRange: 26,
   witnessRange: 70,
@@ -266,16 +272,16 @@ function touchPlayer(cop: Cop, car: CarState): number {
   if (d >= POLICE.contactGap || d < 1e-6) return 0;
   const nx = dx / d, nz = dz / d;
   const overlap = POLICE.contactGap - d;
-  car.x += nx * overlap * 0.6;
-  car.z += nz * overlap * 0.6;
-  cop.x -= nx * overlap * 0.4;
-  cop.z -= nz * overlap * 0.4;
+  car.x += nx * overlap * POLICE.playerPushShare;
+  car.z += nz * overlap * POLICE.playerPushShare;
+  cop.x -= nx * overlap * (1 - POLICE.playerPushShare);
+  cop.z -= nz * overlap * (1 - POLICE.playerPushShare);
   const copVx = Math.sin(cop.yaw) * cop.speed, copVz = Math.cos(cop.yaw) * cop.speed;
   const closing = (copVx - car.vx) * nx + (copVz - car.vz) * nz;
   if (closing <= 0) return 0;
   const exchange = closing * (1 + POLICE.restitution) * 0.5;
-  car.vx += nx * exchange;
-  car.vz += nz * exchange;
+  car.vx += nx * exchange * POLICE.shoveShare;
+  car.vz += nz * exchange * POLICE.shoveShare;
   const copAlong = Math.sin(cop.yaw) * nx + Math.cos(cop.yaw) * nz;
   cop.speed -= copAlong * exchange;
   if (cop.hitCooldown <= 0) strikeCar(car, closing, -nx, -nz);
@@ -317,7 +323,8 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
     } else {
       const gap = Math.hypot(car.x - cop.x, car.z - cop.z);
       const top = POLICE.chaseSpeeds[heat.level] ?? POLICE.patrolSpeed;
-      const speed = gap < POLICE.rammingGap ? Math.min(top, car.speed + POLICE.rammingExtraSpeed) : top;
+      const closeIn = gap < POLICE.rammingGap ? Math.min(top, car.speed + POLICE.rammingExtraSpeed) : top;
+      const speed = cop.hitCooldown > 0 ? Math.min(closeIn, car.speed * POLICE.backOffShare) : closeIn;
       drive(cop, world, car.x + car.vx * POLICE.lead, car.z + car.vz * POLICE.lead, speed, gap < POLICE.bustRadius, dt);
       if (gap > POLICE.leashMetres && cop.id > world.map.patrols.length) {
         leashed.add(cop);
@@ -361,8 +368,8 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
   const chasers = police.cops.filter((cop) => cop.mode === 'chase');
   const seen = chasers.some((cop) => Math.hypot(cop.x - car.x, cop.z - car.z) < range);
   heat.evadeSeconds = seen ? 0 : heat.evadeSeconds + dt;
-  const cornered = car.speed < POLICE.bustSpeed && chasers.some((cop) => Math.hypot(cop.x - car.x, cop.z - car.z) < POLICE.bustRadius);
-  heat.bustSeconds = cornered ? heat.bustSeconds + dt : Math.max(0, heat.bustSeconds - POLICE.bustRecovery * dt);
+  const rate = bustRate(chasers, car);
+  heat.bustSeconds = rate > 0 ? heat.bustSeconds + rate * dt : Math.max(0, heat.bustSeconds - POLICE.bustRecovery * dt);
   if (heat.bustSeconds >= POLICE.bustSeconds) {
     clearHeat(police, world, car);
     events.push({ kind: 'busted' });
@@ -371,6 +378,18 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
     clearHeat(police, world, car);
   }
   return events;
+}
+
+export function bustRate(chasers: readonly Cop[], car: CarState): number {
+  if (car.speed >= POLICE.bustSpeed) return 0;
+  let near = 0, touching = false;
+  for (const cop of chasers) {
+    const gap = Math.hypot(cop.x - car.x, cop.z - car.z);
+    if (gap < POLICE.bustRadius) near++;
+    if (gap < POLICE.bustTouchGap) touching = true;
+  }
+  if (near === 0) return 0;
+  return Math.min(near, POLICE.bustMaxCops) + (touching ? POLICE.bustTouchBonus : 0);
 }
 
 export function evadeShare(police: Police): number {

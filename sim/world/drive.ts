@@ -1,4 +1,4 @@
-import { CAR, COASTING, driveCar, finishCarStep, followTrack, strikeCar, type CarDrive, type CarInput, type CarState } from '../car.ts';
+import { CAR, COASTING, driveCar, finishCarStep, followTrack, strikeCar, type CarDrive, type CarHandling, type CarInput, type CarState } from '../car.ts';
 import { clamp, damp, wrapAngle } from '../math.ts';
 import { CAR_TUNES, type CarTune } from '../tuning.ts';
 import { groundHeight, pushOutOfBlocks, surfaceAt, type Push, type Surface, type World } from './world.ts';
@@ -35,6 +35,14 @@ export const DRIVE = {
   pitchPerClimb: 0.9,
   maxPitch: 0.45,
 } as const;
+
+export const CITY_HANDLING: CarHandling = {
+  handbrakeDecel: 16,
+  handbrakeGrip: 2.4,
+  slideSpeedKeep: 0.82,
+  driftYawRate: 2.5,
+  driftLateralLimit: 64,
+};
 
 export function createAir(): Air {
   return { y: 0, vy: 0, airborne: false, airSeconds: 0, landed: 0, surface: 'road', waterSeconds: 0, pitch: 0 };
@@ -113,7 +121,7 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
     fly(car, input, dt);
     air.airSeconds += dt;
   } else {
-    drive = driveCar(car, input, offRoad, dt, { tune, roughDrag: air.surface === 'sand' ? DRIVE.sandDrag : DRIVE.grassDrag });
+    drive = driveCar(car, input, offRoad, dt, { tune, handling: CITY_HANDLING, roughDrag: air.surface === 'sand' ? DRIVE.sandDrag : DRIVE.grassDrag });
     if (air.surface === 'water') {
       const keep = Math.exp(-DRIVE.waterDrag * dt);
       car.vx *= keep;

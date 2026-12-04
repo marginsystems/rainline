@@ -9,6 +9,7 @@ import { createNightSky } from '../../render/night-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
 import { buildStreetLamps, type LampSpot } from '../coast/lamps.ts';
+import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
 import { seededRandom } from '../random.ts';
 import { createRoadSurface, ROAD } from '../road-material.ts';
 import { buildSkyline, stack, type SkylinePlan } from '../skyline.ts';
@@ -47,6 +48,21 @@ export const OPEN_WORLD_LOOK = {
   pilingMetres: 0.5,
   moundSegments: 28,
   moundTint: 0x40493a,
+  backdropStep: 230,
+  backdropGap: 60,
+  backdropRadius: [170, 260],
+  backdropHeight: [35, 90],
+  backdropTrees: 22,
+  backdropShoreGap: 60,
+  railPostEvery: 4,
+  railPostSize: [0.18, 0.9, 0.18],
+  railHeights: [0.55, 0.8],
+  railFaceMetres: 0.22,
+  railColour: 0x8d939a,
+  railLineColour: [0.549, 0.576, 0.604],
+  railMarkerEvery: 3,
+  railMarkerSize: 0.12,
+  railMarkerColour: [2.4, 1.3, 0.3],
   treesPerMound: 60,
   parkTrees: 26,
   lampEveryMetres: 62,
@@ -184,17 +200,51 @@ function buildGround(world: World): THREE.Group {
   return group;
 }
 
+interface Backdrop {
+  readonly x: number;
+  readonly z: number;
+  readonly rx: number;
+  readonly rz: number;
+  readonly height: number;
+  readonly trees: number;
+}
+
+export function backdropHills(world: World): Backdrop[] {
+  const look = OPEN_WORLD_LOOK;
+  const random = seededRandom(world.map.seed + 11);
+  const { minX, maxX, minZ } = world.map.bounds;
+  const between = ([low, high]: readonly [number, number]): number => low + (high - low) * random();
+  const hills: Backdrop[] = [];
+  const add = (x: number, z: number, rx: number, rz: number): void => {
+    hills.push({ x, z, rx, rz, height: between(look.backdropHeight), trees: look.backdropTrees });
+  };
+  for (let x = minX - look.backdropStep; x <= maxX + look.backdropStep; x += look.backdropStep * (0.75 + random() * 0.4)) {
+    const rz = between(look.backdropRadius), rx = between(look.backdropRadius);
+    add(x, minZ - rz - look.backdropGap - random() * 40, rx, rz);
+  }
+  for (const side of [-1, 1] as const) {
+    const edge = side < 0 ? minX : maxX;
+    for (let z = minZ; z <= world.map.shoreZ - look.backdropShoreGap; z += look.backdropStep * (0.75 + random() * 0.4)) {
+      const rx = between(look.backdropRadius), rz = between(look.backdropRadius);
+      const reach = Math.min(rz, world.map.shoreZ - look.backdropShoreGap - z + rz * 0.4);
+      add(edge + side * (rx + look.backdropGap + random() * 40), z, rx, Math.max(look.backdropRadius[0] * 0.6, reach));
+    }
+  }
+  return hills;
+}
+
 function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D[]; update: Forest['update'] } {
   const look = OPEN_WORLD_LOOK;
   const random = seededRandom(world.map.seed + 3);
   const group = new THREE.Group();
   const pieces: THREE.BufferGeometry[] = [];
   const spots: TreeSpot[] = [];
-  for (const mound of world.mounds) {
+  const mounds = [...world.mounds.map((mound) => ({ ...mound, trees: look.treesPerMound })), ...backdropHills(world)];
+  for (const mound of mounds) {
     const dome = new THREE.SphereGeometry(1, look.moundSegments, look.moundSegments / 2, 0, Math.PI * 2, 0, Math.PI / 2);
     dome.scale(mound.rx, mound.height, mound.rz).translate(mound.x, -0.5, mound.z);
     pieces.push(dome);
-    for (let i = 0; i < look.treesPerMound; i++) {
+    for (let i = 0; i < mound.trees; i++) {
       const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * 0.92;
       const u = Math.cos(angle) * r, v = Math.sin(angle) * r;
       const height = mound.height * Math.sqrt(Math.max(0, 1 - r * r)) - 0.5;
@@ -214,6 +264,48 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
   const forest = forestOf(spots, 61);
   group.add(hills, forest.group);
   return { group, foliage: forest.foliage, update: forest.update };
+}
+
+export function railRuns(world: World): (readonly [number, number, number, number])[] {
+  const { minX, maxX, minZ } = world.map.bounds;
+  const westShore = shoreAt(world.map, minX) - OPEN_WORLD_LOOK.backdropShoreGap * 0.5;
+  const eastShore = shoreAt(world.map, maxX) - OPEN_WORLD_LOOK.backdropShoreGap * 0.5;
+  return [[minX, minZ, maxX, minZ], [minX, minZ, minX, westShore], [maxX, minZ, maxX, eastShore]];
+}
+
+function buildRails(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; lines: ThinLines } {
+  const look = OPEN_WORLD_LOOK;
+  const runs = railRuns(world);
+  const steel = new THREE.MeshStandardMaterial({ color: look.railColour, metalness: 0.7, roughness: 0.4 });
+  const postCount = runs.reduce((sum, [ax, az, bx, bz]) => sum + Math.floor(Math.hypot(bx - ax, bz - az) / look.railPostEvery) + 1, 0);
+  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(...look.railPostSize).translate(0, look.railPostSize[1] / 2, 0), steel, postCount);
+  const markerCount = runs.reduce((sum, [ax, az, bx, bz]) => sum + Math.floor(Math.floor(Math.hypot(bx - ax, bz - az) / look.railPostEvery) / look.railMarkerEvery) + 1, 0);
+  const markers = new THREE.InstancedMesh(new THREE.PlaneGeometry(look.railMarkerSize, look.railMarkerSize * 1.6), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...look.railMarkerColour), side: THREE.DoubleSide, toneMapped: false }), markerCount);
+  const segments: LineSegment[] = [];
+  const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
+  let post = 0, marker = 0;
+  for (const [ax, az, bx, bz] of runs) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const yaw = Math.atan2(-(bz - az), bx - ax);
+    turn.setFromAxisAngle(up, yaw);
+    const steps = Math.floor(length / look.railPostEvery);
+    for (let i = 0; i <= steps; i++) {
+      const t = steps === 0 ? 0 : i / steps;
+      at.set(ax + (bx - ax) * t, 0, az + (bz - az) * t);
+      posts.setMatrixAt(post++, matrix.compose(at, turn, size.set(1, 1, 1)));
+      if (i % look.railMarkerEvery !== 0 || marker >= markerCount) continue;
+      at.y = look.railPostSize[1] * 0.78;
+      markers.setMatrixAt(marker++, matrix.compose(at, turn, size.set(1, 1, 1)));
+    }
+    for (const height of look.railHeights) segments.push({ from: [ax, height, az], to: [bx, height, bz], width: look.railFaceMetres });
+  }
+  posts.count = post;
+  markers.count = marker;
+  posts.castShadow = true;
+  const rails = thinLines(segments, look.railLineColour);
+  const group = new THREE.Group();
+  group.add(posts, rails.mesh, markers);
+  return { group, overlays: [markers, rails.mesh], lines: rails };
 }
 
 function buildBuildings(world: World): THREE.Group {
@@ -317,19 +409,23 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
   const hills = buildHills(world);
   const garages = buildGarages(world);
   const lamps = buildLamps(world);
+  const rails = buildRails(world);
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, hills.group, buildBuildings(world), buildRamps(world), garages.group, lamps.group);
+  group.add(buildGround(world), roads.group, hills.group, buildBuildings(world), buildRamps(world), garages.group, lamps.group, rails.group);
   const venue: Venue = {
     info,
     track: world.loopTrack,
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...hills.foliage, ...garages.overlays, ...lamps.overlays],
+    overlays: [...roads.overlays, ...hills.foliage, ...garages.overlays, ...lamps.overlays, ...rails.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
+    rainAmount: 1,
+    rainDensity: 1,
     terrain: FLAT_TERRAIN,
     update(view) {
       hills.update(view.x, view.z, view.treeDetailMetres);
+      rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
       return 0;
     },
   };

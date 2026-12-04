@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, type CarState } from '../car.ts';
 import { MALIBU } from './malibu.ts';
-import { bustShare, clearHeat, createPolice, evadeNeeded, levelFor, POLICE, reportCrime, stepPolice, type Police, type PoliceEvent } from './police.ts';
+import { bustRate, bustShare, clearHeat, createPolice, evadeNeeded, levelFor, POLICE, reportCrime, stepPolice, type Police, type PoliceEvent } from './police.ts';
 import { roadSample } from './roads.ts';
 import { buildWorld } from './world.ts';
 
@@ -112,6 +112,40 @@ test('stopping next to a chasing cop gets you busted', () => {
   assert.ok(events.some((event) => event.kind === 'busted'));
   assert.equal(police.heat.level, 0);
   assert.equal(bustShare(police), 0);
+});
+
+test('the arrest bar fills when you are slow next to cops and faster with more cops on you', () => {
+  const police = createPolice(world);
+  const car = parkedCar(0, 200);
+  reportCrime(police, 'hit-cop', true);
+  const [first, second] = police.cops;
+  assert.ok(first && second);
+  first.x = 0; first.z = 205;
+  second.x = 3; second.z = 203;
+  car.speed = 6;
+  assert.equal(bustRate([first], car), 1);
+  assert.ok(bustRate([first, second], car) > bustRate([first], car));
+  car.speed = POLICE.bustSpeed + 1;
+  assert.equal(bustRate([first, second], car), 0);
+  car.speed = 6;
+  first.x = 40;
+  second.x = 40;
+  assert.equal(bustRate([first, second], car), 0);
+});
+
+test('a ramming cop only nudges the car instead of shoving it along', () => {
+  const police = createPolice(world);
+  const car = parkedCar(0, 200);
+  reportCrime(police, 'hit-cop', true);
+  const cop = police.cops[2];
+  assert.ok(cop);
+  cop.mode = 'chase';
+  cop.x = 0;
+  cop.z = 197.2;
+  cop.yaw = 0;
+  cop.speed = 20;
+  stepPolice(police, world, car, STEP, sequence(3));
+  assert.ok(Math.hypot(car.vx, car.vz) < 20 * 0.5, `${Math.hypot(car.vx, car.vz)}`);
 });
 
 test('getting out of sight long enough loses the cops', () => {

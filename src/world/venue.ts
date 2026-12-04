@@ -45,6 +45,8 @@ export interface Venue {
   readonly group: THREE.Group;
   readonly overlays: THREE.Object3D[];
   readonly rainColour: readonly [number, number, number];
+  readonly rainAmount: number;
+  readonly rainDensity: number;
   readonly terrain: Terrain;
   update(view: VenueView): number;
 }
