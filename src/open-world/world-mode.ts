@@ -6,12 +6,13 @@ import { buildGraph, findRoute, spotNear, type Route } from '../../sim/world/gps
 import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
 import { roadSample } from '../../sim/world/roads.ts';
 import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
-import type { ShotSound } from '../audio/sounds.ts';
+import { POLICE_RADIOS, type ShotSound } from '../audio/sounds.ts';
 import { createNameTags, type NameTagView } from '../hud/name-tags.ts';
 import { createWorldHud, type GarageChoice, type MapDot } from '../hud/world-hud.ts';
 import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime.ts';
 import { CAR_PAINTS, paintById } from '../world/car-model.ts';
 import { loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
+import { PURSUIT_AUDIO, pursuitIntensity } from './pursuit-audio.ts';
 
 export const WORLD_MODE = {
   storageKey: 'rainline.garage',
@@ -56,6 +57,8 @@ export interface WorldMode {
   setPaint(id: string): void;
 }
 
+const STATE_ANGLES: ReadonlySet<number> = new Set(WORLD_MODE.stateAngles);
+
 type Destination = { readonly kind: 'garage'; readonly garage: Garage } | { readonly kind: 'place'; readonly id: string; readonly label: string; readonly x: number; readonly z: number };
 
 export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLElement, hideFromAo: (object: THREE.Object3D) => void, paint: string, hooks: WorldModeHooks): WorldMode {
@@ -91,6 +94,20 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let online = '';
   let exitAsked = false;
   let previousY = 0;
+  let radioCooldown = 0;
+  let livePursuit = 0;
+  const dots: MapDot[] = [];
+  const copCars: FleetCar[] = [];
+  const friendCars: FleetCar[] = [];
+  const tagViews: NameTagView[] = [];
+
+  const playPoliceRadio = (): void => {
+    if (radioCooldown > 0) return;
+    const clip = POLICE_RADIOS[Math.floor(random() * POLICE_RADIOS.length)];
+    if (!clip) return;
+    radioCooldown = PURSUIT_AUDIO.radioCooldownSeconds;
+    hooks.play(clip, PURSUIT_AUDIO.radioVolume);
+  };
 
   void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity).then((view) => {
     cops = view;
@@ -148,6 +165,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     car.impact = 0;
     hooks.repair();
     if (police.heat.level > 0) clearHeat(police, world, car);
+    livePursuit = 0;
     garageArmed = false;
     const choices: GarageChoice[] = places.filter((place) => !(place.kind === 'garage' && place.garage === at)).map((place) => ({ id: placeId(place), label: placeLabel(place) }));
     hud.openGarage(at.name, choices, destination ? placeId(destination) : '');
@@ -159,7 +177,8 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   const handle = (event: PoliceEvent): void => {
     switch (event.kind) {
       case 'wanted':
-        hooks.play('countdown-beep', 0.7);
+        hooks.play('wanted-up', PURSUIT_AUDIO.wantedVolume);
+        playPoliceRadio();
         hooks.shake(0.25);
         hud.flash(`WANTED  ${'★'.repeat(event.level)}`, 'wanted');
         link?.event({ kind: 'wanted', level: event.level });
@@ -170,17 +189,21 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         hooks.play(event.impact > 9 ? 'impact-heavy' : 'impact', 0.7);
         break;
       case 'cop-wrecked':
+        hooks.play('impact-heavy', PURSUIT_AUDIO.copWreckedVolume);
+        hooks.shake(PURSUIT_AUDIO.copWreckedShake);
+        playPoliceRadio();
         hooks.points(1000);
         hooks.toast('COP WRECKED  +1,000', 'best');
         break;
       case 'escaped':
-        hooks.play('best-lap', 0.8);
+        hooks.play('chase-escaped', PURSUIT_AUDIO.escapedVolume);
         hud.flash('LOST THEM', 'clear');
         hooks.points(250 * Math.max(1, event.level));
         link?.event({ kind: 'wanted', level: 0 });
         break;
       case 'busted':
         hooks.play('drift-fail', 0.8);
+        playPoliceRadio();
         hud.flash('BUSTED', 'busted');
         link?.event({ kind: 'wanted', level: 0 });
         break;
@@ -190,10 +213,11 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   const mode: WorldMode = {
     air,
     get inGarage() { return garage !== null; },
-    get pursuit() { return police.heat.level / POLICE.thresholds.length; },
+    get pursuit() { return livePursuit; },
     spawn(car) {
       const at = garage ?? lastGarage();
       garage = null;
+      livePursuit = 0;
       hud.closeGarage();
       putAtGarage(car, at);
       previousY = 0;
@@ -201,8 +225,10 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     },
     step(car, input, dt, tune) {
       garageCooldown = Math.max(0, garageCooldown - dt);
+      radioCooldown = Math.max(0, radioCooldown - dt);
       previousY = air.y;
       if (garage) {
+        livePursuit = 0;
         car.vx = 0;
         car.vz = 0;
         stepFreeCar(car, air, IDLE_INPUT, world, dt, tune);
@@ -223,6 +249,13 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         pendingAir = 0;
       }
       for (const event of stepPolice(police, world, car, dt, random)) handle(event);
+      let nearestChaser = Number.POSITIVE_INFINITY;
+      for (const cop of police.cops) {
+        if (cop.mode !== 'chase') continue;
+        const dist = Math.hypot(cop.x - car.x, cop.z - car.z);
+        if (dist < nearestChaser) nearestChaser = dist;
+      }
+      livePursuit = pursuitIntensity(police.heat.level, POLICE.thresholds.length, nearestChaser, evadeShare(police) > PURSUIT_AUDIO.evadingThreshold);
       let respawned = false;
       if (air.waterSeconds > WORLD_MODE.drownSeconds) {
         hooks.play('splash', 0.9);
@@ -280,15 +313,20 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
           route = null;
         }
       }
-      const dots: MapDot[] = police.cops.filter((cop) => cop.mode !== 'wrecked').map((cop) => ({ x: cop.x, z: cop.z, kind: 'cop', flash: cop.mode === 'chase' }));
+      dots.length = 0;
+      copCars.length = 0;
+      for (const cop of police.cops) {
+        if (cop.mode !== 'wrecked') dots.push({ x: cop.x, z: cop.z, kind: 'cop', flash: cop.mode === 'chase' });
+        copCars.push({ x: cop.x, y: 0, z: cop.z, yaw: cop.yaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked' });
+      }
       const now = performance.now();
-      const friendCars: FleetCar[] = [];
-      const tagViews: NameTagView[] = [];
+      friendCars.length = 0;
+      tagViews.length = 0;
       if (link) {
         link.send([car.x, car.z, air.y, car.yaw, car.speed, car.steer, (input.brake > 0.1 ? 1 : 0) + (car.boosting ? 2 : 0), police.heat.level, air.pitch], now);
         for (const remote of link.remotes.values()) {
           if (friendCars.length >= WORLD_MODE.friendCapacity) break;
-          const state = link.stateOf(remote, now, new Set(WORLD_MODE.stateAngles));
+          const state = link.stateOf(remote, now, STATE_ANGLES);
           if (!state) continue;
           const [rx, rz, ry = 0, ryaw = 0, , , , wanted = 0, rpitch = 0] = state;
           if (rx === undefined || rz === undefined) continue;
@@ -299,7 +337,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
           tagViews.push({ id: remote.id, name: remote.name, x: rx, y: ry, z: rz, wanted: wanted > 0 });
         }
       }
-      cops?.update(police.cops.map((cop): FleetCar => ({ x: cop.x, y: 0, z: cop.z, yaw: cop.yaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked' })), seconds, camera);
+      cops?.update(copCars, seconds, camera);
       friends?.update(friendCars, seconds, camera);
       nameTags.update(tagViews, camera, dt);
       const road = nearestRoadTo(world, x, z);

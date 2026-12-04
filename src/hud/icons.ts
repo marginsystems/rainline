@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score' | 'radio' | 'skip';
+export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score' | 'radio' | 'skip' | 'pin' | 'garage' | 'siren';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
@@ -44,6 +44,18 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
   skip: [
     { tag: 'path', attrs: { d: 'M6 6.5l8 5.5-8 5.5V6.5z', fill: 'currentColor', stroke: 'none' } },
     { tag: 'path', attrs: { d: 'M17.5 6.5v11' } },
+  ],
+  pin: [
+    { tag: 'path', attrs: { d: 'M12 21s-6-5.6-6-10.5a6 6 0 1 1 12 0C18 15.4 12 21 12 21z' } },
+    { tag: 'circle', attrs: { cx: '12', cy: '10.5', r: '2.2' } },
+  ],
+  garage: [
+    { tag: 'path', attrs: { d: 'M3.5 10.5L12 4.5l8.5 6v9h-3.5v-6.5h-10v6.5H3.5v-9z' } },
+    { tag: 'path', attrs: { d: 'M9.5 16h5M9.5 18.8h5' } },
+  ],
+  siren: [
+    { tag: 'path', attrs: { d: 'M7.5 17.5v-3.5a4.5 4.5 0 0 1 9 0v3.5M5 17.5h14' } },
+    { tag: 'path', attrs: { d: 'M12 4v2.2M5.6 7.4l1.6 1.5M18.4 7.4l-1.6 1.5' } },
   ],
 };
 

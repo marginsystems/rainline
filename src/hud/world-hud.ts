@@ -1,6 +1,8 @@
 import type { Road } from '../../sim/world/roads.ts';
 import type { World } from '../../sim/world/world.ts';
+import { clamp, lerp } from '../../sim/math.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
+import { createHudIcon } from './icons.ts';
 import { createSwapText } from './swap-text.ts';
 import '../styles/world.css';
 
@@ -14,16 +16,38 @@ export const MINIMAP = {
   sandColour: 'rgba(170, 150, 110, 0.35)',
   seaColour: 'rgba(40, 70, 95, 0.55)',
   routeColour: '#62e4ff',
+  routeHaloColour: 'rgba(5, 8, 16, 0.85)',
   routeWidth: 4,
+  routeHaloWidth: 7,
   garageColour: '#ffb648',
+  garageSize: 5.5,
   playerColour: '#f3f6fb',
+  playerHaloColour: 'rgba(5, 8, 16, 0.9)',
+  playerHaloWidth: 2,
+  visionConeLength: 42,
+  visionConeHalfAngle: 0.42,
   copRed: '#ff4a3d',
   copBlue: '#4aa3ff',
   friendColour: '#7dffb0',
   dotRadius: 4,
+  dotHaloWidth: 1.5,
+  rimWidth: 2.5,
+  rimInset: 2,
+  rimIdleRgb: [220, 232, 248],
+  rimIdleAlpha: 0.22,
+  rimRedRgb: [255, 74, 61],
+  rimBlueRgb: [74, 163, 255],
+  rimEvadeRgb: [125, 255, 176],
+  rimHotAlpha: 0.88,
+  rimPulseHz: 3.2,
+  northBoxSize: 16,
+  northCornerRadius: 3,
+  northFontSize: 10,
+  northInset: 10,
   redrawSeconds: 1 / 30,
   arrestShowFrom: 0.01,
   arrestUrgentFrom: 0.65,
+  evadeShowFrom: 0.05,
   stars: 5,
 } as const;
 
@@ -106,6 +130,21 @@ function drawAtlas(world: World): { canvas: HTMLCanvasElement; minX: number; min
   return { canvas, minX: minX - margin, minZ: minZ - margin };
 }
 
+function roundedRectPath(context: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number): void {
+  const r = Math.min(radius, w / 2, h / 2);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.lineTo(x + w - r, y);
+  context.quadraticCurveTo(x + w, y, x + w, y + r);
+  context.lineTo(x + w, y + h - r);
+  context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  context.lineTo(x + r, y + h);
+  context.quadraticCurveTo(x, y + h, x, y + h - r);
+  context.lineTo(x, y + r);
+  context.quadraticCurveTo(x, y, x + r, y);
+  context.closePath();
+}
+
 export function createWorldHud(world: World): WorldHud {
   const root = make('div', 'world-hud');
   const wanted = make('div', 'panel wanted');
@@ -119,9 +158,11 @@ export function createWorldHud(world: World): WorldHud {
   const heatLabel = createSwapText('heat', '');
   wanted.append(stars, heatLabel.element);
   const arrest = make('div', 'panel arrest');
+  const arrestHead = make('div', 'arrest-head');
+  arrestHead.append(createHudIcon('siren', 'hud-icon arrest-icon'), make('div', 'arrest-label', 'ARREST'));
   const bustBar = make('div', 'bar bust'), bustFill = make('i', '');
   bustBar.append(bustFill);
-  arrest.append(make('div', 'arrest-label', 'ARREST'), bustBar);
+  arrest.append(arrestHead, bustBar);
 
   const map = make('div', 'panel minimap');
   const canvas = make('canvas', 'map');
@@ -129,19 +170,24 @@ export function createWorldHud(world: World): WorldHud {
   canvas.width = Math.round(MINIMAP.size * ratio);
   canvas.height = Math.round(MINIMAP.size * ratio);
   const where = createSwapText('where', '');
+  const gpsRow = make('div', 'gps-row');
+  const gpsIcon = createHudIcon('pin', 'hud-icon gps-icon');
   const gps = createSwapText('gps', '');
+  gpsRow.append(gpsIcon, gps.element);
   const online = createSwapText('online', '');
-  map.append(canvas, where.element, gps.element, online.element);
+  map.append(canvas, where.element, gpsRow, online.element);
 
   const prompt = createSwapText('garage-prompt', '');
   const banner = createSwapText('world-banner', '');
 
   const garage = make('section', 'garage');
+  const garageHead = make('div', 'garage-head');
+  garageHead.append(createHudIcon('garage', 'hud-icon garage-icon'), make('div', 'label', 'Garage'));
   const garageTitle = createSwapText('garage-title', '');
   const routeList = make('div', 'garage-routes');
   const driveOut = make('button', 'start drive-out', 'Drive out');
   driveOut.type = 'button';
-  garage.append(make('div', 'label', 'Garage'), garageTitle.element, make('div', 'label', 'GPS'), routeList, driveOut);
+  garage.append(garageHead, garageTitle.element, make('div', 'label', 'GPS'), routeList, driveOut);
   root.append(wanted, arrest, map, prompt.element, banner.element, garage);
 
   const atlas = drawAtlas(world);
@@ -155,6 +201,8 @@ export function createWorldHud(world: World): WorldHud {
   const fills: SpringState[] = starElements.map(() => ({ x: 0, v: 0 }));
   const bust: SpringState = { x: 0, v: 0 };
   const arrestShown: SpringState = { x: 0, v: 0 };
+  const wantedGlow: SpringState = { x: 0, v: 0 };
+  const evadeBlend: SpringState = { x: 0, v: 0 };
   let redrawIn = 0, bannerTimer = 0, seconds = 0;
 
   const draw = (view: WorldHudView): void => {
@@ -162,45 +210,86 @@ export function createWorldHud(world: World): WorldHud {
     const size = canvas.width, half = size / 2;
     const unit = size / (canvas.clientWidth || MINIMAP.size);
     const scale = size / MINIMAP.metresAcross;
+    const mapAngle = view.yaw + Math.PI;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, size, size);
     context.save();
     context.beginPath();
-    context.arc(half, half, half, 0, Math.PI * 2);
+    context.arc(half, half, half - MINIMAP.rimInset * unit, 0, Math.PI * 2);
     context.clip();
-    context.fillStyle = 'rgba(8, 10, 18, 0.55)';
+    context.fillStyle = 'rgba(8, 10, 18, 0.72)';
     context.fillRect(0, 0, size, size);
     context.translate(half, half);
-    context.rotate(view.yaw + Math.PI);
+    context.rotate(mapAngle);
     context.scale(scale, scale);
     context.translate(-view.x, -view.z);
     const atlasScale = 1 / MINIMAP.atlasPixelsPerMetre;
     context.drawImage(atlas.canvas, atlas.minX, atlas.minZ, atlas.canvas.width * atlasScale, atlas.canvas.height * atlasScale);
     if (view.route && view.route.length > 1) {
-      context.strokeStyle = MINIMAP.routeColour;
-      context.lineWidth = (MINIMAP.routeWidth * unit) / scale;
       context.lineCap = 'round';
       context.lineJoin = 'round';
       context.beginPath();
-      view.route.forEach(([x, z], i) => (i === 0 ? context.moveTo(x, z) : context.lineTo(x, z)));
+      for (let i = 0; i < view.route.length; i++) {
+        const pt = view.route[i];
+        if (!pt) continue;
+        if (i === 0) context.moveTo(pt[0], pt[1]);
+        else context.lineTo(pt[0], pt[1]);
+      }
+      context.strokeStyle = MINIMAP.routeHaloColour;
+      context.lineWidth = (MINIMAP.routeHaloWidth * unit) / scale;
+      context.stroke();
+      context.strokeStyle = MINIMAP.routeColour;
+      context.lineWidth = (MINIMAP.routeWidth * unit) / scale;
       context.stroke();
     }
-    const dot = (x: number, z: number, colour: string, radius: number): void => {
+    const diamond = (x: number, z: number, colour: string, radius: number): void => {
+      const r = (radius * unit) / scale;
+      context.beginPath();
+      context.moveTo(x, z - r);
+      context.lineTo(x + r, z);
+      context.lineTo(x, z + r);
+      context.lineTo(x - r, z);
+      context.closePath();
       context.fillStyle = colour;
+      context.fill();
+      context.strokeStyle = MINIMAP.playerHaloColour;
+      context.lineWidth = (MINIMAP.dotHaloWidth * unit) / scale;
+      context.stroke();
+    };
+    const dot = (x: number, z: number, colour: string, radius: number): void => {
       context.beginPath();
       context.arc(x, z, (radius * unit) / scale, 0, Math.PI * 2);
+      context.fillStyle = colour;
       context.fill();
+      context.strokeStyle = MINIMAP.playerHaloColour;
+      context.lineWidth = (MINIMAP.dotHaloWidth * unit) / scale;
+      context.stroke();
     };
-    for (const garageSpot of world.garages) dot(garageSpot.x, garageSpot.z, MINIMAP.garageColour, MINIMAP.dotRadius + 1);
+    for (const garageSpot of world.garages) diamond(garageSpot.x, garageSpot.z, MINIMAP.garageColour, MINIMAP.garageSize);
     const blink = Math.floor(seconds * 6) % 2 === 0;
     for (const mark of view.dots) {
       const colour = mark.kind === 'friend' ? MINIMAP.friendColour : mark.flash && blink ? MINIMAP.copBlue : MINIMAP.copRed;
       dot(mark.x, mark.z, colour, MINIMAP.dotRadius);
     }
     context.restore();
+
     context.save();
     context.translate(half, half);
+    const coneLen = MINIMAP.visionConeLength * unit;
+    const coneGrad = context.createRadialGradient(0, 0, 0, 0, 0, coneLen);
+    coneGrad.addColorStop(0, 'rgba(243, 246, 251, 0.22)');
+    coneGrad.addColorStop(1, 'rgba(243, 246, 251, 0)');
+    context.fillStyle = coneGrad;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.arc(0, 0, coneLen, -Math.PI / 2 - MINIMAP.visionConeHalfAngle, -Math.PI / 2 + MINIMAP.visionConeHalfAngle);
+    context.closePath();
+    context.fill();
+
     context.fillStyle = MINIMAP.playerColour;
+    context.strokeStyle = MINIMAP.playerHaloColour;
+    context.lineWidth = MINIMAP.playerHaloWidth * unit;
+    context.lineJoin = 'round';
     context.beginPath();
     const arrow = 9 * unit;
     context.moveTo(0, -arrow);
@@ -208,7 +297,45 @@ export function createWorldHud(world: World): WorldHud {
     context.lineTo(0, arrow * 0.4);
     context.lineTo(-arrow * 0.7, arrow * 0.8);
     context.closePath();
+    context.stroke();
     context.fill();
+    context.restore();
+
+    const hot = clamp(wantedGlow.x, 0, 1);
+    const evade = clamp(evadeBlend.x, 0, 1);
+    const strobe = 0.5 + 0.5 * Math.sin(seconds * MINIMAP.rimPulseHz * Math.PI * 2);
+    const chaseR = lerp(MINIMAP.rimRedRgb[0], MINIMAP.rimBlueRgb[0], strobe);
+    const chaseG = lerp(MINIMAP.rimRedRgb[1], MINIMAP.rimBlueRgb[1], strobe);
+    const chaseB = lerp(MINIMAP.rimRedRgb[2], MINIMAP.rimBlueRgb[2], strobe);
+    const activeR = lerp(chaseR, MINIMAP.rimEvadeRgb[0], evade);
+    const activeG = lerp(chaseG, MINIMAP.rimEvadeRgb[1], evade);
+    const activeB = lerp(chaseB, MINIMAP.rimEvadeRgb[2], evade);
+    const rimR = Math.round(lerp(MINIMAP.rimIdleRgb[0], activeR, hot));
+    const rimG = Math.round(lerp(MINIMAP.rimIdleRgb[1], activeG, hot));
+    const rimB = Math.round(lerp(MINIMAP.rimIdleRgb[2], activeB, hot));
+    const rimA = lerp(MINIMAP.rimIdleAlpha, MINIMAP.rimHotAlpha, hot);
+    context.save();
+    context.beginPath();
+    context.arc(half, half, half - MINIMAP.rimInset * unit, 0, Math.PI * 2);
+    context.strokeStyle = `rgba(${rimR}, ${rimG}, ${rimB}, ${rimA.toFixed(3)})`;
+    context.lineWidth = MINIMAP.rimWidth * unit;
+    context.stroke();
+
+    const northRadius = half - MINIMAP.northInset * unit;
+    const northX = half + Math.sin(mapAngle) * northRadius;
+    const northY = half - Math.cos(mapAngle) * northRadius;
+    const box = MINIMAP.northBoxSize * unit;
+    roundedRectPath(context, northX - box / 2, northY - box / 2, box, box, MINIMAP.northCornerRadius * unit);
+    context.fillStyle = 'rgba(8, 11, 20, 0.92)';
+    context.fill();
+    context.strokeStyle = 'rgba(243, 246, 251, 0.32)';
+    context.lineWidth = unit;
+    context.stroke();
+    context.fillStyle = MINIMAP.playerColour;
+    context.font = `800 ${Math.round(MINIMAP.northFontSize * unit)}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText('N', northX, northY + 0.5 * unit);
     context.restore();
   };
 
@@ -226,17 +353,20 @@ export function createWorldHud(world: World): WorldHud {
       stepSpring(bust, view.bust, UI_SPRINGS.snappy, dt);
       bustFill.style.transform = `scaleX(${Math.max(0, Math.min(1, bust.x)).toFixed(3)})`;
       stepSpring(arrestShown, view.wanted > 0 && view.bust > MINIMAP.arrestShowFrom ? 1 : 0, UI_SPRINGS.bouncy, dt);
+      stepSpring(wantedGlow, view.wanted > 0 ? 1 : 0, UI_SPRINGS.smooth, dt);
+      stepSpring(evadeBlend, view.wanted > 0 && view.evade > MINIMAP.evadeShowFrom ? 1 : 0, UI_SPRINGS.smooth, dt);
       const shown = Math.max(0, Math.min(1.2, arrestShown.x));
       arrest.style.opacity = Math.min(1, shown).toFixed(3);
       arrest.style.transform = `translateY(${((1 - shown) * -10).toFixed(2)}px) scale(${(0.94 + 0.06 * shown).toFixed(3)})`;
       arrest.classList.toggle('urgent', view.bust > MINIMAP.arrestUrgentFrom);
       wanted.classList.toggle('hot', view.wanted > 0);
-      wanted.classList.toggle('evading', view.evade > 0.05);
+      wanted.classList.toggle('evading', view.evade > MINIMAP.evadeShowFrom);
       redrawIn -= dt;
       if (redrawIn > 0) return;
       redrawIn = MINIMAP.redrawSeconds;
-      heatLabel.set(view.wanted === 0 ? '' : view.bust > 0.05 ? 'PULL OVER' : view.evade > 0.05 ? `LOSING THEM ${Math.round(view.evade * 100)}%` : 'WANTED');
+      heatLabel.set(view.wanted === 0 ? '' : view.bust > MINIMAP.evadeShowFrom ? 'PULL OVER' : view.evade > MINIMAP.evadeShowFrom ? `LOSING THEM ${Math.round(view.evade * 100)}%` : 'WANTED');
       where.set(view.road);
+      gpsRow.classList.toggle('active', view.metres !== null);
       gps.set(view.metres === null ? '' : `${view.destination}  ·  ${view.metres < 1000 ? `${Math.round(view.metres / 10) * 10} m` : `${(view.metres / 1000).toFixed(1)} km`}`);
       online.set(view.online);
       prompt.set(view.garagePrompt ?? '');

@@ -9,19 +9,21 @@
   top: 0;
   left: 0;
   padding: 3px 8px;
-  border-radius: 4px;
-  background: rgba(8, 10, 18, 0.55);
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(160deg, rgba(14, 18, 30, 0.8), rgba(7, 9, 16, 0.88));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
   color: var(--green);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.06em;
   white-space: nowrap;
   opacity: 0;
-  transition: color var(--spring-smooth-ms) var(--spring-smooth);
+  transition: color var(--spring-smooth-ms) var(--spring-smooth), border-color var(--spring-smooth-ms) var(--spring-smooth);
   will-change: transform, opacity;
 }
 
-.name-tag.name-tag-wanted { color: var(--red); }
+.name-tag.name-tag-wanted { color: var(--red); border-color: rgba(255, 90, 74, 0.45); }
 
 .wanted {
   top: 22px;
@@ -45,7 +47,9 @@
   transition: color var(--spring-smooth-ms) var(--spring-smooth);
 }
 
-.wanted.hot .star { color: var(--amber); }
+.wanted.hot { border-color: rgba(255, 90, 74, 0.42); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 22px rgba(255, 90, 74, 0.22); }
+.wanted.hot .star { color: var(--amber); filter: drop-shadow(0 0 6px rgba(255, 182, 72, 0.45)); }
+.wanted.evading { border-color: rgba(125, 255, 176, 0.36); }
 .wanted.evading .stars { animation: wanted-blink 0.9s steps(2, jump-none) infinite; }
 
 @keyframes wanted-blink {
@@ -67,8 +71,11 @@
   will-change: transform, opacity;
 }
 
-.hud .panel.arrest { transition: none; }
-
+.hud .panel.arrest { transition: border-color var(--spring-smooth-ms) var(--spring-smooth), box-shadow var(--spring-smooth-ms) var(--spring-smooth); }
+.arrest.urgent { border-color: rgba(255, 90, 74, 0.55); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 24px rgba(255, 90, 74, 0.32); }
+.arrest-head { display: inline-flex; align-items: center; gap: 6px; }
+.arrest-icon { width: 14px; height: 14px; color: var(--amber); transition: color var(--spring-smooth-ms) var(--spring-smooth); }
+.arrest.urgent .arrest-icon { color: var(--red); }
 .arrest .arrest-label { font-size: 12px; font-weight: 900; letter-spacing: 0.32em; color: var(--amber); transition: color var(--spring-smooth-ms) var(--spring-smooth); }
 .arrest.urgent .arrest-label { color: var(--red); animation: arrest-pulse 0.5s ease-in-out infinite alternate; }
 .arrest .bar.bust { width: 100%; height: 10px; }
@@ -83,12 +90,15 @@
   top: 22px;
   left: 24px;
   display: grid;
-  gap: 4px;
+  gap: 5px;
   width: 196px;
 }
 
 .minimap .map { width: 196px; height: 196px; border-radius: 50%; display: block; }
 .minimap .where { font-size: 13px; font-weight: 800; font-style: italic; letter-spacing: 0.04em; }
+.gps-row { display: inline-flex; align-items: center; gap: 5px; min-height: 1.2em; }
+.gps-icon { width: 12px; height: 12px; color: var(--cyan); opacity: 0; transform: scale(0.8); transition: opacity var(--spring-snappy-ms) var(--spring-snappy), transform var(--spring-bouncy-ms) var(--spring-bouncy); }
+.gps-row.active .gps-icon { opacity: 1; transform: none; }
 .minimap .gps { font-size: 12px; font-weight: 700; color: var(--cyan); letter-spacing: 0.04em; min-height: 1.2em; }
 .minimap .online { font-size: 11px; font-weight: 700; color: var(--green); letter-spacing: 0.14em; text-transform: uppercase; min-height: 1.2em; }
 
@@ -131,13 +141,18 @@
   gap: 10px;
   min-width: 280px;
   padding: 20px 22px;
-  border-radius: var(--radius);
-  background: var(--glass);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(160deg, rgba(14, 18, 30, 0.82), rgba(7, 9, 16, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 36px rgba(0, 0, 0, 0.5);
   opacity: 0;
   pointer-events: none;
   transform: translateX(16px) scale(0.97);
   transition: opacity var(--spring-smooth-ms) var(--spring-smooth), transform var(--spring-bouncy-ms) var(--spring-bouncy);
 }
+
+.garage-head { display: inline-flex; align-items: center; gap: 6px; }
+.garage-icon { width: 14px; height: 14px; color: var(--amber); }
 
 .world-hud[data-garage] .garage { opacity: 1; pointer-events: auto; transform: translateX(0) scale(1); }
 .garage .garage-title { font-size: 26px; font-weight: 900; font-style: italic; }
