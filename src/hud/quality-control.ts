@@ -25,9 +25,11 @@ export const qualityLabel = (choice: QualityChoice, names: readonly string[]): s
 
 export interface QualityControl {
   readonly element: HTMLElement;
+  readonly panel: HTMLElement;
   readonly choice: QualityChoice;
   onChange(handler: (choice: QualityChoice) => void): void;
   set(choice: QualityChoice): void;
+  close(): void;
 }
 
 function readStored(storage: Storage | null, tiers: number, fallback: QualityChoice): QualityChoice {
@@ -97,8 +99,10 @@ export function createQualityControl(storage: Storage | null, names: readonly st
 
   return {
     element,
+    panel,
     get choice() { return choice; },
     onChange(handler) { handlers.push(handler); },
     set: commit,
+    close() { element.classList.remove('open'); },
   };
 }

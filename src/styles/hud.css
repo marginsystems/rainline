@@ -329,6 +329,9 @@ html, body {
 
 .quality.open .quality-panel { opacity: 1; transform: none; pointer-events: auto; visibility: visible; }
 .quality-panel .label { margin: 0 0 6px 8px; }
+.settings-group { display: grid; gap: 4px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.traffic-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.traffic-options .quality-option { text-align: center; padding: 0 8px; }
 
 .quality-option {
   height: 34px;

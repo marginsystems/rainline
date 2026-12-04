@@ -19,6 +19,7 @@ import { createRain } from './fx/rain.ts';
 import { SkidMarks } from './fx/skid-marks.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
+import { trafficCountFor, trafficDensityLabel, type TrafficDensity } from './hud/traffic-control.ts';
 import { createControls } from './input.ts';
 import { createTouchControls } from './hud/touch-controls.ts';
 import { createQualityGovernor, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
@@ -258,15 +259,20 @@ async function boot(): Promise<void> {
   let wrongWaySeconds = 0;
   let perfDue = 0;
   const sprayFrame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
-  const freshTraffic = (): Traffic | null => {
+  const freshTraffic = (density: TrafficDensity = hud.traffic): Traffic | null => {
     if (info.traffic === 'none') return null;
-    if (info.traffic === 'kicks') return createTraffic(car.distance, Math.random);
-    return info.id === 'city'
-      ? createTraffic(car.distance, Math.random, TRAFFIC.cityCount, { twoWay: true, lanes: TRAFFIC.cityLanes })
-      : createTraffic(car.distance, Math.random, TRAFFIC.lightCount, { twoWay: true, lanes: TRAFFIC.lanes });
+    const count = trafficCountFor(info.id, density);
+    if (info.traffic === 'kicks') return createTraffic(car.distance, Math.random, count);
+    return createTraffic(car.distance, Math.random, count, { twoWay: true, lanes: info.id === 'city' ? TRAFFIC.cityLanes : TRAFFIC.lanes });
   };
   let traffic = freshTraffic();
   let lapKicksFrom = 0;
+  hud.onTraffic((density) => {
+    traffic = freshTraffic(density);
+    lapKicksFrom = 0;
+    if (info.traffic === 'none') return;
+    hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good');
+  });
   let bumpRest = 0;
   let captureKickDue = 0;
 
