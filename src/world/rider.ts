@@ -20,7 +20,6 @@ export const RIDER = {
   rearWheelZ: -0.71,
   leanPerLateralAccel: 0.03,
   maxLean: 0.62,
-  steerAngle: 0.4,
   kickSwing: 1.4,
   kickStraighten: 0,
   kickDecay: 4.5,
@@ -100,7 +99,7 @@ export async function loadRider(): Promise<Rider> {
       leaning = damp(leaning, clamp(car.latAccel * RIDER.leanPerLateralAccel, -RIDER.maxLean, RIDER.maxLean), 8, dt);
       lean.rotation.z = -leaning + kickLean;
       seated.rotation.z = ((kicks[1] ?? 0) - (kicks[0] ?? 0)) * RIDER.kickBodyTilt;
-      fork.rotation.y = car.steer * RIDER.steerAngle;
+      fork.rotation.y = car.wheelAngle;
       const turn = (car.forwardSpeed / RIDER.wheelRadius) * dt;
       frontWheel.rotation.x += turn;
       rearWheel.rotation.x += turn + car.wheelSpin * dt * 30;
