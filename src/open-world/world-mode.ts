@@ -21,6 +21,8 @@ export const WORLD_MODE = {
   storageKey: 'rainline.garage',
   garageEnterSpeed: 9,
   garageCooldownSeconds: 3,
+  garagePromptMetres: 22,
+  garagePromptMaxSpeed: 18,
   drownSeconds: 1.6,
   routeEverySeconds: 0.75,
   roadLabelEverySeconds: 0.1,
@@ -385,7 +387,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         const road = nearestRoadTo(world, x, z);
         roadLabel = road && road.distance < road.road.halfWidth + 3 ? road.road.name : air.surface === 'sand' ? 'Zuma Beach' : air.surface === 'water' ? 'Pacific Ocean' : 'Malibu';
       }
-      const pad = garage ? null : world.garages.find((candidate) => Math.hypot(candidate.x - x, candidate.z - z) < 40) ?? null;
+      const pad = garage || car.speed >= WORLD_MODE.garagePromptMaxSpeed ? null : world.garages.find((candidate) => Math.hypot(candidate.x - x, candidate.z - z) < WORLD_MODE.garagePromptMetres) ?? null;
       hud.update({
         x, z, yaw,
         wanted: police.heat.level,

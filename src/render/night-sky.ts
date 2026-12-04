@@ -29,12 +29,12 @@ export const NIGHT = {
 } as const;
 
 const DAY = {
-  exposure: 0.98,
+  exposure: 0.86,
   sunColour: 0xffeed8,
-  sunIntensity: 3.1,
+  sunIntensity: 1.75,
   stormSunIntensity: 0.7,
   skyColour: 0xc5dbef,
-  skyFill: 1.22,
+  skyFill: 0.92,
   fog: 0x87979c,
   stormFog: 0x686e78,
   clearDensity: 0.00128,

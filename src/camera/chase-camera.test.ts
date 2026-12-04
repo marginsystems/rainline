@@ -125,3 +125,18 @@ test('high-speed cornering shifts the chase camera slightly toward the outside o
 
   assert.ok(leftTurn.camera.position.x < straight.camera.position.x - 0.15, `expected outside-right camera offset: ${leftTurn.camera.position.x} vs ${straight.camera.position.x}`);
 });
+
+test('switching directly to chase before the first update snaps behind the car instead of blending from origin', () => {
+  const car = createCar(track);
+  car.x = 120;
+  car.z = -80;
+  car.yaw = 0;
+  const rig = new ChaseCamera();
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+  rig.setMode('chase', car);
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  const expected = CHASE.distance + CHASE.farExtraDistance;
+  const offset = Math.hypot(camera.position.x - car.x, camera.position.z - car.z);
+  assert.ok(Math.abs(offset - expected) < 0.25, `expected immediate chase offset ${expected}, got ${offset}`);
+  assert.ok(camera.position.y > CHASE.height, `expected elevated chase camera, got y=${camera.position.y}`);
+});

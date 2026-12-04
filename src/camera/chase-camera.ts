@@ -108,6 +108,7 @@ export class ChaseCamera {
   private mode: CameraMode = 'orbit';
   private view: ChaseView = 'far';
   private blend = 1;
+  private placed = false;
   private readonly wanted = createPose();
   private readonly from = createPose();
   private readonly shown = createPose();
@@ -140,10 +141,14 @@ export class ChaseCamera {
   setMode(mode: CameraMode, car: CarState): void {
     if (mode === this.mode) return;
     this.mode = mode;
-    this.from.position.copy(this.shown.position);
-    this.from.target.copy(this.shown.target);
-    this.from.fov = this.shown.fov;
-    this.blend = 0;
+    if (this.placed) {
+      this.from.position.copy(this.shown.position);
+      this.from.target.copy(this.shown.target);
+      this.from.fov = this.shown.fov;
+      this.blend = 0;
+    } else {
+      this.blend = 1;
+    }
     resetFreeLook(this.look);
     if (mode === 'chase') {
       this.yaw = car.yaw;
@@ -165,6 +170,7 @@ export class ChaseCamera {
   }
 
   update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number, altitude = 0): void {
+    this.placed = true;
     this.seconds += dt;
     if (this.mode === 'chase') this.chase(car, x, z, yaw, dt);
     else this.orbit(x, z, yaw);

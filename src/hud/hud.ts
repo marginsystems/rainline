@@ -123,6 +123,10 @@ export function meterScaleText(value: number): string {
   return `scaleX(${clamped.toFixed(3)})`;
 }
 
+export function formatPerfFps(fps: number): string {
+  return Number.isFinite(fps) && fps > 0 ? `${Math.round(fps)} fps` : '-- fps';
+}
+
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   element.className = className;
@@ -413,7 +417,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     get tune() { return tune.tune; },
     onTune(handler) { tune.onChange(handler); },
     perf(fps, quality, width, height) {
-      perfFps.textContent = `${Math.round(fps)} fps`;
+      perfFps.textContent = formatPerfFps(fps);
       perfQuality.set(quality);
       perfSize.textContent = `${width}×${height}`;
     },

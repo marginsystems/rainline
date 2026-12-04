@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
-import { backdropHills, OPEN_WORLD_LOOK, railRuns, rampGuideStrips } from './venue.ts';
+import { backdropHills, lampClearsCrossings, OPEN_WORLD_LOOK, railRuns, rampGuideStrips } from './venue.ts';
 
 const world = buildWorld(MALIBU);
 const { minX, maxX, minZ } = MALIBU.bounds;
@@ -41,4 +41,11 @@ test('stunt ramps get left, right, and lip guide strips rising to launch height'
     assert.ok(lip.corners[0][1] > ramp.height * 0.5);
     assert.ok(Math.abs(lip.corners[2][1] - (ramp.height + OPEN_WORLD_LOOK.rampGuideLift)) < 1e-6);
   }
+});
+
+test('street lamps stay clear of road crossings and gantry signs on open and closed roads', () => {
+  assert.equal(lampClearsCrossings(400, false, 100, [115], OPEN_WORLD_LOOK.lampCrossingClearance), false);
+  assert.equal(lampClearsCrossings(400, false, 100, [130], OPEN_WORLD_LOOK.lampCrossingClearance), true);
+  assert.equal(lampClearsCrossings(400, true, 392, [8], OPEN_WORLD_LOOK.lampCrossingClearance), false);
+  assert.equal(lampClearsCrossings(400, false, 392, [8], OPEN_WORLD_LOOK.lampCrossingClearance), true);
 });

@@ -77,6 +77,7 @@ export const OPEN_WORLD_LOOK = {
   lampEveryMetres: 62,
   canyonLampEveryMetres: 140,
   lampBeyondRoad: 1.6,
+  lampCrossingClearance: 24,
   rampTint: 0x9a9fa6,
   rampGuideWidth: 0.24,
   rampGuideLipWidth: 0.42,
@@ -492,7 +493,22 @@ function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Objec
   return { group, overlays };
 }
 
-function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
+export function lampClearsCrossings(
+  roadLength: number,
+  closed: boolean,
+  s: number,
+  crossingPositions: readonly number[],
+  clearance: number = OPEN_WORLD_LOOK.lampCrossingClearance,
+): boolean {
+  for (const at of crossingPositions) {
+    const difference = Math.abs(at - s);
+    const gap = closed ? Math.min(difference, roadLength - difference) : difference;
+    if (gap < clearance) return false;
+  }
+  return true;
+}
+
+function buildLamps(world: World, crossings: readonly Crossing[]): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
@@ -501,9 +517,14 @@ function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3
   for (const road of world.roads) {
     if (road.kind === 'pier') continue;
     const every = road.kind === 'canyon' ? look.canyonLampEveryMetres : look.lampEveryMetres;
+    const crossingPositions = crossings.filter((crossing) => crossing.road === road).map((crossing) => crossing.s);
     const spots: LampSpot[] = [], faulty: LampSpot[] = [];
     let side = 1;
     for (let s = every / 2; s < road.length - 4; s += every) {
+      if (!lampClearsCrossings(road.length, road.closed, s, crossingPositions, look.lampCrossingClearance)) {
+        side = -side;
+        continue;
+      }
       const branch = serial++ % look.lampFailureStride === 0 ? faulty : spots;
       branch.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
       side = -side;
@@ -540,7 +561,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
   const hills = buildHills(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
-  const lamps = buildLamps(world);
+  const lamps = buildLamps(world, crossings);
   const rails = buildRails(world);
   const buildings = buildTownBuildings(world);
   const streets = buildTownStreets(crossings, townBridge(world));

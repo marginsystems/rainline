@@ -68,7 +68,12 @@ const MEME = {
   whiffPitch: 1.5,
 } as const;
 const FX = {
-  flamesPerSecond: 140,
+  flamesPerSecond: 65,
+  flameStartSize: 0.28,
+  flameEndSize: 0.06,
+  flameLife: [0.07, 0.08],
+  flameBlue: [0.35, 1.15, 2.8],
+  flameAmber: [2.6, 1.0, 0.25],
   wreckSmokePerSecond: 22,
   wreckSmokeFromDamage: 0.45,
   wreckColour: [0.06, 0.06, 0.07],
@@ -85,7 +90,6 @@ const FX = {
   debrisPerImpactSpeed: 0.8,
   debrisSpeedShare: 0.5,
   impactContactHeight: 0.5,
-
 } as const;
 
 const readStorage = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
@@ -597,7 +601,7 @@ async function boot(): Promise<void> {
       sparks.spawn({
         x: point.x, y: point.y, z: point.z,
         vx: car.vx - Math.sin(car.yaw) * back, vy: (Math.random() - 0.3) * 0.8, vz: car.vz - Math.cos(car.yaw) * back,
-        life: 0.1 + Math.random() * 0.12, startSize: 0.55, endSize: 0.1, colour: Math.random() < 0.5 ? [0.5, 1.6, 4] : [4, 1.6, 0.4], alpha: 1,
+        life: FX.flameLife[0] + Math.random() * FX.flameLife[1], startSize: FX.flameStartSize, endSize: FX.flameEndSize, colour: Math.random() < 0.5 ? FX.flameBlue : FX.flameAmber, alpha: 1,
       });
     }
   }
