@@ -218,13 +218,8 @@ test('a faster car in two-way traffic smoothly changes into an open adjacent sam
   const slow = createVehicle('truck', 66, outer, 14, 1);
   const traffic: Traffic = { vehicles: [fast, slow], riderDistance: 0, riderSpeed: 0, combo: 0, comboSeconds: 0, kicked: 0, twoWay: true, lanes: TRAFFIC.lanes };
   for (let i = 0; i < 360; i++) stepTraffic(traffic, 0, STEP, seeded(9));
-<<<<<<< HEAD
   assert.equal(fast.targetLane, inner);
   assert.ok(Math.abs(fast.lateral - inner) < 0.05);
-=======
-  assert.equal(fast.targetLane, -1.85);
-  assert.ok(Math.abs(fast.lateral - (-1.85)) < 0.05);
->>>>>>> origin/mg-stack-1
 });
 
 test('traffic illuminates braking state when slowing for a wreck ahead', () => {

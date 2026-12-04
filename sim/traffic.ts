@@ -72,11 +72,7 @@ export const TRAFFIC = {
   laneDamping: 6.5,
   maxLaneSpeed: 3.4,
   laneChangeMaxYaw: 0.22,
-<<<<<<< HEAD
   laneTolerance: 2.0,
-=======
-  laneTolerance: 1.65,
->>>>>>> origin/mg-stack-1
   cornerLatAccel: 8.5,
   minCornerSpeed: 9,
   accel: 4.5,
