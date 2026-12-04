@@ -148,6 +148,7 @@ async function boot(): Promise<void> {
     play: (sound, volume) => audio.play(sound, volume),
     shake: (amount) => camera.shake(amount),
     points: (points) => { drift.total += points; hud.driftBanked(); },
+    fine: (amount) => { const paid = Math.min(drift.total, amount); drift.total = Math.max(0, drift.total - paid); if (paid > 0) hud.driftFailed(); return paid; },
     storage: { read: readStorage, write: (key, value) => void writeStorage(key, value) },
     repair: () => {
       carVisual.damage.repair();

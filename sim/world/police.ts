@@ -33,6 +33,10 @@ export interface Heat {
   nextEscalation: number;
   evadeSeconds: number;
   bustSeconds: number;
+  pullOverSeconds: number;
+  wrongLaneSeconds: number;
+  ticketGraceSeconds: number;
+  lastCrime: Crime;
 }
 
 export interface Police {
@@ -41,13 +45,14 @@ export interface Police {
   nextId: number;
 }
 
-export type Crime = 'hit-cop' | 'wrecked-cop' | 'hit-traffic' | 'speeding' | 'jump' | 'chase';
+export type Crime = 'hit-cop' | 'wrecked-cop' | 'hit-traffic' | 'speeding' | 'wrong-lane' | 'jump' | 'chase';
 
 export type PoliceEvent =
   | { readonly kind: 'wanted'; readonly level: number; readonly crime: Crime }
   | { readonly kind: 'heat'; readonly points: number; readonly crime: Crime }
   | { readonly kind: 'cop-hit'; readonly cop: Cop; readonly impact: number }
   | { readonly kind: 'cop-wrecked'; readonly cop: Cop }
+  | { readonly kind: 'ticket'; readonly fine: number; readonly crime: Crime }
   | { readonly kind: 'escaped'; readonly level: number }
   | { readonly kind: 'busted' };
 
@@ -90,8 +95,23 @@ export const POLICE = {
   bustMaxCops: 3,
   bustTouchBonus: 1,
   bustTouchGap: 4.8,
-  speedingSpeed: 42,
-  speedingRange: 26,
+  enforceRange: 48,
+  speedLimit: 30,
+  wrongLaneMinSpeed: 8,
+  wrongLaneOffset: 1.4,
+  wrongLaneAlign: 0.55,
+  wrongLaneEdgeMargin: 0.3,
+  wrongLaneGraceSeconds: 0.65,
+  wrongLaneDecayRate: 2,
+  pullOverBehind: 7.5,
+  pullOverSpeed: 3.5,
+  pullOverRadius: 20,
+  pullOverSeconds: 2.2,
+  pullOverRecovery: 1.2,
+  pullOverStopMargin: 1.5,
+  pullOverApproachGain: 2.5,
+  ticketFine: 250,
+  ticketGraceSeconds: 5,
   witnessRange: 70,
   spawnBehind: [170, 260],
   spawnAheadShare: 0.2,
@@ -106,7 +126,7 @@ export const POLICE = {
   rejoinMetres: 4,
   escalateEverySeconds: 35,
   thresholds: [1, 5, 11, 19, 30],
-  points: { 'hit-cop': 1, 'wrecked-cop': 4, 'hit-traffic': 1, speeding: 1, jump: 1, chase: 2 } satisfies Record<Crime, number>,
+  points: { 'hit-cop': 1, 'wrecked-cop': 4, 'hit-traffic': 1, speeding: 1, 'wrong-lane': 1, jump: 1, chase: 2 } satisfies Record<Crime, number>,
 } as const;
 
 export interface BoxOverlap {
@@ -178,7 +198,14 @@ function makeCop(police: Police, road: Road, s: number, dir: 1 | -1): Cop {
 }
 
 export function createPolice(world: World): Police {
-  const police: Police = { cops: [], heat: { level: 0, points: 0, chaseSeconds: 0, nextEscalation: POLICE.escalateEverySeconds, evadeSeconds: 0, bustSeconds: 0 }, nextId: 1 };
+  const police: Police = {
+    cops: [],
+    heat: {
+      level: 0, points: 0, chaseSeconds: 0, nextEscalation: POLICE.escalateEverySeconds,
+      evadeSeconds: 0, bustSeconds: 0, pullOverSeconds: 0, wrongLaneSeconds: 0, ticketGraceSeconds: 0, lastCrime: 'speeding',
+    },
+    nextId: 1,
+  };
   world.map.patrols.forEach((patrol, i) => {
     const road = world.roads.find((candidate) => candidate.id === patrol.road);
     if (road) police.cops.push(makeCop(police, road, patrol.at, i % 2 === 0 ? 1 : -1));
@@ -194,6 +221,8 @@ export function clearHeat(police: Police, world: World, player: { x: number; z: 
   heat.nextEscalation = POLICE.escalateEverySeconds;
   heat.evadeSeconds = 0;
   heat.bustSeconds = 0;
+  heat.pullOverSeconds = 0;
+  heat.wrongLaneSeconds = 0;
   for (const cop of police.cops) {
     if (cop.mode !== 'chase') continue;
     const home = roadSample(cop.home.road, roadIndexAt(cop.home.road, cop.home.s));
@@ -223,11 +252,23 @@ export function reportCrime(police: Police, crime: Crime, witnessed: boolean): P
   const level = Math.max(1, levelFor(heat.points));
   if (heat.level === 0) heat.points = Math.max(heat.points, POLICE.thresholds[0]);
   heat.evadeSeconds = 0;
+  heat.lastCrime = crime;
   if (level > heat.level) {
     heat.level = level;
     return { kind: 'wanted', level, crime };
   }
   return { kind: 'heat', points: heat.points, crime };
+}
+
+export function isWrongLane(world: World, car: CarState): boolean {
+  if (car.forwardSpeed <= POLICE.wrongLaneMinSpeed) return false;
+  const hit = nearestRoadTo(world, car.x, car.z);
+  if (!hit || hit.distance >= hit.road.halfWidth - POLICE.wrongLaneEdgeMargin) return false;
+  const sample = roadSample(hit.road, hit.index);
+  const along = Math.sin(car.yaw) * sample.tx + Math.cos(car.yaw) * sample.tz;
+  if (Math.abs(along) < POLICE.wrongLaneAlign) return false;
+  const lateral = (car.x - sample.x) * sample.nx + (car.z - sample.z) * sample.nz;
+  return along * lateral > POLICE.wrongLaneOffset;
 }
 
 export function copWitnesses(police: Police, x: number, z: number, range: number = POLICE.witnessRange): boolean {
@@ -412,8 +453,18 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
     } else {
       const gap = Math.hypot(car.x - cop.x, car.z - cop.z);
       const top = POLICE.chaseSpeeds[heat.level] ?? POLICE.patrolSpeed;
-      const speed = cop.hitCooldown > 0 ? Math.min(top, Math.max(POLICE.patrolSpeed * 0.5, car.speed * POLICE.backOffShare)) : top;
-      drive(cop, world, car.x + car.vx * POLICE.lead, car.z + car.vz * POLICE.lead, speed, gap < POLICE.bustRadius, dt);
+      if (heat.level === 1) {
+        const behindX = car.x - Math.sin(car.yaw) * POLICE.pullOverBehind;
+        const behindZ = car.z - Math.cos(car.yaw) * POLICE.pullOverBehind;
+        const behindGap = Math.hypot(behindX - cop.x, behindZ - cop.z);
+        const slowing = gap < POLICE.pullOverRadius && car.speed < POLICE.pullOverSpeed;
+        const baseSpeed = slowing ? Math.min(top, Math.max(0, (behindGap - POLICE.pullOverStopMargin) * POLICE.pullOverApproachGain)) : top;
+        const speed = cop.hitCooldown > 0 ? Math.min(baseSpeed, Math.max(POLICE.patrolSpeed * 0.5, car.speed * POLICE.backOffShare)) : baseSpeed;
+        drive(cop, world, behindX, behindZ, speed, slowing, dt);
+      } else {
+        const speed = cop.hitCooldown > 0 ? Math.min(top, Math.max(POLICE.patrolSpeed * 0.5, car.speed * POLICE.backOffShare)) : top;
+        drive(cop, world, car.x + car.vx * POLICE.lead, car.z + car.vz * POLICE.lead, speed, gap < POLICE.bustRadius, dt);
+      }
       if (gap > POLICE.leashMetres && cop.id > world.map.patrols.length) {
         if (!leashed) leashed = [cop];
         else leashed.push(cop);
@@ -443,10 +494,22 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
     police.cops.splice(0, police.cops.length, ...police.cops.filter((cop) => !drop.has(cop)));
   }
   separateCops(police.cops, world);
+  heat.ticketGraceSeconds = Math.max(0, heat.ticketGraceSeconds - dt);
   if (heat.level === 0) {
-    if (car.speed > POLICE.speedingSpeed && copWitnesses(police, car.x, car.z, POLICE.speedingRange)) {
+    const watched = heat.ticketGraceSeconds <= 0 && copWitnesses(police, car.x, car.z, POLICE.enforceRange);
+    if (watched && car.speed > POLICE.speedLimit) {
+      heat.wrongLaneSeconds = 0;
       const caught = reportCrime(police, 'speeding', true);
       if (caught) events.push(caught);
+    } else if (watched && isWrongLane(world, car)) {
+      heat.wrongLaneSeconds += dt;
+      if (heat.wrongLaneSeconds >= POLICE.wrongLaneGraceSeconds) {
+        heat.wrongLaneSeconds = 0;
+        const caught = reportCrime(police, 'wrong-lane', true);
+        if (caught) events.push(caught);
+      }
+    } else {
+      heat.wrongLaneSeconds = Math.max(0, heat.wrongLaneSeconds - POLICE.wrongLaneDecayRate * dt);
     }
     return events;
   }
@@ -461,6 +524,28 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
   const chasers = police.cops.filter((cop) => cop.mode === 'chase');
   const seen = chasers.some((cop) => Math.hypot(cop.x - car.x, cop.z - car.z) < range);
   heat.evadeSeconds = seen ? 0 : heat.evadeSeconds + dt;
+  if (heat.level === 1) {
+    heat.bustSeconds = Math.max(0, heat.bustSeconds - POLICE.bustRecovery * dt);
+    const officerClose = chasers.some((cop) => Math.hypot(cop.x - car.x, cop.z - car.z) < POLICE.pullOverRadius);
+    if (car.speed < POLICE.pullOverSpeed && officerClose) {
+      heat.pullOverSeconds += dt;
+      if (heat.pullOverSeconds >= POLICE.pullOverSeconds) {
+        const crime = heat.lastCrime;
+        clearHeat(police, world, car);
+        heat.ticketGraceSeconds = POLICE.ticketGraceSeconds;
+        events.push({ kind: 'ticket', fine: POLICE.ticketFine, crime });
+        return events;
+      }
+    } else {
+      heat.pullOverSeconds = Math.max(0, heat.pullOverSeconds - POLICE.pullOverRecovery * dt);
+    }
+    if (heat.evadeSeconds >= evadeNeeded(heat.level)) {
+      events.push({ kind: 'escaped', level: heat.level });
+      clearHeat(police, world, car);
+    }
+    return events;
+  }
+  heat.pullOverSeconds = 0;
   const rate = bustRate(chasers, car);
   heat.bustSeconds = rate > 0 ? heat.bustSeconds + rate * dt : Math.max(0, heat.bustSeconds - POLICE.bustRecovery * dt);
   if (heat.bustSeconds >= POLICE.bustSeconds) {
@@ -491,4 +576,8 @@ export function evadeShare(police: Police): number {
 
 export function bustShare(police: Police): number {
   return clamp(police.heat.bustSeconds / POLICE.bustSeconds, 0, 1);
+}
+
+export function pullOverShare(police: Police): number {
+  return police.heat.level === 1 ? clamp(police.heat.pullOverSeconds / POLICE.pullOverSeconds, 0, 1) : 0;
 }

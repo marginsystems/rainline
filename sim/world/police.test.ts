@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, type CarState } from '../car.ts';
 import { MALIBU } from './malibu.ts';
-import { bustRate, bustShare, clearHeat, createPolice, evadeNeeded, levelFor, obbOverlap, POLICE, reportCrime, stepPolice, type Police, type PoliceEvent } from './police.ts';
-import { roadSample } from './roads.ts';
+import { bustRate, bustShare, clearHeat, createPolice, evadeNeeded, isWrongLane, levelFor, obbOverlap, POLICE, pullOverShare, reportCrime, stepPolice, type Police, type PoliceEvent } from './police.ts';
+import { roadPointAt, roadSample } from './roads.ts';
 import { buildWorld } from './world.ts';
 
 const world = buildWorld(MALIBU);
@@ -99,10 +99,12 @@ test('chasers close in on the driver', () => {
   assert.ok(gap() < before, `${gap()} from ${before}`);
 });
 
-test('stopping next to a chasing cop gets you busted', () => {
+test('stopping next to a chasing cop at two stars gets you busted', () => {
   const police = createPolice(world);
   const car = parkedCar(0, 200);
   reportCrime(police, 'hit-cop', true);
+  reportCrime(police, 'wrecked-cop', true);
+  assert.equal(police.heat.level, 2);
   const cop = police.cops[2];
   assert.ok(cop);
   cop.mode = 'chase';
@@ -250,4 +252,103 @@ test('level-one pursuit dispatches a single cruiser with fair acceleration and t
   assert.equal(POLICE.maxChasers[1], 1);
   assert.ok((POLICE.chaseSpeeds[1] ?? 0) <= 30);
   assert.ok(POLICE.accel < 11);
+});
+
+test('cruising calmly in your own lane near a patrol cop does not trigger wanted level', () => {
+  const police = createPolice(world);
+  const cop = police.cops[0];
+  assert.ok(cop);
+  const speed = POLICE.speedLimit - 8;
+  const car = parkedCar(0, 0);
+  const events = run(police, car, 2, (moving) => {
+    const sample = roadPointAt(cop.road, cop.s + 14 * cop.dir);
+    const lateral = -cop.dir * cop.road.halfWidth * POLICE.laneShare;
+    moving.x = sample.x + sample.nx * lateral;
+    moving.z = sample.z + sample.nz * lateral;
+    moving.yaw = Math.atan2(sample.tx * cop.dir, sample.tz * cop.dir);
+    moving.vx = Math.sin(moving.yaw) * speed;
+    moving.vz = Math.cos(moving.yaw) * speed;
+    moving.speed = speed;
+    moving.forwardSpeed = speed;
+  });
+  assert.equal(police.heat.level, 0);
+  assert.equal(events.some((event) => event.kind === 'wanted'), false);
+});
+
+test('speeding near a patrol cop flashes a one-star traffic stop', () => {
+  const police = createPolice(world);
+  const cop = police.cops[0];
+  assert.ok(cop);
+  const sample = roadPointAt(cop.road, cop.s + 16 * cop.dir);
+  const lateral = -cop.dir * cop.road.halfWidth * POLICE.laneShare;
+  const car = parkedCar(sample.x + sample.nx * lateral, sample.z + sample.nz * lateral);
+  car.yaw = Math.atan2(sample.tx * cop.dir, sample.tz * cop.dir);
+  const speed = POLICE.speedLimit + 6;
+  car.vx = Math.sin(car.yaw) * speed;
+  car.vz = Math.cos(car.yaw) * speed;
+  car.speed = speed;
+  car.forwardSpeed = speed;
+  const events = stepPolice(police, world, car, STEP, sequence(17));
+  assert.ok(events.some((event) => event.kind === 'wanted' && event.level === 1 && event.crime === 'speeding'));
+  assert.equal(police.heat.level, 1);
+});
+
+test('wrong-lane detection flags oncoming traffic and triggers one-star enforcement near a cop', () => {
+  const police = createPolice(world);
+  const cop = police.cops[0];
+  assert.ok(cop);
+  const speed = POLICE.wrongLaneMinSpeed + 6;
+  const sample = roadPointAt(cop.road, cop.s + 14 * cop.dir);
+  const yaw = Math.atan2(sample.tx * cop.dir, sample.tz * cop.dir);
+
+  const rightLane = parkedCar(sample.x - sample.nx * cop.dir * cop.road.halfWidth * POLICE.laneShare, sample.z - sample.nz * cop.dir * cop.road.halfWidth * POLICE.laneShare);
+  rightLane.yaw = yaw;
+  rightLane.speed = speed;
+  rightLane.forwardSpeed = speed;
+  assert.equal(isWrongLane(world, rightLane), false);
+
+  const wrongLane = parkedCar(sample.x + sample.nx * cop.dir * cop.road.halfWidth * POLICE.laneShare, sample.z + sample.nz * cop.dir * cop.road.halfWidth * POLICE.laneShare);
+  wrongLane.yaw = yaw;
+  wrongLane.speed = speed;
+  wrongLane.forwardSpeed = speed;
+  assert.equal(isWrongLane(world, wrongLane), true);
+
+  const events = run(police, wrongLane, POLICE.wrongLaneGraceSeconds + 0.15, (moving) => {
+    const ahead = roadPointAt(cop.road, cop.s + 14 * cop.dir);
+    const lateral = cop.dir * cop.road.halfWidth * POLICE.laneShare;
+    moving.x = ahead.x + ahead.nx * lateral;
+    moving.z = ahead.z + ahead.nz * lateral;
+    moving.yaw = Math.atan2(ahead.tx * cop.dir, ahead.tz * cop.dir);
+    moving.speed = speed;
+    moving.forwardSpeed = speed;
+  });
+  assert.ok(events.some((event) => event.kind === 'wanted' && event.level === 1 && event.crime === 'wrong-lane'));
+  assert.equal(police.heat.level, 1);
+});
+
+test('stopping for a one-star cruiser issues a ticket, clears heat, and grants grace time', () => {
+  const police = createPolice(world);
+  const car = parkedCar(0, 200);
+  car.yaw = 0;
+  reportCrime(police, 'speeding', true);
+  assert.equal(police.heat.level, 1);
+  const cop = police.cops[2];
+  assert.ok(cop);
+  cop.mode = 'chase';
+  cop.x = 0;
+  cop.z = 192;
+  cop.yaw = 0;
+  run(police, car, POLICE.pullOverSeconds * 0.5, (parked) => { parked.vx = 0; parked.vz = 0; parked.speed = 0; });
+  assert.ok(pullOverShare(police) > 0.3 && pullOverShare(police) < 1, `expected partial pullover share, got ${pullOverShare(police)}`);
+  const events = run(police, car, POLICE.pullOverSeconds, (parked) => { parked.vx = 0; parked.vz = 0; parked.speed = 0; });
+  assert.ok(events.some((event) => event.kind === 'ticket' && event.fine === POLICE.ticketFine && event.crime === 'speeding'));
+  assert.equal(police.heat.level, 0);
+  assert.equal(pullOverShare(police), 0);
+  assert.ok(police.heat.ticketGraceSeconds > 0);
+
+  car.speed = POLICE.speedLimit + 10;
+  car.forwardSpeed = car.speed;
+  const duringGrace = stepPolice(police, world, car, STEP, sequence(21));
+  assert.equal(duringGrace.some((event) => event.kind === 'wanted'), false);
+  assert.equal(police.heat.level, 0);
 });

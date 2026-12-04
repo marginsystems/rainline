@@ -67,6 +67,7 @@ export interface WorldHudView {
   readonly wanted: number;
   readonly evade: number;
   readonly bust: number;
+  readonly pullOver: number;
   readonly route: readonly (readonly [number, number])[] | null;
   readonly destination: string;
   readonly metres: number | null;
@@ -88,7 +89,7 @@ export interface WorldHud {
   closeGarage(): void;
   onDriveOut(handler: () => void): void;
   onDestination(handler: (id: string) => void): void;
-  flash(text: string, tone: 'wanted' | 'clear' | 'busted'): void;
+  flash(text: string, tone: 'wanted' | 'clear' | 'busted' | 'ticket'): void;
 }
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
@@ -161,7 +162,8 @@ export function createWorldHud(world: World): WorldHud {
   wanted.append(stars, heatLabel.element);
   const arrest = make('div', 'panel arrest');
   const arrestHead = make('div', 'arrest-head');
-  arrestHead.append(createHudIcon('siren', 'hud-icon arrest-icon'), make('div', 'arrest-label', 'ARREST'));
+  const arrestLabel = createSwapText('arrest-label', 'ARREST');
+  arrestHead.append(createHudIcon('siren', 'hud-icon arrest-icon'), arrestLabel.element);
   const bustBar = make('div', 'bar bust'), bustFill = make('i', '');
   bustBar.append(bustFill);
   arrest.append(arrestHead, bustBar);
@@ -366,13 +368,15 @@ export function createWorldHud(world: World): WorldHud {
           star.style.transform = next.transform;
         }
       });
-      stepSpring(bust, view.bust, UI_SPRINGS.snappy, dt);
+      const stopping = view.wanted === 1 && view.pullOver > MINIMAP.arrestShowFrom;
+      const stopProgress = stopping ? view.pullOver : view.bust;
+      stepSpring(bust, stopProgress, UI_SPRINGS.snappy, dt);
       const bustTransform = `scaleX(${clamp(bust.x, 0, 1).toFixed(3)})`;
       if (bustTransform !== lastBustTransform) {
         lastBustTransform = bustTransform;
         bustFill.style.transform = bustTransform;
       }
-      stepSpring(arrestShown, view.wanted > 0 && view.bust > MINIMAP.arrestShowFrom ? 1 : 0, UI_SPRINGS.bouncy, dt);
+      stepSpring(arrestShown, view.wanted > 0 && stopProgress > MINIMAP.arrestShowFrom ? 1 : 0, UI_SPRINGS.bouncy, dt);
       stepSpring(wantedGlow, view.wanted > 0 ? 1 : 0, UI_SPRINGS.smooth, dt);
       stepSpring(evadeBlend, view.wanted > 0 && view.evade > MINIMAP.evadeShowFrom ? 1 : 0, UI_SPRINGS.smooth, dt);
       const arrestStyle = arrestVisual(arrestShown.x);
@@ -384,13 +388,28 @@ export function createWorldHud(world: World): WorldHud {
         lastArrestTransform = arrestStyle.transform;
         arrest.style.transform = arrestStyle.transform;
       }
-      arrest.classList.toggle('urgent', view.bust > MINIMAP.arrestUrgentFrom);
+      arrest.classList.toggle('pullover', stopping);
+      arrest.classList.toggle('urgent', !stopping && view.bust > MINIMAP.arrestUrgentFrom);
       wanted.classList.toggle('hot', view.wanted > 0);
+      wanted.classList.toggle('pullover', view.wanted === 1);
       wanted.classList.toggle('evading', view.evade > MINIMAP.evadeShowFrom);
       redrawIn -= dt;
       if (redrawIn > 0) return;
       redrawIn = MINIMAP.redrawSeconds;
-      heatLabel.set(view.wanted === 0 ? '' : view.bust > MINIMAP.evadeShowFrom ? 'PULL OVER' : view.evade > MINIMAP.evadeShowFrom ? `LOSING THEM ${Math.round(view.evade * 100)}%` : 'WANTED');
+      arrestLabel.set(stopping ? 'PULLING OVER' : 'ARREST');
+      heatLabel.set(
+        view.wanted === 0
+          ? ''
+          : stopping
+            ? 'STOPPING FOR TICKET'
+            : view.bust > MINIMAP.evadeShowFrom
+              ? 'PULL OVER'
+              : view.evade > MINIMAP.evadeShowFrom
+                ? `LOSING THEM ${Math.round(view.evade * 100)}%`
+                : view.wanted === 1
+                  ? 'PULL OVER  ·  STOP FOR TICKET'
+                  : 'WANTED',
+      );
       where.set(view.road);
       gpsRow.classList.toggle('active', view.metres !== null);
       gps.set(view.metres === null ? '' : `${view.destination}  ·  ${view.metres < 1000 ? `${Math.round(view.metres / 10) * 10} m` : `${(view.metres / 1000).toFixed(1)} km`}`);

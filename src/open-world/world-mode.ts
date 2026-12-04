@@ -4,7 +4,7 @@ import { lerp, wrapAngle } from '../../sim/math.ts';
 import { createAir, placeCar, stepFreeCar, type Air } from '../../sim/world/drive.ts';
 import type { CarTune } from '../../sim/tuning.ts';
 import { buildGraph, findRoute, spotNear, type Route } from '../../sim/world/gps.ts';
-import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
+import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, pullOverShare, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
 import { roadSample } from '../../sim/world/roads.ts';
 import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
 import { MIX } from '../audio/audio.ts';
@@ -46,6 +46,7 @@ export interface WorldModeHooks {
   play(sound: ShotSound, volume: number): void;
   shake(amount: number): void;
   points(points: number): void;
+  fine(amount: number): number;
   storage: { read(key: string): string | null; write(key: string, value: string): void };
   repair(): void;
 }
@@ -191,7 +192,11 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         hooks.play('wanted-up', PURSUIT_AUDIO.wantedVolume);
         playPoliceRadio();
         hooks.shake(0.25);
-        hud.flash(`WANTED  ${'★'.repeat(event.level)}`, 'wanted');
+        hud.flash(event.level === 1 ? 'PULL OVER  ★' : `WANTED  ${'★'.repeat(event.level)}`, 'wanted');
+        if (event.level === 1) {
+          const reason = event.crime === 'wrong-lane' ? 'Wrong lane' : event.crime === 'speeding' ? 'Speeding' : 'Traffic stop';
+          hooks.toast(`${reason}  ·  slow down to pull over, or run`, 'bad');
+        }
         link?.event({ kind: 'wanted', level: event.level });
         break;
       case 'heat':
@@ -206,6 +211,16 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         hooks.points(1000);
         hooks.toast('COP WRECKED  +1,000', 'best');
         break;
+      case 'ticket': {
+        const paid = hooks.fine(event.fine);
+        hooks.play('ui-start', MIX.uiStart);
+        playPoliceRadio();
+        const reason = event.crime === 'wrong-lane' ? 'Wrong lane' : event.crime === 'speeding' ? 'Speeding' : 'Traffic ticket';
+        hud.flash(paid > 0 ? `TICKET  -${paid.toLocaleString('en-US')}` : 'WARNING', 'ticket');
+        hooks.toast(paid > 0 ? `${reason}  ·  -${paid.toLocaleString('en-US')} pts (drift to earn more)` : `${reason}  ·  warning issued`, paid > 0 ? 'bad' : 'good');
+        link?.event({ kind: 'wanted', level: 0 });
+        break;
+      }
       case 'escaped':
         hooks.play('chase-escaped', PURSUIT_AUDIO.escapedVolume);
         hud.flash('LOST THEM', 'clear');
@@ -376,6 +391,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         wanted: police.heat.level,
         evade: evadeShare(police),
         bust: bustShare(police),
+        pullOver: pullOverShare(police),
         route: route?.points ?? null,
         destination: destination ? placeLabel(destination) : '',
         metres: route ? route.metres : null,
