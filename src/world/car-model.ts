@@ -65,6 +65,14 @@ export const CAR_LOOK = {
   headlampZ: 2.26,
   headlampNearWallMetres: 6,
   headlampNearWallShare: 0.12,
+  offRoadLampShare: 0.58,
+  wallContactLampShare: 0.35,
+  offRoadBeamShare: 0.14,
+  wallContactBeamShare: 0.04,
+  beamMinScale: 0,
+  coneMinScale: 0,
+  beamHideThreshold: 0.01,
+  beamDampRate: 12,
   beamConeLength: 16,
   beamConeRadius: 2.0,
   beamConeStrength: 0.13,
@@ -72,9 +80,9 @@ export const CAR_LOOK = {
   shadowHeight: 0.004,
   shadowSize: [2.42, 5.1],
   shadowOpacity: 0.88,
-  beamSize: [9.5, 26],
+  beamSize: [7.6, 24],
   beamColour: [1, 0.94, 0.84],
-  beamOpacity: 0.4,
+  beamOpacity: 0.34,
   beamStartZ: 2.25,
   tailSplashSize: [3.2, 6.2],
   tailSplashZ: -5.0,
@@ -237,9 +245,20 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   glow.position.y = CAR_LOOK.overlayHeight;
   glow.layers.set(UNREFLECTED_LAYER);
 
+  const beamMaterial = new THREE.MeshBasicMaterial({
+    map: headlightBeamTexture(),
+    color: new THREE.Color().setRGB(...CAR_LOOK.beamColour),
+    transparent: true,
+    opacity: CAR_LOOK.beamOpacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
   const beam = new THREE.Mesh(
     new THREE.PlaneGeometry(...CAR_LOOK.beamSize).rotateX(-Math.PI / 2).rotateY(Math.PI),
-    new THREE.MeshBasicMaterial({ map: headlightBeamTexture(), color: new THREE.Color().setRGB(...CAR_LOOK.beamColour), transparent: true, opacity: CAR_LOOK.beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+    beamMaterial,
   );
   beam.position.set(0, CAR_LOOK.overlayHeight, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2);
   beam.layers.set(UNREFLECTED_LAYER);
@@ -265,6 +284,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   root.add(contactShadow, glow, beam, tailSplash);
 
   let roll = 0, pitch = 0, brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0;
+  let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1;
 
   return {
     root,
@@ -283,7 +303,28 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     ...reflections,
     update(car, input, wallAheadMetres, dt) {
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
-      for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * open;
+      const lampSurface = car.wallContact ? CAR_LOOK.wallContactLampShare : car.onRoad ? 1 : CAR_LOOK.offRoadLampShare;
+      const beamSurface = car.wallContact ? CAR_LOOK.wallContactBeamShare : car.onRoad ? 1 : CAR_LOOK.offRoadBeamShare;
+      const targetLampScale = open * lampSurface;
+      lampScale = Math.min(damp(lampScale, targetLampScale, CAR_LOOK.beamDampRate, dt), targetLampScale);
+      const targetBeamAlpha = open * beamSurface;
+      beamAlpha = Math.min(damp(beamAlpha, targetBeamAlpha, CAR_LOOK.beamDampRate, dt), targetBeamAlpha);
+      const targetBeamScale = clamp((wallAheadMetres - CAR_LOOK.beamStartZ) / CAR_LOOK.beamSize[1], CAR_LOOK.beamMinScale, 1);
+      const targetConeScale = clamp((wallAheadMetres - CAR_LOOK.headlampZ) / CAR_LOOK.beamConeLength, CAR_LOOK.coneMinScale, 1);
+      beamLengthScale = Math.min(damp(beamLengthScale, targetBeamScale, CAR_LOOK.beamDampRate, dt), targetBeamScale);
+      coneLengthScale = Math.min(damp(coneLengthScale, targetConeScale, CAR_LOOK.beamDampRate, dt), targetConeScale);
+      for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale;
+      beam.visible = beamLengthScale > CAR_LOOK.beamHideThreshold;
+      beam.scale.z = beamLengthScale;
+      beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha;
+      const showCones = coneLengthScale > CAR_LOOK.beamHideThreshold;
+      for (const cone of cones) {
+        cone.visible = showCones;
+        cone.scale.z = coneLengthScale;
+      }
+      const coneStrength = coneMaterial.uniforms['uStrength'];
+      if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale;
       roll = damp(roll, clamp(car.latAccel * CAR_LOOK.rollPerLateralAccel, -CAR_LOOK.maxRoll, CAR_LOOK.maxRoll), 7, dt);
       pitch = damp(pitch, clamp(-car.longAccel * CAR_LOOK.pitchPerAccel, -CAR_LOOK.maxPitch, CAR_LOOK.maxPitch), 7, dt);
       chassis.rotation.set(pitch, 0, roll);

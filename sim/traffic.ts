@@ -1,5 +1,5 @@
 import { applyImpulse, collide, createBody, FLAT_TERRAIN, placeBody, setBodyYaw, settle, stepBody, touching, vec, wake, type BoxBody, type Terrain } from './body.ts';
-import { CAR, strikeCar, type CarState } from './car.ts';
+import { carWallReach, strikeCar, type CarState } from './car.ts';
 import { clamp, wrapAngle } from './math.ts';
 import { locate, sampleAt, type Track } from './track.ts';
 
@@ -605,9 +605,9 @@ export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track,
   car.z += hit.pushZ;
   car.yawRate += hit.yawKick;
   const loc = locate(track, car.x, car.z, car.trackIndex);
-  const wallLimit = track.wallOffset - CAR.bodyRadius;
+  const clamped = sampleAt(track, loc.index);
+  const wallLimit = Math.max(0, track.wallOffset - carWallReach(car.yaw, clamped.nx, clamped.nz, clamped.curvature));
   if (Math.abs(loc.lateral) > wallLimit) {
-    const clamped = sampleAt(track, loc.index);
     const over = Math.abs(loc.lateral) - wallLimit;
     const side = Math.sign(loc.lateral);
     car.x -= clamped.nx * side * over;

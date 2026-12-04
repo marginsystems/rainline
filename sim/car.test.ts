@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAR, createCar, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
-import { buildTrack, DUSK_CIRCUIT, sampleAt } from './track.ts';
+import { CAR, carWallReach, createCar, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
+import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
 const DT = 1 / 120;
@@ -37,10 +37,10 @@ test('a handbrake turn breaks traction into a held slide and earns boost', () =>
   const car = createCar(track);
   drive(car, { ...IDLE_INPUT, throttle: 1 }, 2.5);
   const boostBefore = car.boost;
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: 1, handbrake: true }, 0.5);
+  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.5);
   assert.equal(car.drifting, true);
   let deepest = 0;
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: 1 }, 0.7, (c) => {
+  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7, (c) => {
     deepest = Math.max(deepest, Math.abs(c.slip));
     assert.equal(c.impact, 0);
   });
@@ -81,9 +81,9 @@ test('holding full lock under power at speed kicks the tail out, and it holds a 
 test('a slide keeps most of its speed through the first second off the throttle', () => {
   const car = createCar(track);
   drive(car, { ...IDLE_INPUT, throttle: 1 }, 1.4);
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: 1 }, 0.7);
+  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7);
   const before = car.speed;
-  drive(car, { ...IDLE_INPUT, steer: 0.3 }, 0.5);
+  drive(car, { ...IDLE_INPUT, steer: -0.3 }, 0.5);
   assert.ok(car.speed > before * 0.72, `speed fell from ${before} to ${car.speed}`);
   assert.equal(car.drifting, true);
 });
@@ -108,7 +108,8 @@ test('the walls contain the car', () => {
   let hardest = 0;
   drive(car, { ...IDLE_INPUT, throttle: 1, steer: 0.35 }, 8, (c) => {
     hardest = Math.max(hardest, c.impact);
-    assert.ok(Math.abs(c.lateral) <= track.wallOffset - CAR.bodyRadius + 1e-6);
+    const sample = sampleAt(track, c.trackIndex);
+    assert.ok(Math.abs(c.lateral) <= track.wallOffset - carWallReach(c.yaw, sample.nx, sample.nz, sample.curvature) + 1e-6);
   });
   assert.ok(hardest > 2, 'the car never reached a wall');
   assert.ok(finite(car));
@@ -145,7 +146,7 @@ test('a hit from traffic damages the car like a wall does, and only the hardest 
 test('a light brush with the wall does no damage', () => {
   const car = createCar(track);
   const sample = sampleAt(track, car.trackIndex);
-  const reach = track.wallOffset - CAR.bodyRadius - 0.1;
+  const reach = track.wallOffset - CAR.halfWidth - 0.1;
   car.x = sample.x + sample.nx * reach;
   car.z = sample.z + sample.nz * reach;
   car.lateral = reach;
@@ -214,4 +215,68 @@ test('medium and high-speed steering turns crisply with clearly visible front wh
   drive(fast, { ...IDLE_INPUT, throttle: 0.4, steer: 1 }, 0.5);
   assert.equal(fast.drifting, false);
   assert.ok(fast.wheelAngle > 0.22 && fast.wheelAngle < CAR.maxSteerAngle, `high-speed wheelAngle ${fast.wheelAngle}`);
+});
+
+test('angled and sideways wall crashes keep all four car corners inside the barrier', () => {
+  for (const offsetAngle of [Math.PI / 4, Math.PI / 2, -Math.PI / 3]) {
+    const car = createCar(track);
+    const sample = sampleAt(track, car.trackIndex);
+    car.yaw += offsetAngle;
+    const toward = track.wallOffset - 0.5;
+    car.x = sample.x + sample.nx * toward;
+    car.z = sample.z + sample.nz * toward;
+    car.lateral = toward;
+    car.vx = sample.nx * 18 + sample.tx * 12;
+    car.vz = sample.nz * 18 + sample.tz * 12;
+    car.yawRate = 2.4;
+    drive(car, { ...IDLE_INPUT, throttle: 1, steer: 1 }, 1.2, (c) => {
+      const s = sampleAt(track, c.trackIndex);
+      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      const lx = fz, lz = -fx;
+      for (const fl of [-CAR.halfLength, CAR.halfLength]) {
+        for (const fw of [-CAR.halfWidth, CAR.halfWidth]) {
+          const cornerLat = c.lateral + (fx * fl + lx * fw) * s.nx + (fz * fl + lz * fw) * s.nz;
+          assert.ok(Math.abs(cornerLat) <= track.wallOffset + 1e-4, `corner lateral ${cornerLat} exceeded wall ${track.wallOffset}`);
+        }
+      }
+    });
+    assert.ok(finite(car));
+  }
+});
+
+test('nitrous enforces exhaust cooldown without stutter when shift is held or spammed, then refills dynamically', () => {
+  const highway = buildTrack(COAST_HIGHWAY);
+  const driveOn = (car: CarState, input: CarInput, seconds: number, each?: (c: CarState) => void): void => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      stepCar(car, input, highway, DT);
+      each?.(car);
+    }
+  };
+  const car = createCar(highway);
+  car.boost = 0.28;
+  car.vx = Math.sin(car.yaw) * 35;
+  car.vz = Math.cos(car.yaw) * 35;
+  driveOn(car, { ...IDLE_INPUT, throttle: 1, boost: true }, 1.1);
+  assert.equal(car.boosting, false);
+  assert.ok(car.boostCooldown > 0.5, `expected empty cooldown, got ${car.boostCooldown}`);
+
+  let retriggeredDuringCooldown = false;
+  driveOn(car, { ...IDLE_INPUT, throttle: 1, boost: true }, 1.2, (c) => {
+    if (c.boostCooldown > 0 && c.boosting) retriggeredDuringCooldown = true;
+  });
+  assert.equal(retriggeredDuringCooldown, false);
+
+  driveOn(car, { ...IDLE_INPUT, throttle: 1, boost: false }, 2.2);
+  assert.equal(car.boostCooldown, 0);
+  assert.ok(car.boost > 0.65, `expected dynamic rapid refill, got ${car.boost}`);
+
+  const spammed = createCar(highway);
+  spammed.boost = 0.9;
+  driveOn(spammed, { ...IDLE_INPUT, throttle: 1, boost: true }, 0.25);
+  assert.equal(spammed.boosting, true);
+  driveOn(spammed, { ...IDLE_INPUT, throttle: 1, boost: false }, 0.05);
+  assert.equal(spammed.boosting, false);
+  assert.ok(spammed.boostCooldown > 0.5, `expected release cooldown, got ${spammed.boostCooldown}`);
+  driveOn(spammed, { ...IDLE_INPUT, throttle: 1, boost: true }, 0.3);
+  assert.equal(spammed.boosting, false);
 });

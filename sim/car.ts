@@ -36,6 +36,8 @@ export interface CarState {
   forwardSpeed: number;
   boost: number;
   boosting: boolean;
+  boostCooldown: number;
+  boostRechargeTime: number;
   gear: number;
   rpm: number;
   wheelSpin: number;
@@ -112,14 +114,32 @@ export const CAR = {
   slideSpeedKeep: 0.93,
   sidewaysSpeedKeep: 0.65,
   gripSpeedKeep: 0.97,
-  boostDrain: 0.3,
-  boostDriftGain: 0.26,
-  boostPassiveGain: 0.025,
+  boostDrain: 0.34,
+  boostMinToFire: 0.25,
+  boostReleaseCooldown: 0.75,
+  boostEmptyCooldown: 1.75,
+  boostRechargeBase: 0.14,
+  boostRechargeSpeedBonus: 0.26,
+  boostRechargeMinSpeed: 14,
+  boostRechargeSpeedRef: 42,
+  boostRechargeRampSeconds: 1.1,
+  boostRechargeRampMin: 0.4,
+  boostRechargeRampMax: 1.35,
+  boostDriftGain: 0.28,
+  boostDriftCooldownTrim: 0.6,
   bodyRadius: 1.12,
-  wallRestitution: 0.3,
-  wallScrub: 0.018,
-  wallAlign: 0.02,
-  wallSlideAlignRate: 3.5,
+  halfLength: 2.28,
+  halfWidth: 0.98,
+  wallCurveSagittaScale: 0.5,
+  wallRestitution: 0.22,
+  wallScrub: 0.016,
+  wallAlign: 0.025,
+  wallAlignMaxSnap: 0.4,
+  wallSlideAlignRate: 4.5,
+  wallAlignMinSpeed: 2,
+  wallAlignFullSpeed: 14,
+  wallSpinBounce: 0.15,
+  wallHardYawKeep: 0.5,
   hardImpact: 2,
   driftThrust: 0.5,
   donutThrust: 0.22,
@@ -133,8 +153,14 @@ export const CAR = {
 } as const;
 
 export const BOOST_FULL = 1;
-const BOOST_MIN_TO_FIRE = 0.02;
 const DOWNSHIFT_MARGIN = 3;
+
+export function carWallReach(yaw: number, nx: number, nz: number, curvature = 0): number {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const lx = fz, lz = -fx;
+  const box = CAR.halfLength * Math.abs(fx * nx + fz * nz) + CAR.halfWidth * Math.abs(lx * nx + lz * nz);
+  return box + CAR.wallCurveSagittaScale * Math.abs(curvature) * CAR.halfLength * CAR.halfLength;
+}
 
 function placeOnTrack(car: CarState, track: Track, index: number): void {
   const sample = sampleAt(track, index);
@@ -153,6 +179,9 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
   car.slip = 0;
   car.speed = 0;
   car.forwardSpeed = 0;
+  car.boosting = false;
+  car.boostCooldown = 0;
+  car.boostRechargeTime = 0;
   car.trackIndex = index;
   car.lateral = 0;
   car.progress = sample.s;
@@ -166,7 +195,7 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
 export function createCar(track: Track): CarState {
   const car: CarState = {
     x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, wheelAngle: 0, kick: 0, powerOverHold: 0, grip: CAR.gripFull, drifting: false, slip: 0, speed: 0, forwardSpeed: 0,
-    boost: 0.5, boosting: false, gear: 0, rpm: 0.2, wheelSpin: 0, trackIndex: 0, lateral: 0, progress: 0, distance: 0,
+    boost: 0.5, boosting: false, boostCooldown: 0, boostRechargeTime: 0, gear: 0, rpm: 0.2, wheelSpin: 0, trackIndex: 0, lateral: 0, progress: 0, distance: 0,
     onRoad: true, wallContact: false, impact: 0, impactNx: 0, impactNz: 0, damage: 0, longAccel: 0, latAccel: 0,
   };
   const gridSamples = Math.round(CAR.gridMetresBeforeLine / track.spacing);
@@ -231,34 +260,54 @@ export function strikeCar(car: CarState, impact: number, nx: number, nz: number)
   car.damage = Math.min(1, car.damage + Math.max(0, impact - CAR.damageFreeImpact) * CAR.damagePerImpactSpeed);
 }
 
+function clampCarToWall(car: CarState, sample: ReturnType<typeof sampleAt>, wallOffset: number): number {
+  const limit = Math.max(0, wallOffset - carWallReach(car.yaw, sample.nx, sample.nz, sample.curvature));
+  const over = Math.abs(car.lateral) - limit;
+  if (over <= 0) return 0;
+  const side = Math.sign(car.lateral) || 1;
+  car.x -= sample.nx * side * over;
+  car.z -= sample.nz * side * over;
+  car.lateral = side * limit;
+  return over;
+}
+
 function collideWithWalls(car: CarState, track: Track, dt: number): void {
-  const limit = track.wallOffset - CAR.bodyRadius;
+  const sample = sampleAt(track, car.trackIndex);
   car.impact = 0;
   car.wallContact = false;
-  if (Math.abs(car.lateral) <= limit) return;
-  const sample = sampleAt(track, car.trackIndex);
-  const side = Math.sign(car.lateral);
+  if (clampCarToWall(car, sample, track.wallOffset) <= 0) return;
+  const side = Math.sign(car.lateral) || 1;
   const ox = sample.nx * side, oz = sample.nz * side;
-  const over = Math.abs(car.lateral) - limit;
-  car.x -= ox * over;
-  car.z -= oz * over;
-  car.lateral = side * limit;
   car.wallContact = true;
+
+  const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+  const lx = fz, lz = -fx;
+  const sL = fx * ox + fz * oz >= 0 ? CAR.halfLength : -CAR.halfLength;
+  const sW = lx * ox + lz * oz >= 0 ? CAR.halfWidth : -CAR.halfWidth;
+  const rx = fx * sL + lx * sW, rz = fz * sL + lz * sW;
+  if ((rz * ox - rx * oz) * car.yawRate > 0) car.yawRate = -car.yawRate * CAR.wallSpinBounce;
+
   const outward = car.vx * ox + car.vz * oz;
-  if (outward <= 0) return;
-  strikeCar(car, outward, ox, oz);
-  car.vx -= ox * outward * (1 + CAR.wallRestitution);
-  car.vz -= oz * outward * (1 + CAR.wallRestitution);
-  const scrub = clamp(1 - outward * CAR.wallScrub, 0.6, 1);
-  car.vx *= scrub;
-  car.vz *= scrub;
-  const along = car.vx * sample.tx + car.vz * sample.tz >= 0 ? 1 : -1;
-  const wallYaw = Math.atan2(sample.tx * along, sample.tz * along);
-  const turn = wrapAngle(wallYaw - car.yaw);
-  const snap = clamp(outward * CAR.wallAlign, 0, 0.35);
-  const slide = 1 - Math.exp(-CAR.wallSlideAlignRate * dt);
-  car.yaw = wrapAngle(car.yaw + turn * Math.max(snap, slide));
-  if (outward > CAR.hardImpact) car.yawRate *= 0.6;
+  if (outward > 0) {
+    strikeCar(car, outward, ox, oz);
+    car.vx -= ox * outward * (1 + CAR.wallRestitution);
+    car.vz -= oz * outward * (1 + CAR.wallRestitution);
+    const scrub = clamp(1 - outward * CAR.wallScrub, 0.6, 1);
+    car.vx *= scrub;
+    car.vz *= scrub;
+    if (outward > CAR.hardImpact) car.yawRate *= CAR.wallHardYawKeep;
+  }
+
+  const alongSpeed = Math.abs(car.vx * sample.tx + car.vz * sample.tz);
+  if (outward > 0 || alongSpeed > CAR.wallAlignMinSpeed) {
+    const headingAlong = fx * sample.tx + fz * sample.tz >= 0 ? 1 : -1;
+    const wallYaw = Math.atan2(sample.tx * headingAlong, sample.tz * headingAlong);
+    const turn = wrapAngle(wallYaw - car.yaw);
+    const snap = outward > 0 ? clamp(outward * CAR.wallAlign, 0, CAR.wallAlignMaxSnap) : 0;
+    const slide = (1 - Math.exp(-CAR.wallSlideAlignRate * dt)) * smoothstep(CAR.wallAlignMinSpeed, CAR.wallAlignFullSpeed, alongSpeed);
+    car.yaw = wrapAngle(car.yaw + turn * Math.max(snap, slide));
+    clampCarToWall(car, sample, track.wallOffset);
+  }
 }
 
 export function stepCar(car: CarState, input: CarInput, track: Track, dt: number, options: StepCarOptions = {}): void {
@@ -293,7 +342,9 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const gripSpan = Math.max(0.5, CAR.gripFull * tune.gripScale - CAR.gripHandbrake);
   const traction = clamp((car.grip - CAR.gripHandbrake) / gripSpan, 0, 1);
 
-  const boosting = input.boost && input.throttle > 0.1 && car.boost > (car.boosting ? 0 : BOOST_MIN_TO_FIRE);
+  const canIgnite = car.boostCooldown <= 0 && car.boost >= CAR.boostMinToFire;
+  const canContinue = car.boosting && car.boost > CAR.nearZero;
+  const boosting = input.boost && input.throttle > 0.1 && (canContinue || canIgnite);
   const slideThrust = car.drifting ? CAR.driftThrust : 1;
   const thrust = (powerOver ? CAR.donutThrust : slideThrust) * (1 - CAR.damagedPullLoss * car.damage);
   const driven = driveAcceleration(input, forward, boosting, thrust, draft, tune.accelScale, dt);
@@ -351,12 +402,34 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   car.onRoad = !offRoad;
   car.latAccel = damp(car.latAccel, car.yawRate * car.speed, 8, dt);
 
+  const wasBoosting = car.boosting;
   car.boosting = boosting;
-  if (boosting) car.boost = Math.max(0, car.boost - CAR.boostDrain * dt);
-  else {
+  if (boosting) {
+    car.boostRechargeTime = 0;
+    car.boost = Math.max(0, car.boost - CAR.boostDrain * dt);
+    if (car.boost <= CAR.nearZero) {
+      car.boost = 0;
+      car.boosting = false;
+      car.boostCooldown = CAR.boostEmptyCooldown;
+    }
+  } else {
+    if (wasBoosting) {
+      car.boostRechargeTime = 0;
+      car.boostCooldown = car.boost <= CAR.nearZero ? CAR.boostEmptyCooldown : CAR.boostReleaseCooldown;
+    }
     const earning = car.drifting && car.onRoad && car.speed > CAR.driftMinSpeed ? CAR.boostDriftGain * clamp(Math.abs(car.slip) / 0.6, 0, 1) : 0;
     const draftGain = draft * DRAFT.boostGainPerSecond;
-    car.boost = Math.min(BOOST_FULL, car.boost + (CAR.boostPassiveGain + earning + draftGain) * dt);
+    if (car.boostCooldown > 0) {
+      const trim = earning > 0 || draftGain > 0 ? 1 + CAR.boostDriftCooldownTrim : 1;
+      car.boostCooldown = Math.max(0, car.boostCooldown - dt * trim);
+      if (earning + draftGain > 0) car.boost = Math.min(BOOST_FULL, car.boost + (earning + draftGain) * dt);
+    } else {
+      car.boostRechargeTime = Math.min(CAR.boostRechargeRampSeconds, car.boostRechargeTime + dt);
+      const ramp = lerp(CAR.boostRechargeRampMin, CAR.boostRechargeRampMax, car.boostRechargeTime / CAR.boostRechargeRampSeconds);
+      const speedShare = smoothstep(CAR.boostRechargeMinSpeed, CAR.boostRechargeSpeedRef, car.speed);
+      const recharge = (CAR.boostRechargeBase + CAR.boostRechargeSpeedBonus * speedShare) * ramp;
+      car.boost = Math.min(BOOST_FULL, car.boost + (recharge + earning + draftGain) * dt);
+    }
   }
 
   car.gear = gearFor(car.forwardSpeed, car.gear);

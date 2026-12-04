@@ -32,6 +32,7 @@ import { createArcadeScores, readArcade } from './portal/arcade.ts';
 import { NO_PORTAL, type PortalSdk } from './portal/portal.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
+import './styles/dashboard.css';
 import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.ts';
 import { CarDamage } from './world/car-damage.ts';
 import { CAR_LOOK, CAR_PAINTS, loadCar, PAINT_STORAGE_KEY, paintById, type CarVisual } from './world/car-model.ts';
@@ -647,7 +648,7 @@ async function boot(): Promise<void> {
     carVisual.place(x, z, yaw);
     const beside = sampleAt(track, car.trackIndex);
     const towardWall = Math.sin(yaw) * beside.nx + Math.cos(yaw) * beside.nz;
-    const wallAhead = Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : (track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall);
+    const wallAhead = Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
     carVisual.update(car, driving, wallAhead, dt);
     carVisual.damage.update(dt);
     if (traffic && trafficView) trafficView.update(traffic, track, alpha, seconds);
@@ -691,6 +692,7 @@ async function boot(): Promise<void> {
       rpm: car.rpm,
       boost: car.boost,
       boosting: car.boosting,
+      boostCooldown: car.boostCooldown,
       damage: car.damage,
       lap: race.lap,
       lapSeconds: race.lapSeconds,

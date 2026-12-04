@@ -1,8 +1,10 @@
+import { CAR } from '../../sim/car.ts';
 import { formatLapTime } from '../../sim/race.ts';
 import type { CarTuneId } from '../../sim/tuning.ts';
 import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { QUALITY_TIERS } from '../render/quality.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
+import { createHudIcon, type HudIconName } from './icons.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
 import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
@@ -35,6 +37,7 @@ export interface HudView {
   readonly rpm: number;
   readonly boost: number;
   readonly boosting: boolean;
+  readonly boostCooldown?: number;
   readonly damage: number;
   readonly lap: number;
   readonly lapSeconds: number;
@@ -86,16 +89,59 @@ const KEYS: readonly (readonly [string, string])[] = [
 const LOOK_BACK_KEYS: readonly (readonly [string, string])[] = [['Right click / C', 'Look back']];
 const BUMP_KEYS: readonly (readonly [string, string])[] = [['Z', 'Bump left'], ['C', 'Bump right'], ['Right click', 'Look back']];
 
-const TOAST_SECONDS = 2.2;
-const COUNTDOWN_SECONDS = 0.9;
-const TEXT_SECONDS = 1 / 30;
-const REDLINE_RPM = 0.88;
+const HUD = {
+  toastSeconds: 2.2,
+  countdownSeconds: 0.9,
+  textSeconds: 1 / 30,
+  redlineRpm: 0.88,
+  rpmIdleK: 0.9,
+  rpmMaxK: 8.5,
+  damageVisible: 0.01,
+  damageWarn: 0.35,
+  damageCritical: 0.7,
+  boostFullMark: 0.985,
+} as const;
+
+type NitroState = 'firing' | 'cooling' | 'refill' | 'ready';
+
+const NITRO_LABELS: Record<NitroState, string> = {
+  firing: 'BOOST',
+  cooling: 'COOLING',
+  refill: 'REFILL',
+  ready: 'READY',
+};
+
+function nitroStateOf(boost: number, boosting: boolean, cooldown: number): NitroState {
+  if (boosting) return 'firing';
+  if (cooldown > 0) return 'cooling';
+  if (boost < CAR.boostMinToFire) return 'refill';
+  return 'ready';
+}
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   element.className = className;
   if (text) element.textContent = text;
   return element;
+}
+
+function makeMeter(icon: HudIconName, title: string, barClass: string, initialStatus: string): {
+  readonly root: HTMLDivElement;
+  readonly bar: HTMLDivElement;
+  readonly fill: HTMLElement;
+  readonly status: HTMLSpanElement;
+} {
+  const root = make('div', `meter ${barClass}-meter`);
+  const head = make('div', 'meter-head');
+  const titleWrap = make('span', 'meter-title');
+  titleWrap.append(createHudIcon(icon, 'hud-icon meter-icon'), make('span', 'label', title));
+  const status = make('span', 'meter-status', initialStatus);
+  head.append(titleWrap, status);
+  const bar = make('div', `bar ${barClass}`);
+  const fill = make('i', '');
+  bar.append(fill);
+  root.append(head, bar);
+  return { root, bar, fill, status };
 }
 
 function localStorageOrNull(): Storage | null {
@@ -152,8 +198,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
 
   const lap = make('div', 'panel lap');
   const lapNumber = createSwapText('lap-number', '1');
-  const lapHead = make('div', 'label', 'Lap ');
-  lapHead.append(lapNumber.element);
+  const lapHead = make('div', 'label panel-head');
+  lapHead.append(createHudIcon('lap', 'hud-icon panel-icon'), make('span', '', 'Lap '), lapNumber.element);
   const lapNow = make('div', 'now', formatLapTime(0));
   const lapRows = make('div', 'rows');
   const lapLast = createSwapText('lap-time', formatLapTime(null)), lapBest = createSwapText('lap-time', formatLapTime(null));
@@ -165,7 +211,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const bestLabel = tracks.kicks ? 'Bumps' : 'Best drift';
   const bestDrift = createSwapText('best', `${bestLabel} 0`);
   if (tracks.kicks) root.dataset['meme'] = 'on';
-  score.append(make('div', 'label', 'Score'), total, bestDrift.element);
+  const scoreHead = make('div', 'label panel-head panel-head-right');
+  scoreHead.append(make('span', '', 'Score'), createHudIcon('score', 'hud-icon panel-icon'));
+  score.append(scoreHead, total, bestDrift.element);
 
   const drift = make('div', 'drift');
   const driftPoints = make('div', 'points', '0');
@@ -177,18 +225,20 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const countdown = createSwapText('countdown');
 
   const speedo = make('div', 'panel speedo');
-  const draftTag = make('div', 'draft-tag', 'SLIPSTREAM');
-  const speedRow = make('div', 'row');
+  const draftTag = make('div', 'draft-tag');
+  draftTag.append(createHudIcon('slipstream', 'hud-icon draft-icon'), make('span', '', 'SLIPSTREAM'));
+  const speedRow = make('div', 'telemetry-top');
+  const gearBadge = make('div', 'gear-badge');
   const gear = createSwapText('gear', '1');
+  gearBadge.append(make('span', 'gear-caption', 'GEAR'), gear.element);
+  const speedReadout = make('div', 'speed-readout');
   const speed = make('div', 'speed', '0');
-  speedRow.append(gear.element, speed, make('div', 'label', 'km/h'));
-  const rpmBar = make('div', 'bar rpm'), rpmFill = make('i', '');
-  rpmBar.append(rpmFill);
-  const boostBar = make('div', 'bar boost'), boostFill = make('i', '');
-  boostBar.append(boostFill);
-  const damageBar = make('div', 'bar damage'), damageFill = make('i', '');
-  damageBar.append(damageFill);
-  speedo.append(draftTag, speedRow, rpmBar, make('div', 'label', 'Nitro'), boostBar, make('div', 'label', 'Damage'), damageBar);
+  speedReadout.append(speed, make('div', 'unit', 'KM/H'));
+  speedRow.append(gearBadge, speedReadout);
+  const rpmMeter = makeMeter('rpm', 'RPM', 'rpm', '1.0k');
+  const nitroMeter = makeMeter('nitro', 'Nitro', 'boost', 'READY');
+  const damageMeter = makeMeter('chassis', 'Chassis', 'damage', 'OK');
+  speedo.append(draftTag, speedRow, rpmMeter.root, nitroMeter.root, damageMeter.root);
 
   const storage = localStorageOrNull();
   const audio = createAudioControl(storage);
@@ -242,17 +292,38 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     setRadio(station, track, hasNext) { radio?.setDisplay(station, track, hasNext); },
     update(view, dt) {
       stepSpring(totalSpring, view.total, UI_SPRINGS.smooth, dt);
-      rpmFill.style.transform = `scaleX(${view.rpm.toFixed(3)})`;
-      boostFill.style.transform = `scaleX(${view.boost.toFixed(3)})`;
-      damageFill.style.transform = `scaleX(${view.damage.toFixed(3)})`;
+      rpmMeter.fill.style.transform = `scaleX(${view.rpm.toFixed(3)})`;
+      nitroMeter.fill.style.transform = `scaleX(${view.boost.toFixed(3)})`;
+      damageMeter.fill.style.transform = `scaleX(${view.damage.toFixed(3)})`;
       textDue -= dt;
       if (textDue > 0) return;
-      textDue = TEXT_SECONDS;
+      textDue = HUD.textSeconds;
       speed.textContent = String(Math.round(view.speedKmh));
       gear.set(view.reversing ? 'R' : String(view.gear + 1));
-      speedo.classList.toggle('redline', view.rpm >= REDLINE_RPM && !view.reversing);
+      const rpmK = HUD.rpmIdleK + view.rpm * (HUD.rpmMaxK - HUD.rpmIdleK);
+      rpmMeter.status.textContent = `${rpmK.toFixed(1)}k`;
+      const redline = view.rpm >= HUD.redlineRpm && !view.reversing;
+      speedo.classList.toggle('redline', redline);
       speedo.classList.toggle('drafting', Boolean(view.drafting) && mode === 'racing');
-      boostBar.classList.toggle('firing', view.boosting);
+
+      const cooldown = view.boostCooldown ?? 0;
+      const nitroState = nitroStateOf(view.boost, view.boosting, cooldown);
+      const refilling = nitroState === 'ready' && view.boost < HUD.boostFullMark;
+      nitroMeter.root.dataset['state'] = nitroState;
+      nitroMeter.root.classList.toggle('charging', refilling);
+      nitroMeter.bar.classList.toggle('firing', view.boosting);
+      nitroMeter.status.textContent = nitroState === 'cooling'
+        ? `${NITRO_LABELS.cooling} ${cooldown.toFixed(1)}s`
+        : refilling
+          ? `${Math.round(view.boost * 100)}%`
+          : view.boost >= HUD.boostFullMark && !view.boosting
+            ? 'FULL'
+            : NITRO_LABELS[nitroState];
+
+      const damageSeverity = view.damage >= HUD.damageCritical ? 'critical' : view.damage >= HUD.damageWarn ? 'warn' : view.damage >= HUD.damageVisible ? 'scuffed' : 'clean';
+      damageMeter.root.dataset['severity'] = damageSeverity;
+      damageMeter.status.textContent = damageSeverity === 'clean' ? 'OK' : `${Math.round(view.damage * 100)}%`;
+
       wrongWay.classList.toggle('on', Boolean(view.wrongWay) && mode === 'racing');
       lapNumber.set(String(Math.max(1, view.lap)));
       lapNow.textContent = formatLapTime(view.lapSeconds);
@@ -269,13 +340,13 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     countdown(text) {
       countdown.set(text);
       window.clearTimeout(countdownTimer);
-      countdownTimer = window.setTimeout(() => countdown.set(''), COUNTDOWN_SECONDS * 1000);
+      countdownTimer = window.setTimeout(() => countdown.set(''), HUD.countdownSeconds * 1000);
     },
     toast(text, tone) {
       toast.element.dataset['tone'] = tone;
       toast.set(text);
       window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => toast.set(''), TOAST_SECONDS * 1000);
+      toastTimer = window.setTimeout(() => toast.set(''), HUD.toastSeconds * 1000);
     },
     driftBanked() {
       pulse(total, [{ transform: 'scale(1.35)', color: '#7dffb0' }, { transform: 'scale(1)', color: '#f3f6fb' }]);
