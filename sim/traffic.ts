@@ -479,6 +479,12 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     if (wasDriving && impact <= 0) {
       vehicle.flying = false;
       hold(vehicle);
+      if (!bestVehicle) {
+        bestImpact = 0;
+        bestVehicle = vehicle;
+        bestOx = -(hit.normal.x * nx + hit.normal.z * rammer.tx);
+        bestOz = -(hit.normal.x * nz + hit.normal.z * rammer.tz);
+      }
       continue;
     }
     minFloor = Math.min(minFloor, TRAFFIC.ramSpeedFloor[vehicle.kind]);

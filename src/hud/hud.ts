@@ -1,4 +1,5 @@
 import { formatLapTime } from '../../sim/race.ts';
+import type { CarTuneId } from '../../sim/tuning.ts';
 import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { QUALITY_TIERS } from '../render/quality.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
@@ -7,6 +8,7 @@ import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
 import { createTrackPicker, type TrackOption } from './track-picker.ts';
 import { createTrafficControl, type TrafficDensity } from './traffic-control.ts';
+import { createTuneControl } from './tune-control.ts';
 
 export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'leaving';
 
@@ -44,6 +46,7 @@ export interface HudView {
   readonly total: number;
   readonly bestDrift: number;
   readonly wrongWay?: boolean;
+  readonly drafting?: boolean;
 }
 
 export interface Hud {
@@ -69,6 +72,8 @@ export interface Hud {
   setQuality(choice: QualityChoice): void;
   readonly traffic: TrafficDensity;
   onTraffic(handler: (density: TrafficDensity) => void): void;
+  readonly tune: CarTuneId;
+  onTune(handler: (tune: CarTuneId) => void): void;
   perf(fps: number, quality: string, width: number, height: number): void;
 }
 
@@ -172,6 +177,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const countdown = createSwapText('countdown');
 
   const speedo = make('div', 'panel speedo');
+  const draftTag = make('div', 'draft-tag', 'SLIPSTREAM');
   const speedRow = make('div', 'row');
   const gear = createSwapText('gear', '1');
   const speed = make('div', 'speed', '0');
@@ -182,13 +188,14 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   boostBar.append(boostFill);
   const damageBar = make('div', 'bar damage'), damageFill = make('i', '');
   damageBar.append(damageFill);
-  speedo.append(speedRow, rpmBar, make('div', 'label', 'Nitro'), boostBar, make('div', 'label', 'Damage'), damageBar);
+  speedo.append(draftTag, speedRow, rpmBar, make('div', 'label', 'Nitro'), boostBar, make('div', 'label', 'Damage'), damageBar);
 
   const storage = localStorageOrNull();
   const audio = createAudioControl(storage);
   const quality = createQualityControl(storage, QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
   const traffic = createTrafficControl(storage, () => quality.close());
-  quality.panel.append(traffic.element);
+  const tune = createTuneControl(storage, () => quality.close());
+  quality.panel.append(traffic.element, tune.element);
   audio.element.append(quality.element);
   const radio = tracks.kicks ? null : createRadioControl();
   const perf = make('div', 'perf');
@@ -244,6 +251,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       speed.textContent = String(Math.round(view.speedKmh));
       gear.set(view.reversing ? 'R' : String(view.gear + 1));
       speedo.classList.toggle('redline', view.rpm >= REDLINE_RPM && !view.reversing);
+      speedo.classList.toggle('drafting', Boolean(view.drafting) && mode === 'racing');
       boostBar.classList.toggle('firing', view.boosting);
       wrongWay.classList.toggle('on', Boolean(view.wrongWay) && mode === 'racing');
       lapNumber.set(String(Math.max(1, view.lap)));
@@ -283,6 +291,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     setQuality(choice) { quality.set(choice); },
     get traffic() { return traffic.density; },
     onTraffic(handler) { traffic.onChange(handler); },
+    get tune() { return tune.tune; },
+    onTune(handler) { tune.onChange(handler); },
     perf(fps, quality, width, height) {
       perfFps.textContent = `${Math.round(fps)} fps`;
       perfQuality.set(quality);
