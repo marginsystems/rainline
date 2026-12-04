@@ -24,6 +24,15 @@ export interface ParticleOptions {
 
 const STRIDE = 15;
 
+export const PARTICLE = {
+  floorY: 0.05,
+  bounceRestitution: 0.35,
+  bounceMinSpeed: 0.6,
+  bounceFriction: 0.72,
+  fadeInRate: 12,
+  spinRate: 0.8,
+} as const;
+
 export class Particles {
   readonly object: THREE.Mesh;
   private readonly state: Float32Array;
@@ -77,11 +86,28 @@ void main(){
 
   spawn(p: ParticleSpawn): void {
     if (this.alive >= this.options.capacity) return;
-    this.state.set([p.x, p.y, p.z, p.vx, p.vy, p.vz, 0, p.life, p.startSize, p.endSize, p.colour[0], p.colour[1], p.colour[2], p.alpha, Math.random() * Math.PI * 2], this.alive * STRIDE);
+    const s = this.state;
+    const base = this.alive * STRIDE;
+    s[base] = p.x;
+    s[base + 1] = p.y;
+    s[base + 2] = p.z;
+    s[base + 3] = p.vx;
+    s[base + 4] = p.vy;
+    s[base + 5] = p.vz;
+    s[base + 6] = 0;
+    s[base + 7] = p.life;
+    s[base + 8] = p.startSize;
+    s[base + 9] = p.endSize;
+    s[base + 10] = p.colour[0];
+    s[base + 11] = p.colour[1];
+    s[base + 12] = p.colour[2];
+    s[base + 13] = p.alpha;
+    s[base + 14] = Math.random() * Math.PI * 2;
     this.alive++;
   }
 
   update(dt: number): void {
+    const hadAlive = this.alive > 0;
     const s = this.state, centres = this.centres.array, colours = this.colours.array, shapes = this.shapes.array;
     const drag = Math.exp(-this.options.drag * dt);
     const at = (index: number): number => s[index] ?? 0;
@@ -90,18 +116,54 @@ void main(){
       const r = read * STRIDE;
       const age = at(r + 6) + dt, life = at(r + 7);
       if (age >= life) continue;
-      const vx = at(r + 3) * drag, vy = (at(r + 4) - this.options.gravity * dt) * drag, vz = at(r + 5) * drag;
-      const x = at(r) + vx * dt, y = Math.max(0.05, at(r + 1) + vy * dt), z = at(r + 2) + vz * dt;
+      let vx = at(r + 3) * drag, vy = (at(r + 4) - this.options.gravity * dt) * drag, vz = at(r + 5) * drag;
+      const x = at(r) + vx * dt, rawY = at(r + 1) + vy * dt, z = at(r + 2) + vz * dt;
+      let y = rawY;
+      if (rawY <= PARTICLE.floorY) {
+        y = PARTICLE.floorY;
+        if (this.options.gravity > 0 && vy < -PARTICLE.bounceMinSpeed) {
+          vy = -vy * PARTICLE.bounceRestitution;
+          vx *= PARTICLE.bounceFriction;
+          vz *= PARTICLE.bounceFriction;
+        } else if (vy < 0) {
+          vy = 0;
+        }
+      }
       const startSize = at(r + 8), endSize = at(r + 9), red = at(r + 10), green = at(r + 11), blue = at(r + 12), alpha = at(r + 13), spin = at(r + 14);
-      s.set([x, y, z, vx, vy, vz, age, life, startSize, endSize, red, green, blue, alpha, spin], write * STRIDE);
+      const w = write * STRIDE;
+      s[w] = x;
+      s[w + 1] = y;
+      s[w + 2] = z;
+      s[w + 3] = vx;
+      s[w + 4] = vy;
+      s[w + 5] = vz;
+      s[w + 6] = age;
+      s[w + 7] = life;
+      s[w + 8] = startSize;
+      s[w + 9] = endSize;
+      s[w + 10] = red;
+      s[w + 11] = green;
+      s[w + 12] = blue;
+      s[w + 13] = alpha;
+      s[w + 14] = spin;
       const t = age / life;
-      centres.set([x, y, z], write * 3);
-      colours.set([red, green, blue, alpha * (1 - t) * Math.min(1, t * 12)], write * 4);
-      shapes.set([startSize + (endSize - startSize) * t, spin + t * 0.8], write * 2);
+      const c = write * 3;
+      centres[c] = x;
+      centres[c + 1] = y;
+      centres[c + 2] = z;
+      const k = write * 4;
+      colours[k] = red;
+      colours[k + 1] = green;
+      colours[k + 2] = blue;
+      colours[k + 3] = alpha * (1 - t) * Math.min(1, t * PARTICLE.fadeInRate);
+      const sh = write * 2;
+      shapes[sh] = startSize + (endSize - startSize) * t;
+      shapes[sh + 1] = spin + t * PARTICLE.spinRate;
       write++;
     }
     this.alive = write;
     this.geometry.instanceCount = write;
+    if (!hadAlive && write === 0) return;
     this.centres.needsUpdate = true;
     this.colours.needsUpdate = true;
     this.shapes.needsUpdate = true;

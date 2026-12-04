@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { PARTICLE, Particles } from './particles.ts';
+
+test('gravity particles bounce off the floor and expire cleanly without uploading when idle', () => {
+  const pool = new Particles({ capacity: 16, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0.4 });
+  const geometry = pool.object.geometry;
+  assert.ok(geometry instanceof THREE.InstancedBufferGeometry);
+  const centres = geometry.getAttribute('aCentre') as THREE.InstancedBufferAttribute;
+  const startVersion = centres.version;
+  pool.update(1 / 60);
+  assert.equal(centres.version, startVersion);
+
+  pool.spawn({ x: 0, y: 0.25, z: 0, vx: 4, vy: -5, vz: 0, life: 1, startSize: 0.2, endSize: 0.05, colour: [1, 1, 1], alpha: 1 });
+  pool.update(0.05);
+  assert.equal(geometry.instanceCount, 1);
+  assert.ok(Math.abs((centres.array[1] ?? 0) - PARTICLE.floorY) < 1e-5);
+  pool.update(0.05);
+  assert.ok((centres.array[1] ?? 0) > PARTICLE.floorY + 0.02, `expected bounce above floor, got ${centres.array[1]}`);
+
+  pool.update(1.1);
+  assert.equal(geometry.instanceCount, 0);
+  const afterExpire = centres.version;
+  pool.update(1 / 60);
+  assert.equal(centres.version, afterExpire);
+});

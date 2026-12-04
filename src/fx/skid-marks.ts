@@ -5,6 +5,7 @@ export const SKID = {
   width: 0.3,
   height: 0.004,
   minStep: 0.25,
+  maxStep: 4,
   opacity: 0.62,
 } as const;
 
@@ -17,6 +18,7 @@ interface Trail {
   rightZ: number;
   alpha: number;
   drawing: boolean;
+  started: boolean;
 }
 
 export class SkidMarks {
@@ -39,12 +41,14 @@ export class SkidMarks {
     geometry.setIndex(indices);
     this.object = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
     this.object.frustumCulled = false;
-    for (let i = 0; i < wheels; i++) this.trails.push({ x: 0, z: 0, leftX: 0, leftZ: 0, rightX: 0, rightZ: 0, alpha: 0, drawing: false });
+    for (let i = 0; i < wheels; i++) this.trails.push({ x: 0, z: 0, leftX: 0, leftZ: 0, rightX: 0, rightZ: 0, alpha: 0, drawing: false, started: false });
   }
 
   lift(wheel: number): void {
     const trail = this.trails[wheel];
-    if (trail) trail.drawing = false;
+    if (!trail) return;
+    trail.drawing = false;
+    trail.started = false;
   }
 
   mark(wheel: number, x: number, z: number, strength: number): void {
@@ -52,22 +56,60 @@ export class SkidMarks {
     if (!trail) return;
     const alpha = Math.min(1, strength) * SKID.opacity;
     if (!trail.drawing) {
-      Object.assign(trail, { x, z, leftX: x, leftZ: z, rightX: x, rightZ: z, alpha: 0, drawing: true });
+      Object.assign(trail, { x, z, leftX: x, leftZ: z, rightX: x, rightZ: z, alpha: 0, drawing: true, started: false });
       return;
     }
     const dx = x - trail.x, dz = z - trail.z;
     const step = Math.hypot(dx, dz);
     if (step < SKID.minStep) return;
+    if (step > SKID.maxStep) {
+      Object.assign(trail, { x, z, leftX: x, leftZ: z, rightX: x, rightZ: z, alpha: 0, drawing: true, started: false });
+      return;
+    }
     const sideX = (-dz / step) * SKID.width * 0.5, sideZ = (dx / step) * SKID.width * 0.5;
+    const startLeftX = trail.started ? trail.leftX : trail.x + sideX;
+    const startLeftZ = trail.started ? trail.leftZ : trail.z + sideZ;
+    const startRightX = trail.started ? trail.rightX : trail.x - sideX;
+    const startRightZ = trail.started ? trail.rightZ : trail.z - sideZ;
     const leftX = x + sideX, leftZ = z + sideZ, rightX = x - sideX, rightZ = z - sideZ;
     const i = this.next;
     this.next = (this.next + 1) % SKID.segments;
-    this.positions.array.set([trail.leftX, SKID.height, trail.leftZ, trail.rightX, SKID.height, trail.rightZ, leftX, SKID.height, leftZ, rightX, SKID.height, rightZ], i * 12);
-    this.colours.array.set([0, 0, 0, trail.alpha, 0, 0, 0, trail.alpha, 0, 0, 0, alpha, 0, 0, 0, alpha], i * 16);
-    this.positions.addUpdateRange(i * 12, 12);
-    this.colours.addUpdateRange(i * 16, 16);
+    const p = this.positions.array;
+    const pBase = i * 12;
+    p[pBase] = startLeftX;
+    p[pBase + 1] = SKID.height;
+    p[pBase + 2] = startLeftZ;
+    p[pBase + 3] = startRightX;
+    p[pBase + 4] = SKID.height;
+    p[pBase + 5] = startRightZ;
+    p[pBase + 6] = leftX;
+    p[pBase + 7] = SKID.height;
+    p[pBase + 8] = leftZ;
+    p[pBase + 9] = rightX;
+    p[pBase + 10] = SKID.height;
+    p[pBase + 11] = rightZ;
+    const c = this.colours.array;
+    const cBase = i * 16;
+    c[cBase] = 0;
+    c[cBase + 1] = 0;
+    c[cBase + 2] = 0;
+    c[cBase + 3] = trail.alpha;
+    c[cBase + 4] = 0;
+    c[cBase + 5] = 0;
+    c[cBase + 6] = 0;
+    c[cBase + 7] = trail.alpha;
+    c[cBase + 8] = 0;
+    c[cBase + 9] = 0;
+    c[cBase + 10] = 0;
+    c[cBase + 11] = alpha;
+    c[cBase + 12] = 0;
+    c[cBase + 13] = 0;
+    c[cBase + 14] = 0;
+    c[cBase + 15] = alpha;
+    this.positions.addUpdateRange(pBase, 12);
+    this.colours.addUpdateRange(cBase, 16);
     this.positions.needsUpdate = true;
     this.colours.needsUpdate = true;
-    Object.assign(trail, { x, z, leftX, leftZ, rightX, rightZ, alpha });
+    Object.assign(trail, { x, z, leftX, leftZ, rightX, rightZ, alpha, started: true });
   }
 }
