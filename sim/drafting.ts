@@ -2,6 +2,8 @@ import { clamp } from './math.ts';
 
 export const DRAFT = {
   minSpeed: 20,
+  fullSpeed: 38,
+  minSpeedShare: 0.25,
   minGap: 3.2,
   peakGap: 12,
   maxGap: 34,
@@ -33,7 +35,7 @@ export function measureDraft(targets: readonly DraftTarget[], playerDistance: nu
       ? (gap - DRAFT.minGap) / (DRAFT.peakGap - DRAFT.minGap)
       : 1 - (gap - DRAFT.peakGap) / (DRAFT.maxGap - DRAFT.peakGap);
     const alignShare = 1 - across / DRAFT.maxLateralOffset;
-    const speedShare = clamp((playerSpeed - DRAFT.minSpeed) / 18, 0.25, 1);
+    const speedShare = clamp((playerSpeed - DRAFT.minSpeed) / (DRAFT.fullSpeed - DRAFT.minSpeed), DRAFT.minSpeedShare, 1);
     strongest = Math.max(strongest, clamp(alongShare * alignShare * speedShare, 0, 1));
   }
   return strongest;
