@@ -537,6 +537,11 @@ export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track,
   } else {
     car.lateral = loc.lateral;
   }
+  let advanced = loc.progress - car.progress;
+  if (advanced > track.length / 2) advanced -= track.length;
+  if (advanced < -track.length / 2) advanced += track.length;
+  car.distance += advanced;
+  car.progress = loc.progress;
   car.trackIndex = loc.index;
   car.wallContact = car.wallContact || hit.scraping;
   strikeCar(car, hit.impact, hit.nx, hit.nz);
