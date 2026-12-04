@@ -396,6 +396,7 @@ export interface Rammer {
   readonly halfLength?: number;
   readonly halfHeight?: number;
   readonly yawOffset?: number;
+  readonly speedFloor?: boolean;
   vx: number;
   vz: number;
 }
@@ -504,7 +505,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   if (!anyTouch || !bestVehicle) return null;
   let dvAcross = rammerBody.velocity.x - startAcross;
   let dvAlong = rammerBody.velocity.z - startAlong;
-  if (!scraping && minFloor < 1 && startAlong > 8) {
+  if (!scraping && rammer.speedFloor !== false && minFloor < 1 && startAlong > 8) {
     const minAlong = startAlong * minFloor;
     if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
   }
@@ -527,7 +528,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
 export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean): Ram | null {
   const along = sampleAt(track, car.trackIndex);
   const yawOffset = wrapAngle(car.yaw - Math.atan2(along.tx, along.tz));
-  const rammer: Rammer = { distance: car.distance, lateral: car.lateral, tx: along.tx, tz: along.tz, ...(isRider ? TRAFFIC.rammer.rider : TRAFFIC.rammer.car), yawOffset, vx: car.vx, vz: car.vz };
+  const rammer: Rammer = { distance: car.distance, lateral: car.lateral, tx: along.tx, tz: along.tz, ...(isRider ? TRAFFIC.rammer.rider : TRAFFIC.rammer.car), yawOffset, speedFloor: !isRider, vx: car.vx, vz: car.vz };
   const hit = ramTraffic(traffic, rammer, wrecksOnly);
   if (!hit) return null;
   car.vx = rammer.vx;
