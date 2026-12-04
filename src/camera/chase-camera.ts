@@ -18,7 +18,15 @@ export const CHASE = {
   hoodLookHeight: 0.92,
   hoodFov: 68,
   yawRate: 5.8,
+  lowSpeedYawRate: 8.5,
   velocityBlend: 0.64,
+  velocityBlendMinSpeed: 8,
+  velocityBlendFullSpeed: 22,
+  accelDistanceGain: 0.024,
+  accelDistanceMin: -0.25,
+  accelDistanceMax: 0.42,
+  accelDistanceMinSpeed: 6,
+  accelDistanceFullSpeed: 24,
   driftBankPerSlip: 0.055,
   maxDriftBank: 0.042,
   fov: 60,
@@ -36,7 +44,7 @@ export const CHASE = {
   orbitOffsetMetres: 2.0,
   confinedLiftPerMetre: 0.7,
   confinedLiftMax: 3,
-  blendSeconds: 1.4,
+  blendSeconds: 0.95,
 } as const;
 
 interface Pose {
@@ -149,13 +157,16 @@ export class ChaseCamera {
       return;
     }
     const velocityYaw = car.speed > 4 && car.forwardSpeed > 0 ? Math.atan2(car.vx, car.vz) : yaw;
-    const target = yaw + wrapAngle(velocityYaw - yaw) * smoothstep(4, 14, car.speed) * CHASE.velocityBlend;
-    this.yaw = dampAngle(this.yaw, target, CHASE.yawRate, dt);
+    const speedBlend = smoothstep(CHASE.velocityBlendMinSpeed, CHASE.velocityBlendFullSpeed, car.speed);
+    const target = yaw + wrapAngle(velocityYaw - yaw) * speedBlend * CHASE.velocityBlend;
+    const followRate = lerp(CHASE.lowSpeedYawRate, CHASE.yawRate, speedBlend);
+    this.yaw = dampAngle(this.yaw, target, followRate, dt);
     const extraDist = this.view === 'far' ? CHASE.farExtraDistance : 0;
     const extraHeight = this.view === 'far' ? CHASE.farExtraHeight : 0;
-    const wantedDistance = CHASE.distance + extraDist + car.speed * CHASE.distancePerSpeed + clamp(car.longAccel * 0.045, -0.45, 0.75) + (car.boosting ? CHASE.boostDistance : 0);
+    const accelPull = clamp(car.longAccel * CHASE.accelDistanceGain, CHASE.accelDistanceMin, CHASE.accelDistanceMax) * smoothstep(CHASE.accelDistanceMinSpeed, CHASE.accelDistanceFullSpeed, car.speed);
+    const wantedDistance = CHASE.distance + extraDist + car.speed * CHASE.distancePerSpeed + accelPull + (car.boosting ? CHASE.boostDistance : 0);
     this.distance = damp(this.distance, wantedDistance, 4.5, dt);
-    const wantedFov = CHASE.fov + CHASE.fovAtSpeed * smoothstep(8, 78, car.speed) + (car.boosting ? CHASE.boostFov : 0);
+    const wantedFov = CHASE.fov + CHASE.fovAtSpeed * smoothstep(10, 78, car.speed) + (car.boosting ? CHASE.boostFov : 0);
     this.fov = damp(this.fov, wantedFov, 4.5, dt);
     stepFreeLook(this.look, this.lookingBack, car.speed, dt);
     const viewYaw = this.yaw + freeLookYaw(this.look);
