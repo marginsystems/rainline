@@ -530,6 +530,8 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const impact = collide(rammerBody, vehicle.body, hit);
     if (wasDriving && impact <= 0) {
       vehicle.flying = false;
+      vehicle.lateral = vehicle.body.position.x;
+      vehicle.distance = vehicle.body.position.z;
       hold(vehicle);
       if (!bestVehicle) {
         bestImpact = 0;
