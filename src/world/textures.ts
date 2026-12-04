@@ -28,6 +28,40 @@ export function radialGlowTexture(): THREE.CanvasTexture {
   return textureOf(canvas, false);
 }
 
+export function contactShadowTexture(): THREE.CanvasTexture {
+  const { canvas, context } = canvasOf(128, 256);
+  context.save();
+  context.translate(64, 128);
+  context.scale(0.5, 1);
+  const gradient = context.createRadialGradient(0, 0, 20, 0, 0, 122);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.88)');
+  gradient.addColorStop(0.55, 'rgba(0,0,0,0.62)');
+  gradient.addColorStop(0.82, 'rgba(0,0,0,0.18)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  context.fillStyle = gradient;
+  context.fillRect(-128, -128, 256, 256);
+  context.restore();
+  return textureOf(canvas, false);
+}
+
+export function tailGlowTexture(): THREE.CanvasTexture {
+  const width = 128, height = 128;
+  const { canvas, context } = canvasOf(width, height);
+  for (const centre of [0.3, 0.7]) {
+    context.save();
+    context.translate(width * centre, height * 0.14);
+    context.scale(0.38, 1);
+    const gradient = context.createRadialGradient(0, 0, 0, 0, 0, height * 0.85);
+    gradient.addColorStop(0, 'rgba(255,255,255,0.85)');
+    gradient.addColorStop(0.35, 'rgba(255,255,255,0.3)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(-width * 2, 0, width * 4, height);
+    context.restore();
+  }
+  return textureOf(canvas, false);
+}
+
 export function smokeTexture(): THREE.CanvasTexture {
   const size = 128;
   const { canvas, context } = canvasOf(size, size);

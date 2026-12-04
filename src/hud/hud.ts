@@ -8,11 +8,19 @@ import { createTrackPicker, type TrackOption } from './track-picker.ts';
 
 export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'leaving';
 
+export interface PaintOption {
+  readonly id: string;
+  readonly name: string;
+  readonly swatch: string;
+}
+
 export interface HudTracks {
   readonly options: readonly TrackOption[];
   readonly current: string;
   readonly tagline: string;
   readonly kicks: boolean;
+  readonly paints?: readonly PaintOption[];
+  readonly currentPaint?: string;
 }
 export type ToastTone = 'good' | 'best' | 'bad';
 
@@ -33,6 +41,7 @@ export interface HudView {
   readonly driftActive: boolean;
   readonly total: number;
   readonly bestDrift: number;
+  readonly wrongWay?: boolean;
 }
 
 export interface Hud {
@@ -41,6 +50,7 @@ export interface Hud {
   onStart(handler: () => void): void;
   onHover(handler: () => void): void;
   onTrack(handler: (id: string) => void): void;
+  onPaint(handler: (id: string) => void): void;
   update(view: HudView, dt: number): void;
   countdown(text: string): void;
   toast(text: string, tone: ToastTone): void;
@@ -57,7 +67,8 @@ export interface Hud {
 
 const KEYS: readonly (readonly [string, string])[] = [
   ['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'],
-  ['Shift', 'Nitro'], ['Mouse', 'Look around'], ['R', 'Reset'], ['T', 'Weather'], ['M', 'Mute'], ['H', 'Horn'], ['G', 'Graphics'], ['Esc / P', 'Lobby'],
+  ['Shift', 'Nitro'], ['V', 'Camera'], ['Mouse', 'Look around'], ['R', 'Reset'],
+  ['T', 'Weather'], ['M', 'Mute'], ['H', 'Horn'], ['G', 'Graphics'], ['Esc / P', 'Lobby'],
 ];
 
 const LOOK_BACK_KEYS: readonly (readonly [string, string])[] = [['Right click / C', 'Look back']];
@@ -66,6 +77,7 @@ const KICK_KEYS: readonly (readonly [string, string])[] = [['Z', 'Kick left'], [
 const TOAST_SECONDS = 2.2;
 const COUNTDOWN_SECONDS = 0.9;
 const TEXT_SECONDS = 1 / 30;
+const REDLINE_RPM = 0.88;
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -100,7 +112,30 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     keys.append(item);
   }
   const picker = createTrackPicker(tracks.options, tracks.current);
-  lobby.append(make('h1', 'title', 'RAINLINE'), make('p', 'tagline', tracks.tagline), picker.element, start, keys);
+  const paintHandlers: ((id: string) => void)[] = [];
+  const paintRow = make('div', 'paints');
+  const paintButtons: { id: string; button: HTMLButtonElement }[] = [];
+  if (tracks.paints && tracks.paints.length > 0) {
+    for (const paint of tracks.paints) {
+      const button = make('button', 'paint-swatch');
+      button.type = 'button';
+      button.title = paint.name;
+      button.setAttribute('aria-label', paint.name);
+      button.style.setProperty('--swatch', paint.swatch);
+      button.classList.toggle('active', paint.id === tracks.currentPaint);
+      button.addEventListener('click', () => {
+        button.blur();
+        for (const entry of paintButtons) entry.button.classList.toggle('active', entry.id === paint.id);
+        for (const handler of paintHandlers) handler(paint.id);
+      });
+      paintButtons.push({ id: paint.id, button });
+      paintRow.append(button);
+    }
+  }
+  const lobbyItems: HTMLElement[] = [make('h1', 'title', 'RAINLINE'), make('p', 'tagline', tracks.tagline), picker.element];
+  if (paintButtons.length > 0) lobbyItems.push(paintRow);
+  lobbyItems.push(start, keys);
+  lobby.append(...lobbyItems);
   const curtain = make('div', 'curtain');
 
   const lap = make('div', 'panel lap');
@@ -125,6 +160,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const driftMulti = createSwapText('multi', '×1');
   drift.append(make('div', 'label', 'Drift'), driftPoints, driftMulti.element);
 
+  const wrongWay = make('div', 'wrong-way', 'WRONG WAY  ·  R TO RESET');
   const toast = createSwapText('toast');
   const countdown = createSwapText('countdown');
 
@@ -150,7 +186,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const perfSize = make('span', 'size', '');
   perf.append(perfFps, perfQuality.element, perfSize);
 
-  root.append(shade, lobby, lap, score, drift, toast.element, countdown.element, speedo, audio.element, perf, curtain);
+  root.append(shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, audio.element, perf, curtain);
 
   const totalSpring: SpringState = { x: 0, v: 0 };
   let toastTimer = 0, countdownTimer = 0, textDue = 0;
@@ -180,6 +216,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       start.addEventListener('pointerenter', handler);
     },
     onTrack(handler) { picker.onChange(handler); },
+    onPaint(handler) { paintHandlers.push(handler); },
     update(view, dt) {
       stepSpring(totalSpring, view.total, UI_SPRINGS.smooth, dt);
       rpmFill.style.transform = `scaleX(${view.rpm.toFixed(3)})`;
@@ -190,7 +227,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       textDue = TEXT_SECONDS;
       speed.textContent = String(Math.round(view.speedKmh));
       gear.set(view.reversing ? 'R' : String(view.gear + 1));
+      speedo.classList.toggle('redline', view.rpm >= REDLINE_RPM && !view.reversing);
       boostBar.classList.toggle('firing', view.boosting);
+      wrongWay.classList.toggle('on', Boolean(view.wrongWay) && mode === 'racing');
       lapNumber.set(String(Math.max(1, view.lap)));
       lapNow.textContent = formatLapTime(view.lapSeconds);
       lapLast.set(formatLapTime(view.lastLap));

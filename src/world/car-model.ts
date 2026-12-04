@@ -5,52 +5,90 @@ import { clamp, damp } from '../../sim/math.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { CarDamage } from './car-damage.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
-import { headlightBeamTexture, radialGlowTexture } from './textures.ts';
+import { contactShadowTexture, headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
+
+export interface CarPaint {
+  readonly id: string;
+  readonly name: string;
+  readonly swatch: string;
+  readonly colour: number;
+  readonly metalness: number;
+  readonly roughness: number;
+}
+
+export const CAR_PAINTS: readonly CarPaint[] = [
+  { id: 'silver', name: 'Midnight Silver', swatch: '#7d8896', colour: 0x7a8594, metalness: 0.56, roughness: 0.22 },
+  { id: 'blue', name: 'Bayside Blue', swatch: '#1e5cc4', colour: 0x154aa3, metalness: 0.62, roughness: 0.2 },
+  { id: 'white', name: 'Pearl White', swatch: '#e2e6eb', colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
+  { id: 'red', name: 'Crimson Red', swatch: '#b81c22', colour: 0x9c1218, metalness: 0.48, roughness: 0.21 },
+  { id: 'cream', name: 'Heritage Cream', swatch: '#c8bea4', colour: 0xc8bea4, metalness: 0.14, roughness: 0.26 },
+  { id: 'black', name: 'Obsidian Black', swatch: '#1d222b', colour: 0x151920, metalness: 0.54, roughness: 0.2 },
+];
+
+export const PAINT_STORAGE_KEY = 'rainline.paint';
+
+export const paintById = (id: string | null): CarPaint => CAR_PAINTS.find((paint) => paint.id === id) ?? CAR_PAINTS[0] ?? {
+  id: 'silver', name: 'Midnight Silver', swatch: '#7d8896', colour: 0x7a8594, metalness: 0.56, roughness: 0.22,
+};
 
 export const CAR_LOOK = {
   url: 'models/car.glb',
   steerAngle: 0.52,
-  rollPerLateralAccel: 0.0032,
-  maxRoll: 0.075,
-  pitchPerAccel: 0.0022,
-  maxPitch: 0.05,
-  wheelspinSpeed: 14,
-  environmentIntensity: 2.6,
-  headlightEmissive: 5,
-  tailEmissive: 1.3,
-  brakeEmissive: 6,
-  tailColour: [1, 0.012, 0.004],
-  roughnessFloor: 0.32,
-  glassRoughnessFloor: 0.14,
-  coatRoughnessFloor: 0.2,
-  headlampIntensity: 40,
-  headlampReach: 80,
+  rollPerLateralAccel: 0.0036,
+  maxRoll: 0.08,
+  pitchPerAccel: 0.0026,
+  maxPitch: 0.055,
+  wheelspinSpeed: 15,
+  environmentIntensity: 2.8,
+  headlightEmissive: 5.5,
+  tailBaseColour: 0x380202,
+  tailEmissive: 1.85,
+  brakeEmissive: 4.8,
+  tailColour: [1, 0.008, 0.002],
+  reverseEmissive: 3.4,
+  reverseColour: [0.95, 0.98, 1],
+  roughnessFloor: 0.22,
+  glassRoughnessFloor: 0.08,
+  coatRoughnessFloor: 0.12,
+  headlampIntensity: 46,
+  headlampReach: 90,
   headlampDecay: 1,
-  headlampAngle: 0.24,
-  headlampPenumbra: 0.8,
-  headlampAim: [0.6, 0.55, 30],
-  headlampX: 0.52,
-  headlampY: 0.79,
-  headlampZ: 2.3,
+  headlampAngle: 0.26,
+  headlampPenumbra: 0.82,
+  headlampAim: [0.6, 0.5, 34],
+  headlampX: 0.55,
+  headlampY: 0.72,
+  headlampZ: 2.26,
   headlampNearWallMetres: 6,
   headlampNearWallShare: 0.12,
-  beamConeLength: 15,
-  beamConeRadius: 1.9,
-  beamConeStrength: 0.12,
+  beamConeLength: 16,
+  beamConeRadius: 2.0,
+  beamConeStrength: 0.13,
   overlayHeight: 0.006,
-  beamSize: [9, 24],
-  beamColour: [1, 0.93, 0.8],
-  beamOpacity: 0.36,
-  beamStartZ: 2.2,
-  brakeGlowIntensity: 7,
-  brakeGlowBehind: 3.7,
+  shadowHeight: 0.004,
+  shadowSize: [2.42, 5.1],
+  shadowOpacity: 0.88,
+  beamSize: [9.5, 26],
+  beamColour: [1, 0.94, 0.84],
+  beamOpacity: 0.4,
+  beamStartZ: 2.25,
+  tailSplashSize: [3.2, 6.2],
+  tailSplashZ: -5.0,
+  tailSplashIdleOpacity: 0.22,
+  tailSplashBrakeOpacity: 0.58,
+  brakeGlowIntensity: 3.8,
+  brakeGlowHeight: 0.46,
+  brakeGlowBehind: 3.9,
+  nitroGlowIntensity: 7.5,
+  nitroGlowColour: 0x4ca8ff,
+  nitroGlowPosition: [0, 0.34, -2.5],
   underglow: [0.08, 1.1, 1.9],
   underglowSize: [3.6, 6],
   underglowOpacity: 0,
-  fallbackWheelRadius: 0.31,
-  fallbackExhausts: [[-0.44, 0.19, -2.2], [0.44, 0.19, -2.2]],
-  fallbackPaint: 0xc8bea4,
-  hood: [0, 0.82, 1.35],
+  fallbackWheelRadius: 0.325,
+  fallbackExhausts: [[-0.48, 0.225, -2.24], [0.48, 0.225, -2.24]],
+  fallbackPaint: 0x7a8594,
+  hood: [0, 0.78, 1.38],
 } as const;
 
 interface Wheel {
@@ -75,6 +113,7 @@ export interface CarVisual {
   update(car: CarState, input: CarInput, wallAheadMetres: number, dt: number): void;
   place(x: number, z: number, yaw: number): void;
   localToWorld(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3;
+  setPaint?(id: string): void;
 }
 
 function standardMaterials(object: THREE.Object3D): THREE.MeshStandardMaterial[] {
@@ -89,7 +128,7 @@ function standardMaterials(object: THREE.Object3D): THREE.MeshStandardMaterial[]
   return [...found];
 }
 
-export async function loadCar(): Promise<CarVisual> {
+export async function loadCar(initialPaintId: string | null = null): Promise<CarVisual> {
   const gltf = await new GLTFLoader().loadAsync(CAR_LOOK.url);
   const root = new THREE.Group();
   const chassis = new THREE.Group();
@@ -115,19 +154,39 @@ export async function loadCar(): Promise<CarVisual> {
     if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
   }
   for (const material of named('Headlight')) {
-    material.emissive.setRGB(1, 0.95, 0.85);
+    material.emissive.setRGB(1, 0.96, 0.88);
     material.emissiveIntensity = CAR_LOOK.headlightEmissive;
   }
   const tails = named('Taillight');
-  for (const material of tails) material.emissive.setRGB(...CAR_LOOK.tailColour);
-  const paint = named('Paint')[0]?.color.clone() ?? new THREE.Color(CAR_LOOK.fallbackPaint);
+  for (const material of tails) {
+    material.color.setHex(CAR_LOOK.tailBaseColour);
+    material.emissive.setRGB(...CAR_LOOK.tailColour);
+    material.emissiveIntensity = CAR_LOOK.tailEmissive;
+  }
+  const reverses = named('ReverseLight');
+  for (const material of reverses) {
+    material.emissive.setRGB(...CAR_LOOK.reverseColour);
+    material.emissiveIntensity = 0;
+  }
+  const paintMaterials = named('Paint');
+  const debrisPaint = new THREE.Color(CAR_LOOK.fallbackPaint);
+  const applyPaint = (id: string | null): void => {
+    const preset = paintById(id);
+    debrisPaint.setHex(preset.colour);
+    for (const material of paintMaterials) {
+      material.color.setHex(preset.colour);
+      material.metalness = preset.metalness;
+      material.roughness = Math.max(preset.roughness, CAR_LOOK.roughnessFloor);
+    }
+  };
+  applyPaint(initialPaintId);
 
   const lamps: THREE.SpotLight[] = [];
   const cones: THREE.Mesh[] = [];
   const coneGeometry = lightConeGeometry(CAR_LOOK.beamConeRadius, CAR_LOOK.beamConeLength).rotateX(-Math.PI / 2);
   const coneMaterial = lightConeMaterial(CAR_LOOK.beamColour, CAR_LOOK.beamConeStrength);
   for (const side of [-1, 1]) {
-    const lamp = new THREE.SpotLight(0xfff1d6, CAR_LOOK.headlampIntensity, CAR_LOOK.headlampReach, CAR_LOOK.headlampAngle, CAR_LOOK.headlampPenumbra, CAR_LOOK.headlampDecay);
+    const lamp = new THREE.SpotLight(0xfff2dc, CAR_LOOK.headlampIntensity, CAR_LOOK.headlampReach, CAR_LOOK.headlampAngle, CAR_LOOK.headlampPenumbra, CAR_LOOK.headlampDecay);
     lamp.position.set(side * CAR_LOOK.headlampX, CAR_LOOK.headlampY, CAR_LOOK.headlampZ);
     lamp.target.position.set(side * CAR_LOOK.headlampAim[0], CAR_LOOK.headlampAim[1], CAR_LOOK.headlampAim[2]);
     root.add(lamp, lamp.target);
@@ -139,9 +198,20 @@ export async function loadCar(): Promise<CarVisual> {
     root.add(cone);
     cones.push(cone);
   }
-  const brakeGlow = new THREE.PointLight(0xff2010, 0, 9, 2);
-  brakeGlow.position.set(0, 0.9, -CAR_LOOK.brakeGlowBehind);
+  const brakeGlow = new THREE.PointLight(0xff1408, 0, 8, 2);
+  brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
   chassis.add(brakeGlow);
+
+  const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, 7, 2);
+  nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
+  chassis.add(nitroGlow);
+
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(...CAR_LOOK.shadowSize).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: CAR_LOOK.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+  );
+  contactShadow.position.y = CAR_LOOK.shadowHeight;
+  contactShadow.layers.set(UNREFLECTED_LAYER);
 
   const glow = new THREE.Mesh(
     new THREE.PlaneGeometry(...CAR_LOOK.underglowSize).rotateX(-Math.PI / 2),
@@ -149,26 +219,49 @@ export async function loadCar(): Promise<CarVisual> {
   );
   glow.position.y = CAR_LOOK.overlayHeight;
   glow.layers.set(UNREFLECTED_LAYER);
+
   const beam = new THREE.Mesh(
     new THREE.PlaneGeometry(...CAR_LOOK.beamSize).rotateX(-Math.PI / 2).rotateY(Math.PI),
     new THREE.MeshBasicMaterial({ map: headlightBeamTexture(), color: new THREE.Color().setRGB(...CAR_LOOK.beamColour), transparent: true, opacity: CAR_LOOK.beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
   );
   beam.position.set(0, CAR_LOOK.overlayHeight, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2);
   beam.layers.set(UNREFLECTED_LAYER);
-  root.add(glow, beam);
 
-  let roll = 0, pitch = 0, brakeLevel = 0;
+  const tailSplashMaterial = new THREE.MeshBasicMaterial({
+    map: tailGlowTexture(),
+    color: new THREE.Color().setRGB(...CAR_LOOK.tailColour),
+    transparent: true,
+    opacity: CAR_LOOK.tailSplashIdleOpacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
+  const tailSplash = new THREE.Mesh(
+    new THREE.PlaneGeometry(...CAR_LOOK.tailSplashSize).rotateX(-Math.PI / 2),
+    tailSplashMaterial,
+  );
+  tailSplash.position.set(0, CAR_LOOK.overlayHeight, CAR_LOOK.tailSplashZ);
+  tailSplash.layers.set(UNREFLECTED_LAYER);
+
+  root.add(contactShadow, glow, beam, tailSplash);
+
+  let roll = 0, pitch = 0, brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0;
 
   return {
     root,
-    overlays: [glow, beam, ...cones],
+    overlays: [contactShadow, glow, beam, tailSplash, ...cones],
     damage: new CarDamage(chassis),
     wheels: wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front })),
     exhausts,
-    debrisColours: [paint, paint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
+    debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
     place(x, z, yaw) {
       root.position.set(x, 0, z);
       root.rotation.y = yaw;
+    },
+    setPaint(id) {
+      applyPaint(id);
     },
     update(car, input, wallAheadMetres, dt) {
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
@@ -188,6 +281,15 @@ export async function loadCar(): Promise<CarVisual> {
       brakeLevel = damp(brakeLevel, braking, 18, dt);
       for (const material of tails) material.emissiveIntensity = CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel;
       brakeGlow.intensity = CAR_LOOK.brakeGlowIntensity * brakeLevel;
+      tailSplashMaterial.opacity = CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel;
+
+      const reversing = car.forwardSpeed < -0.4 || (input.brake > 0.2 && car.forwardSpeed <= 0.2) ? 1 : 0;
+      reverseLevel = damp(reverseLevel, reversing, 16, dt);
+      for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;
+
+      pulsePhase += dt * 38;
+      nitroLevel = damp(nitroLevel, car.boosting ? 1 : 0, 14, dt);
+      nitroGlow.intensity = CAR_LOOK.nitroGlowIntensity * nitroLevel * (0.85 + 0.15 * Math.sin(pulsePhase));
     },
     localToWorld(x, y, z, out) {
       return root.localToWorld(out.set(x, y, z));

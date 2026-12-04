@@ -1,35 +1,35 @@
 [
   {
     "name": "wheelSpoke",
-    "minWidthMetres": 0.024
+    "minWidthMetres": 0.032
   },
   {
     "name": "wheelSpokeDepth",
-    "minWidthMetres": 0.028
+    "minWidthMetres": 0.03
   },
   {
     "name": "wheelSpokeGap",
-    "minWidthMetres": 0.01313
+    "minWidthMetres": 0.02484
   },
   {
     "name": "accentRimLip",
-    "minWidthMetres": 0.015
+    "minWidthMetres": 0.018
   },
   {
     "name": "wheelHubCap",
-    "minWidthMetres": 0.104
+    "minWidthMetres": 0.096
   },
   {
     "name": "brakeDisc",
-    "minWidthMetres": 0.016
+    "minWidthMetres": 0.018
   },
   {
     "name": "brakeCaliper",
-    "minWidthMetres": 0.056
+    "minWidthMetres": 0.072
   },
   {
     "name": "tyreSidewall",
-    "minWidthMetres": 0.012
+    "minWidthMetres": 0.014
   },
   {
     "name": "accentBelt",
@@ -53,43 +53,71 @@
   },
   {
     "name": "exhaustWall",
-    "minWidthMetres": 0.012
+    "minWidthMetres": 0.013
   },
   {
     "name": "fuelFlapSeam",
     "minWidthMetres": 0.012
   },
   {
-    "name": "lipSpoiler",
-    "minWidthMetres": 0.035
+    "name": "splitter",
+    "minWidthMetres": 0.02
+  },
+  {
+    "name": "sideSkirt",
+    "minWidthMetres": 0.022
+  },
+  {
+    "name": "diffuserFin",
+    "minWidthMetres": 0.016
+  },
+  {
+    "name": "wingBlade",
+    "minWidthMetres": 0.026
+  },
+  {
+    "name": "wingStrut",
+    "minWidthMetres": 0.026
+  },
+  {
+    "name": "wingEndplate",
+    "minWidthMetres": 0.016
   },
   {
     "name": "popupLampBezel",
-    "minWidthMetres": 0.016
-  },
-  {
-    "name": "indicator",
-    "minWidthMetres": 0.034
-  },
-  {
-    "name": "tailDivider",
     "minWidthMetres": 0.014
   },
   {
-    "name": "tailRib",
-    "minWidthMetres": 0.033
+    "name": "indicator",
+    "minWidthMetres": 0.036
   },
   {
-    "name": "sideMarker",
-    "minWidthMetres": 0.03
+    "name": "fogLamp",
+    "minWidthMetres": 0.052
   },
   {
-    "name": "plateFrame",
+    "name": "tailDivider",
     "minWidthMetres": 0.016
   },
   {
+    "name": "tailRib",
+    "minWidthMetres": 0.051
+  },
+  {
+    "name": "thirdBrake",
+    "minWidthMetres": 0.022
+  },
+  {
+    "name": "sideMarker",
+    "minWidthMetres": 0.028
+  },
+  {
+    "name": "plateFrame",
+    "minWidthMetres": 0.014
+  },
+  {
     "name": "noseBadgePeak",
-    "minWidthMetres": 0.0163
+    "minWidthMetres": 0.01522
   },
   {
     "name": "wiperBlade",

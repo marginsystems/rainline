@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lowestPoint, rotate, vec, type Terrain } from './body.ts';
-import { bumpedVehicle, bumpRider, createTraffic, createVehicle, kickTraffic, ramTraffic, stepTraffic, TRAFFIC, VEHICLES, type Rammer, type Traffic, type Vehicle } from './traffic.ts';
+import { bumpedVehicle, bumpRider, checkNearMisses, createTraffic, createVehicle, kickTraffic, ramTraffic, stepTraffic, TRAFFIC, VEHICLES, type Rammer, type Traffic, type Vehicle } from './traffic.ts';
 
 function seeded(seed: number): () => number {
   let state = seed;
@@ -195,4 +195,54 @@ test('traffic queues behind slower traffic in its lane and never drives through 
   const traffic = road(fast, slow);
   for (let i = 0; i < 1200; i++) stepTraffic(traffic, 55, STEP, seeded(5));
   assert.ok(slow.distance - fast.distance > VEHICLES.car.length);
+});
+
+test('two-way highway traffic drives oncoming vehicles in the left lanes and same-way vehicles in the right lanes', () => {
+  const traffic = createTraffic(0, seeded(7), 24, { twoWay: true });
+  const oncoming = traffic.vehicles.filter((vehicle) => vehicle.direction < 0);
+  const sameWay = traffic.vehicles.filter((vehicle) => vehicle.direction > 0);
+  assert.ok(oncoming.length > 0 && sameWay.length > 0);
+  for (const vehicle of oncoming) assert.ok(vehicle.lateral > 0);
+  for (const vehicle of sameWay) assert.ok(vehicle.lateral < 0);
+  const sample = oncoming[0];
+  if (!sample) throw new Error('expected oncoming vehicle');
+  const start = sample.distance;
+  stepTraffic(traffic, 0, STEP, seeded(7));
+  assert.ok(sample.distance < start);
+});
+
+test('a faster car in two-way traffic smoothly changes into an open adjacent same-way lane', () => {
+  const fast = createVehicle('car', 50, -5.55, 25, 1);
+  const slow = createVehicle('truck', 66, -5.55, 14, 1);
+  const traffic: Traffic = { vehicles: [fast, slow], riderDistance: 0, riderSpeed: 0, combo: 0, comboSeconds: 0, kicked: 0, twoWay: true, lanes: TRAFFIC.lanes };
+  for (let i = 0; i < 240; i++) stepTraffic(traffic, 0, STEP, seeded(9));
+  assert.equal(fast.targetLane, -1.85);
+  assert.ok(Math.abs(fast.lateral - (-1.85)) < 0.05);
+});
+
+test('traffic illuminates braking state when slowing for a wreck ahead', () => {
+  const wreck = createVehicle('car', 85, -1.85, 0, 1);
+  const follower = createVehicle('car', 65, -1.85, 22, 1);
+  wreck.flying = true;
+  wreck.body.resting = true;
+  const traffic = road(wreck, follower);
+  stepTraffic(traffic, 0, STEP, seeded(3));
+  assert.equal(follower.braking, true);
+});
+
+test('passing close to traffic at high speed triggers a near miss with streak and boost gain, without double-counting', () => {
+  const same = createVehicle('car', 100, -1.85, 18, 1);
+  const oncoming = createVehicle('car', 120, 1.85, 20, -1);
+  const traffic: Traffic = { vehicles: [same, oncoming], riderDistance: 100, riderSpeed: 35, combo: 0, comboSeconds: 0, kicked: 0, twoWay: true };
+  assert.equal(checkNearMisses(traffic, 100, -4.3, 15).length, 0);
+  const first = checkNearMisses(traffic, 100, -4.3, 35);
+  assert.equal(first.length, 1);
+  assert.equal(first[0]?.oncoming, false);
+  assert.equal(first[0]?.points, TRAFFIC.nearMissPoints);
+  assert.equal(checkNearMisses(traffic, 100, -4.3, 35).length, 0);
+  const second = checkNearMisses(traffic, 120, -0.5, 38);
+  assert.equal(second.length, 1);
+  assert.equal(second[0]?.oncoming, true);
+  assert.equal(second[0]?.streak, 2);
+  assert.equal(second[0]?.points, TRAFFIC.nearMissOncomingPoints * 2);
 });

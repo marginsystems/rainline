@@ -10,9 +10,9 @@ from car_surface import Surface, patch, strip
 
 WindowSpan = tuple[tuple[float, float], tuple[float, float]]
 
-DOOR_GLASS: WindowSpan = ((HEADER + 0.04, COWL - 0.07), (-0.5, -0.5))
-QUARTER_GLASS: WindowSpan = ((-0.6, -0.6), (ROOF_END + 0.02, -1.26))
-WINDOW_FRAME: WindowSpan = ((HEADER + 0.01, COWL - 0.03), (ROOF_END - 0.01, -1.32))
+DOOR_GLASS: WindowSpan = ((HEADER + 0.03, COWL - 0.06), (-0.52, -0.52))
+QUARTER_GLASS: WindowSpan = ((-0.62, -0.62), (ROOF_END + 0.02, -1.34))
+WINDOW_FRAME: WindowSpan = ((HEADER + 0.01, COWL - 0.02), (ROOF_END - 0.01, -1.4))
 SIDE_GLASS_SAMPLES = 13
 SIDE_GLASS_TOP_INSET = 0.025
 SIDE_GLASS_BELT_LIFT = 0.024
@@ -111,7 +111,7 @@ def mirror(side: float, m: Mats) -> list[bpy.types.Object]:
     length, reach, height = MIRROR_SIZE
     inner = [(x0, MIRROR_U - length / 2, z0), (x0, MIRROR_U + length / 2, z0), (x0, MIRROR_U + length / 2, z0 + height), (x0, MIRROR_U - length / 2, z0 + height)]
     outer = [(x0 + reach, MIRROR_U - length / 2 - 0.02, z0 + 0.01), (x0 + reach, MIRROR_U - 0.01, z0 + 0.01), (x0 + reach, MIRROR_U - 0.01, z0 + height - 0.008), (x0 + reach, MIRROR_U - length / 2 - 0.02, z0 + height - 0.008)]
-    housing = hull("Mirror", [Vector(at(side * x, u, z)) for x, u, z in inner + outer], m.trim, angle=math.radians(40))
+    housing = hull("Mirror", [Vector(at(side * x, u, z)) for x, u, z in inner + outer], m.paint, angle=math.radians(40))
     half_x, half_u, rise = MIRROR_STALK[0], MIRROR_STALK[1] / 2, MIRROR_STALK[2]
     base = [(x0 - half_x, MIRROR_U - half_u, sz - 0.02), (x0 + 0.02, MIRROR_U - half_u, sz - 0.02), (x0 + 0.02, MIRROR_U + half_u, sz - 0.02), (x0 - half_x, MIRROR_U + half_u, sz - 0.02)]
     top = [(x, u, z0 + 0.02) for x, u, _ in base]
