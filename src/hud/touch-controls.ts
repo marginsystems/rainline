@@ -24,6 +24,7 @@ const DRIVING: readonly TouchButton[] = [
   { label: 'Gas', code: 'ArrowUp', action: 'hold', cluster: 'drive', size: 'big' },
   { label: 'Menu', code: 'Escape', action: 'tap', cluster: 'menu', size: 'small' },
   { label: 'Reset', code: 'KeyR', action: 'tap', cluster: 'menu', size: 'small' },
+  { label: 'Cam', code: 'KeyV', action: 'tap', cluster: 'menu', size: 'small' },
 ];
 
 const KICKS: readonly TouchButton[] = [

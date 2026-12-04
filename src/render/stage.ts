@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ExhaustHeat } from './exhaust-heat.ts';
-import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME } from './lens-pass.ts';
+import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
 import { PlanarReflection, REFLECTED_LAYER, UNREFLECTED_LAYER } from './reflection.ts';
 
@@ -21,16 +21,29 @@ export const RENDER = {
   aoScale: 0.5,
   aoSamples: 8,
   aoDenoiseSamples: 8,
+  vignetteBase: 0.48,
+  vignetteSpeedBoost: 0.16,
+  vignetteBlurRef: 0.11,
 } as const;
 
 class SceneAoPass extends GTAOPass {
   readonly hidden: THREE.Object3D[] = [];
+  private readonly toggled: THREE.Object3D[] = [];
 
   override render(...args: Parameters<GTAOPass['render']>): void {
-    const shown = this.hidden.filter((object) => object.visible);
-    for (const object of shown) object.visible = false;
+    this.toggled.length = 0;
+    for (let i = 0; i < this.hidden.length; i++) {
+      const object = this.hidden[i];
+      if (!object || !object.visible) continue;
+      object.visible = false;
+      this.toggled.push(object);
+    }
     super.render(...args);
-    for (const object of shown) object.visible = true;
+    for (let i = 0; i < this.toggled.length; i++) {
+      const object = this.toggled[i];
+      if (object) object.visible = true;
+    }
+    this.toggled.length = 0;
   }
 
   override setSize(width: number, height: number): void {
@@ -87,6 +100,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   composer.addPass(new OutputPass());
 
   let pixelRatio = 1;
+  let viewWidth = 1;
+  let viewHeight = 1;
   let gradeSeconds = 0;
   let dropSeconds = 0;
 
@@ -96,7 +111,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   };
 
   function resize(): void {
-    const width = window.innerWidth, height = window.innerHeight;
+    const width = Math.max(1, window.innerWidth), height = Math.max(1, window.innerHeight);
+    viewWidth = width;
+    viewHeight = height;
     pixelRatio = budgetedPixelRatio(tier, window.devicePixelRatio, width, height);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
@@ -133,6 +150,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     setLens(blur, aberration) {
       setLensUniform(LENS_BLUR, blur);
       setLensUniform(LENS_ABERRATION, aberration);
+      const rush = Math.min(1, Math.max(0, blur / RENDER.vignetteBlurRef));
+      setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost);
     },
     setLensDrops(amount) { setLensUniform(LENS_DROPS, amount); },
     setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
@@ -144,7 +163,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
     applyTier,
     drawnSize() {
-      return { width: Math.round(window.innerWidth * pixelRatio), height: Math.round(window.innerHeight * pixelRatio) };
+      return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
     render(deltaSeconds) {
       camera.updateMatrixWorld();

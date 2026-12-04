@@ -4,7 +4,7 @@ import { touchLayout } from './touch-controls.ts';
 
 test('touch buttons drive the car through the keyboard codes', () => {
   const codes = touchLayout(false).map((button) => button.code);
-  for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'Escape', 'KeyR']) assert.ok(codes.includes(code), code);
+  for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'Escape', 'KeyR', 'KeyV']) assert.ok(codes.includes(code), code);
   assert.equal(new Set(codes).size, codes.length);
 });
 

@@ -7,9 +7,13 @@ export const DEBRIS = {
   scrub: 0.68,
   restSpeed: 0.4,
   clearSeconds: 0.45,
+  maxAgeSeconds: 16,
+  fadeSeconds: 0.8,
   maxPerHit: 14,
   spread: 0.9,
 } as const;
+
+const PLAIN_COLOUR = new THREE.Color(0xffffff);
 
 interface Piece {
   x: number; y: number; z: number;
@@ -17,7 +21,9 @@ interface Piece {
   rx: number; ry: number; rz: number;
   wx: number; wy: number; wz: number;
   sx: number; sy: number; sz: number;
+  age: number;
   resting: boolean;
+  colour: THREE.Color | null;
 }
 
 export class Debris {
@@ -48,20 +54,23 @@ export class Debris {
     for (let i = 0; i < Math.min(count, DEBRIS.maxPerHit); i++) {
       const angle = Math.atan2(awayX, awayZ) + (Math.random() - 0.5) * 2 * DEBRIS.spread;
       const pace = speed * (0.35 + Math.random() * 0.9);
+      const colour = colours[Math.floor(Math.random() * colours.length)] ?? null;
       const piece: Piece = {
         x, y: y + Math.random() * 0.4, z,
         vx: Math.sin(angle) * pace, vy: 1.5 + Math.random() * speed * 0.45, vz: Math.cos(angle) * pace,
         rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
         wx: (Math.random() - 0.5) * 18, wy: (Math.random() - 0.5) * 18, wz: (Math.random() - 0.5) * 18,
         sx: 0.08 + Math.random() * 0.3, sy: 0.02 + Math.random() * 0.05, sz: 0.06 + Math.random() * 0.22,
+        age: 0,
         resting: false,
+        colour: colour ? colour.clone() : null,
       };
-      const slot = this.pieces.length < DEBRIS.capacity ? this.pieces.length : this.next;
+      const full = this.pieces.length >= DEBRIS.capacity;
+      const slot = full ? this.next : this.pieces.length;
       this.pieces[slot] = piece;
-      this.next = (slot + 1) % DEBRIS.capacity;
-      const colour = colours[Math.floor(Math.random() * colours.length)];
+      if (full) this.next = (slot + 1) % DEBRIS.capacity;
       if (colour) this.object.setColorAt(slot, colour);
-      this.write(slot, piece);
+      this.write(slot, piece, 1);
     }
     this.object.count = this.pieces.length;
     if (this.object.instanceColor) this.object.instanceColor.needsUpdate = true;
@@ -82,7 +91,15 @@ export class Debris {
       }
     }
     let moved = this.clearing;
-    this.pieces.forEach((piece, slot) => {
+    let colorsDirty = false;
+    let write = 0;
+    let oldest = -1;
+    for (let read = 0; read < this.pieces.length; read++) {
+      const piece = this.pieces[read];
+      if (!piece) continue;
+      piece.age += dt;
+      if (piece.age >= DEBRIS.maxAgeSeconds) continue;
+      if (oldest < 0 && read >= this.next) oldest = write;
       if (!piece.resting) {
         moved = true;
         piece.vy -= DEBRIS.gravity * dt;
@@ -108,14 +125,51 @@ export class Debris {
           }
         }
       }
-      if (!piece.resting || this.clearing) this.write(slot, piece);
-    });
+      const fadeScale = this.fadeScale(piece);
+      const shifted = write !== read;
+      if (shifted) {
+        this.pieces[write] = piece;
+        this.object.setColorAt(write, piece.colour ?? PLAIN_COLOUR);
+        colorsDirty = true;
+        moved = true;
+      }
+      if (!piece.resting || this.clearing || fadeScale < 1 || shifted) {
+        moved = true;
+        this.write(write, piece, fadeScale);
+      }
+      write++;
+    }
+    if (write < this.pieces.length) {
+      this.pieces.length = write;
+      this.object.count = write;
+      if (oldest > 0) {
+        this.pieces.push(...this.pieces.splice(0, oldest));
+        for (let slot = 0; slot < write; slot++) {
+          const piece = this.pieces[slot];
+          if (!piece) continue;
+          this.object.setColorAt(slot, piece.colour ?? PLAIN_COLOUR);
+          this.write(slot, piece, this.fadeScale(piece));
+        }
+        colorsDirty = true;
+        moved = true;
+      }
+      this.next = 0;
+      if (write === 0) {
+        this.finishClear();
+        return;
+      }
+    }
+    if (colorsDirty && this.object.instanceColor) this.object.instanceColor.needsUpdate = true;
     if (moved) this.object.instanceMatrix.needsUpdate = true;
   }
 
-  private write(slot: number, piece: Piece): void {
+  private fadeScale(piece: Piece): number {
+    return piece.age > DEBRIS.maxAgeSeconds - DEBRIS.fadeSeconds ? Math.max(0, (DEBRIS.maxAgeSeconds - piece.age) / DEBRIS.fadeSeconds) : 1;
+  }
+
+  private write(slot: number, piece: Piece, fadeScale: number): void {
     this.rotation.setFromEuler(this.euler.set(piece.rx, piece.ry, piece.rz));
-    this.scale.set(piece.sx, piece.sy, piece.sz).multiplyScalar(this.shrink);
+    this.scale.set(piece.sx, piece.sy, piece.sz).multiplyScalar(this.shrink * fadeScale);
     this.object.setMatrixAt(slot, this.matrix.compose(this.position.set(piece.x, piece.y, piece.z), this.rotation, this.scale));
   }
 

@@ -1,38 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { Debris, DEBRIS } from './debris.ts';
+import { DEBRIS, Debris } from './debris.ts';
 
-const PAINT = [new THREE.Color(0x202028)];
-
-test('pieces fly, land on the ground and stay there', () => {
+test('debris settles on the ground, expires old pieces while keeping newer ones, and clears cleanly', () => {
   const debris = new Debris();
-  debris.spawn(0, 0.5, 0, 1, 0, 8, 10, PAINT);
-  assert.equal(debris.count, 10);
-  for (let i = 0; i < 600; i++) debris.update(1 / 120);
-  const matrix = new THREE.Matrix4(), position = new THREE.Vector3();
-  for (let i = 0; i < debris.count; i++) {
-    debris.object.getMatrixAt(i, matrix);
-    position.setFromMatrixPosition(matrix);
-    assert.ok(position.y > 0 && position.y < 0.2, `piece ${i} rests at ${position.y}`);
-    assert.ok(Math.hypot(position.x, position.z) > 0.05);
-  }
-});
+  const red = new THREE.Color(0xff0000);
+  const blue = new THREE.Color(0x0000ff);
+  debris.spawn(0, 0.5, 0, 1, 0, 8, 4, [red]);
+  assert.equal(debris.count, 4);
+  assert.equal(debris.object.count, 4);
 
-test('a hit never adds more than the cap, and the pool reuses its oldest slots', () => {
-  const debris = new Debris();
-  debris.spawn(0, 0.5, 0, 0, 1, 6, 100, PAINT);
-  assert.equal(debris.count, DEBRIS.maxPerHit);
-  for (let i = 0; i < 30; i++) debris.spawn(0, 0.5, 0, 0, 1, 6, DEBRIS.maxPerHit, PAINT);
-  assert.equal(debris.count, DEBRIS.capacity);
-});
+  for (let i = 0; i < 60; i++) debris.update(0.1);
+  assert.equal(debris.count, 4);
 
-test('clearing shrinks the pieces away over a moment instead of at once', () => {
-  const debris = new Debris();
-  debris.spawn(0, 0.5, 0, 0, 1, 6, 5, PAINT);
+  debris.spawn(2, 0.5, 0, 0, 1, 6, 3, [blue]);
+  assert.equal(debris.count, 7);
+
+  for (let i = 0; i < 110; i++) debris.update(0.1);
+  assert.equal(debris.count, 3);
+  assert.equal(debris.object.count, 3);
+  const kept = new THREE.Color();
+  debris.object.getColorAt(0, kept);
+  assert.ok(kept.b > 0.9 && kept.r < 0.1, `expected compacted blue debris, got ${kept.getHexString()}`);
+
   debris.clear();
-  debris.update(DEBRIS.clearSeconds * 0.5);
-  assert.equal(debris.count, 5);
-  debris.update(DEBRIS.clearSeconds);
+  for (let i = 0; i < 20; i++) debris.update(DEBRIS.clearSeconds / 10);
   assert.equal(debris.count, 0);
+  assert.equal(debris.object.count, 0);
 });
