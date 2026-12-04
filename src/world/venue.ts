@@ -19,7 +19,7 @@ export interface VenueInfo {
 export const VENUES: readonly VenueInfo[] = [
   { id: 'coast', name: 'Coast Highway', tagline: 'Coast highway · two-way traffic, tunnel and bridge', layout: COAST_HIGHWAY, traffic: 'ram' },
   { id: 'city', name: 'Night Circuit', tagline: 'Night circuit · rain, drift and street traffic', layout: DUSK_CIRCUIT, traffic: 'ram' },
-  { id: 'beaver', name: 'Beaver Run', tagline: 'Shiba on a bike · Z kicks left, C kicks right', layout: COAST_HIGHWAY, traffic: 'kicks' },
+  { id: 'beaver', name: 'Beaver Run', tagline: 'Motorcycle · Z bumps left, C bumps right', layout: COAST_HIGHWAY, traffic: 'kicks' },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'coast';

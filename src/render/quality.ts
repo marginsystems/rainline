@@ -7,17 +7,17 @@ export interface QualityTier {
   readonly bloom: boolean;
   readonly reflectionScale: number;
   readonly shadowMapSize: number;
-  readonly roadsideCast: boolean;
+  readonly vehicleReflectionInterval: number;
 }
 
 export const NATIVE_PIXEL_BUDGET = 9_600_000;
 
 export const QUALITY_TIERS: readonly QualityTier[] = [
-  { name: 'Ultra', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.5, shadowMapSize: 2048, roadsideCast: true },
-  { name: 'High', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.35, shadowMapSize: 2048, roadsideCast: true },
-  { name: 'Medium', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: false, bloom: true, reflectionScale: 0.3, shadowMapSize: 1024, roadsideCast: true },
-  { name: 'Low', pixelBudget: 2_500_000, maxPixelRatio: 1.5, msaaSamples: 2, ambientOcclusion: false, bloom: true, reflectionScale: 0.25, shadowMapSize: 1024, roadsideCast: false },
-  { name: 'Minimum', pixelBudget: 1_100_000, maxPixelRatio: 1, msaaSamples: 0, ambientOcclusion: false, bloom: true, reflectionScale: 0, shadowMapSize: 0, roadsideCast: false },
+  { name: 'Ultra', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.5, shadowMapSize: 2048, vehicleReflectionInterval: 0.46 },
+  { name: 'High', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.35, shadowMapSize: 2048, vehicleReflectionInterval: 0.82 },
+  { name: 'Medium', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: false, bloom: true, reflectionScale: 0.3, shadowMapSize: 1024, vehicleReflectionInterval: 1.36 },
+  { name: 'Low', pixelBudget: 2_500_000, maxPixelRatio: 1.5, msaaSamples: 2, ambientOcclusion: false, bloom: true, reflectionScale: 0.25, shadowMapSize: 1024, vehicleReflectionInterval: 0 },
+  { name: 'Minimum', pixelBudget: 1_100_000, maxPixelRatio: 1, msaaSamples: 0, ambientOcclusion: false, bloom: true, reflectionScale: 0, shadowMapSize: 0, vehicleReflectionInterval: 0 },
 ];
 
 export const START_LEVEL = 0;

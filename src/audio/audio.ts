@@ -1,9 +1,10 @@
 import { localAssets } from '../local-assets.ts';
+import { radioTrackUrls, type RadioTrack } from './radio.ts';
 import { ALL_SOUNDS, engineMix, LOBBY_MUSIC, LOOP_SOUNDS, MEME_MUSIC, RACE_MUSIC, soundUrls, type LoopSound, type MusicSound, type ShotSound, type SoundName } from './sounds.ts';
 
 export const MIX = {
   master: 0.85,
-  music: 0.42,
+  music: 0.46,
   engine: 0.5,
   skid: 0.55,
   rain: 0.3,
@@ -12,13 +13,18 @@ export const MIX = {
   gravel: 0.6,
   scrape: 0.32,
   nitro: 0.6,
+  siren: 0.42,
   impact: 0.3,
   lobbyEngine: 0.22,
-  musicFadeSeconds: 0.5,
+  musicFadeSeconds: 0.45,
+  tunnelRadioHz: 2600,
+  openRadioHz: 18000,
+  tunnelResonanceHz: 260,
+  tunnelResonanceDb: 5.5,
   smoothing: 0.06,
 } as const;
 
-export type MusicMood = 'lobby' | 'race' | 'meme' | 'off';
+export type MusicMood = 'lobby' | 'race' | 'meme' | 'radio' | 'off';
 
 export interface AudioFrame {
   readonly racing: boolean;
@@ -32,6 +38,8 @@ export interface AudioFrame {
   readonly wallContact: boolean;
   readonly boosting: boolean;
   readonly rain: number;
+  readonly shelter?: number;
+  readonly pursuit?: number;
 }
 
 export interface GameAudio {
@@ -39,6 +47,7 @@ export interface GameAudio {
   frame(frame: AudioFrame): void;
   play(name: ShotSound, volume?: number, rate?: number): void;
   music(mood: MusicMood): void;
+  setRadioTrack(track: RadioTrack | null, loop: boolean, onEnded: () => void): void;
   setVolume(volume: number, muted: boolean): void;
   hold(held: boolean): void;
 }
@@ -51,45 +60,62 @@ interface LoopVoice {
 interface Rig {
   readonly context: AudioContext;
   readonly sfx: GainNode;
+  readonly engine: GainNode;
+  readonly engineTone: BiquadFilterNode;
   readonly ambience: GainNode;
   readonly music: GainNode;
+  readonly radio: GainNode;
+  readonly radioFilter: BiquadFilterNode;
   readonly master: GainNode;
+}
+
+interface RadioRequest {
+  readonly track: RadioTrack;
+  readonly loop: boolean;
+  readonly onEnded: () => void;
 }
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
 export function createAudio(): GameAudio {
   const buffers = new Map<SoundName, AudioBuffer>();
+  const radioBuffers = new Map<string, AudioBuffer>();
   const loops = new Map<LoopSound, LoopVoice>();
   const lastPlayed = new Map<ShotSound, number>();
+  let localSounds: readonly string[] = [];
   let rig: Rig | null = null;
   let loaded = false;
   let mood: MusicMood = 'off';
   let volume = 1;
   let muted = false;
   let held = false;
-  let playing: { readonly name: MusicSound; readonly voice: LoopVoice } | null = null;
+  let playing: { readonly key: string; readonly voice: LoopVoice } | null = null;
   let raceTurn = 0;
+  let radioWanted: RadioRequest | null = null;
+  let radioLoadToken = 0;
 
-  async function load(context: AudioContext, name: SoundName, local: readonly string[]): Promise<void> {
-    for (const url of soundUrls(name, local)) {
+  async function decodeUrls(context: AudioContext, urls: readonly string[]): Promise<AudioBuffer | null> {
+    for (const url of urls) {
       try {
         const response = await fetch(url);
         if (!response.ok || (response.headers.get('content-type') ?? '').includes('text/html')) continue;
-        buffers.set(name, await context.decodeAudioData(await response.arrayBuffer()));
-        return;
+        return await context.decodeAudioData(await response.arrayBuffer());
       } catch {
         continue;
       }
     }
+    return null;
   }
 
-  function startLoop(active: Rig, name: LoopSound | MusicSound, bus: GainNode): LoopVoice | null {
-    const buffer = buffers.get(name);
-    if (!buffer) return null;
+  async function load(context: AudioContext, name: SoundName, local: readonly string[]): Promise<void> {
+    const decoded = await decodeUrls(context, soundUrls(name, local));
+    if (decoded) buffers.set(name, decoded);
+  }
+
+  function startBuffer(active: Rig, buffer: AudioBuffer, bus: GainNode, loop: boolean): LoopVoice {
     const source = active.context.createBufferSource();
     source.buffer = buffer;
-    source.loop = true;
+    source.loop = loop;
     const gain = active.context.createGain();
     gain.gain.value = 0;
     source.connect(gain).connect(bus);
@@ -97,33 +123,91 @@ export function createAudio(): GameAudio {
     return { source, gain };
   }
 
-  function setLoop(name: LoopSound, volume: number, rate = 1): void {
+  function startLoop(active: Rig, name: LoopSound | MusicSound, bus: GainNode): LoopVoice | null {
+    const buffer = buffers.get(name);
+    if (!buffer) return null;
+    return startBuffer(active, buffer, bus, true);
+  }
+
+  function fadeOutPlaying(active: Rig): void {
+    if (!playing) return;
+    const now = active.context.currentTime;
+    const old = playing.voice;
+    old.source.onended = null;
+    old.gain.gain.setTargetAtTime(0, now, MIX.musicFadeSeconds);
+    old.source.stop(now + MIX.musicFadeSeconds * 6);
+    playing = null;
+  }
+
+  function setLoop(name: LoopSound, nextVolume: number, rate = 1): void {
     const voice = loops.get(name);
     if (!voice || !rig) return;
     const now = rig.context.currentTime;
-    voice.gain.gain.setTargetAtTime(volume, now, MIX.smoothing);
+    voice.gain.gain.setTargetAtTime(nextVolume, now, MIX.smoothing);
     voice.source.playbackRate.setTargetAtTime(rate, now, MIX.smoothing);
+  }
+
+  function playLoadedRadio(active: Rig, request: RadioRequest, buffer: AudioBuffer): void {
+    const key = `radio:${request.track.id}`;
+    if (playing && playing.key === key) return;
+    fadeOutPlaying(active);
+    const voice = startBuffer(active, buffer, active.radio, request.loop);
+    const now = active.context.currentTime;
+    voice.gain.gain.setTargetAtTime(1, now, MIX.musicFadeSeconds);
+    if (!request.loop) {
+      voice.source.onended = () => {
+        if (playing?.voice === voice) {
+          playing = null;
+          request.onEnded();
+        }
+      };
+    }
+    playing = { key, voice };
+  }
+
+  function applyRadio(active: Rig): void {
+    const request = radioWanted;
+    if (!request) {
+      fadeOutPlaying(active);
+      return;
+    }
+    const key = `radio:${request.track.id}`;
+    if (playing && playing.key === key) return;
+    const cached = request.track.source.kind === 'sound'
+      ? buffers.get(request.track.source.name) ?? radioBuffers.get(request.track.id)
+      : radioBuffers.get(request.track.id);
+    if (cached) {
+      playLoadedRadio(active, request, cached);
+      return;
+    }
+    const token = ++radioLoadToken;
+    void decodeUrls(active.context, radioTrackUrls(request.track, localSounds)).then((decoded) => {
+      if (!decoded) return;
+      radioBuffers.set(request.track.id, decoded);
+      if (token !== radioLoadToken || mood !== 'radio' || !rig) return;
+      if (radioWanted?.track.id !== request.track.id) return;
+      playLoadedRadio(rig, request, decoded);
+    });
   }
 
   function applyMusic(): void {
     if (!rig || !loaded) return;
     const active = rig;
+    if (mood === 'radio') {
+      applyRadio(active);
+      return;
+    }
     const candidates = mood === 'lobby' ? LOBBY_MUSIC : mood === 'race' ? RACE_MUSIC : mood === 'meme' ? MEME_MUSIC : [];
     const available = candidates.filter((name) => buffers.has(name));
     const wanted = available.length > 0 ? available[mood === 'race' || mood === 'meme' ? raceTurn % available.length : 0] ?? null : null;
-    if (playing && playing.name === wanted) return;
-    const now = active.context.currentTime;
-    if (playing) {
-      const old = playing.voice;
-      old.gain.gain.setTargetAtTime(0, now, MIX.musicFadeSeconds);
-      old.source.stop(now + MIX.musicFadeSeconds * 6);
-      playing = null;
-    }
-    if (!wanted) return;
+    const wantedKey = wanted ? `music:${wanted}` : null;
+    if (playing && playing.key === wantedKey) return;
+    fadeOutPlaying(active);
+    if (!wanted || !wantedKey) return;
     const voice = startLoop(active, wanted, active.music);
     if (!voice) return;
-    voice.gain.gain.setTargetAtTime(1, now, MIX.musicFadeSeconds);
-    playing = { name: wanted, voice };
+    voice.gain.gain.setTargetAtTime(1, active.context.currentTime, MIX.musicFadeSeconds);
+    playing = { key: wantedKey, voice };
   }
 
   function settle(context: AudioContext): void {
@@ -131,10 +215,13 @@ export function createAudio(): GameAudio {
   }
 
   async function boot(active: Rig): Promise<void> {
-    const local = (await localAssets()).sounds;
-    await Promise.all(ALL_SOUNDS.map((name) => load(active.context, name, local)));
+    localSounds = (await localAssets()).sounds;
+    await Promise.all(ALL_SOUNDS.map((name) => load(active.context, name, localSounds)));
     for (const name of LOOP_SOUNDS) {
-      const voice = startLoop(active, name, name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop' ? active.ambience : active.sfx);
+      const bus = name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop'
+        ? active.ambience
+        : name.startsWith('engine') ? active.engine : active.sfx;
+      const voice = startLoop(active, name, bus);
       if (voice) loops.set(name, voice);
     }
     loaded = true;
@@ -152,13 +239,31 @@ export function createAudio(): GameAudio {
       master.gain.value = muted ? 0 : MIX.master * volume;
       const compressor = context.createDynamicsCompressor();
       master.connect(compressor).connect(context.destination);
-      const bus = (volume: number): GainNode => {
-        const gain = context.createGain();
-        gain.gain.value = volume;
-        gain.connect(master);
-        return gain;
-      };
-      rig = { context, sfx: bus(1), ambience: bus(1), music: bus(MIX.music), master };
+      const sfx = context.createGain();
+      sfx.connect(master);
+
+      const engine = context.createGain();
+      const engineTone = context.createBiquadFilter();
+      engineTone.type = 'peaking';
+      engineTone.frequency.value = MIX.tunnelResonanceHz;
+      engineTone.Q.value = 1.1;
+      engineTone.gain.value = 0;
+      engine.connect(engineTone).connect(sfx);
+
+      const ambience = context.createGain();
+      ambience.connect(master);
+
+      const music = context.createGain();
+      music.gain.value = MIX.music;
+      music.connect(master);
+
+      const radio = context.createGain();
+      const radioFilter = context.createBiquadFilter();
+      radioFilter.type = 'lowpass';
+      radioFilter.frequency.value = MIX.openRadioHz;
+      radio.connect(radioFilter).connect(music);
+
+      rig = { context, sfx, engine, engineTone, ambience, music, radio, radioFilter, master };
       document.addEventListener('visibilitychange', () => settle(context));
       settle(context);
       void boot(rig);
@@ -184,8 +289,15 @@ export function createAudio(): GameAudio {
       setLoop('gravel-loop', !frame.onRoad ? MIX.gravel * clamp01(frame.speed / 20) : 0, 0.8 + speed01 * 0.6);
       setLoop('scrape-loop', frame.wallContact ? MIX.scrape * clamp01(frame.speed / 15) : 0, 0.8 + speed01 * 0.5);
       setLoop('nitro-loop', frame.boosting ? MIX.nitro : 0);
+      const pursuit = clamp01(frame.pursuit ?? 0);
+      setLoop('police-siren-loop', pursuit > 0.01 ? MIX.siren * pursuit : 0, 0.94 + pursuit * 0.14);
+      const shelter = clamp01(frame.shelter ?? 0);
+      const now = rig.context.currentTime;
+      const targetRadioHz = MIX.openRadioHz + (MIX.tunnelRadioHz - MIX.openRadioHz) * shelter;
+      rig.radioFilter.frequency.setTargetAtTime(targetRadioHz, now, 0.18);
+      rig.engineTone.gain.setTargetAtTime(MIX.tunnelResonanceDb * shelter, now, 0.18);
     },
-    play(name, volume = 1, rate = 1) {
+    play(name, shotVolume = 1, rate = 1) {
       const buffer = buffers.get(name);
       if (!rig || !buffer) return;
       const now = rig.context.currentTime;
@@ -195,7 +307,7 @@ export function createAudio(): GameAudio {
       source.buffer = buffer;
       source.playbackRate.value = rate;
       const gain = rig.context.createGain();
-      gain.gain.value = volume;
+      gain.gain.value = shotVolume;
       source.connect(gain).connect(name.startsWith('thunder') ? rig.ambience : rig.sfx);
       source.start();
     },
@@ -203,6 +315,10 @@ export function createAudio(): GameAudio {
       if ((next === 'race' || next === 'meme') && mood !== next) raceTurn++;
       mood = next;
       applyMusic();
+    },
+    setRadioTrack(track, loop, onEnded) {
+      radioWanted = track ? { track, loop, onEnded } : null;
+      if (mood === 'radio') applyMusic();
     },
     setVolume(nextVolume, nextMuted) {
       volume = clamp01(nextVolume);

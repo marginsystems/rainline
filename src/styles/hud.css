@@ -177,6 +177,8 @@ html, body {
 .score .best { font-size: 13px; color: var(--dim); }
 
 .speedo { right: 24px; bottom: 84px; min-width: 230px; display: grid; gap: 8px; }
+.draft-tag { position: absolute; right: 0; top: -28px; padding: 3px 10px; border-radius: 4px; background: var(--glass); color: var(--cyan); font-size: 11px; font-weight: 800; font-style: italic; letter-spacing: 0.2em; opacity: 0; transform: translateY(6px) scale(0.92); transition: opacity var(--spring-snappy-ms) var(--spring-snappy), transform var(--spring-bouncy-ms) var(--spring-bouncy); }
+.speedo.drafting .draft-tag { opacity: 1; transform: none; }
 .speedo .row { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
 .speedo .speed { font-size: 76px; line-height: 0.9; font-weight: 900; font-style: italic; letter-spacing: -0.03em; }
 .speedo .gear { font-size: 30px; font-weight: 800; font-style: italic; color: var(--cyan); min-width: 0.8em; text-align: center; transition: color var(--spring-snappy-ms) var(--spring-snappy), transform var(--spring-bouncy-ms) var(--spring-bouncy); }
@@ -208,6 +210,7 @@ html, body {
   position: absolute;
   right: 24px;
   bottom: 24px;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -316,7 +319,8 @@ html, body {
   min-width: 168px;
   padding: 12px;
   border-radius: var(--radius);
-  background: rgba(8, 10, 18, 0.82);
+  background: rgba(8, 10, 18, 0.94);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   opacity: 0;
   transform: translateY(12px) scale(0.94);
   transform-origin: right bottom;
@@ -327,6 +331,10 @@ html, body {
 
 .quality.open .quality-panel { opacity: 1; transform: none; pointer-events: auto; visibility: visible; }
 .quality-panel .label { margin: 0 0 6px 8px; }
+.settings-group { display: grid; gap: 4px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.traffic-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.tune-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.traffic-options .quality-option, .tune-options .quality-option { text-align: center; padding: 0 6px; font-size: 12.5px; }
 
 .quality-option {
   height: 34px;
@@ -460,6 +468,44 @@ html, body {
 
 .wrong-way.on { opacity: 1; transform: translateX(-50%) scale(1); }
 
+.radio {
+  left: 24px;
+  bottom: 36px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 210px;
+  padding: 10px 12px 10px 14px;
+}
+
+.hud[data-mode='racing'] .radio, .hud[data-mode='countdown'] .radio { pointer-events: auto; }
+.radio.off .radio-station { color: var(--dim); }
+.radio-meta { display: grid; gap: 2px; min-width: 124px; }
+.radio-station { font-size: 10.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
+.radio-track { font-size: 15px; font-weight: 800; font-style: italic; letter-spacing: 0.03em; color: var(--ink); min-height: 1.2em; }
+.radio-actions { display: flex; gap: 6px; }
+
+.radio-btn {
+  height: 28px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  outline: none;
+  transition: transform var(--spring-bouncy-ms) var(--spring-bouncy), background-color var(--spring-smooth-ms) var(--spring-smooth), opacity var(--spring-smooth-ms) var(--spring-smooth);
+}
+
+.radio-btn:hover { background: rgba(255, 255, 255, 0.18); transform: scale(1.06); }
+.radio-btn:active { transform: scale(0.92); }
+.radio-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+
 .track-option {
   height: 40px;
   padding: 0 16px;
@@ -566,5 +612,7 @@ html, body {
   .lap, .score { min-width: 0; }
   .lap .now, .score .total { font-size: 22px; }
   .audio { right: max(18px, env(safe-area-inset-right)); bottom: auto; top: 112px; }
+  .quality-panel { bottom: auto; top: 52px; max-height: calc(100vh - 184px); max-height: calc(100dvh - 184px); overflow-y: auto; transform-origin: right top; transform: translateY(-12px) scale(0.94); }
+  .radio { left: max(18px, env(safe-area-inset-left)); bottom: auto; top: 180px; min-width: 0; }
   .drift { top: 24vh; }
 }

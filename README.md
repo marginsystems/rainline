@@ -8,7 +8,7 @@ Open source under the MIT licence. Every asset in this repository is CC0, CC BY 
 
 - **Coast Highway** (the default): a 6.4 km loop of mostly straight road under grey daylight, along a wooded coast, through two tiled tunnels and over a suspension bridge, with light traffic in four lanes. Hit a car and it is shoved on as a wreck; hit a bus and you bounce off it.
 - **Night Circuit**: a twisty 2.1 km circuit under a city skyline.
-- **Beaver Run**: the meme mode. A Shiba Inu on a motorbike rides the coast highway through traffic. Z swipes left and C swipes right; a kicked car, van, truck or bus tumbles off the road in a burst of confetti, rolls over the guardrail or lands on the next lane's traffic and knocks it over, and scores. Wrecks stay on the road, and the traffic behind brakes for them or piles into them. Quick kicks build a combo. On the hosted game fourteen characters line the road, and they can be kicked, hit by a flying wreck or ridden into too, among them a skateboarding granny, a clown doing the chicken dance and a zombie dancing Thriller (see [Private assets](#private-assets)).
+- **Beaver Run** puts a motorcycle on the coast highway. Z bumps left and C bumps right. Impacts can send cars, vans, trucks and buses over the guardrail or into the next lane and score points. Wrecks stay on the road, and the traffic behind brakes for them or piles into them. Quick bumps build a combo.
 
 Pick the track in the lobby, or open `/?track=coast`, `/?track=city` or `/?track=beaver`.
 
@@ -101,7 +101,7 @@ npm run build
 
 ## Private assets
 
-The hosted game plays sounds licensed from Splice and shows a roadside cast of Adobe Mixamo characters in Beaver Run. Their licences allow them inside a game but not as files anyone can download, so they are not in this repository. Every one of those sounds has a CC0 stand-in here under the same name, so a clone plays with full sound; the roadside cast is simply left out.
+The hosted game plays sounds licensed from Splice. The licences cover use inside a game. This repository has a CC0 stand-in under the same name for every private sound.
 
 The originals live in a private repository. With access, clone it into the git-ignored `public/local` folder:
 

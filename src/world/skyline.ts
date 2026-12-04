@@ -91,12 +91,15 @@ void main(){
   vec3 tint = mix(warm, ${COOL_OFFICE}, office * 0.85);
   float level = 0.12 + 1.1 * pow(max(towerHash(cell * 1.7 + 3.0), 0.0), 2.0);
   float blind = mix(1.0, 0.35, step(0.5, towerHash(cell * 2.3 + vSeed)) * smoothstep(0.45, 0.6, f.y));
-  vec3 panes = tint * lit * pane * level * blind;
+  float mullion = 1.0 - (1.0 - smoothstep(0.015, 0.015 + soft.x, abs(f.x - 0.5))) * 0.68 * office;
+  vec3 panes = tint * lit * pane * level * blind * mullion * mix(0.73, 1.0, f.y);
   vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.85) * share * (1.0 - uDarkFloors) * 0.3;
   float detail = 1.0 - smoothstep(0.3, 0.8, max(soft.x, soft.y));
   vec3 wall = uWall * (1.0 + uWallSpread * (towerHash(vec2(vSeed * 17.0, 9.0)) - 0.5)) * (1.25 - 0.5 * vRise);
   wall += uStreetGlow * exp(-max(vAboveBase, 0.0) / uStreetGlowMetres) * (1.0 - vRoof);
-  vec3 glass = uGlass * (0.5 + vRise) * pane * (1.0 - lit) * detail * (1.0 - vRoof);
+  float facadeBay = towerHash(vec2(floor(cell.x / 3.0), vSeed * 67.0));
+  wall *= mix(1.0, (0.83 + 0.24 * facadeBay) * mix(0.86, 1.04, 1.0 - up), detail * (1.0 - vRoof));
+  vec3 glass = uGlass * (0.5 + vRise + 0.13 * floorSeed) * pane * (1.0 - lit) * detail * (1.0 - vRoof);
   vec3 colour = wall + glass + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
   float crown = (1.0 - smoothstep(uCrownMetres - 0.2, uCrownMetres + 0.2, vBelowTop)) * (1.0 - vRoof);
   colour += vCrown * uCrownGain * crown;
@@ -163,6 +166,7 @@ export function buildSkyline(track: Track): THREE.Group {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const seeds = new Float32Array(plan.boxes.length), crowns = new Float32Array(plan.boxes.length * 3);
   const towers = new THREE.InstancedMesh(geometry, material, plan.boxes.length);
+  towers.name = 'Skyline facades';
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   plan.boxes.forEach((box, i) => {
     rotation.setFromAxisAngle(up, box.yaw);

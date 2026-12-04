@@ -18,11 +18,11 @@ export const LENS_ASPECT = 'uAspect';
 export const LENS_DROPLETS = {
   largeCells: 5,
   smallCells: 11,
-  refraction: 0.05,
-  rimDarkening: 0.16,
-  highlight: 0.05,
-  centreShare: 0.15,
-  presentShare: 0.42,
+  refraction: 0.021,
+  rimDarkening: 0.09,
+  highlight: 0.035,
+  centreShare: 0.08,
+  presentShare: 0.32,
 } as const;
 export const GRADE = {
   saturation: 0.82,

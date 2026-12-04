@@ -35,6 +35,25 @@ PLATE_BOLD = 0.05
 EMBLEM_PEAK_TOP = 0.4
 STROKE_KEEP = 0.97
 STROKE_SEARCH = 40
+TAIL_LENS_SIZE = (256, 64)
+TAIL_LENS_CELLS = 7
+HEAD_LENS_SIZE = (384, 144)
+HEAD_LENS_FLUTES = 17
+HEAD_LENS_ROWS = 4
+TYRE_TEXTURE_SIZE = (1024, 256)
+TYRE_TREAD_BAND = (0.33, 0.66)
+TYRE_OUTER_BAND = (0.70, 0.985)
+TYRE_INNER_BAND = (0.015, 0.29)
+TYRE_TREAD_PITCHES = 38
+TYRE_LABEL = "KALDERA"
+TYRE_LABEL_SIZE = (295, 41)
+TYRE_LABEL_TOP = 17
+TYRE_SIZE_MARK = "SPORT 18"
+TYRE_SIZE_MARK_SIZE = (252, 33)
+TYRE_SIZE_MARK_TOP = 25
+ROTOR_TEXTURE_SIZE = (608, 192)
+ROTOR_SLOT_COUNT = 12
+ROTOR_BAND = (0.08, 0.88)
 
 
 def write_png(path: Path, rgba: Pixels) -> None:
@@ -266,12 +285,104 @@ def plate_texture(text: str, yellow: bool) -> tuple[Pixels, float]:
     return img, stroke_pixels(letters) * PLATE_SIZE[0] / width
 
 
+def tail_lens_texture() -> Pixels:
+    width, height = TAIL_LENS_SIZE
+    x, y = coords(width, height)
+    cell = (x / width * TAIL_LENS_CELLS) % 1.0
+    flutes = np.sin(math.pi * cell) ** 2
+    vertical = np.sin(math.pi * y / height)
+    gain = 0.48 + 0.27 * flutes * vertical + 0.19 * vertical
+    img = blank(width, height)
+    paint(img, np.ones_like(gain), gain[..., None] * (1.0, 0.035, 0.012))
+    return img
+
+
+def head_lens_texture() -> Pixels:
+    width, height = HEAD_LENS_SIZE
+    x, y = coords(width, height)
+    vertical = (x / width * HEAD_LENS_FLUTES) % 1.0
+    horizontal = (y / height * HEAD_LENS_ROWS) % 1.0
+    glass = 0.48 + 0.29 * np.sin(math.pi * vertical) ** 2 + 0.07 * np.sin(math.pi * horizontal)
+    hot_spot = np.exp(-(((x - width * 0.51) / (width * 0.29)) ** 2 + ((y - height * 0.47) / (height * 0.38)) ** 2))
+    frame = smooth(0.0, 7.0, -sd_box(x, y, width / 2, height / 2, width / 2 - 6, height / 2 - 5, 10))
+    beam = (glass + hot_spot * 0.14) * (0.32 + 0.68 * frame)
+    img = blank(width, height)
+    paint(img, np.ones_like(beam), beam[..., None] * (1.0, 0.976, 0.925))
+    return img
+
+
+def tyre_textures() -> tuple[Pixels, Pixels]:
+    width, height = TYRE_TEXTURE_SIZE
+    x, y = coords(width, height)
+    t = x / width
+    v = 1.0 - y / height
+    lo, hi = TYRE_TREAD_BAND
+    shoulder = np.clip((v - lo) / (hi - lo) * 2.0 - 1.0, -1.0, 1.0)
+    phase = t * TYRE_TREAD_PITCHES + 0.14 * np.sin(math.tau * t * 7.0)
+    zigzag = np.abs(shoulder) * 0.82 + 0.18 * shoulder * shoulder
+    route = (phase + zigzag) % 1.0 - 0.5
+    channels = (1.0 - smooth(0.05, 0.22, np.abs(route))) * smooth(lo - 0.01, lo + 0.01, v) * (1.0 - smooth(hi - 0.01, hi + 0.01, v))
+    rings = np.exp(-((v - 0.76) / 0.008) ** 2) + np.exp(-((v - 0.952) / 0.008) ** 2)
+    label_w, label_h = TYRE_LABEL_SIZE
+    letters = text_mask(TYRE_LABEL, label_w, label_h, pad_x=10, pad_y=5, bold=0.07, spacing=0.22, fill=False, squeeze=0.86)
+    markings = np.zeros_like(x)
+    label_left = (width - label_w) // 2
+    markings[TYRE_LABEL_TOP:TYRE_LABEL_TOP + label_h, label_left:label_left + label_w] = letters
+    mark_w, mark_h = TYRE_SIZE_MARK_SIZE
+    mark = text_mask(TYRE_SIZE_MARK, mark_w, mark_h, pad_x=6, pad_y=5, bold=0.05, spacing=0.28)
+    mark_layer = np.zeros_like(x)
+    mark_left = (width - mark_w) // 2
+    mark_layer[TYRE_SIZE_MARK_TOP:TYRE_SIZE_MARK_TOP + mark_h, mark_left:mark_left + mark_w] = mark[::-1, ::-1]
+    markings += np.roll(mark_layer, width // 2, axis=1) * 0.74
+    rubber_grain = 0.004 * np.cos(math.tau * 131.0 * t + 0.43 * y) * np.sin(1.8 * y)
+    rubber = 0.148 - channels * 0.066 + markings * 0.076 + rings * 0.017 + rubber_grain
+    diffuse = blank(width, height)
+    paint(diffuse, np.ones_like(x), rubber[..., None] * (0.96, 0.98, 1.01))
+    relief = -channels * 2.1 + markings * 0.34 + rings * 0.19
+    return diffuse, height_normal(relief)
+
+
+def height_normal(relief: Field) -> Pixels:
+    du = (np.roll(relief, -1, axis=1) - np.roll(relief, 1, axis=1)) * 0.5
+    dv = np.gradient(relief, axis=0)
+    vector = np.stack((-du, dv, np.ones_like(relief)), axis=-1)
+    vector /= np.linalg.norm(vector, axis=-1, keepdims=True)
+    image = blank(relief.shape[1], relief.shape[0])
+    paint(image, np.ones_like(relief), vector * 0.5 + 0.5)
+    return image
+
+
+def rotor_textures() -> tuple[Pixels, Pixels]:
+    width, height = ROTOR_TEXTURE_SIZE
+    x, y = coords(width, height)
+    angular = x / width
+    lo, hi = ROTOR_BAND
+    radius = np.clip((1.0 - y / height - lo) / (hi - lo), 0.0, 1.0)
+    phase = (angular * ROTOR_SLOT_COUNT + radius * 0.36) % 1.0 - 0.5
+    cut = np.hypot(phase / 0.083, (radius - 0.69) / 0.26)
+    slots = 1.0 - smooth(0.60, 1.10, cut)
+    inner_phase = (angular * ROTOR_SLOT_COUNT - 0.33) % 1.0 - 0.5
+    bores = 1.0 - smooth(0.66, 1.0, np.hypot(inner_phase / 0.095, (radius - 0.29) / 0.075))
+    machining = np.cos(radius * math.tau * 19.0) * 0.012 + np.cos(radius * math.tau * 43.0) * 0.008
+    sweep = 0.40 + 0.11 * smooth(0.12, 0.75, radius)
+    steel = (sweep + machining) * (1.0 - 0.77 * np.maximum(slots, bores))
+    diffuse = blank(width, height)
+    paint(diffuse, np.ones_like(steel), steel[..., None] * (0.97, 1.0, 1.02))
+    return diffuse, height_normal(-np.maximum(slots, bores) * 1.6 + machining * 3.0)
+
+
 def build_textures(directory: Path) -> tuple[dict[str, Path], dict[str, float]]:
     directory.mkdir(parents=True, exist_ok=True)
     atlas, strokes = atlas_texture()
     front, plate_stroke = plate_texture(PLATE_TEXT, False)
     rear, _ = plate_texture(PLATE_TEXT, True)
-    files = {"emblem": emblem_texture(), "decals": atlas, "plate_front": front, "plate_rear": rear}
+    rubber, rubber_normal = tyre_textures()
+    rotor, rotor_normal = rotor_textures()
+    files = {
+        "emblem": emblem_texture(), "decals": atlas, "plate_front": front, "plate_rear": rear,
+        "tail_lens": tail_lens_texture(), "head_lens": head_lens_texture(), "tyre_rubber": rubber, "tyre_normal": rubber_normal,
+        "rotor_steel": rotor, "rotor_normal": rotor_normal,
+    }
     out: dict[str, Path] = {}
     for name, pixels in files.items():
         out[name] = directory / f"{name}.png"

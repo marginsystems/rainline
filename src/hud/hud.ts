@@ -1,10 +1,14 @@
 import { formatLapTime } from '../../sim/race.ts';
+import type { CarTuneId } from '../../sim/tuning.ts';
 import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { QUALITY_TIERS } from '../render/quality.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
+import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
 import { createTrackPicker, type TrackOption } from './track-picker.ts';
+import { createTrafficControl, type TrafficDensity } from './traffic-control.ts';
+import { createTuneControl } from './tune-control.ts';
 
 export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'leaving';
 
@@ -42,6 +46,7 @@ export interface HudView {
   readonly total: number;
   readonly bestDrift: number;
   readonly wrongWay?: boolean;
+  readonly drafting?: boolean;
 }
 
 export interface Hud {
@@ -51,6 +56,9 @@ export interface Hud {
   onHover(handler: () => void): void;
   onTrack(handler: (id: string) => void): void;
   onPaint(handler: (id: string) => void): void;
+  onRadioStation(handler: () => void): void;
+  onRadioNext(handler: () => void): void;
+  setRadio(station: string, track: string, hasNext: boolean): void;
   update(view: HudView, dt: number): void;
   countdown(text: string): void;
   toast(text: string, tone: ToastTone): void;
@@ -62,17 +70,21 @@ export interface Hud {
   readonly quality: QualityChoice;
   onQuality(handler: (choice: QualityChoice) => void): void;
   setQuality(choice: QualityChoice): void;
+  readonly traffic: TrafficDensity;
+  onTraffic(handler: (density: TrafficDensity) => void): void;
+  readonly tune: CarTuneId;
+  onTune(handler: (tune: CarTuneId) => void): void;
   perf(fps: number, quality: string, width: number, height: number): void;
 }
 
 const KEYS: readonly (readonly [string, string])[] = [
   ['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'],
-  ['Shift', 'Nitro'], ['V', 'Camera'], ['Mouse', 'Look around'], ['R', 'Reset'],
+  ['Shift', 'Nitro'], ['V', 'Camera'], ['Q / E', 'Radio'], ['Mouse', 'Look around'], ['R', 'Reset'],
   ['T', 'Weather'], ['M', 'Mute'], ['H', 'Horn'], ['G', 'Graphics'], ['Esc / P', 'Lobby'],
 ];
 
 const LOOK_BACK_KEYS: readonly (readonly [string, string])[] = [['Right click / C', 'Look back']];
-const KICK_KEYS: readonly (readonly [string, string])[] = [['Z', 'Kick left'], ['C', 'Kick right'], ['Right click', 'Look back']];
+const BUMP_KEYS: readonly (readonly [string, string])[] = [['Z', 'Bump left'], ['C', 'Bump right'], ['Right click', 'Look back']];
 
 const TOAST_SECONDS = 2.2;
 const COUNTDOWN_SECONDS = 0.9;
@@ -106,7 +118,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const startLabel = createSwapText('start-label', 'Loading');
   start.append(startLabel.element);
   const keys = make('ul', 'keys');
-  for (const [key, action] of [...KEYS, ...(tracks.kicks ? KICK_KEYS : LOOK_BACK_KEYS)]) {
+  for (const [key, action] of [...KEYS, ...(tracks.kicks ? BUMP_KEYS : LOOK_BACK_KEYS)]) {
     const item = document.createElement('li');
     item.append(make('b', '', key), action);
     keys.append(item);
@@ -150,7 +162,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
 
   const score = make('div', 'panel score');
   const total = make('div', 'total', '0');
-  const bestLabel = tracks.kicks ? 'Kicked' : 'Best drift';
+  const bestLabel = tracks.kicks ? 'Bumps' : 'Best drift';
   const bestDrift = createSwapText('best', `${bestLabel} 0`);
   if (tracks.kicks) root.dataset['meme'] = 'on';
   score.append(make('div', 'label', 'Score'), total, bestDrift.element);
@@ -165,6 +177,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const countdown = createSwapText('countdown');
 
   const speedo = make('div', 'panel speedo');
+  const draftTag = make('div', 'draft-tag', 'SLIPSTREAM');
   const speedRow = make('div', 'row');
   const gear = createSwapText('gear', '1');
   const speed = make('div', 'speed', '0');
@@ -175,18 +188,25 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   boostBar.append(boostFill);
   const damageBar = make('div', 'bar damage'), damageFill = make('i', '');
   damageBar.append(damageFill);
-  speedo.append(speedRow, rpmBar, make('div', 'label', 'Nitro'), boostBar, make('div', 'label', 'Damage'), damageBar);
+  speedo.append(draftTag, speedRow, rpmBar, make('div', 'label', 'Nitro'), boostBar, make('div', 'label', 'Damage'), damageBar);
 
-  const audio = createAudioControl(localStorageOrNull());
-  const quality = createQualityControl(localStorageOrNull(), QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
+  const storage = localStorageOrNull();
+  const audio = createAudioControl(storage);
+  const quality = createQualityControl(storage, QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
+  const traffic = createTrafficControl(storage, () => quality.close());
+  const tune = createTuneControl(storage, () => quality.close());
+  quality.panel.append(traffic.element, tune.element);
   audio.element.append(quality.element);
+  const radio = tracks.kicks ? null : createRadioControl();
   const perf = make('div', 'perf');
   const perfFps = make('span', 'fps', '-- fps');
   const perfQuality = createSwapText('quality', '');
   const perfSize = make('span', 'size', '');
   perf.append(perfFps, perfQuality.element, perfSize);
 
-  root.append(shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, audio.element, perf, curtain);
+  const hudItems: HTMLElement[] = [shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, audio.element, perf, curtain];
+  if (radio) hudItems.splice(9, 0, radio.element);
+  root.append(...hudItems);
 
   const totalSpring: SpringState = { x: 0, v: 0 };
   let toastTimer = 0, countdownTimer = 0, textDue = 0;
@@ -217,6 +237,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     },
     onTrack(handler) { picker.onChange(handler); },
     onPaint(handler) { paintHandlers.push(handler); },
+    onRadioStation(handler) { radio?.onStation(handler); },
+    onRadioNext(handler) { radio?.onNext(handler); },
+    setRadio(station, track, hasNext) { radio?.setDisplay(station, track, hasNext); },
     update(view, dt) {
       stepSpring(totalSpring, view.total, UI_SPRINGS.smooth, dt);
       rpmFill.style.transform = `scaleX(${view.rpm.toFixed(3)})`;
@@ -228,6 +251,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       speed.textContent = String(Math.round(view.speedKmh));
       gear.set(view.reversing ? 'R' : String(view.gear + 1));
       speedo.classList.toggle('redline', view.rpm >= REDLINE_RPM && !view.reversing);
+      speedo.classList.toggle('drafting', Boolean(view.drafting) && mode === 'racing');
       boostBar.classList.toggle('firing', view.boosting);
       wrongWay.classList.toggle('on', Boolean(view.wrongWay) && mode === 'racing');
       lapNumber.set(String(Math.max(1, view.lap)));
@@ -265,6 +289,10 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     get quality() { return quality.choice; },
     onQuality(handler) { quality.onChange(handler); },
     setQuality(choice) { quality.set(choice); },
+    get traffic() { return traffic.density; },
+    onTraffic(handler) { traffic.onChange(handler); },
+    get tune() { return tune.tune; },
+    onTune(handler) { tune.onChange(handler); },
     perf(fps, quality, width, height) {
       perfFps.textContent = `${Math.round(fps)} fps`;
       perfQuality.set(quality);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { clamp, damp } from '../../sim/math.ts';
+import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { CarDamage } from './car-damage.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
@@ -39,10 +40,13 @@ export const CAR_LOOK = {
   pitchPerAccel: 0.0026,
   maxPitch: 0.055,
   wheelspinSpeed: 15,
-  environmentIntensity: 2.8,
-  headlightEmissive: 5.5,
+  environmentScale: 0.83,
+  glassReflection: 0.91,
+  panelGapPaintShare: 0.25,
+  panelGapBase: 0x18191b,
+  headlightEmissive: 2.2,
   tailBaseColour: 0x380202,
-  tailEmissive: 1.85,
+  tailEmissive: 1.15,
   brakeEmissive: 4.8,
   tailColour: [1, 0.008, 0.002],
   reverseEmissive: 3.4,
@@ -114,21 +118,26 @@ export interface CarVisual {
   place(x: number, z: number, yaw: number): void;
   localToWorld(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3;
   setPaint?(id: string): void;
+  setEnvironmentLight?(intensity: number): void;
+  setReflectionProbe?(texture: THREE.Texture | null): void;
 }
 
-function standardMaterials(object: THREE.Object3D): THREE.MeshStandardMaterial[] {
+function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THREE.MeshStandardMaterial[] {
   const found = new Set<THREE.MeshStandardMaterial>();
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
-    child.castShadow = true;
-    child.receiveShadow = true;
     const materials: THREE.Material[] = Array.isArray(child.material) ? child.material : [child.material];
+    const glazed = materials.every((material) => material.name === 'Glass' && material.transparent);
+    child.castShadow = !glazed;
+    child.receiveShadow = !glazed;
+    if (glazed) glass.push(child);
     for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) found.add(material);
   });
   return [...found];
 }
 
-export async function loadCar(initialPaintId: string | null = null): Promise<CarVisual> {
+export async function loadCar(initialPaintId: string | null = null, coastReflections = false): Promise<CarVisual> {
+  const coastEnvironment = coastReflections ? loadCoastReflectionMap() : null;
   const gltf = await new GLTFLoader().loadAsync(CAR_LOOK.url);
   const root = new THREE.Group();
   const chassis = new THREE.Group();
@@ -146,13 +155,17 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
   if (exhausts.length === 0) for (const point of CAR_LOOK.fallbackExhausts) exhausts.push(new THREE.Vector3(...point));
   const wheelRadius = wheels[0]?.pivot.position.y ?? CAR_LOOK.fallbackWheelRadius;
 
-  const materials = standardMaterials(root);
+  const glass: THREE.Object3D[] = [];
+  const materials = standardMaterials(root, glass);
   const named = (name: string): THREE.MeshStandardMaterial[] => materials.filter((material) => material.name === name);
   for (const material of materials) {
-    material.envMapIntensity = CAR_LOOK.environmentIntensity;
     material.roughness = Math.max(material.roughness, material.name === 'Glass' ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
     if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
   }
+  const reflectiveFinishes = ['Paint', 'Glass', 'Chrome', 'Accent', 'Rim'].flatMap(named).map((material) => ({
+    material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
+  }));
+  const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
   for (const material of named('Headlight')) {
     material.emissive.setRGB(1, 0.96, 0.88);
     material.emissiveIntensity = CAR_LOOK.headlightEmissive;
@@ -169,6 +182,7 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
     material.emissiveIntensity = 0;
   }
   const paintMaterials = named('Paint');
+  const panelGaps = named('PanelGap');
   const debrisPaint = new THREE.Color(CAR_LOOK.fallbackPaint);
   const applyPaint = (id: string | null): void => {
     const preset = paintById(id);
@@ -177,6 +191,9 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
       material.color.setHex(preset.colour);
       material.metalness = preset.metalness;
       material.roughness = Math.max(preset.roughness, CAR_LOOK.roughnessFloor);
+    }
+    for (const material of panelGaps) {
+      material.color.setHex(CAR_LOOK.panelGapBase).lerp(debrisPaint, CAR_LOOK.panelGapPaintShare);
     }
   };
   applyPaint(initialPaintId);
@@ -251,8 +268,8 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
 
   return {
     root,
-    overlays: [contactShadow, glow, beam, tailSplash, ...cones],
-    damage: new CarDamage(chassis),
+    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass],
+    damage: new CarDamage(chassis.getObjectByName('Body') ?? chassis),
     wheels: wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front })),
     exhausts,
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
@@ -263,6 +280,7 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
     setPaint(id) {
       applyPaint(id);
     },
+    ...reflections,
     update(car, input, wallAheadMetres, dt) {
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
       for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * open;
@@ -273,7 +291,7 @@ export async function loadCar(initialPaintId: string | null = null): Promise<Car
       const rolling = car.forwardSpeed / wheelRadius;
       const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
       for (const wheel of wheels) {
-        if (wheel.front) wheel.pivot.rotation.y = car.steer * CAR_LOOK.steerAngle;
+        if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
       }

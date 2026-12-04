@@ -3,7 +3,6 @@ import { sampleAt, type Track, type TrackSample } from '../../sim/track.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { surfaceUrl, tiledTexture } from './surfaces.ts';
 import { bannerTexture, radialGlowTexture } from './textures.ts';
-import { TRACK_LOOK } from './track-mesh.ts';
 
 export const SCENERY = {
   lampSpacingMetres: 48,
@@ -19,12 +18,8 @@ export const SCENERY = {
   archHeight: 7.5,
   archColours: [[1.5, 1.45, 1.35], [1.8, 1.2, 0.6], [1.3, 1.4, 1.6], [1.8, 1.2, 0.6]],
   lampConeRadius: 5.4,
-  lampConeStrength: 0.14,
+  lampConeStrength: 0.075,
   overlayHeight: 0.008,
-  neonLightIntensity: 2.2,
-  neonLightReach: 34,
-  neonLightHeight: 2.2,
-  neonLightBehindWall: 3,
   groundSize: 2600,
   groundTileMetres: 5,
   groundTint: 0x3f4a3a,
@@ -33,7 +28,7 @@ export const SCENERY = {
 export interface Scenery {
   readonly group: THREE.Group;
   readonly overlays: THREE.Object3D[];
-  update(x: number, z: number, trackIndex: number): void;
+  update(x: number, z: number): void;
 }
 
 interface BoxSpec {
@@ -137,15 +132,9 @@ export function buildScenery(track: Track): Scenery {
   overlays.push(cones);
 
   const lamp = new THREE.PointLight(new THREE.Color().setRGB(1, 0.76, 0.5), 0, SCENERY.lampLightReach, 2);
-  const neonLeft = new THREE.PointLight(new THREE.Color().setRGB(...TRACK_LOOK.leftNeon), SCENERY.neonLightIntensity, SCENERY.neonLightReach, 1);
-  const neonRight = new THREE.PointLight(new THREE.Color().setRGB(...TRACK_LOOK.rightNeon), SCENERY.neonLightIntensity, SCENERY.neonLightReach, 1);
-  group.add(lamp, neonLeft, neonRight);
+  group.add(lamp);
 
-  function update(x: number, z: number, trackIndex: number): void {
-    const beside = sampleAt(track, trackIndex);
-    const out = wall + SCENERY.neonLightBehindWall;
-    neonLeft.position.set(beside.x + beside.nx * out, SCENERY.neonLightHeight, beside.z + beside.nz * out);
-    neonRight.position.set(beside.x - beside.nx * out, SCENERY.neonLightHeight, beside.z - beside.nz * out);
+  function update(x: number, z: number): void {
     let nearest: THREE.Vector3 | null = null, best = Number.POSITIVE_INFINITY;
     for (const head of lampHeads) {
       const d = (head.x - x) ** 2 + (head.z - z) ** 2;

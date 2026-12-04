@@ -6,6 +6,8 @@ from mathutils import Vector
 
 from car_surface import Vec3, object_from, select_only, smooth_by_angle
 
+BEVEL_SEGMENTS = 3
+
 
 def cylinder(name: str, radius: float, depth: float, location: Vec3, mat: bpy.types.Material, rotation: Vec3 = (math.pi / 2, 0.0, 0.0), vertices: int = 24) -> bpy.types.Object:
     bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=location, rotation=rotation)
@@ -28,16 +30,27 @@ def join(objects: list[bpy.types.Object], name: str) -> bpy.types.Object:
     return joined
 
 
-def hull(name: str, points: list[Vec3] | list[Vector], mat: bpy.types.Material, angle: float = math.radians(20)) -> bpy.types.Object:
+def hull(name: str, points: list[Vec3] | list[Vector], mat: bpy.types.Material, angle: float = math.radians(20), bevel: float = 0.0) -> bpy.types.Object:
     bm = bmesh.new()
     for p in points:
         bm.verts.new(p)
     bmesh.ops.convex_hull(bm, input=bm.verts[:])
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     obj = object_from(bm, name, [mat])
+    if bevel > 0.0:
+        bevel_edges(obj, bevel)
     smooth_by_angle(obj, angle)
-    select_only(obj)
     return obj
+
+
+def bevel_edges(obj: bpy.types.Object, width: float, angle: float = math.radians(25)) -> None:
+    select_only(obj)
+    bevel = obj.modifiers.new("Edge radius", "BEVEL")
+    bevel.width = width
+    bevel.segments = BEVEL_SEGMENTS
+    bevel.angle_limit = angle
+    bevel.harden_normals = True
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
 
 
 def quad_object(name: str, mat: bpy.types.Material, corners: list[Vec3], facing: Vec3) -> bpy.types.Object:

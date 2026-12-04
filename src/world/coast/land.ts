@@ -18,6 +18,7 @@ export const LAND = {
   seaColour: 0x232d34,
   seaRoughness: 0.32,
   seaSize: 7000,
+  swellRate: 0.7,
   treeEveryMetres: 2.6,
   treeNearest: 4.5,
   treeBandMetres: 150,
@@ -53,6 +54,66 @@ const profile = (wall: number, side: number, points: readonly (readonly [number,
   });
 };
 
+function hillsideMaterial(): THREE.MeshStandardMaterial {
+  const grass = {
+    map: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1),
+    normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, 1, 1),
+  };
+  const rock = surfaceMaps('rock');
+  const material = new THREE.MeshStandardMaterial({ ...grass, color: LAND.hillTint, roughness: 0.98, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms['uCliffMap'] = { value: rock.map };
+    shader.uniforms['uCliffNormal'] = { value: rock.normalMap };
+    shader.uniforms['uCliffRoughness'] = { value: rock.roughnessMap };
+    shader.uniforms['uCliffTint'] = { value: new THREE.Color(LAND.rockTint) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vHillsideUp;\nvarying vec3 vHillside;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHillside = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHillsideUp = abs(normal.y);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vHillsideUp;
+varying vec3 vHillside;
+uniform sampler2D uCliffMap;
+uniform sampler2D uCliffNormal;
+uniform sampler2D uCliffRoughness;
+uniform vec3 uCliffTint;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float bands = sin(vHillside.x * 0.14 + vHillside.y * 0.41 + sin(vHillside.z * 0.22) * 2.2) * 0.11;
+float rockShare = (1.0 - smoothstep(0.71, 0.85, vHillsideUp + bands)) * 0.9;
+vec2 cliffUv = vMapUv * 0.73;
+diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + bands), texture2D(uCliffMap, cliffUv).rgb * uCliffTint, rockShare);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, texture2D(uCliffRoughness, cliffUv).g * 0.95, rockShare);')
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(
+        'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+        'vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(uCliffNormal, cliffUv).xyz, rockShare) * 2.0 - 1.0;',
+      ));
+  };
+  return material;
+}
+
+function coastalWater(): THREE.Mesh {
+  const material = new THREE.MeshStandardMaterial({ color: LAND.seaColour, roughness: LAND.seaRoughness });
+  const swell = { value: 0 };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms['uSwell'] = swell;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWater;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWater;\nuniform float uSwell;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+vec2 wind = vec2(0.41, 0.91);
+float swellA = dot(vWater, wind) * 0.72 + uSwell;
+float swellB = dot(vWater, vec2(-0.61, 0.79)) * 1.21 - uSwell * 1.34;
+float ripples = 1.0 - smoothstep(0.17, 1.04, length(fwidth(vWater)));
+vec2 wave = wind * (cos(swellA) * 0.11) + vec2(-0.61, 0.79) * (cos(swellB) * 0.05 * ripples);
+normal = normalize(normal + (viewMatrix * vec4(wave.x, 0.0, wave.y, 0.0)).xyz);`);
+  };
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(LAND.seaSize, LAND.seaSize).rotateX(-Math.PI / 2), material);
+  water.onBeforeRender = () => { swell.value = performance.now() * 0.001 * LAND.swellRate; };
+  return water;
+}
+
 export function buildCoastLand(track: Track, coast: Span): CoastLand {
   const group = new THREE.Group();
   const wall = track.wallOffset;
@@ -67,7 +128,7 @@ export function buildCoastLand(track: Track, coast: Span): CoastLand {
 
   const hill = new THREE.Mesh(
     ribbon(track, coast, 8, profile(wall, 1, COAST.hill, LAND.groundTileMetres), 1 / LAND.groundTileMetres),
-    new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1), normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, 1, 1), color: LAND.hillTint, roughness: 1, side: THREE.DoubleSide }),
+    hillsideMaterial(),
   );
   hill.receiveShadow = true;
 
@@ -77,7 +138,7 @@ export function buildCoastLand(track: Track, coast: Span): CoastLand {
   );
   shore.layers.set(UNREFLECTED_LAYER);
 
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(LAND.seaSize, LAND.seaSize).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: LAND.seaColour, roughness: LAND.seaRoughness }));
+  const sea = coastalWater();
   sea.position.y = COAST.seaLevel;
   sea.layers.set(UNREFLECTED_LAYER);
   group.add(verge, hill, shore, sea);

@@ -31,6 +31,7 @@ VIEWS: dict[str, tuple[Vec3, Vec3, float]] = {
     "tailtop": ((1.3, 4.6, 2.4), (0.0, 1.8, 0.8), 45.0),
     "quarter": ((3.6, 3.4, 1.1), (0.9, 1.6, 0.65), 50.0),
     "door": ((3.6, -0.2, 0.95), (0.9, -0.1, 0.65), 55.0),
+    "handle": ((-1.92, 0.82, 1.11), (-0.82, 0.34, 0.775), 73.0),
     "wheel": ((3.0, -2.2, 0.5), (1.0, -1.4, 0.37), 50.0),
     "wheelrear": ((3.0, 2.2, 0.5), (1.0, 1.36, 0.37), 50.0),
     "chase7": ((2.8, 6.4, 2.3), (0.0, 0.0, 0.55), 50.0),
@@ -64,9 +65,10 @@ def build_car() -> dict[str, float]:
     cut_openings(body, m.trim)
     smooth_by_angle(body, BODY_SMOOTH_ANGLE)
     surface = Surface(body)
-    parts = [body] + glass(surface, m) + mirrors(m) + lights(surface, m) + trim(surface, m)
+    parts = [body] + mirrors(m) + lights(surface, m) + trim(surface, body, m) + glass(surface, body, m)
+    smooth_by_angle(body, BODY_SMOOTH_ANGLE)
     for side in (-1.0, 1.0):
-        parts += [arch_flare(FRONT_AXLE, side, m.paint, m.trim), arch_flare(REAR_AXLE, side, m.paint, m.trim)]
+        parts += [arch_flare(surface, FRONT_AXLE, side, m.paint, m.trim), arch_flare(surface, REAR_AXLE, side, m.paint, m.trim)]
     join(parts, "Body")
     for name, side, axle in (("WheelFL", -1.0, FRONT_AXLE), ("WheelFR", 1.0, FRONT_AXLE), ("WheelRL", -1.0, REAR_AXLE), ("WheelRR", 1.0, REAR_AXLE)):
         build_wheel(name, side, axle, m)
@@ -119,6 +121,7 @@ def render_preview(path: Path, hdr: Path | None, names: list[str]) -> None:
     bpy.context.active_object.data.materials.append(material("Ground", (0.02, 0.022, 0.026), 0.0, 0.22))
     bpy.ops.object.camera_add()
     camera = bpy.context.active_object
+    camera.data.clip_start = 0.025
     scene.camera = camera
     scene.render.resolution_x, scene.render.resolution_y = PREVIEW_SIZE
     try:

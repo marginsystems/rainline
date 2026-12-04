@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
-import { createRoadSurface, ROAD, type RoadSurface } from '../road-material.ts';
+import { createRoadSurface, ROAD, roadPaint, type RoadSurface } from '../road-material.ts';
+import { surfaceMaps } from '../surfaces.ts';
 import { stations, type Span } from './plan.ts';
 import { beside, boxes, ribbon, wholeLap, type BoxPlacement } from './ribbon.ts';
 
@@ -16,19 +17,43 @@ export const HIGHWAY = {
   lineWidth: 0.15,
   edgeLineInset: 0.35,
   centreGap: 0.14,
-  laneLineAt: 3.7,
+  laneLineAt: 4.6,
   dashMetres: 3,
   dashEveryMetres: 12,
   railLow: 0.46,
-  railRise: 0.085,
-  railDepth: 0.07,
-  railColour: 0x878c91,
-  railMetalness: 0.7,
-  railRoughness: 0.48,
+  railHeight: 0.345,
+  railColour: 0xaeb3b4,
   postEveryMetres: 4,
   postSize: [0.11, 0.82, 0.15],
   postBehind: 0.1,
+  postStartMetres: 1,
+  railStep: 4,
+  railVScale: 0.42,
+  railUScale: 0.9,
+  railMetalness: 0.58,
+  railRoughness: 0.82,
+  railNormalScale: 0.34,
+  fastenerInset: 0.017,
+  fastenerHeight: 0.165,
+  fastenerSize: [0.024, 0.034, 0.036],
+  fastenerColour: 0x858984,
+  fastenerRoughness: 0.52,
+  fastenerMetalness: 0.68,
+  reflectorInset: 0.01,
+  reflectorHeight: 0.1,
+  reflectorSize: [0.055, 0.066, 0.09],
+  reflectorColour: 0xb18753,
+  reflectorRoughness: 0.35,
+  reflectorClearcoat: 0.42,
+  reflectorEveryPosts: 4,
 } as const;
+
+const RAIL_PROFILE: readonly (readonly [number, number])[] = [
+  [0.03, -0.012], [0.045, 0], [0.027, 0.015], [-0.031, 0.059],
+  [-0.043, 0.073], [-0.043, 0.101], [-0.029, 0.119], [0.021, 0.15],
+  [0.03, 0.164], [0.021, 0.179], [-0.029, 0.212], [-0.043, 0.229],
+  [-0.043, 0.258], [-0.031, 0.273], [0.027, 0.317], [0.045, 0.333], [0.03, HIGHWAY.railHeight],
+];
 
 export interface HighwayRoad {
   readonly group: THREE.Group;
@@ -41,13 +66,11 @@ const line = (track: Track, span: Span, centre: number): THREE.BufferGeometry =>
   { lateral: centre + HIGHWAY.lineWidth / 2, y: HIGHWAY.overlayHeight, u: 1 },
 ], 1);
 
-const paint = (colour: number): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: HIGHWAY.paintRoughness, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-
 export function buildHighwayRoad(track: Track, reflection: PlanarReflection): HighwayRoad {
   const group = new THREE.Group();
   const lap = wholeLap(track);
   const paved = track.wallOffset + HIGHWAY.pavedBeyondWall;
-  const road = createRoadSurface(reflection, HIGHWAY.mirrorGain);
+  const road = createRoadSurface(reflection, HIGHWAY.laneLineAt, track.halfWidth, HIGHWAY.mirrorGain);
   const surface = new THREE.Mesh(ribbon(track, lap, 2, [{ lateral: -paved, y: 0, u: -paved / ROAD.tileMetres }, { lateral: paved, y: 0, u: paved / ROAD.tileMetres }], 1 / ROAD.tileMetres), road.material);
   surface.receiveShadow = true;
   surface.layers.set(UNREFLECTED_LAYER);
@@ -60,8 +83,8 @@ export function buildHighwayRoad(track: Track, reflection: PlanarReflection): Hi
     const dash: Span = { section: 'coast', from, to: from + dashSamples };
     dashes.push(line(track, dash, HIGHWAY.laneLineAt), line(track, dash, -HIGHWAY.laneLineAt));
   }
-  const white = new THREE.Mesh(mergeGeometries([line(track, lap, edge), line(track, lap, -edge), ...dashes]), paint(HIGHWAY.white));
-  const yellow = new THREE.Mesh(mergeGeometries([line(track, lap, HIGHWAY.centreGap), line(track, lap, -HIGHWAY.centreGap)]), paint(HIGHWAY.yellow));
+  const white = new THREE.Mesh(mergeGeometries([line(track, lap, edge), line(track, lap, -edge), ...dashes]), roadPaint(HIGHWAY.white, HIGHWAY.paintRoughness));
+  const yellow = new THREE.Mesh(mergeGeometries([line(track, lap, HIGHWAY.centreGap), line(track, lap, -HIGHWAY.centreGap)]), roadPaint(HIGHWAY.yellow, HIGHWAY.paintRoughness));
   for (const marking of [white, yellow]) {
     marking.receiveShadow = true;
     group.add(marking);
@@ -71,16 +94,26 @@ export function buildHighwayRoad(track: Track, reflection: PlanarReflection): Hi
 
 export function buildGuardrails(track: Track, spans: readonly Span[]): THREE.Group {
   const group = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: HIGHWAY.railColour, metalness: HIGHWAY.railMetalness, roughness: HIGHWAY.railRoughness, side: THREE.DoubleSide });
+  const metal = new THREE.MeshStandardMaterial({
+    ...surfaceMaps('guardrail'), color: HIGHWAY.railColour, metalness: HIGHWAY.railMetalness, roughness: HIGHWAY.railRoughness,
+    normalScale: new THREE.Vector2(HIGHWAY.railNormalScale, HIGHWAY.railNormalScale), side: THREE.DoubleSide,
+  });
+  const fastener = new THREE.MeshStandardMaterial({ color: HIGHWAY.fastenerColour, roughness: HIGHWAY.fastenerRoughness, metalness: HIGHWAY.fastenerMetalness });
+  const reflector = new THREE.MeshPhysicalMaterial({ color: HIGHWAY.reflectorColour, roughness: HIGHWAY.reflectorRoughness, clearcoat: HIGHWAY.reflectorClearcoat });
   const rails: THREE.BufferGeometry[] = [];
   const posts: BoxPlacement[] = [];
+  const fasteners: BoxPlacement[] = [];
+  const reflectors: BoxPlacement[] = [];
   for (const span of spans) {
     for (const side of [-1, 1]) {
-      const face = side * track.wallOffset;
-      const dent = side * (track.wallOffset - HIGHWAY.railDepth);
-      rails.push(ribbon(track, span, 4, [0, 1, 2, 3, 4].map((k) => ({ lateral: k % 2 === 0 ? face : dent, y: HIGHWAY.railLow + k * HIGHWAY.railRise, u: k / 4 })), 1));
-      for (const index of stations(track, span, HIGHWAY.postEveryMetres, 1)) {
-        posts.push(beside(sampleAt(track, index), side * (track.wallOffset + HIGHWAY.postBehind), HIGHWAY.postSize[1] / 2, HIGHWAY.postSize));
+      rails.push(ribbon(track, span, HIGHWAY.railStep, RAIL_PROFILE.map(([offset, height]) => ({
+        lateral: side * (track.wallOffset + offset), y: HIGHWAY.railLow + height, u: height * HIGHWAY.railUScale,
+      })), HIGHWAY.railVScale));
+      for (const [i, index] of stations(track, span, HIGHWAY.postEveryMetres, HIGHWAY.postStartMetres).entries()) {
+        const sample = sampleAt(track, index);
+        posts.push(beside(sample, side * (track.wallOffset + HIGHWAY.postBehind), HIGHWAY.postSize[1] / 2, HIGHWAY.postSize));
+        fasteners.push(beside(sample, side * (track.wallOffset + HIGHWAY.fastenerInset), HIGHWAY.railLow + HIGHWAY.fastenerHeight, HIGHWAY.fastenerSize));
+        if (i % HIGHWAY.reflectorEveryPosts === 0) reflectors.push(beside(sample, side * (track.wallOffset - HIGHWAY.reflectorInset), HIGHWAY.railLow + HIGHWAY.reflectorHeight, HIGHWAY.reflectorSize));
       }
     }
   }
@@ -89,6 +122,6 @@ export function buildGuardrails(track: Track, spans: readonly Span[]): THREE.Gro
   rail.receiveShadow = true;
   const uprights = boxes(posts, metal);
   uprights.castShadow = true;
-  group.add(rail, uprights);
+  group.add(rail, uprights, boxes(fasteners, fastener), boxes(reflectors, reflector));
   return group;
 }

@@ -13,7 +13,7 @@ function drive(car: CarState, input: CarInput, seconds: number, each?: (car: Car
   }
 }
 
-const finite = (car: CarState): boolean => [car.x, car.z, car.yaw, car.vx, car.vz, car.yawRate, car.rpm, car.boost].every(Number.isFinite);
+const finite = (car: CarState): boolean => [car.x, car.z, car.yaw, car.vx, car.vz, car.yawRate, car.wheelAngle, car.rpm, car.boost].every(Number.isFinite);
 
 test('full throttle on the start straight builds speed without sliding', () => {
   const car = createCar(track);
@@ -181,4 +181,37 @@ test('gears shift up with speed and hold through small dips', () => {
   assert.equal(gearFor(30, 0), 2);
   assert.equal(gearFor(24, 2), 2);
   assert.equal(gearFor(18, 2), 1);
+});
+
+test('low-speed grip turning obeys the Ackermann turning radius and turns the front wheels cleanly into the turn', () => {
+  const car = createCar(track);
+  const minRadius = CAR.wheelbase / Math.tan(CAR.maxSteerAngle);
+  car.vx = Math.sin(car.yaw) * 6;
+  car.vz = Math.cos(car.yaw) * 6;
+  drive(car, { ...IDLE_INPUT, throttle: 0.35, steer: 1 }, 0.5, (c) => {
+    if (c.speed > 2 && Math.abs(c.yawRate) > 1e-3 && !c.drifting) {
+      const radius = c.speed / Math.abs(c.yawRate);
+      assert.ok(radius >= minRadius - 0.05, `turning radius ${radius} tighter than Ackermann limit ${minRadius}`);
+    }
+  });
+  assert.equal(car.drifting, false);
+  assert.ok(car.wheelAngle > 0.45 && car.wheelAngle <= CAR.maxSteerAngle + 1e-6, `low-speed wheelAngle ${car.wheelAngle}`);
+});
+
+test('medium and high-speed steering turns crisply with clearly visible front wheel lock', () => {
+  const medium = createCar(track);
+  medium.vx = Math.sin(medium.yaw) * 22;
+  medium.vz = Math.cos(medium.yaw) * 22;
+  const startYaw = medium.yaw;
+  drive(medium, { ...IDLE_INPUT, throttle: 0.5, steer: 1 }, 0.4);
+  assert.equal(medium.drifting, false);
+  assert.ok(medium.yaw - startYaw > 0.32, `medium-speed turn too sluggish: ${medium.yaw - startYaw}`);
+  assert.ok(medium.wheelAngle > 0.35, `medium-speed wheelAngle too small: ${medium.wheelAngle}`);
+
+  const fast = createCar(track);
+  fast.vx = Math.sin(fast.yaw) * 45;
+  fast.vz = Math.cos(fast.yaw) * 45;
+  drive(fast, { ...IDLE_INPUT, throttle: 0.4, steer: 1 }, 0.5);
+  assert.equal(fast.drifting, false);
+  assert.ok(fast.wheelAngle > 0.22 && fast.wheelAngle < CAR.maxSteerAngle, `high-speed wheelAngle ${fast.wheelAngle}`);
 });

@@ -6,7 +6,7 @@ Shipped files are CC0 (public domain), CC BY 4.0 with the credit below, or made 
 
 ## Private assets
 
-The game hosted at https://rainline.openwebarcade.com also plays sounds licensed from Splice and shows a roadside cast of Adobe Mixamo characters in Beaver Run. Those licences allow them inside a finished game but not as files anyone can download, so they live in a private repository (`marginsystems/rainline-assets`) and are never committed here. The game loads them from the git-ignored `public/local/` folder when it is present; see the README.
+The game hosted at https://rainline.openwebarcade.com plays sounds licensed from Splice. The private `marginsystems/rainline-assets` repository holds the original sounds. The game loads them from the git-ignored `public/local/` folder when it is present. See the README for setup.
 
 ## Licences
 
@@ -42,6 +42,7 @@ The traffic cars are fictional makes. The game uses no real car brand, logo or l
 | File | Source | Changes | Licence |
 |---|---|---|---|
 | `public/hdr/dusk_1k.hdr` | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky), Poly Haven | 1k | CC0 1.0 |
+| `public/hdr/autumn_road_1k.hdr` | [Autumn Road](https://polyhaven.com/a/autumn_road), Sergej Majboroda via Poly Haven | 1k vehicle environment fallback | CC0 1.0 |
 | `public/hdr/city_night_1k.hdr` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night), Poly Haven | 1k | CC0 1.0 |
 | `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
@@ -56,6 +57,9 @@ The traffic cars are fictional makes. The game uses no real car brand, logo or l
 | `public/textures/gravel_diff.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/gravel_nor_gl.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/gravel_rough.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/guardrail_diff.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k color map | CC0 1.0 |
+| `public/textures/guardrail_nor_gl.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k OpenGL normal map | CC0 1.0 |
+| `public/textures/guardrail_rough.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k roughness map | CC0 1.0 |
 | `public/textures/rock_diff.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/rock_nor_gl.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/rock_rough.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
@@ -158,6 +162,32 @@ Every Splice sound of the hosted game has a CC0 stand-in here under the same nam
 | `public/audio/meme-music-loop.ogg` | `main1_not_looped.flac` from [Skateboard Car Chase](https://opengameart.org/content/skateboard-car-chase) by bertsz | 1.5 s crossfade loop, level matched | CC0 1.0 |
 | `public/audio/meme-music-loop-2.ogg` | `Juhani Junkala [Retro Game Music Pack] Ending.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1.5 s crossfade loop, level matched | CC0 1.0 |
 | `public/audio/meme-music-loop-3.ogg` | `shop_not_looped.flac` from [Skateboard Car Chase](https://opengameart.org/content/skateboard-car-chase) by bertsz | 1.5 s crossfade loop, level matched | CC0 1.0 |
+| `public/audio/radio/labubu.ogg` | Original track `labubu-master.wav` | loudness normalised, encoded to Ogg Vorbis 148 kbps | Own work, MIT |
+| `public/audio/turbo-blowoff-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/turbo-blowoff-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/turbo-blowoff-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/turbo-blowoff-4.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/backfire-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/backfire-4.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-end-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-end-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-end-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/gear-shift-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/gear-shift-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/gear-shift-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/radio-static-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/radio-static-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/passby-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/passby-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/passby-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/police-siren-loop.ogg` | Generated for Rainline with ElevenLabs Sound Effects | looped, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/police-radio-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/police-radio-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/wanted-up.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/chase-escaped.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 
 ## Images
 
