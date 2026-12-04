@@ -441,6 +441,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   let scraping = false;
   let anyGlancing = false;
   let anySquare = false;
+  let squareFloor = 0;
   let anyTouch = false;
 
   for (const vehicle of traffic.vehicles) {
@@ -457,9 +458,10 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const pushSide = dx === 0 ? (Math.sign(hit.normal.x) || 1) : Math.sign(dx);
     const lateralOverlap = rammerBody.half.x + vehicle.body.half.x - Math.abs(dx);
     const lateralClosing = -(relVx * pushSide);
+    const contactClosing = -(relVx * hit.normal.x + relVz * hit.normal.z);
     const sideNormal = Math.abs(hit.normal.x) >= TRAFFIC.scrapeSideNormalMin;
     const glancing = sideNormal || (lateralOverlap >= 0 && lateralOverlap <= TRAFFIC.glancingOverlapMax);
-    const sideBrush = wasDriving && glancing && lateralClosing < TRAFFIC.scrapeToWreckImpact;
+    const sideBrush = wasDriving && glancing && contactClosing < TRAFFIC.scrapeToWreckImpact;
 
     if (sideBrush) {
       scraping = true;
@@ -517,6 +519,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     }
 
     anySquare = true;
+    squareFloor = Math.max(squareFloor, TRAFFIC.ramSpeedFloor[vehicle.kind]);
     if (wasDriving) setFlying(vehicle);
     vehicle.hitCooldown = TRAFFIC.wreckHitCooldown;
     const impact = collide(rammerBody, vehicle.body, hit);
@@ -545,7 +548,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   let dvAcross = rammerBody.velocity.x - startAcross;
   let dvAlong = rammerBody.velocity.z - startAlong;
   if (anySquare && startAlong > 8) {
-    const minAlong = startAlong * TRAFFIC.ramSpeedFloor[bestVehicle.kind];
+    const minAlong = startAlong * squareFloor;
     if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
   } else if (anyGlancing && startAlong > 8) {
     const minAlong = startAlong * TRAFFIC.glancingSpeedKeep;
