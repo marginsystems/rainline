@@ -28,6 +28,7 @@ export interface LampSpot {
 export interface StreetLamps {
   readonly group: THREE.Group;
   readonly overlays: THREE.Object3D[];
+  setOutput(amount: number): void;
 }
 
 export function buildStreetLamps(track: Track, spots: readonly LampSpot[]): StreetLamps {
@@ -58,7 +59,20 @@ export function buildStreetLamps(track: Track, spots: readonly LampSpot[]): Stre
   }
   const frames = boxes(posts, new THREE.MeshStandardMaterial({ color: STREET_LAMP.postColour, metalness: 0.6, roughness: 0.55 }));
   frames.castShadow = true;
-  const lit = boxes(heads, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...STREET_LAMP.colour) }));
+  const headMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...STREET_LAMP.colour) });
+  const lit = boxes(heads, headMaterial);
   group.add(frames, lit, pools, cones);
-  return { group, overlays: [pools, cones] };
+  return {
+    group, overlays: [pools, cones],
+    setOutput(amount) {
+      const on = amount > 0.015;
+      pools.visible = on;
+      cones.visible = on;
+      const [r, g, b] = STREET_LAMP.colour;
+      headMaterial.color.setRGB(r * amount + 0.042, g * amount + 0.042, b * amount + 0.042);
+      pools.material.opacity = amount;
+      const material = cones.material;
+      if (material instanceof THREE.ShaderMaterial && material.uniforms.uStrength) material.uniforms.uStrength.value = STREET_LAMP.coneStrength * amount;
+    },
+  };
 }

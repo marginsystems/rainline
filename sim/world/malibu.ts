@@ -58,6 +58,11 @@ export interface WorldMap {
   readonly seed: number;
 }
 
+export const MALIBU_OVERPASS = {
+  road: 'harbor', at: 620, halfLength: 4.6, clearance: 5.25, beyondCurb: 11,
+  supports: [[5.1, 1.32, 7.5], [9.2, 3.6, 9.2]],
+} as const;
+
 const AVENUES = [-400, -200, 0, 200, 400] as const;
 const STREETS = [320, 120, -80, -280, -480] as const;
 const PCH_Z = 520;

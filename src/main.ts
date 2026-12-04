@@ -153,7 +153,7 @@ async function boot(): Promise<void> {
       carVisual.damage.repair();
       debris.clear();
     },
-  }) : null;
+  }, openWorld.activity) : null;
   for (const object of [rain.object, smoke.object, sparks.object, skids.object]) object.layers.set(UNREFLECTED_LAYER);
   sparks.object.layers.enable(0);
   stage.scene.add(venue.group, carVisual.root, debris.object, rain.object, skids.object, smoke.object, sparks.object);
@@ -211,8 +211,8 @@ async function boot(): Promise<void> {
   let countdown = 0;
   let countdownShown = 0;
   let seconds = 0;
-  let rainTarget = 1;
-  let rainStrength = 1;
+  let rainTarget: number | null = openWorld ? null : 1;
+  let rainStrength = openWorld ? 0 : 1;
   const storm = createStorm();
   let draftLevel = 0;
   let lastThrottle = 0;
@@ -621,6 +621,7 @@ async function boot(): Promise<void> {
       return;
     }
     seconds += dt;
+    openWorld?.activity.step(seconds, dt, car);
 
     const parked = capture === 'wreck' && seconds > CAPTURE.wreckParkSeconds;
     if (parked) camera.setMode('orbit', car);
@@ -647,8 +648,8 @@ async function boot(): Promise<void> {
     const tuneKey = controls.consume('KeyQ'), skipKey = controls.consume('KeyE');
     if (!rider && (mode === 'racing' || mode === 'countdown')) { if (tuneKey) tuneRadio(); if (skipKey) skipRadio(); }
     if (controls.consume('KeyT')) {
-      rainTarget = rainTarget > 0.5 ? 0 : 1;
-      hud.toast(rainTarget > 0.5 ? 'Rain' : 'Clearing up', 'good');
+      rainTarget = openWorld ? (rainTarget === null ? 1 : rainTarget === 1 ? 0 : null) : (rainTarget === 1 ? 0 : 1);
+      hud.toast(rainTarget === null ? 'Changing weather' : rainTarget === 1 ? 'Rain' : 'Clearing up', 'good');
     }
     if (controls.consume('KeyR') && mode === 'racing') {
       if (roam) roam.respawn(car);
@@ -698,7 +699,7 @@ async function boot(): Promise<void> {
     carVisual.damage.update(dt);
     if (traffic && trafficView) trafficView.update(traffic, track, alpha, seconds);
     carVisual.root.updateMatrixWorld(true);
-    rainStrength = damp(rainStrength, rainTarget, 0.6, dt);
+    rainStrength = damp(rainStrength, openWorld?.weather(seconds, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
     const liveRain = clamp(rainStrength * weather.rainScale * venue.rainAmount, 0, 1.15);
     venue.road.wetness.value = lerp(DRY_WETNESS, 1, clamp(liveRain, 0, 1));
@@ -708,7 +709,7 @@ async function boot(): Promise<void> {
     const drawn = stage.drawnSize();
     const shelter = venue.update({
       x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
-      treeDetailMetres: tierAt(governor.level).treeDetailMetres,
+      treeDetailMetres: tierAt(governor.level).treeDetailMetres, townDetailMetres: tierAt(governor.level).townDetailMetres,
     });
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);
@@ -737,6 +738,7 @@ async function boot(): Promise<void> {
     wrongWaySeconds = !roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
 
     roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving);
+    openWorld?.activity.draw(x, z, tierAt(governor.level).treeDetailMetres, seconds, stage.camera);
     hud.update({
       speedKmh: car.speed * METRES_PER_SECOND_TO_KMH,
       gear: car.gear,

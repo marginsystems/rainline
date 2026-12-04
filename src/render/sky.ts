@@ -33,7 +33,8 @@ export const SHADOW = {
 
 export function createShadowLight(scene: THREE.Scene, options: ShadowLightOptions): ShadowLight {
   const direction = new THREE.Vector3(...options.direction).normalize();
-  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
+  const vertical = new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(vertical, direction).normalize();
   const up = new THREE.Vector3().crossVectors(direction, right).normalize();
   const light = new THREE.DirectionalLight(options.colour, options.intensity);
   light.castShadow = true;
@@ -57,6 +58,8 @@ export function createShadowLight(scene: THREE.Scene, options: ShadowLightOption
     direction,
     follow(x, z) {
       focus.set(x, 0, z);
+      right.crossVectors(vertical, direction).normalize();
+      up.crossVectors(direction, right).normalize();
       const across = Math.round(focus.dot(right) / texel) * texel;
       const along = Math.round(focus.dot(up) / texel) * texel;
       snapped.copy(right).multiplyScalar(across).addScaledVector(up, along).addScaledVector(direction, focus.dot(direction));

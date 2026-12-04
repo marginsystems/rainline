@@ -93,7 +93,7 @@ const TOWER_FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform vec3 uWall; uniform vec3 uGlass; uniform vec3 uStreetGlow; uniform float uStreetGlowMetres; uniform float uWallSpread;
 uniform float uLit; uniform float uOfficeBoost; uniform float uOfficeShare; uniform float uDarkFloors; uniform float uGain; uniform float uCrownGain; uniform float uCrownMetres;
-uniform sampler2D uCladding;
+uniform sampler2D uCladding; uniform float uDaylight;
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
 varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -128,6 +128,11 @@ void main(){
   vec3 colour = wall + glass + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
   float crown = (1.0 - smoothstep(uCrownMetres - 0.2, uCrownMetres + 0.2, vBelowTop)) * (1.0 - vRoof);
   colour += vCrown * uCrownGain * crown;
+  if(uDaylight > 0.0) {
+    vec3 dayWall = (vec3(0.126, 0.136, 0.144) + cladding * 0.23) * vFaceLight;
+    vec3 reflectedSky = mix(vec3(0.08, 0.105, 0.132), vec3(0.28, 0.34, 0.37), vRise);
+    colour = mix(colour, mix(dayWall, reflectedSky, pane * detail * (1.0 - vRoof)), uDaylight);
+  }
   gl_FragColor = vec4(colour, 1.0);
   #include <fog_fragment>
 }`;
@@ -213,6 +218,7 @@ export function buildSkyline(plan: SkylinePlan): THREE.Group {
       uGlass: { value: new THREE.Vector3(...SKYLINE.glass) }, uStreetGlow: { value: new THREE.Vector3(...SKYLINE.streetGlow) }, uStreetGlowMetres: { value: SKYLINE.streetGlowMetres },
       uWallSpread: { value: SKYLINE.wallSpread }, uOfficeBoost: { value: SKYLINE.officeFloorBoost }, uOfficeShare: { value: SKYLINE.officeShare },
       uCladding: { value: tiledTexture(surfaceUrl('facade', 'diff'), true, 1, 1) },
+      uDaylight: { value: 0 },
     }]),
     vertexShader: TOWER_VERTEX,
     fragmentShader: TOWER_FRAGMENT,

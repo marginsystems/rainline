@@ -9,17 +9,18 @@ export interface QualityTier {
   readonly shadowMapSize: number;
   readonly vehicleReflectionInterval: number;
   readonly treeDetailMetres: number;
+  readonly townDetailMetres: number;
   readonly exhaustHeat: number;
 }
 
 export const NATIVE_PIXEL_BUDGET = 9_600_000;
 
 export const QUALITY_TIERS: readonly QualityTier[] = [
-  { name: 'Ultra', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.5, shadowMapSize: 2048, vehicleReflectionInterval: 0.46, treeDetailMetres: 112, exhaustHeat: 1 },
-  { name: 'High', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.35, shadowMapSize: 2048, vehicleReflectionInterval: 0.82, treeDetailMetres: 92, exhaustHeat: 0.65 },
-  { name: 'Medium', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: false, bloom: true, reflectionScale: 0.3, shadowMapSize: 1024, vehicleReflectionInterval: 1.36, treeDetailMetres: 70, exhaustHeat: 0 },
-  { name: 'Low', pixelBudget: 2_500_000, maxPixelRatio: 1.5, msaaSamples: 2, ambientOcclusion: false, bloom: true, reflectionScale: 0.25, shadowMapSize: 1024, vehicleReflectionInterval: 0, treeDetailMetres: 42, exhaustHeat: 0 },
-  { name: 'Minimum', pixelBudget: 1_100_000, maxPixelRatio: 1, msaaSamples: 0, ambientOcclusion: false, bloom: true, reflectionScale: 0, shadowMapSize: 0, vehicleReflectionInterval: 0, treeDetailMetres: 0, exhaustHeat: 0 },
+  { name: 'Ultra', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.5, shadowMapSize: 2048, vehicleReflectionInterval: 0.46, treeDetailMetres: 112, townDetailMetres: 190, exhaustHeat: 1 },
+  { name: 'High', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: true, bloom: true, reflectionScale: 0.35, shadowMapSize: 2048, vehicleReflectionInterval: 0.82, treeDetailMetres: 92, townDetailMetres: 165, exhaustHeat: 0.65 },
+  { name: 'Medium', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, ambientOcclusion: false, bloom: true, reflectionScale: 0.3, shadowMapSize: 1024, vehicleReflectionInterval: 1.36, treeDetailMetres: 70, townDetailMetres: 145, exhaustHeat: 0 },
+  { name: 'Low', pixelBudget: 2_500_000, maxPixelRatio: 1.5, msaaSamples: 2, ambientOcclusion: false, bloom: true, reflectionScale: 0.25, shadowMapSize: 1024, vehicleReflectionInterval: 0, treeDetailMetres: 42, townDetailMetres: 110, exhaustHeat: 0 },
+  { name: 'Minimum', pixelBudget: 1_100_000, maxPixelRatio: 1, msaaSamples: 0, ambientOcclusion: false, bloom: true, reflectionScale: 0, shadowMapSize: 0, vehicleReflectionInterval: 0, treeDetailMetres: 0, townDetailMetres: 82, exhaustHeat: 0 },
 ];
 
 export const START_LEVEL = 0;

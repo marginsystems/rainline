@@ -1,6 +1,6 @@
 import { clamp } from '../math.ts';
 import type { Track } from '../track.ts';
-import type { GarageSpec, MoundSpec, RampSpec, WorldMap } from './malibu.ts';
+import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type WorldMap } from './malibu.ts';
 import { buildRoad, indexRoads, nearestRoad, onAnyRoad, roadAsTrack, roadIndexAt, roadSample, type Road, type RoadHit, type RoadIndex } from './roads.ts';
 
 export type BlockKind = 'tower' | 'office' | 'shop' | 'house' | 'warehouse' | 'garage';
@@ -27,6 +27,11 @@ export interface Garage {
   readonly building: Block;
 }
 
+interface OverpassSupport {
+  readonly x: number; readonly z: number; readonly sine: number; readonly cosine: number;
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+}
+
 export type Surface = 'road' | 'sand' | 'grass' | 'water';
 
 export interface World {
@@ -39,6 +44,7 @@ export interface World {
   readonly garages: readonly Garage[];
   readonly ramps: readonly RampSpec[];
   readonly mounds: readonly MoundSpec[];
+  readonly overpassSupports: readonly OverpassSupport[];
   readonly blockCells: ReadonlyMap<number, readonly number[]>;
   readonly beachLine: readonly number[];
   readonly beachFromX: number;
@@ -244,10 +250,24 @@ export function buildWorld(map: WorldMap): World {
     if (touchesRoad(index, block)) continue;
     blocks.push(block);
   }
+  const overpass = map.id === MALIBU.id ? roads.find((road) => road.id === MALIBU_OVERPASS.road) : undefined;
+  const overpassSupports: OverpassSupport[] = [];
+  if (overpass) {
+    const frame = roadSample(overpass, roadIndexAt(overpass, MALIBU_OVERPASS.at));
+    for (const [offset, width, depth] of MALIBU_OVERPASS.supports) {
+      for (const side of [-1, 1]) {
+        const lateral = (overpass.halfWidth + offset) * side;
+        overpassSupports.push({
+          x: frame.x + frame.nx * lateral, z: frame.z + frame.nz * lateral, sine: frame.tx, cosine: frame.tz,
+          bounds: { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: depth / 2 },
+        });
+      }
+    }
+  }
   const beachFromX = map.bounds.minX;
   const beachLine: number[] = [];
   for (let x = beachFromX; x <= map.bounds.maxX; x += WORLD.beachStepMetres) beachLine.push(pchZ(loop, x) + loop.halfWidth + WORLD.sandBeyondRoad);
-  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, garages, ramps: map.ramps, mounds: map.mounds, blockCells: indexBlocks(blocks), beachLine, beachFromX };
+  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, blockCells: indexBlocks(blocks), beachLine, beachFromX };
 }
 
 export function sandStartAt(world: World, x: number): number {
@@ -327,6 +347,11 @@ export function pushOutOfBlocks(world: World, x: number, z: number, radius: numb
   for (const mound of world.mounds) {
     const u = (x - mound.x) / mound.rx, v = (z - mound.z) / mound.rz;
     if (mound.height * Math.sqrt(Math.max(0, 1 - u * u - v * v)) >= bottom) consider(circleOutOfMound(mound, x, z, radius));
+  }
+  if (bottom < MALIBU_OVERPASS.clearance) for (const support of world.overpassSupports) {
+    const dx = x - support.x, dz = z - support.z, { sine, cosine } = support;
+    const hit = circleOutOfBox(support.bounds, dx * cosine - dz * sine, dx * sine + dz * cosine, radius);
+    if (hit) consider({ x: hit.x * cosine + hit.z * sine, z: -hit.x * sine + hit.z * cosine, nx: hit.nx * cosine + hit.nz * sine, nz: -hit.nx * sine + hit.nz * cosine, depth: hit.depth });
   }
   consider(circleInsideBounds(world.map.bounds, x, z, radius));
   return best;

@@ -3,20 +3,24 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { FLAT_TERRAIN } from '../../../sim/body.ts';
 import type { Track } from '../../../sim/track.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
-import { ROADS, roadSample, type Road } from '../../../sim/world/roads.ts';
+import { ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
+import { townBridge, townCrossings, TOWN, type Crossing } from '../../../sim/world/town.ts';
+import { faultyLamp, townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
 import { buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { createNightSky } from '../../render/night-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
-import { buildStreetLamps, type LampSpot } from '../coast/lamps.ts';
+import { buildStreetLamps, type LampSpot, type StreetLamps } from '../coast/lamps.ts';
 import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
 import { seededRandom } from '../random.ts';
 import { createRoadSurface, ROAD } from '../road-material.ts';
-import { buildSkyline, stack, type SkylinePlan } from '../skyline.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { bannerTexture, radialGlowTexture } from '../textures.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
+import { buildTownActivity, type TownActivity } from './town-activity.ts';
+import { buildTownBuildings } from './town-buildings.ts';
+import { buildTownStreets } from './town-streets.ts';
 
 export const OPEN_WORLD_LOOK = {
   rainColour: [0.5, 0.58, 0.75],
@@ -27,8 +31,13 @@ export const OPEN_WORLD_LOOK = {
   lineWidth: 0.16,
   lineInset: 0.35,
   dashMetres: 6,
-  sidewalkMetres: 4,
-  sidewalkLift: 0.008,
+  sidewalkMetres: TOWN.sidewalkWidth,
+  sidewalkLift: TOWN.curbHeight,
+  curbTint: 0xaaa59b,
+  centreYellow: 0xba9f57,
+  crossingGap: 3.1,
+  garageDriveGap: 6,
+  lampFailureStride: 21,
   sidewalkTint: 0x8c8f93,
   grassTint: 0x3c4636,
   grassSize: 5200,
@@ -117,21 +126,56 @@ function roadStrip(road: Road, a: Strip, b: Strip, vScale: number, include: (s: 
 
 const roadTrack = (road: Road): Track => ({ samples: road.samples, length: road.length, spacing: road.spacing, halfWidth: road.halfWidth, kerbWidth: ROADS.kerbWidth, wallOffset: road.halfWidth + OPEN_WORLD_LOOK.sidewalkMetres });
 
-function buildRoads(world: World, stage: Stage): { group: THREE.Group; overlays: THREE.Object3D[]; road: ReturnType<typeof createRoadSurface> } {
+function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]): { group: THREE.Group; overlays: THREE.Object3D[]; road: ReturnType<typeof createRoadSurface> } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
   const surface = createRoadSurface(stage.reflection, look.laneMetres, look.shoulderMetres);
   const asphalt: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [], paint: THREE.BufferGeometry[] = [], walks: THREE.BufferGeometry[] = [];
+  const curbs: THREE.BufferGeometry[] = [], yellow: THREE.BufferGeometry[] = [];
+  const junctions = new Map<string, number>();
+  for (const layout of world.map.roads) {
+    for (const [x, z] of layout.points) {
+      const key = x + ',' + z;
+      junctions.set(key, (junctions.get(key) ?? 0) + 1);
+    }
+  }
   for (const road of world.roads) {
     const hw = road.halfWidth, y = look.roadLift[road.kind];
     const body = roadStrip(road, { lateral: -hw, y, u: -hw / ROAD.tileMetres }, { lateral: hw, y, u: hw / ROAD.tileMetres }, 1 / ROAD.tileMetres);
     (road.kind === 'pier' ? deck : asphalt).push(body);
     if (road.kind === 'pier') continue;
     const line = y + look.lineLift, inner = hw - look.lineInset - look.lineWidth;
-    for (const side of [1, -1]) paint.push(roadStrip(road, { lateral: side * inner, y: line, u: 0 }, { lateral: side * (inner + look.lineWidth), y: line, u: 1 }, 1));
-    paint.push(roadStrip(road, { lateral: -look.lineWidth / 2, y: line, u: 0 }, { lateral: look.lineWidth / 2, y: line, u: 1 }, 1, (s) => Math.floor(s / look.dashMetres) % 3 === 0));
-    if (road.kind === 'street') for (const side of [1, -1]) walks.push(roadStrip(road, { lateral: side * hw, y: look.sidewalkLift, u: 0 }, { lateral: side * (hw + look.sidewalkMetres), y: look.sidewalkLift, u: 1 }, 1 / 3));
+    const nearby = crossings.filter((crossing) => crossing.road === road);
+    const layout = world.map.roads.find((candidate) => candidate.id === road.id);
+    const breaks: (readonly [number, number])[] = (layout?.points ?? []).flatMap(([x, z], index) => {
+      const at = road.controlAt[index];
+      return (junctions.get(x + ',' + z) ?? 0) > 1 && at !== undefined ? [[at, hw + look.sidewalkMetres]] : [];
+    });
+    const crossingCuts = nearby.map((crossing) => [crossing.s, look.crossingGap] as const);
+    const paintGaps = [...breaks, ...crossingCuts];
+    const onSegment = (s: number, gaps: readonly (readonly [number, number])[]): boolean => !gaps.some(([at, span]) => {
+      const difference = Math.abs(at - s);
+      return (road.closed ? Math.min(difference, road.length - difference) : difference) < span;
+    });
+    for (const side of [1, -1]) paint.push(roadStrip(road, { lateral: side * inner, y: line, u: 0 }, { lateral: side * (inner + look.lineWidth), y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps)));
+    if (road.kind === 'highway') {
+      for (const side of [-1, 1]) yellow.push(roadStrip(road, { lateral: side * 0.15, y: line, u: 0 }, { lateral: side * (0.15 + look.lineWidth), y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps)));
+    } else paint.push(roadStrip(road, { lateral: -look.lineWidth / 2, y: line, u: 0 }, { lateral: look.lineWidth / 2, y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps) && Math.floor(s / look.dashMetres) % 3 === 0));
+    if (road.kind !== 'street') continue;
+    const drives = world.garages.flatMap((garage) => {
+      const spec = world.map.garages.find((candidate) => candidate.id === garage.id);
+      return spec?.road === road.id ? [[roadSample(road, roadIndexAt(road, spec.at)).s, look.garageDriveGap] as const] : [];
+    });
+    const curbGaps = [...paintGaps, ...drives];
+    const raised = (s: number): boolean => onSegment(s, curbGaps);
+    for (const side of [1, -1]) {
+      walks.push(roadStrip(road, { lateral: side * hw, y: look.sidewalkLift, u: 0 }, { lateral: side * (hw + look.sidewalkMetres), y: look.sidewalkLift, u: 2 }, 1 / 2.5, raised));
+      walks.push(roadStrip(road, { lateral: side * hw, y: 0.009, u: 0 }, { lateral: side * (hw + look.sidewalkMetres), y: 0.009, u: 2 }, 1 / 2.5, (s) => !raised(s) && onSegment(s, breaks)));
+      const base = { lateral: side * hw, y: y + 0.01, u: 0 }, lip = { lateral: side * hw, y: look.sidewalkLift, u: 0.1 };
+      curbs.push(roadStrip(road, side > 0 ? base : lip, side > 0 ? lip : base, 0.5, raised));
+      curbs.push(roadStrip(road, lip, { ...lip, lateral: side * (hw + TOWN.curbWidth), u: 0.25 }, 0.5, raised));
+    }
   }
   const roads = new THREE.Mesh(mergeGeometries(asphalt), surface.material);
   roads.receiveShadow = true;
@@ -139,12 +183,17 @@ function buildRoads(world: World, stage: Stage): { group: THREE.Group; overlays:
   const lines = new THREE.Mesh(mergeGeometries(paint), new THREE.MeshStandardMaterial({ color: 0xb9bab4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   lines.receiveShadow = true;
   overlays.push(lines);
+  const yellowLines = new THREE.Mesh(mergeGeometries(yellow), new THREE.MeshStandardMaterial({ color: look.centreYellow, roughness: 0.72 }));
+  yellowLines.receiveShadow = true;
+  overlays.push(yellowLines);
   const sidewalks = new THREE.Mesh(mergeGeometries(walks), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.sidewalkTint, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   sidewalks.receiveShadow = true;
   const wood = new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('bark', 'diff'), true, 1, 1), normalMap: tiledTexture(surfaceUrl('bark', 'nor_gl'), false, 1, 1), color: look.pierTint, roughness: 0.9 });
   const pierDeck = new THREE.Mesh(mergeGeometries(deck), wood);
   pierDeck.receiveShadow = true;
-  group.add(roads, lines, sidewalks, pierDeck);
+  const curbFaces = new THREE.Mesh(mergeGeometries(curbs), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.curbTint, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  curbFaces.receiveShadow = true;
+  group.add(roads, lines, yellowLines, sidewalks, curbFaces, pierDeck);
   const pier = world.roads.find((road) => road.kind === 'pier');
   if (pier) {
     const pilings: THREE.BufferGeometry[] = [];
@@ -316,19 +365,6 @@ function buildRails(world: World): { group: THREE.Group; overlays: THREE.Object3
   return { group, overlays: [markers, rails.mesh], lines: rails };
 }
 
-function buildBuildings(world: World): THREE.Group {
-  const random = seededRandom(world.map.seed + 7);
-  const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
-  for (const block of world.blocks) {
-    const width = block.maxX - block.minX, depth = block.maxZ - block.minZ;
-    const x = (block.minX + block.maxX) / 2, z = (block.minZ + block.maxZ) / 2;
-    if (block.kind === 'tower') plan.boxes.push(...stack(random, x, z, 0, block.height, width, depth));
-    else plan.boxes.push({ x, z, base: 0, width, depth, height: block.height, yaw: 0, seed: block.tone, crown: [0, 0, 0] });
-    if (block.kind === 'tower' && block.height > 120) plan.spires.push({ x, z, base: block.height, height: 14 + block.tone * 26 });
-  }
-  return buildSkyline(plan);
-}
-
 function wedge(width: number, length: number, height: number): THREE.BufferGeometry {
   const w = width / 2, l = length / 2;
   const p: readonly (readonly [number, number, number])[] = [[-w, 0, -l], [w, 0, -l], [w, 0, l], [-w, 0, l], [-w, height, l], [w, height, l]];
@@ -456,50 +492,69 @@ function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Objec
   return { group, overlays };
 }
 
-function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
+function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
+  const wiring: { lamps: StreetLamps; fault: number | null }[] = [];
+  let serial = 0;
   for (const road of world.roads) {
     if (road.kind === 'pier') continue;
     const every = road.kind === 'canyon' ? look.canyonLampEveryMetres : look.lampEveryMetres;
-    const spots: LampSpot[] = [];
+    const spots: LampSpot[] = [], faulty: LampSpot[] = [];
     let side = 1;
     for (let s = every / 2; s < road.length - 4; s += every) {
-      spots.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
+      const branch = serial++ % look.lampFailureStride === 0 ? faulty : spots;
+      branch.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
       side = -side;
     }
-    if (spots.length === 0) continue;
-    const lamps = buildStreetLamps(roadTrack(road), spots);
-    group.add(lamps.group);
-    overlays.push(...lamps.overlays);
+    for (const [branch, fault] of [[spots, null], [faulty, serial * 0.83]] as const) {
+      if (branch.length === 0) continue;
+      const lamps = buildStreetLamps(roadTrack(road), branch);
+      group.add(lamps.group);
+      overlays.push(...lamps.overlays);
+      wiring.push({ lamps, fault });
+    }
   }
-  return { group, overlays };
+  return {
+    group, overlays,
+    update(day, seconds) {
+      const night = 1 - day;
+      for (const { lamps, fault } of wiring) lamps.setOutput(fault === null ? night : night * faultyLamp(seconds, fault));
+    },
+  };
 }
 
 export interface OpenWorldVenue {
   readonly venue: Venue;
   readonly world: World;
+  readonly activity: TownActivity;
+  weather(seconds: number, forcedRain: number | null): number;
 }
 
 export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVenue {
   const world = buildWorld(MALIBU);
+  const crossings = townCrossings(world);
   const sky = createNightSky(stage.scene, stage.renderer);
-  const roads = buildRoads(world, stage);
+  const roads = buildRoads(world, stage, crossings);
   const hills = buildHills(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
   const lamps = buildLamps(world);
   const rails = buildRails(world);
+  const buildings = buildTownBuildings(world);
+  const streets = buildTownStreets(crossings, townBridge(world));
+  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object));
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, hills.group, buildBuildings(world), ramps.group, garages.group, lamps.group, rails.group);
+  group.add(buildGround(world), roads.group, hills.group, buildings.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  const atmosphere: TownWeather = townWeather(0);
   const venue: Venue = {
     info,
     track: world.loopTrack,
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...hills.foliage, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays],
+    overlays: [...roads.overlays, ...hills.foliage, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -507,8 +562,22 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
     update(view) {
       hills.update(view.x, view.z, view.treeDetailMetres);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
-      return 0;
+      buildings.update(view.x, view.z, view.townDetailMetres ?? 120, atmosphere.day);
+      return streets.shelter(view.x, view.z);
     },
   };
-  return { venue, world };
+  return {
+    venue, world, activity,
+    weather(seconds, forcedRain) {
+      townWeather(seconds, atmosphere);
+      if (forcedRain !== null) {
+        atmosphere.rain = forcedRain;
+        atmosphere.clouds = forcedRain > 0 ? 0.94 : Math.min(atmosphere.clouds, 0.43);
+      }
+      sky.setTownWeather(atmosphere);
+      streets.update(seconds);
+      lamps.update(atmosphere.day, seconds);
+      return atmosphere.rain;
+    },
+  };
 }

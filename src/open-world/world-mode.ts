@@ -13,6 +13,7 @@ import { createNameTags, type NameTagView } from '../hud/name-tags.ts';
 import { createWorldHud, type GarageChoice, type MapDot } from '../hud/world-hud.ts';
 import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime.ts';
 import { CAR_PAINTS, paintById } from '../world/car-model.ts';
+import type { TownActivity } from '../world/open-world/town-activity.ts';
 import { decodeFleetFlags, loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
 import { PURSUIT_AUDIO, pursuitIntensity } from './pursuit-audio.ts';
 
@@ -35,6 +36,8 @@ export const WORLD_MODE = {
   stateAngles: [3],
   stateDiscrete: [6, 7],
   hitTrafficFrom: 4,
+  pedestrianBumpSound: 0.25,
+  pedestrianBumpShake: 0.075,
   witnessRange: 90,
 } as const;
 
@@ -66,7 +69,7 @@ const STATE_DISCRETE: ReadonlySet<number> = new Set(WORLD_MODE.stateDiscrete);
 
 type Destination = { readonly kind: 'garage'; readonly garage: Garage } | { readonly kind: 'place'; readonly id: string; readonly label: string; readonly x: number; readonly z: number };
 
-export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLElement, hideFromAo: (object: THREE.Object3D) => void, paint: string, hooks: WorldModeHooks): WorldMode {
+export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLElement, hideFromAo: (object: THREE.Object3D) => void, paint: string, hooks: WorldModeHooks, activity: TownActivity): WorldMode {
   const air = createAir();
   const police = createPolice(world);
   const graph = buildGraph(world);
@@ -243,8 +246,14 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         stepFreeCar(car, air, IDLE_INPUT, world, dt, tune);
         return false;
       }
-      const wasAirborne = air.airborne;
+      const wasAirborne = air.airborne, fromX = car.x, fromZ = car.z;
       stepFreeCar(car, air, input, world, dt, tune);
+      const contact = activity.bump(car, fromX, fromZ, air.y);
+      if (contact.pedestrian) {
+        hooks.play('impact', WORLD_MODE.pedestrianBumpSound);
+        hooks.shake(WORLD_MODE.pedestrianBumpShake);
+      }
+      if (contact.impact >= WORLD_MODE.hitTrafficFrom) mode.trafficHit(car, contact.impact);
       if (wasAirborne) pendingAir = air.airSeconds;
       if (!air.airborne && pendingAir > 0) {
         if (pendingAir > WORLD_MODE.bigAirSeconds) {

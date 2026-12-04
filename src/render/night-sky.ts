@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { lerp } from '../../sim/math.ts';
+import type { TownWeather } from '../../sim/world/town-weather.ts';
 import { createShadowLight, type Sky } from './sky.ts';
 
 export const NIGHT = {
@@ -26,6 +28,23 @@ export const NIGHT = {
   exposure: 1.15,
 } as const;
 
+const DAY = {
+  exposure: 0.98,
+  sunColour: 0xffeed8,
+  sunIntensity: 3.1,
+  stormSunIntensity: 0.7,
+  skyColour: 0xc5dbef,
+  skyFill: 1.22,
+  fog: 0x87979c,
+  stormFog: 0x686e78,
+  clearDensity: 0.00128,
+  stormDensity: 0.0028,
+} as const;
+
+export interface NightSky extends Sky {
+  setTownWeather(state: TownWeather): void;
+}
+
 const SKY_VERTEX = `varying vec3 vDirection;
 void main(){
   vDirection = position;
@@ -33,6 +52,7 @@ void main(){
 }`;
 
 const SKY_FRAGMENT = `uniform vec3 uMoon; uniform float uTime; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uDisc; uniform float uHalo;
+uniform vec3 uSun; uniform float uDay; uniform float uClouds; uniform float uTwilight; uniform float uTown;
 varying vec3 vDirection;
 float skyHash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skyHash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -48,24 +68,39 @@ void main(){
   vec3 colour = mix(uZenith, uHorizon, pow(max(low, 0.0), 3.0));
   colour += uGlow * pow(max(low, 0.0), 12.0);
   vec2 drift = dir.xz / max(dir.y + 0.35, 0.05) * 1.6 + vec2(uTime * 0.004, 0.0);
-  float cloud = smoothstep(0.5, 0.85, skyNoise(drift) * 0.6 + skyNoise(drift * 2.3 + 7.0) * 0.4) * smoothstep(-0.02, 0.25, dir.y);
+  float cells = skyNoise(drift) * 0.6 + skyNoise(drift * 2.3 + 7.0) * 0.4;
+  if(uTown > 0.5) cells = mix(cells, skyNoise(drift * 5.7 - 12.0), 0.13);
+  float cloudFloor = mix(0.5, mix(0.67, 0.25, uClouds), uTown);
+  float cloud = smoothstep(cloudFloor, cloudFloor + 0.35, cells) * smoothstep(mix(-0.02, -0.08, uTown), 0.25, dir.y);
+  if(uTown > 0.5) {
+    vec3 skyDay = mix(vec3(0.12, 0.34, 0.63), vec3(0.55, 0.67, 0.76), pow(max(low, 0.0), 2.2));
+    float warmBand = uTwilight * pow(max(low, 0.0), 7.0) * max(0.0, dot(dir.xz, uSun.xz));
+    skyDay += vec3(0.32, 0.126, 0.027) * warmBand;
+    colour = mix(colour, skyDay, uDay);
+    float sunAngle = acos(clamp(dot(dir, uSun), -1.0, 1.0));
+    float sun = (1.0 - smoothstep(0.013, 0.022, sunAngle)) * smoothstep(-0.04, 0.02, uSun.y);
+    colour += vec3(1.0, 0.78, 0.47) * (sun * 4.1 + exp(-sunAngle * 7.0) * 0.39) * uDay * (1.0 - cloud * 0.85);
+  }
   vec3 grid = dir * 220.0;
   vec3 cell = floor(grid);
   float seed = skyHash3(cell);
-  float star = step(0.988, seed) * smoothstep(0.4, 0.0, length(fract(grid) - 0.5));
+  float star = step(0.988, seed) * (1.0 - smoothstep(0.0, 0.4, length(fract(grid) - 0.5)));
   float twinkle = 0.75 + 0.25 * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
-  colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - cloud) * smoothstep(0.03, 0.22, dir.y);
+  colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - uDay) * (1.0 - cloud) * smoothstep(0.03, 0.22, dir.y);
   float angle = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
+  float moonVisible = mix(1.0, smoothstep(-0.06, 0.05, uMoon.y), uTown) * (1.0 - uDay);
   float halo = exp(-angle * 9.0);
-  colour += vec3(0.75, 0.82, 1.0) * halo * uHalo * (1.0 - cloud * 0.5);
-  colour += vec3(0.1, 0.11, 0.16) * cloud * (0.5 + 1.5 * exp(-angle * 3.0));
-  float disc = smoothstep(0.034, 0.03, angle);
+  colour += vec3(0.75, 0.82, 1.0) * halo * uHalo * moonVisible * (1.0 - cloud * 0.5);
+  vec3 silverCloud = vec3(0.66, 0.7, 0.74) * mix(1.0, 0.42, uClouds);
+  colour = mix(colour, silverCloud, cloud * uDay * 0.91);
+  colour += vec3(0.1, 0.11, 0.16) * cloud * (0.5 + 1.5 * exp(-angle * 3.0)) * (1.0 - uDay);
+  float disc = 1.0 - smoothstep(0.03, 0.034, angle);
   float craters = 0.8 + 0.2 * skyNoise(dir.xy * 70.0 + dir.z * 31.0);
-  colour += uDisc * disc * craters * (1.0 - cloud * 0.7);
+  colour += uDisc * disc * craters * moonVisible * (1.0 - cloud * 0.7);
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
-export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Sky {
+export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer): NightSky {
   const direction = new THREE.Vector3(...NIGHT.moonDirection).normalize();
   const uniforms = {
     uMoon: { value: direction.clone() },
@@ -75,6 +110,11 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     uGlow: { value: new THREE.Vector3(...NIGHT.cityGlow) },
     uDisc: { value: new THREE.Vector3(...NIGHT.moonDisc) },
     uHalo: { value: NIGHT.moonHalo },
+    uSun: { value: new THREE.Vector3(0, -1, 0) },
+    uDay: { value: 0 },
+    uClouds: { value: 0 },
+    uTwilight: { value: 0 },
+    uTown: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false, fog: false });
   const geometry = new THREE.SphereGeometry(1, 48, 24);
@@ -101,14 +141,37 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     pmrem.dispose();
   });
   scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
+  const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
+  scene.fog = fog;
 
   const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
-  scene.add(new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill));
+  const fill = new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill);
+  scene.add(fill);
+  const moonColour = new THREE.Color(NIGHT.moonColour), sunColour = new THREE.Color(DAY.sunColour);
+  const dayFog = new THREE.Color(DAY.fog), nightFog = new THREE.Color(NIGHT.fogColour), stormFog = new THREE.Color(DAY.stormFog);
+  const dayFill = new THREE.Color(DAY.skyColour), nightFill = new THREE.Color(NIGHT.skyFillColour);
+  let exposure: number = NIGHT.exposure;
 
   return {
     dome,
-    exposure: NIGHT.exposure,
+    get exposure() { return exposure; },
+    setTownWeather(state) {
+      uniforms.uTown.value = 1;
+      uniforms.uSun.value.set(-Math.cos(state.angle), Math.sin(state.angle) * 0.82, -0.37).normalize();
+      uniforms.uMoon.value.copy(uniforms.uSun.value).negate();
+      uniforms.uDay.value = state.day;
+      uniforms.uClouds.value = state.clouds;
+      uniforms.uTwilight.value = state.dusk;
+      const sun = uniforms.uSun.value, blend = state.day * 2 - 1;
+      moon.direction.set(sun.x * blend, Math.max(Math.abs(sun.y), 0.2), sun.z * blend - (1 - Math.abs(blend)) * 0.5).normalize();
+      moon.light.intensity = lerp(NIGHT.moonIntensity * (1 - state.clouds * 0.5), lerp(DAY.sunIntensity, DAY.stormSunIntensity, state.clouds * state.clouds), state.day);
+      moon.light.color.copy(moonColour).lerp(sunColour, state.day);
+      fill.intensity = lerp(NIGHT.skyFill, DAY.skyFill, state.day);
+      fill.color.copy(nightFill).lerp(dayFill, state.day);
+      fog.color.copy(nightFog).lerp(dayFog, state.day).lerp(stormFog, state.rain * state.day);
+      fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * (DAY.stormDensity - DAY.clearDensity);
+      exposure = lerp(NIGHT.exposure, DAY.exposure, state.day);
+    },
     follow: moon.follow,
     update(camera, seconds) {
       dome.position.setFromMatrixPosition(camera.matrixWorld);
