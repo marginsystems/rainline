@@ -266,11 +266,13 @@ async function boot(): Promise<void> {
     return createTraffic(car.distance, Math.random, count, { twoWay: true, lanes: info.id === 'city' ? TRAFFIC.cityLanes : TRAFFIC.lanes });
   };
   let traffic = freshTraffic();
+  let lapKicksFrom = 0;
   hud.onTraffic((density) => {
     traffic = freshTraffic(density);
+    lapKicksFrom = 0;
+    if (info.traffic === 'none') return;
     hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good');
   });
-  let lapKicksFrom = 0;
   let bumpRest = 0;
   let captureKickDue = 0;
 
