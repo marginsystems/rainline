@@ -256,11 +256,16 @@ test('a full-length car collides at its front bumper and side-scraping a bus pus
 
   const bus = createVehicle('bus', 50, -1.85, 18, 1);
   const busTraffic = road(bus);
-  const rammer: Rammer = { distance: 50, lateral: -3.9, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: -1, vz: 20 };
+  const rammer: Rammer = { distance: 50, lateral: -3.9, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: 1, vz: 20 };
   const scrape = ramTraffic(busTraffic, rammer, false);
   assert.ok(scrape && scrape.scraping && scrape.pushX < -0.1, `expected solid side separation, got ${JSON.stringify(scrape)}`);
   assert.ok(Math.abs((rammer.lateral + scrape.pushX) - bus.lateral) >= TRAFFIC.rammer.car.halfWidth + bus.body.half.x - 1e-6);
   assert.equal(bus.flying, false);
+
+  const departingBus = createVehicle('bus', 50, -1.85, 18, 1);
+  const departing = ramTraffic(road(departingBus), { distance: 50, lateral: -3.9, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: -1, vz: 20 }, false);
+  assert.ok(departing && !departing.scraping && departing.impact === 0 && departing.pushX < -0.1);
+  assert.equal(departingBus.latVel, 0);
 });
 
 test('traffic brakes smoothly when approaching a sharp bend', () => {
