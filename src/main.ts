@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, stepCar, type CarInput } from '../sim/car.ts';
-import { createCrowd, kickCrowd, resetCrowd, stepCrowd, type Bonk, type Crowd } from '../sim/crowd.ts';
 import { DRAFT, measureDraft } from '../sim/drafting.ts';
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
@@ -15,7 +14,6 @@ import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, MEME_AIRHORNS, MEME_BOINGS, MEME_CRASHES, MEME_FANFARES, MEME_HORNS, MEME_KICKS, MEME_OUCHES, MEME_VOCALS, MEME_WHISTLES, MEME_WHOOSHES, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
 import { CAPTURE, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
-import { ComicPops } from './fx/comic-pops.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createRain } from './fx/rain.ts';
@@ -29,6 +27,7 @@ import { createTouchControls } from './hud/touch-controls.ts';
 import { createQualityGovernor, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
 import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import { createStage } from './render/stage.ts';
+import { VehicleProbe } from './render/vehicle-probe.ts';
 import { createArcadeScores, readArcade } from './portal/arcade.ts';
 import { NO_PORTAL, type PortalSdk } from './portal/portal.ts';
 import { startPortal } from './portal/start-portal.ts';
@@ -40,7 +39,6 @@ import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
 import { loadRider, type Rider } from './world/rider.ts';
-import { loadRoadsideCast, type RoadsideCast } from './world/roadside-cast.ts';
 import { loadTrafficView, type TrafficView } from './world/traffic-view.ts';
 import { chooseVenue, VENUE_STORAGE_KEY, venueAddress, venueInfo, VENUES } from './world/venue.ts';
 
@@ -57,14 +55,7 @@ const TRAFFIC_SPRAY_PER_SECOND = 28;
 const MEME = {
   cheers: ['YEET', 'BONK', 'SEE YA', 'GET DAMMED', 'TIMBER', 'BEAVER KICK'],
   names: { car: 'car', van: 'van', truck: 'truck', bus: 'BUS' },
-  bystander: 'BYSTANDER',
-  bonks: { kick: ['BONK', 'YEET', 'SEE YA', 'BEAVER KICK'], wreck: ['COLLATERAL'], ridden: ['STRIKE', 'BOWLED'] },
   bumpCooldownSeconds: 0.7,
-  confetti: [[3.4, 0.5, 1.6], [3.2, 2.6, 0.3], [0.3, 2.4, 3.4], [0.6, 3.2, 0.7], [3.4, 1.3, 0.2], [2.2, 1, 3.4]],
-  confettiPieces: 46,
-  confettiCapacity: 600,
-  saturation: 1.2,
-  popHeight: 3.4,
   vocalChance: 0.45,
   airhornFromCombo: 3,
   fanfareFromCombo: 5,
@@ -132,45 +123,36 @@ async function boot(): Promise<void> {
   let rider: Rider | null = null;
   let carVisual: CarVisual;
   let trafficView: TrafficView | null = null;
-  let cast: RoadsideCast | null = null;
   try {
     rider = info.id === 'beaver' ? await loadRider() : null;
-    carVisual = rider ?? await loadCar(initialPaint);
+    carVisual = rider ?? await loadCar(initialPaint, info.id !== 'city');
   } catch (error) {
     console.error(error);
     hud.toast('Could not load the models. Reload to try again.', 'bad');
     return;
   }
-  const trafficLoading = info.traffic === 'none' ? null : loadTrafficView().catch((error: unknown) => {
+  const trafficLoading = info.traffic === 'none' ? null : loadTrafficView(info.id !== 'city').catch((error: unknown) => {
     console.error(error);
     hud.toast('Could not load the traffic. Reload to try again.', 'bad');
     return null;
   });
-  const pops = rider ? new ComicPops() : null;
   void trafficLoading?.then((view) => {
     if (!view) return;
     stage.scene.add(view.group);
     for (const object of [...view.glass, ...view.overlays]) stage.hideFromAo(object);
     trafficView = view;
   });
-  if (pops) {
-    stage.scene.add(pops.object);
-    stage.hideFromAo(pops.object);
-    pops.object.traverse((child) => child.layers.set(UNREFLECTED_LAYER));
-    stage.setSaturation(MEME.saturation);
-  }
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
   const rain = createRain(venue.rainColour);
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), additive: false, gravity: -0.9, drag: 1.2 });
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
-  const confetti = new Particles({ capacity: MEME.confettiCapacity, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
   const skids = new SkidMarks(carVisual.wheels.length);
   const debris = new Debris();
-  for (const object of [rain.object, smoke.object, sparks.object, confetti.object, skids.object]) object.layers.set(UNREFLECTED_LAYER);
+  for (const object of [rain.object, smoke.object, sparks.object, skids.object]) object.layers.set(UNREFLECTED_LAYER);
   sparks.object.layers.enable(0);
-  confetti.object.layers.enable(0);
-  stage.scene.add(venue.group, carVisual.root, debris.object, rain.object, skids.object, smoke.object, sparks.object, confetti.object);
-  for (const overlay of [...venue.overlays, ...carVisual.overlays, skids.object, smoke.object, sparks.object, confetti.object]) stage.hideFromAo(overlay);
+  stage.scene.add(venue.group, carVisual.root, debris.object, rain.object, skids.object, smoke.object, sparks.object);
+  const vehicleProbe = carVisual.setReflectionProbe ? new VehicleProbe(stage.renderer, stage.scene, venue.group, sky.dome) : null;
+  for (const overlay of [...venue.overlays, ...carVisual.overlays, skids.object, smoke.object, sparks.object]) stage.hideFromAo(overlay);
 
   const camera = new ChaseCamera();
   camera.confine = (position) => {
@@ -184,25 +166,12 @@ async function boot(): Promise<void> {
   };
   const governor = createQualityGovernor();
   const point = new THREE.Vector3();
-  let castRequested = false;
-  let crowd: Crowd | null = null;
-
-  function requestCast(): void {
-    castRequested = true;
-    void loadRoadsideCast().then((loaded) => {
-      cast = loaded;
-      crowd = createCrowd(loaded.paces, track.wallOffset, car.distance, Math.random);
-      stage.scene.add(loaded.group);
-      loaded.group.visible = tierAt(governor.level).roadsideCast;
-    }).catch((error: unknown) => console.error(error));
-  }
 
   function applyQuality(): void {
     const tier = tierAt(governor.level);
     stage.applyTier(tier);
     sky.setShadowMapSize(tier.shadowMapSize);
-    if (rider && tier.roadsideCast && !castRequested) requestCast();
-    if (cast) cast.group.visible = tier.roadsideCast;
+    vehicleProbe?.setInterval(tier.vehicleReflectionInterval);
   }
   const chooseQuality = (choice: QualityChoice): void => { setManualLevel(governor, choice === 'auto' ? null : choice); applyQuality(); };
   chooseQuality(hud.quality);
@@ -287,7 +256,6 @@ async function boot(): Promise<void> {
     drift = createDriftScore();
     traffic = freshTraffic();
     lapKicksFrom = 0;
-    if (crowd) resetCrowd(crowd, car.distance, Math.random);
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     accumulator = 0;
     mend();
@@ -365,8 +333,7 @@ async function boot(): Promise<void> {
     const vehicle = launch.vehicle;
     const sample = sampleAt(track, Math.round(vehicle.distance / track.spacing));
     const hitX = sample.x + sample.nx * vehicle.lateral, hitZ = sample.z + sample.nz * vehicle.lateral;
-    for (let i = 0; i < MEME.confettiPieces; i++) burst(confetti, hitX, 1.2, hitZ, 1, 12, anyOf(MEME.confetti) ?? MEME.confetti[0]);
-    pops?.show(hitX, MEME.popHeight, hitZ);
+    burst(sparks, hitX, FX.impactContactHeight, hitZ, 9, 4, [2.9, 1.47, 0.54]);
     const heavy = vehicle.kind === 'bus' || vehicle.kind === 'truck';
     audio.play(heavy ? 'impact-heavy' : 'impact', MIX.impact, 0.9 + Math.random() * 0.3);
     audio.play(anyOf(MEME_KICKS) ?? 'meme-kick-1', 0.9, 0.9 + Math.random() * 0.25);
@@ -382,34 +349,11 @@ async function boot(): Promise<void> {
     hud.toast(`${word}  ${MEME.names[vehicle.kind]}  +${launch.points.toLocaleString('en-US')}${launch.combo > 1 ? `  ×${launch.combo}` : ''}`, launch.combo > 2 || heavy ? 'best' : 'good');
   }
 
-  function cheerBonk(bonk: Bonk): void {
-    drift.total += bonk.points;
-    const body = bonk.walker.body;
-    const sample = sampleAt(track, Math.round(body.position.z / track.spacing));
-    const hitX = sample.x + sample.nx * body.position.x, hitZ = sample.z + sample.nz * body.position.x;
-    for (let i = 0; i < MEME.confettiPieces / 2; i++) burst(confetti, hitX, body.position.y, hitZ, 1, 10, anyOf(MEME.confetti) ?? MEME.confetti[0]);
-    pops?.show(hitX, MEME.popHeight, hitZ);
-    audio.play(anyOf(MEME_KICKS) ?? 'meme-kick-1', 0.9, 1 + Math.random() * 0.3);
-    audio.play(anyOf(MEME_BOINGS) ?? 'meme-boing-1', 0.6);
-    if (Math.random() < MEME.vocalChance) audio.play(anyOf(MEME_VOCALS) ?? 'meme-vocal-1', 0.7);
-    if (bonk.combo === MEME.airhornFromCombo) audio.play(anyOf(MEME_AIRHORNS) ?? 'meme-airhorn', 0.7);
-    if (bonk.combo === MEME.fanfareFromCombo) audio.play(anyOf(MEME_FANFARES) ?? 'meme-fanfare', 0.8);
-    camera.shake(0.2);
-    hud.driftBanked();
-    const word = anyOf(MEME.bonks[bonk.cause]) ?? 'BONK';
-    hud.toast(`${word}  ${MEME.bystander}  +${bonk.points.toLocaleString('en-US')}${bonk.combo > 1 ? `  ×${bonk.combo}` : ''}`, bonk.combo > 2 ? 'best' : 'good');
-  }
-
-  const crowdInPlay = (): Crowd | null => (cast?.group.visible ? crowd : null);
-
   function kick(side: 1 | -1): void {
     if (!rider || !traffic) return;
     rider.kick(side);
     const launch = kickTraffic(traffic, car.distance, car.lateral, side);
-    const people = launch ? null : crowdInPlay();
-    const bonk = people ? kickCrowd(people, traffic, car, side) : null;
     if (launch) cheer(launch);
-    else if (bonk) cheerBonk(bonk);
     else {
       audio.play(anyOf(MEME_WHOOSHES) ?? 'meme-whoosh', 0.6, 0.9 + Math.random() * 0.3);
       audio.play('tyre-chirp', 0.12, MEME.whiffPitch);
@@ -443,8 +387,6 @@ async function boot(): Promise<void> {
       }
       return;
     }
-    const people = crowdInPlay();
-    if (people) for (const bonk of stepCrowd(people, traffic, car, STEP, Math.random, venue.terrain)) cheerBonk(bonk);
     ram(true);
     bumpRest = Math.max(0, bumpRest - STEP);
     if (!bumpRider(traffic, car) || bumpRest > 0) return;
@@ -703,14 +645,11 @@ async function boot(): Promise<void> {
     carVisual.update(car, driving, wallAhead, dt);
     carVisual.damage.update(dt);
     if (traffic && trafficView) trafficView.update(traffic, track, alpha, seconds);
-    if (cast?.group.visible && crowd) cast.update(track, crowd, alpha, dt);
     carVisual.root.updateMatrixWorld(true);
     emit(dt, driving);
     smoke.update(dt);
     sparks.update(dt);
-    confetti.update(dt);
     debris.update(dt);
-    pops?.update(dt, stage.camera.position);
 
     rainStrength = damp(rainStrength, rainTarget, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
@@ -721,6 +660,8 @@ async function boot(): Promise<void> {
     sky.follow(x, z);
     const drawn = stage.drawnSize();
     const shelter = venue.update({ x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height });
+    carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
+    trafficView?.setEnvironmentLight?.(stage.scene.environmentIntensity);
     stage.setExposure(sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));
     stage.setLensDrops(clamp(liveRain, 0, 1) * (1 - shelter));
     const looking = controls.look();
@@ -730,6 +671,7 @@ async function boot(): Promise<void> {
     camera.update(stage.camera, car, x, z, yaw, dt);
     stage.camera.updateMatrixWorld();
     sky.update(stage.camera, seconds);
+    if (vehicleProbe) carVisual.setReflectionProbe?.(vehicleProbe.update(x, z, seconds, stage.reflection.strength));
     rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), FX.aberration + rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0));

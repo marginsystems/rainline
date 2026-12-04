@@ -15,7 +15,7 @@ export const GROUND = {
 
 export function coastTerrain(track: Track): Terrain {
   const wall = track.wallOffset;
-  const guardrail: Barrier = { at: wall, top: HIGHWAY.railLow + 4 * HIGHWAY.railRise, depth: GROUND.railDepth };
+  const guardrail: Barrier = { at: wall, top: HIGHWAY.railLow + HIGHWAY.railHeight, depth: GROUND.railDepth };
   const tunnelWall: Barrier = { at: wall - GROUND.tunnelKerbInset + TUNNEL.wallBeyondKerb, top: TUNNEL.ceiling, depth: GROUND.tunnelRockDepth };
   const bridgeRail: Barrier = { at: BRIDGE.railAt, top: BRIDGE.kerbHeight + Math.max(...BRIDGE.railHeights), depth: GROUND.bridgeRailDepth };
   const sectionAt = (along: number): ReturnType<typeof sectionOf> => sectionOf(sampleAt(track, mod(Math.round(along / track.spacing), track.samples.length)));

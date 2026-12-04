@@ -262,7 +262,7 @@ def strip(surface: Surface, name: str, mats: Materials, pts: list[Vec3] | list[V
     return object_from(bm, name, mats, recalc=False)
 
 
-def prism(frame: Frame, name: str, mats: Materials, outline: list[Point], h0: float, h1: float, side: int, top: int, inset: float = 0.0, uv_scale: float = 0.0) -> bpy.types.Object:
+def prism(frame: Frame, name: str, mats: Materials, outline: list[Point], h0: float, h1: float, side: int, top: int, inset: float = 0.0, uv_scale: float | Point = 0.0) -> bpy.types.Object:
     bm = bmesh.new()
     layer = bm.loops.layers.uv.new("UVMap")
     low = [bm.verts.new(frame.pt(a, b, h0)) for a, b in outline]
@@ -277,16 +277,17 @@ def prism(frame: Frame, name: str, mats: Materials, outline: list[Point], h0: fl
             bm.faces.new((ring_a[i], ring_a[k], ring_b[k], ring_b[i])).material_index = side
     centre = bm.verts.new(frame.pt(0.0, 0.0, h1))
     back = bm.verts.new(frame.pt(0.0, 0.0, h0))
+    uv_x, uv_y = uv_scale if isinstance(uv_scale, tuple) else (uv_scale, uv_scale)
     for i in range(n):
         k = (i + 1) % n
         face = bm.faces.new((centre, high[i], high[k]))
         face.material_index = top
         face.normal_flip()
         bm.faces.new((back, low[i], low[k])).material_index = side
-        if uv_scale > 0.0:
+        if uv_x > 0.0 and uv_y > 0.0:
             for loop in face.loops:
                 p = outline[high.index(loop.vert)] if loop.vert is not centre else (0.0, 0.0)
-                loop[layer].uv = (0.5 + p[0] / (2.0 * uv_scale), 0.5 + p[1] / (2.0 * uv_scale))
+                loop[layer].uv = (0.5 + p[0] / (2.0 * uv_x), 0.5 + p[1] / (2.0 * uv_y))
     obj = object_from(bm, name, mats)
     smooth_by_angle(obj)
     return obj

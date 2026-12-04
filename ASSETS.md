@@ -6,7 +6,7 @@ Shipped files are CC0 (public domain), CC BY 4.0 with the credit below, or made 
 
 ## Private assets
 
-The game hosted at https://rainline.openwebarcade.com also plays sounds licensed from Splice and shows a roadside cast of Adobe Mixamo characters in Beaver Run. Those licences allow them inside a finished game but not as files anyone can download, so they live in a private repository (`marginsystems/rainline-assets`) and are never committed here. The game loads them from the git-ignored `public/local/` folder when it is present; see the README.
+The game hosted at https://rainline.openwebarcade.com plays sounds licensed from Splice. The private `marginsystems/rainline-assets` repository holds the original sounds. The game loads them from the git-ignored `public/local/` folder when it is present. See the README for setup.
 
 ## Licences
 
@@ -42,6 +42,7 @@ The traffic cars are fictional makes. The game uses no real car brand, logo or l
 | File | Source | Changes | Licence |
 |---|---|---|---|
 | `public/hdr/dusk_1k.hdr` | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky), Poly Haven | 1k | CC0 1.0 |
+| `public/hdr/autumn_road_1k.hdr` | [Autumn Road](https://polyhaven.com/a/autumn_road), Sergej Majboroda via Poly Haven | 1k vehicle environment fallback | CC0 1.0 |
 | `public/hdr/city_night_1k.hdr` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night), Poly Haven | 1k | CC0 1.0 |
 | `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
@@ -56,6 +57,9 @@ The traffic cars are fictional makes. The game uses no real car brand, logo or l
 | `public/textures/gravel_diff.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/gravel_nor_gl.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/gravel_rough.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/guardrail_diff.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k color map | CC0 1.0 |
+| `public/textures/guardrail_nor_gl.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k OpenGL normal map | CC0 1.0 |
+| `public/textures/guardrail_rough.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k roughness map | CC0 1.0 |
 | `public/textures/rock_diff.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/rock_nor_gl.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/rock_rough.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |

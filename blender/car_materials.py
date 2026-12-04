@@ -6,7 +6,7 @@ import bpy
 
 BRUSHED = (0.86, 0.88, 0.92)
 PAINT_DEFAULT = (0.48, 0.53, 0.6)
-CALIPER_RED = (0.72, 0.03, 0.02)
+CALIPER_RED = (0.42, 0.025, 0.018)
 GUNMETAL_ALLOY = (0.34, 0.36, 0.4)
 AMBER = (0.95, 0.32, 0.02)
 REVERSE_WHITE = (0.78, 0.82, 0.86)
@@ -33,7 +33,9 @@ class Mats:
     paint: bpy.types.Material
     glass: bpy.types.Material
     trim: bpy.types.Material
+    panel_gap: bpy.types.Material
     tyre: bpy.types.Material
+    rotor: bpy.types.Material
     rim: bpy.types.Material
     disc: bpy.types.Material
     caliper: bpy.types.Material
@@ -49,16 +51,18 @@ class Mats:
     marker: bpy.types.Material
 
 
-def textured(name: str, path: Path, metallic: float, roughness: float, alpha: bool = False) -> bpy.types.Material:
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    bsdf.inputs["Metallic"].default_value = metallic
-    bsdf.inputs["Roughness"].default_value = roughness
+def image_node(mat: bpy.types.Material, path: Path) -> bpy.types.ShaderNodeTexImage:
     node = mat.node_tree.nodes.new("ShaderNodeTexImage")
     node.image = bpy.data.images.load(str(path))
     node.image.alpha_mode = "STRAIGHT"
     node.extension = "EXTEND"
+    return node
+
+
+def textured(name: str, path: Path, metallic: float, roughness: float, alpha: bool = False) -> bpy.types.Material:
+    mat = material(name, (1.0, 1.0, 1.0), metallic, roughness)
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    node = image_node(mat, path)
     mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
     if alpha:
         mat.node_tree.links.new(node.outputs["Alpha"], bsdf.inputs["Alpha"])
@@ -66,17 +70,48 @@ def textured(name: str, path: Path, metallic: float, roughness: float, alpha: bo
     return mat
 
 
+def taillight_lens(path: Path) -> bpy.types.Material:
+    mat = material("Taillight", (0.14, 0.006, 0.003), 0.0, 0.24, emission=1.15, coat=0.6, coat_roughness=0.16)
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    mat.node_tree.links.new(image_node(mat, path).outputs["Color"], bsdf.inputs["Emission Color"])
+    return mat
+
+
+def headlight_lens(path: Path) -> bpy.types.Material:
+    mat = textured("Headlight", path, 0.12, 0.23)
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    texture = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE")
+    bsdf.inputs["Emission Strength"].default_value = 2.1
+    mat.node_tree.links.new(texture.outputs["Color"], bsdf.inputs["Emission Color"])
+    return mat
+
+
+def mapped_surface(name: str, colour_path: Path, normal_path: Path, metallic: float, roughness: float, detail_strength: float) -> bpy.types.Material:
+    mat = textured(name, colour_path, metallic, roughness)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    image = image_node(mat, normal_path)
+    image.image.colorspace_settings.name = "Non-Color"
+    normal = nodes.new("ShaderNodeNormalMap")
+    normal.inputs["Strength"].default_value = detail_strength
+    links.new(image.outputs["Color"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
 def make_materials(files: dict[str, Path]) -> Mats:
     return Mats(
         paint=material("Paint", PAINT_DEFAULT, 0.45, 0.24, coat=1.0, coat_roughness=0.14),
-        glass=material("Glass", (0.012, 0.016, 0.024), 0.16, 0.07, coat=1.0, coat_roughness=0.05),
+        glass=material("Glass", (0.003, 0.005, 0.008), 0.0, 0.15, coat=0.78, coat_roughness=0.14),
         trim=material("Trim", (0.018, 0.019, 0.022), 0.08, 0.48),
-        tyre=material("Tyre", (0.018, 0.018, 0.02), 0.02, 0.88),
+        panel_gap=material("PanelGap", (0.13, 0.145, 0.17), 0.12, 0.38),
+        tyre=mapped_surface("Tyre", files["tyre_rubber"], files["tyre_normal"], 0.02, 0.84, 0.8),
+        rotor=mapped_surface("BrakeRotor", files["rotor_steel"], files["rotor_normal"], 0.78, 0.38, 0.65),
         rim=material("Rim", GUNMETAL_ALLOY, 0.92, 0.24),
         disc=material("Disc", (0.28, 0.27, 0.26), 0.85, 0.44),
         caliper=material("Caliper", CALIPER_RED, 0.25, 0.34),
-        headlight=material("Headlight", (1.0, 0.96, 0.88), 0.0, 0.16, emission=7.0),
-        taillight=material("Taillight", (0.42, 0.005, 0.002), 0.0, 0.2, emission=3.5),
+        headlight=headlight_lens(files["head_lens"]),
+        taillight=taillight_lens(files["tail_lens"]),
         reverse_light=material("ReverseLight", REVERSE_WHITE, 0.1, 0.2),
         chrome=material("Chrome", (0.86, 0.88, 0.92), 1.0, 0.22),
         emblem=textured("Emblem", files["emblem"], 0.35, 0.22),

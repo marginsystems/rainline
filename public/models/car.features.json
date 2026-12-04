@@ -1,7 +1,7 @@
 [
   {
     "name": "wheelSpoke",
-    "minWidthMetres": 0.032
+    "minWidthMetres": 0.034
   },
   {
     "name": "wheelSpokeDepth",
@@ -9,7 +9,7 @@
   },
   {
     "name": "wheelSpokeGap",
-    "minWidthMetres": 0.02484
+    "minWidthMetres": 0.01874
   },
   {
     "name": "accentRimLip",
@@ -20,6 +20,10 @@
     "minWidthMetres": 0.096
   },
   {
+    "name": "wheelLug",
+    "minWidthMetres": 0.018
+  },
+  {
     "name": "brakeDisc",
     "minWidthMetres": 0.018
   },
@@ -28,8 +32,16 @@
     "minWidthMetres": 0.072
   },
   {
+    "name": "rimValve",
+    "minWidthMetres": 0.018
+  },
+  {
     "name": "tyreSidewall",
     "minWidthMetres": 0.014
+  },
+  {
+    "name": "tyreGroove",
+    "minWidthMetres": 0.012
   },
   {
     "name": "accentBelt",
@@ -49,7 +61,23 @@
   },
   {
     "name": "doorHandle",
-    "minWidthMetres": 0.03
+    "minWidthMetres": 0.023
+  },
+  {
+    "name": "doorLock",
+    "minWidthMetres": 0.027
+  },
+  {
+    "name": "hoodLouvre",
+    "minWidthMetres": 0.013
+  },
+  {
+    "name": "coolerFin",
+    "minWidthMetres": 0.014
+  },
+  {
+    "name": "grilleRib",
+    "minWidthMetres": 0.014
   },
   {
     "name": "exhaustWall",
@@ -77,11 +105,7 @@
   },
   {
     "name": "wingStrut",
-    "minWidthMetres": 0.026
-  },
-  {
-    "name": "wingEndplate",
-    "minWidthMetres": 0.016
+    "minWidthMetres": 0.062
   },
   {
     "name": "popupLampBezel",
@@ -124,8 +148,12 @@
     "minWidthMetres": 0.014
   },
   {
+    "name": "wiperPivot",
+    "minWidthMetres": 0.039
+  },
+  {
     "name": "mirrorStalk",
-    "minWidthMetres": 0.035
+    "minWidthMetres": 0.045
   },
   {
     "name": "windscreenFrame",
@@ -134,6 +162,10 @@
   {
     "name": "hatchFrame",
     "minWidthMetres": 0.035
+  },
+  {
+    "name": "sideWindowSeal",
+    "minWidthMetres": 0.027
   },
   {
     "name": "bPillar",

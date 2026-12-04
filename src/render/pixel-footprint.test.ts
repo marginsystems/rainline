@@ -17,8 +17,8 @@ test('the chase view the footprint assumes covers what the camera really does', 
   assert.ok(smallestCleanFeatureMetres() < 0.012, `one pixel on the car is ${(smallestCleanFeatureMetres() * 1000).toFixed(1)} mm`);
 });
 
-test('road paint and the neon strips stay at least a pixel wide well down the road', () => {
+test('road paint and wall reflectors cover at least a pixel down the road', () => {
   const at = (metres: number): number => metresPerPixel(metres, CHASE.fov, NATIVE_HEIGHT_PIXELS);
-  assert.ok(TRACK_LOOK.neonHigh - TRACK_LOOK.neonLow >= at(300));
+  assert.ok(TRACK_LOOK.reflectorFaceSize[1] >= at(100));
   assert.ok(TRACK_LOOK.lineWidth >= at(200));
 });

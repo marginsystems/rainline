@@ -4,18 +4,19 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-from car_shape import ARCH_CLEARANCE, ARCH_INNER_FRONT, ARCH_INNER_REAR, ARCH_RADIUS, ARCH_SIDES, CAP_COLUMNS, CAP_CREASE, FLARE_OUT, FRONT_AXLE, FRONT_CAP, FRONT_LEAN, LENGTH_CREASES, NOSE, REAR_AXLE, REAR_CAP, REAR_LEAN, RING_CREASES, SEGMENT_MATERIALS, STATIONS, TAIL, WHEEL_RADIUS, WIDTH, at, lin, section
+from car_shape import ARCH_CLEARANCE, ARCH_INNER_FRONT, ARCH_INNER_REAR, ARCH_RADIUS, ARCH_SIDES, CAP_COLUMNS, CAP_CREASE, FRONT_AXLE, FRONT_CAP, FRONT_LEAN, LENGTH_CREASES, NOSE, REAR_AXLE, REAR_CAP, REAR_LEAN, RING_CREASES, SEGMENT_MATERIALS, STATIONS, TAIL, WHEEL_RADIUS, WIDTH, at, lin, section
 from car_parts import slab
-from car_surface import apply_modifiers, object_from, smooth_by_angle
+from car_surface import Surface, apply_modifiers, object_from, smooth_by_angle
 
 BODY_SMOOTH_ANGLE = math.radians(24)
 SUBDIVISION_LEVELS = 2
 NO_LEAN = (0.0,) * 9
 FLARE_START = math.radians(-14.0)
 FLARE_END = math.radians(194.0)
-FLARE_STEPS = 28
-FLARE_REACH = 0.044
-FLARE_BACK = 0.056
+FLARE_STEPS = 40
+FLARE_PRIDE = 0.039
+FLARE_FALLBACK = 0.35
+FLARE_PROFILE = ((0.0, -0.02), (0.0, 0.76), (0.012, 1.0), (0.026, 0.78), (0.046, 0.43), (0.073, 0.13), (0.105, -0.006))
 CUT_SUBDIVISIONS = 3
 FLARE_LIP = 0.004
 ARCH_OUTSET = 0.34
@@ -133,19 +134,33 @@ def arch_angles(first: int, count: int) -> list[float]:
     return [math.tau * (first + k) / ARCH_SIDES for k in range(count)]
 
 
-def arch_flare(axle: float, side: float, paint: bpy.types.Material, trim: bpy.types.Material) -> bpy.types.Object:
-    outer = lin(WIDTH, axle) + FLARE_OUT
+def arch_flare(surface: Surface, axle: float, side: float, paint: bpy.types.Material, trim: bpy.types.Material) -> bpy.types.Object:
     lip = WHEEL_RADIUS + ARCH_CLEARANCE - FLARE_LIP
-    profile = [(outer - FLARE_BACK, lip), (outer, lip), (outer, lip + 0.52 * FLARE_REACH), (outer - FLARE_BACK, lip + FLARE_REACH)]
+    nominal = lin(WIDTH, axle)
+    direction = (-side, 0.0, 0.0)
     bm = bmesh.new()
     rings: list[list[bmesh.types.BMVert]] = []
     for k in range(FLARE_STEPS + 1):
-        a = FLARE_START + (FLARE_END - FLARE_START) * k / FLARE_STEPS
-        rings.append([bm.verts.new(at(side * x, axle + r * math.cos(a), WHEEL_RADIUS + r * math.sin(a))) for x, r in profile])
+        fraction = k / FLARE_STEPS
+        a = FLARE_START + (FLARE_END - FLARE_START) * fraction
+        c, s = math.cos(a), math.sin(a)
+        taper = min(1.0, math.sin(math.pi * fraction) * 5.5) * 0.84 + 0.16
+        ring: list[bmesh.types.BMVert] = []
+        for reach, rise in FLARE_PROFILE:
+            r = lip + reach
+            sample = max(r, ARCH_RADIUS + 0.013)
+            height = WHEEL_RADIUS + sample * s
+            hit = surface.cast(at(side * (nominal + FLARE_FALLBACK), axle + sample * c, height), direction)
+            body_x = abs(hit[0].x) if hit is not None else nominal - 0.035
+            x = body_x + (FLARE_PRIDE * rise * taper if rise > 0.0 else rise)
+            ring.append(bm.verts.new(at(side * x, axle + r * c, WHEEL_RADIUS + r * s)))
+        rings.append(ring)
+    count = len(FLARE_PROFILE)
     for k in range(FLARE_STEPS):
-        for j in range(4):
-            face = bm.faces.new((rings[k][j], rings[k][(j + 1) % 4], rings[k + 1][(j + 1) % 4], rings[k + 1][j]))
-            face.material_index = 1 if j == 0 else 0
+        for j in range(count):
+            next_j = (j + 1) % count
+            face = bm.faces.new((rings[k][j], rings[k][next_j], rings[k + 1][next_j], rings[k + 1][j]))
+            face.material_index = 1 if j == 0 or j == count - 1 else 0
     bm.faces.new(rings[0]).material_index = 1
     bm.faces.new(list(reversed(rings[-1]))).material_index = 1
     flare = object_from(bm, "Flare", [paint, trim])

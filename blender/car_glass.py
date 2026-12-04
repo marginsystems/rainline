@@ -1,48 +1,65 @@
 import math
 
+import bmesh
 import bpy
 from mathutils import Vector
 
+from car_body import cut_away
 from car_materials import Mats
-from car_parts import hull, quad_object
+from car_parts import hull, slab
 from car_shape import COWL, DECK, EDGE, HEADER, ROOF_END, SHOULDER, TOP, at, crown, lin, section
-from car_surface import Surface, patch, strip
+from car_surface import Frame, Surface, Vec3, frame_on, patch, prism, revolve, rounded_rect, strip
 
 WindowSpan = tuple[tuple[float, float], tuple[float, float]]
+WindowEdges = tuple[list[Vector], list[Vector]]
 
 DOOR_GLASS: WindowSpan = ((HEADER + 0.03, COWL - 0.06), (-0.52, -0.52))
 QUARTER_GLASS: WindowSpan = ((-0.62, -0.62), (ROOF_END + 0.02, -1.34))
-WINDOW_FRAME: WindowSpan = ((HEADER + 0.01, COWL - 0.02), (ROOF_END - 0.01, -1.4))
-SIDE_GLASS_SAMPLES = 13
-SIDE_GLASS_TOP_INSET = 0.025
+SIDE_GLASS_SAMPLES = 21
+SIDE_GLASS_ROWS = 9
+SCREEN_SAMPLES = 25
+SCREEN_ROWS = 14
+SIDE_GLASS_TOP_INSET = 0.035
 SIDE_GLASS_BELT_LIFT = 0.024
-FRAME_TOP_INSET = 0.004
-FRAME_BELT_LIFT = 0.004
 SCREEN_BASE = COWL - 0.035
 SCREEN_HEADER = HEADER + 0.035
-SCREEN_INSET = 0.05
+SCREEN_INSET = 0.073
 SCREEN_FRAME = 0.035
 HATCH_TOP = ROOF_END - 0.035
 HATCH_BOTTOM = DECK + 0.06
 HATCH_HALF = (0.53, 0.6)
 HATCH_FRAME = 0.035
-GLASS_LIFT = 0.0045
-FRAME_LIFT = 0.0025
+GLASS_LIFT = 0.007
+FRAME_LIFT = 0.005
+SIDE_FRAME = (0.036, 0.027)
+SCREEN_CUT_DEPTH = 2.26
+SIDE_CUT_DEPTH = 2.75
+CUT_OVERLAP = 0.004
 WIPER_WIDTH = 0.016
 WIPER_HEIGHT = 0.014
 WIPER_ROOT = (0.5, COWL + 0.06)
 WIPER_TIP = (0.0, COWL - 0.03)
+WIPER_PIVOT_DIAMETER = 0.039
+WIPER_STEPS = 16
 MIRROR_U = COWL - 0.08
-MIRROR_STALK = (0.07, 0.06, 0.035)
-MIRROR_SIZE = (0.1, 0.12, 0.07)
-MIRROR_LIFT = 0.025
+MIRROR_STALK = (0.085, 0.09, 0.045)
+MIRROR_OFFSET = 0.066
+MIRROR_LIFT = 0.065
+MIRROR_EDGE = 0.012
+MIRROR_GLASS = (0.147, 0.065, 0.023)
+MIRROR_SECTIONS = (
+    (-0.119, 0.071, 0.041, 0.011),
+    (-0.077, 0.149, 0.078, 0.019),
+    (-0.026, 0.179, 0.096, 0.027),
+    (0.0, 0.176, 0.09, 0.026),
+)
 
 
 def across(u: float, half: float, z: float, count: int) -> list[Vector]:
     return [Vector(at(half * (2.0 * k / (count - 1) - 1.0), u, z)) for k in range(count)]
 
 
-def side_patch(s: Surface, m: Mats, name: str, span: WindowSpan, side: float, top_inset: float, belt_lift: float, mat: bpy.types.Material, offset: float) -> bpy.types.Object | None:
+def side_edges(span: WindowSpan, side: float) -> WindowEdges:
     (top_front, bottom_front), (top_rear, bottom_rear) = span
     bottom: list[Vector] = []
     top: list[Vector] = []
@@ -50,40 +67,61 @@ def side_patch(s: Surface, m: Mats, name: str, span: WindowSpan, side: float, to
         t = k / (SIDE_GLASS_SAMPLES - 1)
         ub = bottom_front + (bottom_rear - bottom_front) * t
         ut = top_front + (top_rear - top_front) * t
-        bottom.append(Vector(at(side * 3.0, ub, lin(SHOULDER, ub) + belt_lift)))
-        top.append(Vector(at(side * 3.0, ut, lin(TOP, ut) - crown(ut) - top_inset)))
-    return patch(s, name, [mat], bottom, top, (-side, 0.0, 0.0), rows=5, offset=offset)
+        bottom.append(Vector(at(side * 3.0, ub, lin(SHOULDER, ub) + SIDE_GLASS_BELT_LIFT)))
+        top.append(Vector(at(side * 3.0, ut, lin(TOP, ut) - crown(ut) - SIDE_GLASS_TOP_INSET)))
+    return bottom, top
 
 
-def side_windows(s: Surface, m: Mats) -> list[bpy.types.Object]:
-    parts: list[bpy.types.Object] = []
-    for side in (-1.0, 1.0):
-        made = [
-            side_patch(s, m, "WindowFrame", WINDOW_FRAME, side, FRAME_TOP_INSET, FRAME_BELT_LIFT, m.trim, FRAME_LIFT),
-            side_patch(s, m, "DoorGlass", DOOR_GLASS, side, SIDE_GLASS_TOP_INSET, SIDE_GLASS_BELT_LIFT, m.glass, GLASS_LIFT),
-            side_patch(s, m, "QuarterGlass", QUARTER_GLASS, side, SIDE_GLASS_TOP_INSET, SIDE_GLASS_BELT_LIFT, m.glass, GLASS_LIFT),
-        ]
-        parts += [obj for obj in made if obj is not None]
-    return parts
+def outline(edges: WindowEdges, rows: int) -> list[Vector]:
+    bottom, top = edges
+    right = [bottom[-1].lerp(top[-1], i / rows) for i in range(1, rows)]
+    left = [top[0].lerp(bottom[0], i / rows) for i in range(1, rows)]
+    return [*bottom, *right, *reversed(top), *left]
 
 
-def framed(s: Surface, m: Mats, name: str, u_bottom: float, u_top: float, half_bottom: float, half_top: float, border: float) -> list[bpy.types.Object]:
-    parts: list[bpy.types.Object] = []
-    out = border if u_bottom > u_top else -border
-    frame = patch(s, f"{name}Frame", [m.trim], across(u_bottom + out, half_bottom + border, 3.0, 17), across(u_top - out, half_top + border, 3.0, 17), (0.0, 0.0, -1.0), rows=8, offset=FRAME_LIFT)
-    pane = patch(s, name, [m.glass], across(u_bottom, half_bottom, 3.0, 17), across(u_top, half_top, 3.0, 17), (0.0, 0.0, -1.0), rows=8, offset=GLASS_LIFT)
-    for made in (frame, pane):
-        if made is not None:
-            parts.append(made)
-    return parts
+def inset(edges: WindowEdges, along: float, across_offset: float) -> WindowEdges:
+    bottom, top = edges
+    bottom_dir = (bottom[-1] - bottom[0]).normalized()
+    top_dir = (top[-1] - top[0]).normalized()
+    inner_bottom: list[Vector] = []
+    inner_top: list[Vector] = []
+    for i, (a, b) in enumerate(zip(bottom, top)):
+        shift = along * (1.0 - 2.0 * i / (len(bottom) - 1))
+        rise = (b - a).normalized()
+        inner_bottom.append(a + bottom_dir * shift + rise * across_offset)
+        inner_top.append(b + top_dir * shift - rise * across_offset)
+    return inner_bottom, inner_top
 
 
-def windscreen(s: Surface, m: Mats) -> list[bpy.types.Object]:
-    return framed(s, m, "Windscreen", SCREEN_BASE, SCREEN_HEADER, lin(EDGE, SCREEN_BASE) - SCREEN_INSET, lin(EDGE, SCREEN_HEADER) - SCREEN_INSET, SCREEN_FRAME)
+def panel(s: Surface, body: bpy.types.Object, m: Mats, cut: bpy.types.Material, name: str, edges: WindowEdges, ray: Vec3, rows: int, depth: float, rim: tuple[float, float]) -> list[bpy.types.Object]:
+    inside = inset(edges, *rim)
+    overlap = inset(edges, rim[0] - CUT_OVERLAP, rim[1] - CUT_OVERLAP)
+    opening = outline(inside, rows)
+    outer = outline(edges, rows)
+    cut_away(body, slab(f"{name}Cut", cut, opening, Vector(ray) * depth), cut)
+    seal = patch(s, f"{name}Seal", [m.trim], [*outer, outer[0]], [*opening, opening[0]], ray, rows=2, offset=FRAME_LIFT)
+    pane = patch(s, name, [m.glass], *overlap, ray, rows=rows, offset=GLASS_LIFT)
+    if seal is None or pane is None:
+        raise RuntimeError(f"Could not build {name}")
+    return [seal, pane]
 
 
-def hatch(s: Surface, m: Mats) -> list[bpy.types.Object]:
-    return framed(s, m, "Hatch", HATCH_BOTTOM, HATCH_TOP, HATCH_HALF[1], HATCH_HALF[0], HATCH_FRAME)
+def screen_edges(u_bottom: float, u_top: float, half_bottom: float, half_top: float) -> WindowEdges:
+    return across(u_bottom, half_bottom, 3.0, SCREEN_SAMPLES), across(u_top, half_top, 3.0, SCREEN_SAMPLES)
+
+
+def remove_aperture_faces(body: bpy.types.Object, cut: bpy.types.Material) -> None:
+    index = body.data.materials.find(cut.name)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    removed = [face for face in bm.faces if face.material_index == index]
+    if not removed:
+        bm.free()
+        raise RuntimeError("The cabin windows did not cut the body")
+    bmesh.ops.delete(bm, geom=removed, context="FACES")
+    bm.to_mesh(body.data)
+    bm.free()
+    bpy.data.materials.remove(cut)
 
 
 TANDEM_WIPER_PIVOT_SHIFTS = (-0.56, 0.0)
@@ -102,38 +140,57 @@ def wipers(s: Surface, m: Mats) -> list[bpy.types.Object]:
                 pts.append(Vector(hit[0]))
         if len(pts) > 3:
             parts.append(strip(s, "WiperBlade", [m.trim], pts, WIPER_WIDTH, height=WIPER_HEIGHT, offset=0.006))
+            frame = frame_on(s, (pivot_shift + WIPER_ROOT[0], -WIPER_ROOT[1], 3.0), (0.0, 0.0, -1.0), (0.0, -1.0, 0.0))
+            if frame is not None:
+                r = WIPER_PIVOT_DIAMETER / 2
+                parts.append(revolve(frame, "WiperPivot", [m.trim], [(r, -0.009), (r, 0.011), (r * 0.77, 0.018), (0.0, 0.018)], WIPER_STEPS, 0))
     return parts
 
 
 def mirror(side: float, m: Mats) -> list[bpy.types.Object]:
     sx, sz = section(MIRROR_U)[3]
-    x0, z0 = sx - 0.01, sz + MIRROR_LIFT
-    length, reach, height = MIRROR_SIZE
-    inner = [(x0, MIRROR_U - length / 2, z0), (x0, MIRROR_U + length / 2, z0), (x0, MIRROR_U + length / 2, z0 + height), (x0, MIRROR_U - length / 2, z0 + height)]
-    outer = [(x0 + reach, MIRROR_U - length / 2 - 0.02, z0 + 0.01), (x0 + reach, MIRROR_U - 0.01, z0 + 0.01), (x0 + reach, MIRROR_U - 0.01, z0 + height - 0.008), (x0 + reach, MIRROR_U - length / 2 - 0.02, z0 + height - 0.008)]
-    housing = hull("Mirror", [Vector(at(side * x, u, z)) for x, u, z in inner + outer], m.paint, angle=math.radians(40))
-    half_x, half_u, rise = MIRROR_STALK[0], MIRROR_STALK[1] / 2, MIRROR_STALK[2]
-    base = [(x0 - half_x, MIRROR_U - half_u, sz - 0.02), (x0 + 0.02, MIRROR_U - half_u, sz - 0.02), (x0 + 0.02, MIRROR_U + half_u, sz - 0.02), (x0 - half_x, MIRROR_U + half_u, sz - 0.02)]
-    top = [(x, u, z0 + 0.02) for x, u, _ in base]
-    stalk = hull("MirrorStalk", [Vector(at(side * x, u, z)) for x, u, z in base + top], m.trim)
-    back = 0.003
-    rear_u = MIRROR_U - length / 2 - back
-    glass_corners = [at(side * (x0 + 0.015), rear_u, z0 + 0.012), at(side * (x0 + reach - 0.012), rear_u - 0.018, z0 + 0.018), at(side * (x0 + reach - 0.012), rear_u - 0.018, z0 + height - 0.016), at(side * (x0 + 0.015), rear_u, z0 + height - 0.012)]
-    return [housing, stalk, quad_object("MirrorGlass", m.glass, glass_corners, (0.0, 1.0, 0.0))]
+    frame = Frame(at(side * (sx + MIRROR_OFFSET), MIRROR_U - 0.045, sz + MIRROR_LIFT), (side * 0.23, 1.0, 0.08), (0.0, 0.0, 1.0))
+    housing_points = [frame.pt(x, z, depth) for depth, width, height, radius in MIRROR_SECTIONS for x, z in rounded_rect(width, height, radius)]
+    housing = hull("Mirror", housing_points, m.paint, angle=math.radians(46))
+    length, width, rise = MIRROR_STALK
+    mount = Frame(at(side * sx, MIRROR_U, sz - 0.022), (side * 0.19, 0.0, 1.0), (0.0, -1.0, 0.0))
+    stalk_points = [
+        mount.pt(x + side * shift, y, h)
+        for h, shift, scale in ((-rise, -0.023, 1.0), (rise, 0.028, 0.64))
+        for x, y in rounded_rect(length * scale, width * scale, MIRROR_EDGE)
+    ]
+    stalk = hull("MirrorStalk", stalk_points, m.trim, angle=math.radians(42))
+    glass_w, glass_h, radius = MIRROR_GLASS
+    rim = rounded_rect(glass_w + MIRROR_EDGE, glass_h + MIRROR_EDGE, radius)
+    bezel = prism(frame, "MirrorBezel", [m.trim], rim, -0.005, 0.004, 0, 0)
+    glass = prism(frame, "MirrorGlass", [m.chrome], rounded_rect(glass_w, glass_h, radius), 0.0, 0.005, 0, 0)
+    return [housing, stalk, bezel, glass]
 
 
 def glass_features() -> list[tuple[str, float]]:
     return [
         ("wiperBlade", min(WIPER_WIDTH, WIPER_HEIGHT)),
+        ("wiperPivot", WIPER_PIVOT_DIAMETER),
         ("mirrorStalk", min(MIRROR_STALK)),
         ("windscreenFrame", SCREEN_FRAME),
         ("hatchFrame", HATCH_FRAME),
+        ("sideWindowSeal", min(SIDE_FRAME)),
         ("bPillar", abs(DOOR_GLASS[1][0] - QUARTER_GLASS[0][0])),
     ]
 
 
-def glass(s: Surface, m: Mats) -> list[bpy.types.Object]:
-    return side_windows(s, m) + windscreen(s, m) + hatch(s, m) + wipers(s, m)
+def glass(s: Surface, body: bpy.types.Object, m: Mats) -> list[bpy.types.Object]:
+    cut = bpy.data.materials.new("CabinCut")
+    parts = wipers(s, m)
+    for side in (-1.0, 1.0):
+        for name, span in (("DoorGlass", DOOR_GLASS), ("QuarterGlass", QUARTER_GLASS)):
+            parts += panel(s, body, m, cut, name, side_edges(span, side), (-side, 0.0, 0.0), SIDE_GLASS_ROWS, SIDE_CUT_DEPTH, SIDE_FRAME)
+    windscreen = screen_edges(SCREEN_BASE, SCREEN_HEADER, lin(EDGE, SCREEN_BASE) - SCREEN_INSET, lin(EDGE, SCREEN_HEADER) - SCREEN_INSET)
+    hatch = screen_edges(HATCH_BOTTOM, HATCH_TOP, HATCH_HALF[1], HATCH_HALF[0])
+    parts += panel(s, body, m, cut, "Windscreen", windscreen, (0.0, 0.0, -1.0), SCREEN_ROWS, SCREEN_CUT_DEPTH, (SCREEN_FRAME, SCREEN_FRAME))
+    parts += panel(s, body, m, cut, "Hatch", hatch, (0.0, 0.0, -1.0), SCREEN_ROWS, SCREEN_CUT_DEPTH, (HATCH_FRAME, HATCH_FRAME))
+    remove_aperture_faces(body, cut)
+    return parts
 
 
 def mirrors(m: Mats) -> list[bpy.types.Object]:

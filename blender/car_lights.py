@@ -18,11 +18,16 @@ POD_FACE_U = 1.98
 POD_REAR_U = 1.64
 POD_BOTTOM = 0.59
 POD_TOP = 0.772
+POD_EDGE_RADIUS = 0.018
+LENS_INSET = 0.06
+LENS_ROUNDNESS = 0.008
 LAMP_SIZE = (0.25, 0.084)
 LAMP_Z = 0.715
 LAMP_PROUD = 0.005
 LAMP_BEZEL = 0.014
 FOG_LAMP = (0.62, 0.275, 0.125, 0.052)
+FOG_LENS_DEPTH = 0.005
+FOG_UNDERCUT = 0.018
 INDICATOR = (0.62, 0.46, 0.2, 0.036)
 SIDE_MARKER = (1.98, 0.47, 0.075, 0.028)
 TAIL_LAMP_X = (0.28, 0.78)
@@ -39,6 +44,7 @@ FRONT_PLATE = (0.0, 0.385, car_textures.PLATE_SIZE[0], car_textures.PLATE_SIZE[1
 REAR_PLATE = (0.0, 0.495, car_textures.PLATE_SIZE[0], car_textures.PLATE_SIZE[1])
 NOSE_BADGE = (0.0, 2.09, 0.07)
 WORDMARK_Z = 0.72
+MODEL_BADGE_AT = (0.55, 0.579)
 
 
 def uv_rect(key: str) -> tuple[float, float, float, float]:
@@ -99,11 +105,11 @@ def popup_lamp(s: Surface, m: Mats, side: float) -> list[bpy.types.Object]:
         Vector(at(x0, POD_REAR_U, rear_z + 0.015)),
         Vector(at(x1, POD_REAR_U, rear_z + 0.015)),
     ]
-    shroud = hull("PopupPod", pts, m.paint, angle=math.radians(28))
+    shroud = hull("PopupPod", pts, m.paint, angle=math.radians(32), bevel=POD_EDGE_RADIUS)
     lamp_frame = Frame(at(centre_x, POD_FACE_U - 0.006, LAMP_Z), (0.0, -1.0, 0.08), UP)
     recess = prism(lamp_frame, "LampRecess", [m.trim], rounded_rect(LAMP_SIZE[0] + LAMP_BEZEL * 2.4, LAMP_SIZE[1] + LAMP_BEZEL * 2.4, 0.012, steps=2), -0.024, LAMP_PROUD * 0.3, 0, 0)
     bezel = prism(lamp_frame, "LampBezel", [m.chrome], rounded_rect(LAMP_SIZE[0] + LAMP_BEZEL * 1.4, LAMP_SIZE[1] + LAMP_BEZEL * 1.4, 0.01, steps=2), -0.016, LAMP_PROUD * 0.65, 0, 0)
-    lamp = prism(lamp_frame, "Headlamp", [m.headlight], rounded_rect(LAMP_SIZE[0], LAMP_SIZE[1], 0.008, steps=2), -0.012, LAMP_PROUD, 0, 0)
+    lamp = prism(lamp_frame, "Headlamp", [m.trim, m.headlight], rounded_rect(LAMP_SIZE[0], LAMP_SIZE[1], LENS_ROUNDNESS), -0.012, LAMP_PROUD, 0, 1, inset=LENS_INSET, uv_scale=(LAMP_SIZE[0] / 2, LAMP_SIZE[1] / 2))
     return [shroud, recess, bezel, lamp]
 
 
@@ -112,6 +118,14 @@ def flat_lamp(s: Surface, name: str, mat: bpy.types.Material, origin: Vec3, dire
     if frame is None:
         return []
     return [prism(frame, name, [mat], rounded_rect(width, height, radius, steps=2), -0.014, proud, 0, 0)]
+
+
+def red_lens(s: Surface, m: Mats, name: str, x: float, z: float, width: float, height: float) -> list[bpy.types.Object]:
+    frame = frame_on(s, at(x, TAIL - 1.0, z), BACK, UP)
+    if frame is None:
+        return []
+    outline = rounded_rect(width, height, LENS_ROUNDNESS)
+    return [prism(frame, name, [m.trim, m.taillight], outline, -0.014, LAMP_HEIGHT * 2, 0, 1, inset=LENS_INSET, uv_scale=(width / 2, height / 2))]
 
 
 def side_marker(s: Surface, m: Mats, side: float) -> list[bpy.types.Object]:
@@ -132,8 +146,8 @@ def nose_details(s: Surface, m: Mats) -> list[bpy.types.Object]:
         ix, iz, iw, ih = INDICATOR
         parts += flat_lamp(s, "Indicator", m.marker, at(side * ix, NOSE + 1.0, iz), FRONT, iw, ih, 0.008)
         fx, fz, fw, fh = FOG_LAMP
-        fog_frame = Frame(at(side * fx, NOSE - 0.06, fz), (0.0, -1.0, 0.0), UP)
-        parts.append(prism(fog_frame, "FogLamp", [m.headlight], rounded_rect(fw, fh, 0.01, steps=2), -0.02, 0.008, 0, 0))
+        fog_frame = Frame(at(side * fx, NOSE - 0.10, fz), (side * 0.13, -1.0, 0.0), UP)
+        parts.append(prism(fog_frame, "FogLamp", [m.trim, m.headlight], rounded_rect(fw, fh, LENS_ROUNDNESS), -FOG_UNDERCUT, FOG_LENS_DEPTH, 0, 1, inset=LENS_INSET, uv_scale=(fw / 2, fh / 2)))
         parts += side_marker(s, m, side)
     return parts
 
@@ -152,7 +166,7 @@ def tail_lamp(s: Surface, m: Mats, side: float) -> list[bpy.types.Object]:
     rib = (h - TAIL_DIVIDER * (TAIL_RIB_COUNT + 1)) / TAIL_RIB_COUNT
     for k in range(TAIL_RIB_COUNT):
         rz = z0 + TAIL_DIVIDER + rib / 2.0 + k * (rib + TAIL_DIVIDER)
-        parts += flat_lamp(s, "TailLamp", m.taillight, at(side * (red_x0 + red_w / 2.0), TAIL - 1.0, rz), BACK, red_w, rib, 0.007, proud=0.01)
+        parts += red_lens(s, m, "TailLamp", side * (red_x0 + red_w / 2.0), rz, red_w, rib)
     return parts
 
 
@@ -162,7 +176,8 @@ def tail_details(s: Surface, m: Mats) -> list[bpy.types.Object]:
     panel_w = 2.0 * (TAIL_LAMP_X[0] - TAIL_PANEL_INSET)
     parts += flat_lamp(s, "TailPanel", m.trim, at(0.0, TAIL - 1.0, (z0 + z1) / 2.0), BACK, panel_w, z1 - z0, 0.006, proud=0.005)
     parts += put_decal(s, "Wordmark", m, "wordmark", at(0.0, TAIL - 1.0, WORDMARK_Z), BACK, UP, car_textures.WORDMARK_WIDTH, nu=20, nv=2, offset=0.007)
-    parts += flat_lamp(s, "ThirdBrake", m.taillight, at(0.0, TAIL - 1.0, z1 + 0.075), BACK, THIRD_BRAKE[0], THIRD_BRAKE[1], 0.006, proud=0.008)
+    parts += put_decal(s, "ModelBadge", m, "model", at(MODEL_BADGE_AT[0], TAIL - 1.0, MODEL_BADGE_AT[1]), BACK, UP, car_textures.MODEL_WIDTH, nu=16, nv=4, offset=0.006)
+    parts += red_lens(s, m, "ThirdBrake", 0.0, z1 + 0.075, *THIRD_BRAKE)
     parts += licence_plate(s, m, REAR_PLATE, BACK, False)
     for side in (-1.0, 1.0):
         parts += tail_lamp(s, m, side)

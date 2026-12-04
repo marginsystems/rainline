@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleAt, type Track, type TrackSample } from '../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../render/reflection.ts';
-import { createRoadSurface, ROAD, type RoadSurface } from './road-material.ts';
+import { createRoadSurface, ROAD, roadPaint, type RoadSurface } from './road-material.ts';
 import { surfaceMaps } from './surfaces.ts';
-import { checkerTexture, edgeGlowTexture, kerbPaintTexture } from './textures.ts';
+import { beside, boxes } from './coast/ribbon.ts';
+import { checkerTexture, kerbPaintTexture } from './textures.ts';
 
 interface Edge {
   readonly lateral: number;
@@ -21,13 +22,7 @@ interface StripOptions {
 export const TRACK_LOOK = {
   wallHeight: 1.05,
   wallThickness: 0.45,
-  neonLow: 0.72,
-  neonHigh: 0.98,
   overlayHeight: 0.005,
-  neonGlowReach: 5.5,
-  leftNeon: [0.46, 0.41, 0.33],
-  rightNeon: [0.46, 0.41, 0.33],
-  neonGlowStrength: 0.12,
   paintColour: 0xb9bab4,
   paintRoughness: 0.6,
   kerbRoughness: 0.62,
@@ -38,6 +33,11 @@ export const TRACK_LOOK = {
   wallTint: 0xa9aaa6,
   wallRepeat: [1, 1],
   wallNormalScale: 1.4,
+  wallSectionMetres: 6,
+  reflectorSpacing: 18,
+  reflectorHeight: 0.83,
+  reflectorHousingSize: [0.058, 0.11, 0.28],
+  reflectorFaceSize: [0.024, 0.062, 0.223],
   lineWidth: 0.18,
   lineInset: 0.4,
   dashMetres: 6,
@@ -69,6 +69,25 @@ function strip(track: Track, a: Edge, b: Edge, options: StripOptions): THREE.Buf
   return geometry;
 }
 
+function barrierMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    ...surfaceMaps('concrete', TRACK_LOOK.wallRepeat[0], TRACK_LOOK.wallRepeat[1]),
+    color: TRACK_LOOK.wallTint, roughness: 1, normalScale: new THREE.Vector2(TRACK_LOOK.wallNormalScale, TRACK_LOOK.wallNormalScale),
+    side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+float panel = vMapUv.y * ${(3 / TRACK_LOOK.wallSectionMetres).toFixed(3)};
+float jointDistance = abs(fract(panel + 0.5) - 0.5);
+float width = max(fwidth(panel), 0.0015);
+float joint = (1.0 - smoothstep(width, width * 2.0, jointDistance)) * (1.0 - smoothstep(0.004, 0.02, width));
+float castTone = fract(sin(floor(panel) * 9.73) * 43758.5453);
+float dampBase = 1.0 - smoothstep(0.0, 0.26, vMapUv.x);
+diffuseColor.rgb *= (0.93 + 0.09 * castTone) * (1.0 - 0.25 * joint - 0.19 * dampBase);`);
+  };
+  return material;
+}
+
 function mirrored(track: Track, a: Edge, b: Edge, options: StripOptions): THREE.BufferGeometry {
   const left = strip(track, a, b, options);
   const right = strip(track, { ...b, lateral: -b.lateral }, { ...a, lateral: -a.lateral }, options);
@@ -86,13 +105,13 @@ export function buildTrackMeshes(track: Track, reflection: PlanarReflection): Tr
   const overlays: THREE.Object3D[] = [];
   const hw = track.halfWidth, kerbOuter = hw + track.kerbWidth, wall = track.wallOffset;
 
-  const road = createRoadSurface(reflection);
+  const road = createRoadSurface(reflection, hw, hw);
   const roadMesh = new THREE.Mesh(strip(track, { lateral: -hw, y: 0, u: -hw / ROAD.tileMetres }, { lateral: hw, y: 0, u: hw / ROAD.tileMetres }, { step: 1, vScale: 1 / ROAD.tileMetres }), road.material);
   roadMesh.receiveShadow = true;
   roadMesh.layers.set(UNREFLECTED_LAYER);
   group.add(roadMesh);
 
-  const paint = new THREE.MeshStandardMaterial({ color: TRACK_LOOK.paintColour, roughness: TRACK_LOOK.paintRoughness, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const paint = roadPaint(TRACK_LOOK.paintColour, TRACK_LOOK.paintRoughness);
   const lineInner = hw - TRACK_LOOK.lineInset - TRACK_LOOK.lineWidth;
   const edgeLines = mirrored(track, { lateral: lineInner, y: TRACK_LOOK.overlayHeight, u: 0 }, { lateral: lineInner + TRACK_LOOK.lineWidth, y: TRACK_LOOK.overlayHeight, u: 1 }, { step: 1, vScale: 1 });
   const dashes = strip(track, { lateral: -TRACK_LOOK.lineWidth / 2, y: TRACK_LOOK.overlayHeight, u: 0 }, { lateral: TRACK_LOOK.lineWidth / 2, y: TRACK_LOOK.overlayHeight, u: 1 }, {
@@ -129,27 +148,19 @@ export function buildTrackMeshes(track: Track, reflection: PlanarReflection): Tr
       mirrored(track, { lateral: wall, y: top, u: 0.35 }, { lateral: back, y: top, u: 0.5 }, { step: 2, vScale: 1 / 3 }),
       mirrored(track, { lateral: back, y: top, u: 0.5 }, { lateral: back, y: 0, u: 0.85 }, { step: 2, vScale: 1 / 3 }),
     ]),
-    new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', TRACK_LOOK.wallRepeat[0], TRACK_LOOK.wallRepeat[1]), color: TRACK_LOOK.wallTint, roughness: 1, normalScale: new THREE.Vector2(TRACK_LOOK.wallNormalScale, TRACK_LOOK.wallNormalScale), side: THREE.DoubleSide }),
+    barrierMaterial(),
   );
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
 
-  const glowMap = edgeGlowTexture();
-  const sides: { sign: number; colour: readonly [number, number, number] }[] = [{ sign: 1, colour: TRACK_LOOK.leftNeon }, { sign: -1, colour: TRACK_LOOK.rightNeon }];
-  for (const { sign, colour } of sides) {
-    const face = sign * (wall - 0.03);
-    const low: Edge = { lateral: face, y: TRACK_LOOK.neonLow, u: 0 }, high: Edge = { lateral: face, y: TRACK_LOOK.neonHigh, u: 1 };
-    const neon = new THREE.Mesh(strip(track, low, high, { step: 2, vScale: 1 }), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...colour), side: THREE.DoubleSide }));
-    group.add(neon);
-    const near: Edge = { lateral: sign * (wall - 0.05), y: TRACK_LOOK.overlayHeight, u: 0 }, far: Edge = { lateral: sign * (wall - TRACK_LOOK.neonGlowReach), y: TRACK_LOOK.overlayHeight, u: 1 };
-    const glow = new THREE.Mesh(
-      sign > 0 ? strip(track, far, near, { step: 2, vScale: 1 }) : strip(track, near, far, { step: 2, vScale: 1 }),
-      new THREE.MeshBasicMaterial({ map: glowMap, color: new THREE.Color().setRGB(colour[0] * TRACK_LOOK.neonGlowStrength, colour[1] * TRACK_LOOK.neonGlowStrength, colour[2] * TRACK_LOOK.neonGlowStrength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
-    );
-    group.add(glow);
-    overlays.push(glow);
-  }
+  const markerStations = track.samples.filter((_, index) => index % Math.round(TRACK_LOOK.reflectorSpacing / track.spacing) === 0);
+  const placements = (depth: number, size: readonly [number, number, number]) => markerStations.flatMap(
+    (sample) => [-1, 1].map((side) => beside(sample, side * (wall - depth), TRACK_LOOK.reflectorHeight, size)),
+  );
+  const darkFrame = new THREE.MeshStandardMaterial({ color: 0x444745, metalness: 0.24, roughness: 0.66 });
+  const reflector = new THREE.MeshPhysicalMaterial({ color: 0xcdba89, roughness: 0.32, clearcoat: 0.45, emissive: 0x846c3e, emissiveIntensity: 0.09 });
+  group.add(boxes(placements(0.02, TRACK_LOOK.reflectorHousingSize), darkFrame), boxes(placements(0.054, TRACK_LOOK.reflectorFaceSize), reflector));
 
   const start = sampleAt(track, 0);
   const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, 2), new THREE.MeshStandardMaterial({ map: checkerTexture(32, 4), roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));

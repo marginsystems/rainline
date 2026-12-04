@@ -31,7 +31,7 @@ export function buildCityVenue(info: VenueInfo, stage: Stage): Venue {
     rainColour: CITY.rainColour,
     terrain: FLAT_TERRAIN,
     update(view) {
-      scenery.update(view.x, view.z, view.trackIndex);
+      scenery.update(view.x, view.z);
       return 0;
     },
   };

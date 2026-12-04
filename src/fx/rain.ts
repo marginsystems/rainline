@@ -3,9 +3,9 @@ import * as THREE from 'three';
 export const RAIN = {
   drops: 9000,
   box: [70, 34, 70],
-  fall: [-3.5, -26, 1.5],
-  streakSeconds: 0.03,
-  opacity: 0.34,
+  fall: [-3.5, -17, 1.5],
+  streakSeconds: 0.028,
+  opacity: 0.26,
 } as const;
 
 export interface Rain {
@@ -44,12 +44,13 @@ export function createRain(colour: readonly [number, number, number]): Rain {
 uniform float uTime; uniform vec3 uCamera; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak;
 varying float vAlpha;
 void main(){
-  vec3 fall = uFall * (0.8 + 0.4 * aSeed);
+  vec3 fall = uFall * (0.7 + 0.6 * aSeed);
   vec3 drop = position * uBox + fall * uTime;
+  drop.x += sin(uTime * 0.41 + position.z * 3.0) * 0.65;
   vec3 world = uCamera + mod(drop - uCamera + uBox * 0.5, uBox) - uBox * 0.5;
-  world -= fall * uStreak * aEnd;
-  float reach = length(world.xz - uCamera.xz);
-  vAlpha = (1.0 - aEnd * 0.8) * smoothstep(uBox.x * 0.5, uBox.x * 0.3, reach);
+  world -= fall * uStreak * mix(0.55, 1.4, aSeed) * aEnd;
+  float reach = distance(world, uCamera);
+  vAlpha = (1.0 - aEnd * 0.84) * mix(0.45, 1.0, aSeed) * smoothstep(0.6, 2.7, reach) * (1.0 - smoothstep(17.0, uBox.x * 0.5, reach));
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`,
     fragmentShader: `uniform float uOpacity; uniform vec3 uColour; varying float vAlpha;

@@ -84,7 +84,7 @@ const KEYS: readonly (readonly [string, string])[] = [
 ];
 
 const LOOK_BACK_KEYS: readonly (readonly [string, string])[] = [['Right click / C', 'Look back']];
-const KICK_KEYS: readonly (readonly [string, string])[] = [['Z', 'Kick left'], ['C', 'Kick right'], ['Right click', 'Look back']];
+const BUMP_KEYS: readonly (readonly [string, string])[] = [['Z', 'Bump left'], ['C', 'Bump right'], ['Right click', 'Look back']];
 
 const TOAST_SECONDS = 2.2;
 const COUNTDOWN_SECONDS = 0.9;
@@ -118,7 +118,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const startLabel = createSwapText('start-label', 'Loading');
   start.append(startLabel.element);
   const keys = make('ul', 'keys');
-  for (const [key, action] of [...KEYS, ...(tracks.kicks ? KICK_KEYS : LOOK_BACK_KEYS)]) {
+  for (const [key, action] of [...KEYS, ...(tracks.kicks ? BUMP_KEYS : LOOK_BACK_KEYS)]) {
     const item = document.createElement('li');
     item.append(make('b', '', key), action);
     keys.append(item);
@@ -162,7 +162,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
 
   const score = make('div', 'panel score');
   const total = make('div', 'total', '0');
-  const bestLabel = tracks.kicks ? 'Kicked' : 'Best drift';
+  const bestLabel = tracks.kicks ? 'Bumps' : 'Best drift';
   const bestDrift = createSwapText('best', `${bestLabel} 0`);
   if (tracks.kicks) root.dataset['meme'] = 'on';
   score.append(make('div', 'label', 'Score'), total, bestDrift.element);
