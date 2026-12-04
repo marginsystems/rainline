@@ -475,14 +475,15 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
         rammerBody.position.x += pushSide * sep * (1 - share);
         vehicle.lateral -= pushSide * sep * share;
       }
-      if (lateralClosing > 0) {
+      const scrapeClosing = Math.max(lateralClosing, contactClosing);
+      if (scrapeClosing > 0) {
         scraping = true;
-        vehicle.latVel -= pushSide * Math.min(Math.max(lateralClosing, TRAFFIC.scrapeShove), 8) * share;
+        vehicle.latVel -= pushSide * Math.min(Math.max(scrapeClosing, TRAFFIC.scrapeShove), 8) * share;
         vehicle.steerYaw = clamp(vehicle.steerYaw - pushSide * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
-        rammerBody.velocity.x += pushSide * Math.min(lateralClosing * (1.1 - share * 0.5) + 1.0, TRAFFIC.maxSideDeflect);
+        rammerBody.velocity.x += pushSide * Math.min(scrapeClosing * (1.1 - share * 0.5) + 1.0, TRAFFIC.maxSideDeflect);
         rammerBody.velocity.z *= Math.exp(-TRAFFIC.scrapeFrictionPerSecond * dt);
         const leverZ = hit.point.z - rammerBody.position.z;
-        yawKick += clamp(-leverZ * pushSide * Math.max(lateralClosing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxScrapeYawRate, TRAFFIC.maxScrapeYawRate) * dt;
+        yawKick += clamp(-leverZ * pushSide * Math.max(scrapeClosing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxScrapeYawRate, TRAFFIC.maxScrapeYawRate) * dt;
       }
       hold(vehicle);
       const effectiveImpact = lateralClosing > 0 ? Math.max(0.5, Math.min(Math.max(lateralClosing, 0.5), 4.5)) : 0;
