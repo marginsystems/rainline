@@ -26,6 +26,26 @@ export const HIGHWAY = {
   postEveryMetres: 4,
   postSize: [0.11, 0.82, 0.15],
   postBehind: 0.1,
+  postStartMetres: 1,
+  railStep: 4,
+  railVScale: 0.42,
+  railUScale: 0.9,
+  railMetalness: 0.58,
+  railRoughness: 0.82,
+  railNormalScale: 0.34,
+  fastenerInset: 0.017,
+  fastenerHeight: 0.165,
+  fastenerSize: [0.024, 0.034, 0.036],
+  fastenerColour: 0x858984,
+  fastenerRoughness: 0.52,
+  fastenerMetalness: 0.68,
+  reflectorInset: 0.01,
+  reflectorHeight: 0.375,
+  reflectorSize: [0.055, 0.066, 0.09],
+  reflectorColour: 0xb18753,
+  reflectorRoughness: 0.35,
+  reflectorClearcoat: 0.42,
+  reflectorEveryPosts: 4,
 } as const;
 
 const RAIL_PROFILE: readonly (readonly [number, number])[] = [
@@ -75,25 +95,25 @@ export function buildHighwayRoad(track: Track, reflection: PlanarReflection): Hi
 export function buildGuardrails(track: Track, spans: readonly Span[]): THREE.Group {
   const group = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({
-    ...surfaceMaps('guardrail'), color: HIGHWAY.railColour, metalness: 0.58, roughness: 0.82,
-    normalScale: new THREE.Vector2(0.34, 0.34), side: THREE.DoubleSide,
+    ...surfaceMaps('guardrail'), color: HIGHWAY.railColour, metalness: HIGHWAY.railMetalness, roughness: HIGHWAY.railRoughness,
+    normalScale: new THREE.Vector2(HIGHWAY.railNormalScale, HIGHWAY.railNormalScale), side: THREE.DoubleSide,
   });
-  const fastener = new THREE.MeshStandardMaterial({ color: 0x858984, roughness: 0.52, metalness: 0.68 });
-  const reflector = new THREE.MeshPhysicalMaterial({ color: 0xb18753, roughness: 0.35, clearcoat: 0.42 });
+  const fastener = new THREE.MeshStandardMaterial({ color: HIGHWAY.fastenerColour, roughness: HIGHWAY.fastenerRoughness, metalness: HIGHWAY.fastenerMetalness });
+  const reflector = new THREE.MeshPhysicalMaterial({ color: HIGHWAY.reflectorColour, roughness: HIGHWAY.reflectorRoughness, clearcoat: HIGHWAY.reflectorClearcoat });
   const rails: THREE.BufferGeometry[] = [];
   const posts: BoxPlacement[] = [];
   const fasteners: BoxPlacement[] = [];
   const reflectors: BoxPlacement[] = [];
   for (const span of spans) {
     for (const side of [-1, 1]) {
-      rails.push(ribbon(track, span, 4, RAIL_PROFILE.map(([offset, height]) => ({
-        lateral: side * (track.wallOffset + offset), y: HIGHWAY.railLow + height, u: height * 0.9,
-      })), 0.42));
-      for (const [i, index] of stations(track, span, HIGHWAY.postEveryMetres, 1).entries()) {
+      rails.push(ribbon(track, span, HIGHWAY.railStep, RAIL_PROFILE.map(([offset, height]) => ({
+        lateral: side * (track.wallOffset + offset), y: HIGHWAY.railLow + height, u: height * HIGHWAY.railUScale,
+      })), HIGHWAY.railVScale));
+      for (const [i, index] of stations(track, span, HIGHWAY.postEveryMetres, HIGHWAY.postStartMetres).entries()) {
         const sample = sampleAt(track, index);
         posts.push(beside(sample, side * (track.wallOffset + HIGHWAY.postBehind), HIGHWAY.postSize[1] / 2, HIGHWAY.postSize));
-        fasteners.push(beside(sample, side * (track.wallOffset + 0.017), HIGHWAY.railLow + 0.165, [0.024, 0.034, 0.036]));
-        if (i % 4 === 0) reflectors.push(beside(sample, side * (track.wallOffset - 0.01), HIGHWAY.railLow + 0.375, [0.055, 0.066, 0.09]));
+        fasteners.push(beside(sample, side * (track.wallOffset + HIGHWAY.fastenerInset), HIGHWAY.railLow + HIGHWAY.fastenerHeight, HIGHWAY.fastenerSize));
+        if (i % HIGHWAY.reflectorEveryPosts === 0) reflectors.push(beside(sample, side * (track.wallOffset - HIGHWAY.reflectorInset), HIGHWAY.railLow + HIGHWAY.reflectorHeight, HIGHWAY.reflectorSize));
       }
     }
   }
