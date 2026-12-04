@@ -486,7 +486,7 @@ async function boot(): Promise<void> {
         }
       }
     }
-    if (input.throttle < 0.2) throttleHeld = 0;
+    if (input.throttle <= 0.7) throttleHeld = 0;
     lastThrottle = input.throttle;
     if (car.onRoad && !wasOnRoad && car.speed > 10) audio.play('splash', 0.5);
     wasOnRoad = car.onRoad;
