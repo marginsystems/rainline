@@ -212,12 +212,14 @@ test('two-way highway traffic drives oncoming vehicles in the left lanes and sam
 });
 
 test('a faster car in two-way traffic smoothly changes into an open adjacent same-way lane', () => {
-  const fast = createVehicle('car', 50, -5.55, 25, 1);
-  const slow = createVehicle('truck', 66, -5.55, 14, 1);
+  const outer = TRAFFIC.lanes[0];
+  const inner = TRAFFIC.lanes[1];
+  const fast = createVehicle('car', 50, outer, 25, 1);
+  const slow = createVehicle('truck', 66, outer, 14, 1);
   const traffic: Traffic = { vehicles: [fast, slow], riderDistance: 0, riderSpeed: 0, combo: 0, comboSeconds: 0, kicked: 0, twoWay: true, lanes: TRAFFIC.lanes };
   for (let i = 0; i < 360; i++) stepTraffic(traffic, 0, STEP, seeded(9));
-  assert.equal(fast.targetLane, -1.85);
-  assert.ok(Math.abs(fast.lateral - (-1.85)) < 0.05);
+  assert.equal(fast.targetLane, inner);
+  assert.ok(Math.abs(fast.lateral - inner) < 0.05);
 });
 
 test('traffic illuminates braking state when slowing for a wreck ahead', () => {
@@ -279,4 +281,46 @@ test('smashing an oncoming sedan retains arcade momentum instead of brick-wallin
   const busRammer: Rammer = { distance: 50, lateral: 1.85, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: 0, vz: 44 };
   assert.ok(ramTraffic(road(bus), busRammer, false));
   assert.ok(busRammer.vz < rammer.vz - 10, `expected bus to slow much more than sedan (${busRammer.vz} vs ${rammer.vz})`);
+});
+
+test('multi-step highway side scraping and glancing corner clips preserve forward momentum without tossing the car', () => {
+  const sedan = createVehicle('car', 50, -2.3, 20, 1);
+  const traffic = road(sedan);
+  let vx = 1.6, vz = 45, lateral = -4.05, distance = 50, totalYawKick = 0;
+  for (let i = 0; i < 20; i++) {
+    stepTraffic(traffic, distance, STEP, seeded(2));
+    const rammer: Rammer = { distance, lateral, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0.04, vx, vz };
+    const hit = ramTraffic(traffic, rammer, false, STEP);
+    if (hit) {
+      vx = rammer.vx;
+      vz = rammer.vz;
+      lateral += hit.pushX;
+      distance += hit.pushZ;
+      totalYawKick += hit.yawKick;
+    }
+    distance += vz * STEP;
+    lateral += vx * STEP;
+  }
+  assert.ok(vz > 40, `side scrape scrubbed speed to ${vz}`);
+  assert.ok(Math.abs(totalYawKick) < 0.8, `side scrape spun car by ${totalYawKick}`);
+
+  const clipped = createVehicle('car', 54.1, -2.3, 20, 1);
+  const clipTraffic = road(clipped);
+  let clipVx = 10, clipVz = 45, clipLat = -3.85, clipDist = 50, clipYaw = 0;
+  for (let i = 0; i < 30; i++) {
+    stepTraffic(clipTraffic, clipDist, STEP, seeded(3));
+    const rammer: Rammer = { distance: clipDist, lateral: clipLat, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0.2, vx: clipVx, vz: clipVz };
+    const hit = ramTraffic(clipTraffic, rammer, false, STEP);
+    if (hit) {
+      clipVx = rammer.vx;
+      clipVz = rammer.vz;
+      clipLat += hit.pushX;
+      clipDist += hit.pushZ;
+      clipYaw += hit.yawKick;
+    }
+    clipDist += clipVz * STEP;
+    clipLat += clipVx * STEP;
+  }
+  assert.ok(clipVz > 38, `glancing clip scrubbed speed to ${clipVz}`);
+  assert.ok(Math.abs(clipYaw) <= TRAFFIC.glancingYawKick + 1e-6, `glancing clip yaw ${clipYaw}`);
 });

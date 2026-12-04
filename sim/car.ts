@@ -74,27 +74,28 @@ export const CAR = {
   driftEnterSlip: 0.21,
   driftExitSlip: 0.05,
   driftMinSpeed: 4,
-  powerOverMaxSpeed: 11,
-  powerOverKickSeconds: 0.25,
+  powerOverMaxSpeed: 12,
+  powerOverKickSeconds: 0.08,
   kickThrottle: 0.6,
-  kickSteer: 0.78,
+  kickSteer: 0.72,
   kickMinSpeed: 8,
-  kickSeconds: 0.24,
+  kickMaxSpeed: 30,
+  kickSeconds: 0.2,
   brakeFlickMinSpeed: 14,
   wheelbase: 2.5,
-  maxSteerAngle: 0.48,
+  maxSteerAngle: 0.42,
   wheelVisualRate: 18,
-  maxYawRate: 2.25,
-  lateralAccelLimit: 20.5,
-  driftYawRate: 2.0,
+  maxYawRate: 1.85,
+  lateralAccelLimit: 19,
+  driftYawRate: 2.15,
   driftLateralLimit: 38,
   selfAlign: 1.4,
-  yawResponse: 10.5,
-  driftYawResponse: 4.5,
-  steerInRate: 6.8,
-  steerHighSpeedRate: 4.4,
-  steerOutRate: 11.5,
-  steerLinearShare: 0.72,
+  yawResponse: 8.2,
+  driftYawResponse: 4.7,
+  steerInRate: 5.8,
+  steerHighSpeedRate: 3.6,
+  steerOutRate: 12.5,
+  steerLinearShare: 0.58,
   slideSpeedKeep: 0.93,
   sidewaysSpeedKeep: 0.65,
   gripSpeedKeep: 0.97,
@@ -261,7 +262,7 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
 
   const slip = speed > 2 ? Math.atan2(lateral, Math.abs(forward)) : 0;
   const pushingLow = input.throttle > 0.8 && Math.abs(car.steer) > 0.85 && speed > 1.5 && speed < CAR.powerOverMaxSpeed;
-  const pushingHigh = input.throttle > CAR.kickThrottle && Math.abs(car.steer) > CAR.kickSteer && speed > CAR.kickMinSpeed;
+  const pushingHigh = input.throttle > CAR.kickThrottle && Math.abs(car.steer) > CAR.kickSteer && speed > CAR.kickMinSpeed && speed < CAR.kickMaxSpeed;
   car.kick = pushingLow || pushingHigh ? car.kick + dt : 0;
   const powerOver = pushingLow && car.kick > CAR.powerOverKickSeconds;
   const brakeFlick = input.brake > 0.5 && Math.abs(car.steer) > 0.6 && speed > CAR.brakeFlickMinSpeed;

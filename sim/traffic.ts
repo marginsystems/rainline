@@ -48,9 +48,9 @@ export const TRAFFIC = {
   count: 38,
   lightCount: 24,
   cityCount: 12,
-  lanes: [-5.55, -1.85, 1.85, 5.55],
+  lanes: [-6.9, -2.3, 2.3, 6.9],
   cityLanes: [-3.6, 3.6],
-  overtakingLanes: [-5.55, 5.55],
+  overtakingLanes: [-6.9, 6.9],
   spawnAhead: [130, 560],
   oncomingSpawnAhead: [180, 620],
   firstSpawnAhead: [-70, 560],
@@ -72,7 +72,7 @@ export const TRAFFIC = {
   laneDamping: 6.5,
   maxLaneSpeed: 3.4,
   laneChangeMaxYaw: 0.22,
-  laneTolerance: 1.65,
+  laneTolerance: 2.0,
   cornerLatAccel: 8.5,
   minCornerSpeed: 9,
   accel: 4.5,
@@ -91,14 +91,20 @@ export const TRAFFIC = {
   dominoFrom: 3,
   dominoLift: 4.5,
   dominoRoll: 2.5,
-  scrapeToWreckImpact: 5.5,
-  scrapeSideNormalMin: 0.65,
-  scrapeFriction: 0.08,
+  scrapeToWreckImpact: 9,
+  scrapeSideNormalMin: 0.45,
+  glancingOverlapMax: 0.72,
+  scrapeFrictionPerSecond: 0.65,
   scrapeShove: 2.4,
-  scrapeYawKick: 0.16,
-  ramYawKick: 0.18,
-  maxYawKick: 1.5,
-  ramSpeedFloor: { car: 0.68, van: 0.56, truck: 0.35, bus: 0.2 },
+  maxSideDeflect: 5.5,
+  scrapeYawKick: 1.4,
+  maxScrapeYawRate: 2.4,
+  glancingSpeedKeep: 0.88,
+  glancingYawKick: 0.42,
+  ramYawKick: 0.08,
+  maxYawKick: 0.65,
+  wreckHitCooldown: 0.35,
+  ramSpeedFloor: { car: 0.74, van: 0.58, truck: 0.36, bus: 0.22 },
   wreckSeconds: 14,
   wreckLongestSeconds: 30,
   wreckBehindRider: 15,
@@ -109,7 +115,7 @@ export const TRAFFIC = {
   riderHalfHeight: 0.75,
   rammer: {
     rider: { mass: 3, halfWidth: 0.45, halfLength: 1, halfHeight: 0.75 },
-    car: { mass: 2.6, halfWidth: 0.94, halfLength: 2.2, halfHeight: 0.64 },
+    car: { mass: 3.4, halfWidth: 0.94, halfLength: 2.2, halfHeight: 0.64 },
   },
   bumpKeep: 0.85,
   bumpShove: 5,
@@ -145,6 +151,7 @@ export interface Vehicle {
   nearMissed: boolean;
   flying: boolean;
   wreckSeconds: number;
+  hitCooldown?: number;
   palette: number;
   readonly body: BoxBody;
 }
@@ -237,6 +244,7 @@ function place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range:
   vehicle.palette = Math.floor(random() * TRAFFIC.palettes);
   vehicle.flying = false;
   vehicle.wreckSeconds = 0;
+  vehicle.hitCooldown = 0;
   for (let attempt = 0; attempt < 24; attempt++) {
     const candidateLanes = forceSameWay ? (sameWayLanes.length > 0 ? sameWayLanes : lanes) : lanes;
     const pickedLane = candidateLanes[Math.floor(random() * candidateLanes.length)] ?? 0;
@@ -279,6 +287,7 @@ export function createVehicle(kind: VehicleKind, distance: number, lateral: numb
     nearMissed: false,
     flying: false,
     wreckSeconds: 0,
+    hitCooldown: 0,
     palette: 0,
     body: createBody(vec(box.width / 2, box.height / 2, box.length / 2), shape.mass),
   };
@@ -413,7 +422,7 @@ export interface Ram {
 
 const rammerBody = createBody(vec(TRAFFIC.riderHalfWidth, TRAFFIC.riderHalfHeight, TRAFFIC.riderHalfLength), 1);
 
-export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean): Ram | null {
+export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean, dt: number = 1 / 120): Ram | null {
   const nx = rammer.tz, nz = -rammer.tx;
   const startAcross = rammer.vx * nx + rammer.vz * nz;
   const startAlong = rammer.vx * rammer.tx + rammer.vz * rammer.tz;
@@ -430,10 +439,13 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   let bestOx = 0, bestOz = 0;
   let yawKick = 0;
   let scraping = false;
+  let anyGlancing = false;
+  let anySquare = false;
   let anyTouch = false;
 
   for (const vehicle of traffic.vehicles) {
     if (wrecksOnly && !vehicle.flying) continue;
+    if ((vehicle.hitCooldown ?? 0) > 0) continue;
     const hit = touching(rammerBody, vehicle.body);
     if (!hit) continue;
     anyTouch = true;
@@ -441,37 +453,75 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const share = rammerBody.mass / (rammerBody.mass + vehicle.body.mass);
     const relVx = rammerBody.velocity.x - vehicle.body.velocity.x;
     const relVz = rammerBody.velocity.z - vehicle.body.velocity.z;
-    const closing = -(relVx * hit.normal.x + relVz * hit.normal.z);
-    const sideBrush = wasDriving && Math.abs(hit.normal.x) >= TRAFFIC.scrapeSideNormalMin && closing < TRAFFIC.scrapeToWreckImpact;
+    const dx = rammerBody.position.x - vehicle.body.position.x;
+    const pushSide = dx === 0 ? (Math.sign(hit.normal.x) || 1) : Math.sign(dx);
+    const lateralOverlap = rammerBody.half.x + vehicle.body.half.x - Math.abs(dx);
+    const lateralClosing = -(relVx * pushSide);
+    const sideNormal = Math.abs(hit.normal.x) >= TRAFFIC.scrapeSideNormalMin;
+    const glancing = sideNormal || (lateralOverlap >= 0 && lateralOverlap <= TRAFFIC.glancingOverlapMax);
+    const sideBrush = wasDriving && glancing && lateralClosing < TRAFFIC.scrapeToWreckImpact;
 
     if (sideBrush) {
       scraping = true;
-      rammerBody.position.x += hit.normal.x * hit.depth * (1 - share);
-      rammerBody.position.z += hit.normal.z * hit.depth * (1 - share);
-      vehicle.lateral -= hit.normal.x * hit.depth * share;
-      vehicle.latVel -= hit.normal.x * Math.max(closing, TRAFFIC.scrapeShove) * share * 0.85;
-      vehicle.steerYaw = clamp(vehicle.steerYaw - hit.normal.x * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
-      if (closing > 0) {
-        rammerBody.velocity.x += hit.normal.x * closing * (1.15 - share * 0.65);
-        rammerBody.velocity.z += hit.normal.z * closing * (1.15 - share * 0.65);
+      if (sideNormal) {
+        rammerBody.position.x += hit.normal.x * hit.depth * (1 - share);
+        vehicle.lateral -= hit.normal.x * hit.depth * share;
+      } else {
+        const sep = Math.max(lateralOverlap, 0.02) + 0.02;
+        rammerBody.position.x += pushSide * sep * (1 - share);
+        vehicle.lateral -= pushSide * sep * share;
       }
-      rammerBody.velocity.z *= 1 - TRAFFIC.scrapeFriction;
+      vehicle.latVel -= pushSide * Math.min(Math.max(lateralClosing, TRAFFIC.scrapeShove), 8) * share;
+      vehicle.steerYaw = clamp(vehicle.steerYaw - pushSide * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
+      if (lateralClosing > 0) {
+        rammerBody.velocity.x += pushSide * Math.min(lateralClosing * (1.1 - share * 0.5) + 1.0, TRAFFIC.maxSideDeflect);
+      }
+      rammerBody.velocity.z *= Math.exp(-TRAFFIC.scrapeFrictionPerSecond * dt);
       hold(vehicle);
       const leverZ = hit.point.z - rammerBody.position.z;
-      yawKick += clamp(-leverZ * hit.normal.x * Math.max(closing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
-      const effectiveImpact = Math.max(0.5, closing);
+      yawKick += clamp(-leverZ * pushSide * Math.max(lateralClosing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxScrapeYawRate, TRAFFIC.maxScrapeYawRate) * dt;
+      const effectiveImpact = Math.max(0.5, Math.min(Math.max(lateralClosing, 0.5), 4.5));
       if (effectiveImpact > bestImpact) {
         bestImpact = effectiveImpact;
         bestVehicle = vehicle;
-        bestOx = -(hit.normal.x * nx + hit.normal.z * rammer.tx);
-        bestOz = -(hit.normal.x * nz + hit.normal.z * rammer.tz);
+        bestOx = -(pushSide * nx);
+        bestOz = -(pushSide * nz);
       }
       continue;
     }
 
+    if (glancing) {
+      anyGlancing = true;
+      if (wasDriving) setFlying(vehicle);
+      vehicle.hitCooldown = TRAFFIC.wreckHitCooldown;
+      const sep = Math.max(lateralOverlap, 0.05) + 0.04;
+      rammerBody.position.x += pushSide * sep * (1 - share);
+      vehicle.body.position.x -= pushSide * sep * share;
+      const shoveSide = Math.min(Math.max(lateralClosing, 4) * 0.85 + 3, 14);
+      const shoveAlong = Math.max(0, startAlong - vehicle.body.velocity.z) * 0.35;
+      applyImpulse(vehicle.body, hit.point, vec(-pushSide * vehicle.body.mass * shoveSide, vehicle.body.mass * 2.2, vehicle.body.mass * shoveAlong));
+      vehicle.distance = vehicle.body.position.z;
+      vehicle.lateral = vehicle.body.position.x;
+      rammerBody.velocity.x += pushSide * Math.min(Math.max(lateralClosing, 2) * 0.55 + 1.5, TRAFFIC.maxSideDeflect);
+      rammerBody.velocity.z *= TRAFFIC.glancingSpeedKeep;
+      const leverZ = hit.point.z - rammerBody.position.z;
+      yawKick += clamp(-Math.sign(leverZ || 1) * pushSide * TRAFFIC.glancingYawKick, -TRAFFIC.glancingYawKick, TRAFFIC.glancingYawKick);
+      const effectiveImpact = Math.max(4, Math.min(Math.hypot(lateralClosing, relVz * 0.25), 14));
+      if (effectiveImpact > bestImpact) {
+        bestImpact = effectiveImpact;
+        bestVehicle = vehicle;
+        bestOx = -(pushSide * nx);
+        bestOz = -(pushSide * nz);
+      }
+      continue;
+    }
+
+    anySquare = true;
     if (wasDriving) setFlying(vehicle);
+    vehicle.hitCooldown = TRAFFIC.wreckHitCooldown;
     const impact = collide(rammerBody, vehicle.body, hit);
     if (vehicle.flying) {
+      if (Math.abs(dx) > 0.15) vehicle.body.velocity.x -= pushSide * Math.min(impact * 0.25, 6);
       vehicle.distance = vehicle.body.position.z;
       vehicle.lateral = vehicle.body.position.x;
     }
@@ -494,8 +544,11 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   if (!anyTouch || !bestVehicle) return null;
   let dvAcross = rammerBody.velocity.x - startAcross;
   let dvAlong = rammerBody.velocity.z - startAlong;
-  if (!scraping && startAlong > 8) {
+  if (anySquare && startAlong > 8) {
     const minAlong = startAlong * TRAFFIC.ramSpeedFloor[bestVehicle.kind];
+    if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
+  } else if (anyGlancing && startAlong > 8) {
+    const minAlong = startAlong * TRAFFIC.glancingSpeedKeep;
     if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
   }
   rammer.vx += dvAcross * nx + dvAlong * rammer.tx;
@@ -510,15 +563,15 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     pushX: sepAcross * nx + sepAlong * rammer.tx,
     pushZ: sepAcross * nz + sepAlong * rammer.tz,
     yawKick: clamp(yawKick, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick),
-    scraping,
+    scraping: scraping && !anySquare && !anyGlancing,
   };
 }
 
-export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean): Ram | null {
+export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean, dt: number = 1 / 120): Ram | null {
   const along = sampleAt(track, car.trackIndex);
   const yawOffset = wrapAngle(car.yaw - Math.atan2(along.tx, along.tz));
   const rammer: Rammer = { distance: car.distance, lateral: car.lateral, tx: along.tx, tz: along.tz, ...(isRider ? TRAFFIC.rammer.rider : TRAFFIC.rammer.car), yawOffset, vx: car.vx, vz: car.vz };
-  const hit = ramTraffic(traffic, rammer, wrecksOnly);
+  const hit = ramTraffic(traffic, rammer, wrecksOnly, dt);
   if (!hit) return null;
   car.vx = rammer.vx;
   car.vz = rammer.vz;
@@ -679,6 +732,7 @@ export function stepTraffic(traffic: Traffic, riderDistance: number, dt: number,
   }
   const wrecks = traffic.vehicles.filter((vehicle) => vehicle.flying);
   for (const vehicle of traffic.vehicles) {
+    if ((vehicle.hitCooldown ?? 0) > 0) vehicle.hitCooldown = Math.max(0, (vehicle.hitCooldown ?? 0) - dt);
     if (!vehicle.flying) {
       drive(traffic, wrecks, vehicle, dt, curvatureAt);
       continue;
