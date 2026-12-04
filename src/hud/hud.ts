@@ -6,6 +6,7 @@ import { createQualityControl, defaultQuality, type QualityChoice } from './qual
 import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
 import { createTrackPicker, type TrackOption } from './track-picker.ts';
+import { createTrafficControl, type TrafficDensity } from './traffic-control.ts';
 
 export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'leaving';
 
@@ -66,6 +67,8 @@ export interface Hud {
   readonly quality: QualityChoice;
   onQuality(handler: (choice: QualityChoice) => void): void;
   setQuality(choice: QualityChoice): void;
+  readonly traffic: TrafficDensity;
+  onTraffic(handler: (density: TrafficDensity) => void): void;
   perf(fps: number, quality: string, width: number, height: number): void;
 }
 
@@ -181,8 +184,11 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   damageBar.append(damageFill);
   speedo.append(speedRow, rpmBar, make('div', 'label', 'Nitro'), boostBar, make('div', 'label', 'Damage'), damageBar);
 
-  const audio = createAudioControl(localStorageOrNull());
-  const quality = createQualityControl(localStorageOrNull(), QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
+  const storage = localStorageOrNull();
+  const audio = createAudioControl(storage);
+  const quality = createQualityControl(storage, QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
+  const traffic = createTrafficControl(storage, () => quality.close());
+  quality.panel.append(traffic.element);
   audio.element.append(quality.element);
   const radio = tracks.kicks ? null : createRadioControl();
   const perf = make('div', 'perf');
@@ -275,6 +281,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     get quality() { return quality.choice; },
     onQuality(handler) { quality.onChange(handler); },
     setQuality(choice) { quality.set(choice); },
+    get traffic() { return traffic.density; },
+    onTraffic(handler) { traffic.onChange(handler); },
     perf(fps, quality, width, height) {
       perfFps.textContent = `${Math.round(fps)} fps`;
       perfQuality.set(quality);
