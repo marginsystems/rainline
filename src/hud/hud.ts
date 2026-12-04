@@ -102,7 +102,7 @@ const HUD = {
   boostFullMark: 0.985,
 } as const;
 
-type NitroState = 'firing' | 'cooling' | 'refill' | 'ready';
+export type NitroState = 'firing' | 'cooling' | 'refill' | 'ready';
 
 const NITRO_LABELS: Record<NitroState, string> = {
   firing: 'BOOST',
@@ -111,11 +111,16 @@ const NITRO_LABELS: Record<NitroState, string> = {
   ready: 'READY',
 };
 
-function nitroStateOf(boost: number, boosting: boolean, cooldown: number): NitroState {
+export function nitroStateOf(boost: number, boosting: boolean, cooldown: number): NitroState {
   if (boosting) return 'firing';
   if (cooldown > 0) return 'cooling';
   if (boost < CAR.boostMinToFire) return 'refill';
   return 'ready';
+}
+
+export function meterScaleText(value: number): string {
+  const clamped = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+  return `scaleX(${clamped.toFixed(3)})`;
 }
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
@@ -261,6 +266,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const totalSpring: SpringState = { x: 0, v: 0 };
   let toastTimer = 0, countdownTimer = 0, textDue = 0;
   let mode: GameMode = 'boot';
+  let lastRpmFill = '', lastNitroFill = '', lastDamageFill = '';
+  let lastSpeedText = '0', lastRpmText = '1.0k', lastNitroText = 'READY', lastDamageText = 'OK';
+  let lastLapNowText = lapNow.textContent ?? '', lastTotalText = '0', lastDriftPointsText = '0';
 
   const pulse = (element: HTMLElement, frames: Keyframe[]): void => {
     element.animate(frames, { duration: springSeconds(UI_SPRINGS.bouncy) * 1000, easing: springEasing(UI_SPRINGS.bouncy) });
@@ -292,16 +300,36 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     setRadio(station, track, hasNext) { radio?.setDisplay(station, track, hasNext); },
     update(view, dt) {
       stepSpring(totalSpring, view.total, UI_SPRINGS.smooth, dt);
-      rpmMeter.fill.style.transform = `scaleX(${view.rpm.toFixed(3)})`;
-      nitroMeter.fill.style.transform = `scaleX(${view.boost.toFixed(3)})`;
-      damageMeter.fill.style.transform = `scaleX(${view.damage.toFixed(3)})`;
+      const rpmFill = meterScaleText(view.rpm);
+      if (rpmFill !== lastRpmFill) {
+        lastRpmFill = rpmFill;
+        rpmMeter.fill.style.transform = rpmFill;
+      }
+      const nitroFill = meterScaleText(view.boost);
+      if (nitroFill !== lastNitroFill) {
+        lastNitroFill = nitroFill;
+        nitroMeter.fill.style.transform = nitroFill;
+      }
+      const damageFill = meterScaleText(view.damage);
+      if (damageFill !== lastDamageFill) {
+        lastDamageFill = damageFill;
+        damageMeter.fill.style.transform = damageFill;
+      }
       textDue -= dt;
       if (textDue > 0) return;
       textDue = HUD.textSeconds;
-      speed.textContent = String(Math.round(view.speedKmh));
+      const speedText = String(Math.round(view.speedKmh));
+      if (speedText !== lastSpeedText) {
+        lastSpeedText = speedText;
+        speed.textContent = speedText;
+      }
       gear.set(view.reversing ? 'R' : String(view.gear + 1));
       const rpmK = HUD.rpmIdleK + view.rpm * (HUD.rpmMaxK - HUD.rpmIdleK);
-      rpmMeter.status.textContent = `${rpmK.toFixed(1)}k`;
+      const rpmText = `${rpmK.toFixed(1)}k`;
+      if (rpmText !== lastRpmText) {
+        lastRpmText = rpmText;
+        rpmMeter.status.textContent = rpmText;
+      }
       const redline = view.rpm >= HUD.redlineRpm && !view.reversing;
       speedo.classList.toggle('redline', redline);
       speedo.classList.toggle('drafting', Boolean(view.drafting) && mode === 'racing');
@@ -312,28 +340,48 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       nitroMeter.root.dataset['state'] = nitroState;
       nitroMeter.root.classList.toggle('charging', refilling);
       nitroMeter.bar.classList.toggle('firing', view.boosting);
-      nitroMeter.status.textContent = nitroState === 'cooling'
+      const nitroText = nitroState === 'cooling'
         ? `${NITRO_LABELS.cooling} ${cooldown.toFixed(1)}s`
         : refilling
           ? `${Math.round(view.boost * 100)}%`
           : view.boost >= HUD.boostFullMark && !view.boosting
             ? 'FULL'
             : NITRO_LABELS[nitroState];
+      if (nitroText !== lastNitroText) {
+        lastNitroText = nitroText;
+        nitroMeter.status.textContent = nitroText;
+      }
 
       const damageSeverity = view.damage >= HUD.damageCritical ? 'critical' : view.damage >= HUD.damageWarn ? 'warn' : view.damage >= HUD.damageVisible ? 'scuffed' : 'clean';
       damageMeter.root.dataset['severity'] = damageSeverity;
-      damageMeter.status.textContent = damageSeverity === 'clean' ? 'OK' : `${Math.round(view.damage * 100)}%`;
+      const damageText = damageSeverity === 'clean' ? 'OK' : `${Math.round(view.damage * 100)}%`;
+      if (damageText !== lastDamageText) {
+        lastDamageText = damageText;
+        damageMeter.status.textContent = damageText;
+      }
 
       wrongWay.classList.toggle('on', Boolean(view.wrongWay) && mode === 'racing');
       lapNumber.set(String(Math.max(1, view.lap)));
-      lapNow.textContent = formatLapTime(view.lapSeconds);
+      const lapNowText = formatLapTime(view.lapSeconds);
+      if (lapNowText !== lastLapNowText) {
+        lastLapNowText = lapNowText;
+        lapNow.textContent = lapNowText;
+      }
       lapLast.set(formatLapTime(view.lastLap));
       lapBest.set(formatLapTime(view.bestLap));
-      total.textContent = Math.max(0, Math.round(totalSpring.x)).toLocaleString('en-US');
+      const totalText = Math.max(0, Math.round(totalSpring.x)).toLocaleString('en-US');
+      if (totalText !== lastTotalText) {
+        lastTotalText = totalText;
+        total.textContent = totalText;
+      }
       bestDrift.set(`${bestLabel} ${view.bestDrift.toLocaleString('en-US')}`);
       drift.classList.toggle('on', view.driftActive && mode === 'racing');
       if (view.driftActive) {
-        driftPoints.textContent = Math.round(view.driftPoints).toLocaleString('en-US');
+        const driftPointsText = Math.round(view.driftPoints).toLocaleString('en-US');
+        if (driftPointsText !== lastDriftPointsText) {
+          lastDriftPointsText = driftPointsText;
+          driftPoints.textContent = driftPointsText;
+        }
         driftMulti.set(`×${view.driftMultiplier}`);
       }
     },

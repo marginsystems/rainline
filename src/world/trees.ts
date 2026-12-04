@@ -297,6 +297,12 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
     return { placements, near, far };
   });
   let previousX = Infinity, previousZ = Infinity, previousDetail = -1;
+  const syncMesh = (mesh: THREE.InstancedMesh): void => {
+    mesh.visible = mesh.count > 0;
+    if (mesh.count === 0) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  };
   function update(x: number, z: number, detailMetres: number): void {
     const moved = (x - previousX) ** 2 + (z - previousZ) ** 2;
     if (detailMetres === previousDetail && moved < TREES.detailRefreshMetres ** 2) return;
@@ -314,11 +320,8 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
         mesh.setColorAt(mesh.count, tree.colour);
         mesh.count++;
       }
-      for (const mesh of [near, far]) {
-        mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      }
+      syncMesh(near);
+      syncMesh(far);
     }
   }
   return { group, foliage, update };
