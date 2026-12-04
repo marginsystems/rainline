@@ -34,6 +34,7 @@ export const paintById = (id: string | null): CarPaint => CAR_PAINTS.find((paint
 
 export const CAR_LOOK = {
   url: 'models/car.glb',
+  steerAngle: 0.52,
   rollPerLateralAccel: 0.0036,
   maxRoll: 0.08,
   pitchPerAccel: 0.0026,
@@ -290,7 +291,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const rolling = car.forwardSpeed / wheelRadius;
       const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
       for (const wheel of wheels) {
-        if (wheel.front) wheel.pivot.rotation.y = car.wheelAngle;
+        if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
       }

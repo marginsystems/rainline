@@ -209,11 +209,11 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
         } else {
           if (vehicle.direction < 0) rotation.multiply(flipY);
           if (Math.abs(vehicle.steerYaw) > 0.001) {
-            steerQuat.setFromAxisAngle(up, vehicle.steerYaw * vehicle.direction);
+            steerQuat.setFromAxisAngle(up, vehicle.steerYaw);
             rotation.multiply(steerQuat);
           }
           const pitch = vehicle.braking ? TRAFFIC_LOOK.brakeDivePitch : 0;
-          const roll = -vehicle.steerYaw * vehicle.direction * TRAFFIC_LOOK.steerRollFactor;
+          const roll = -vehicle.steerYaw * TRAFFIC_LOOK.steerRollFactor;
           if (pitch !== 0 || Math.abs(roll) > 0.001) {
             suspensionEuler.set(pitch, 0, roll);
             rotation.multiply(bodySuspension.setFromEuler(suspensionEuler));

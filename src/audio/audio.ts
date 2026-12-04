@@ -60,10 +60,12 @@ interface LoopVoice {
 interface Rig {
   readonly context: AudioContext;
   readonly sfx: GainNode;
-  readonly sfxTone: BiquadFilterNode;
+  readonly engine: GainNode;
+  readonly engineTone: BiquadFilterNode;
   readonly ambience: GainNode;
   readonly music: GainNode;
-  readonly musicFilter: BiquadFilterNode;
+  readonly radio: GainNode;
+  readonly radioFilter: BiquadFilterNode;
   readonly master: GainNode;
 }
 
@@ -149,7 +151,7 @@ export function createAudio(): GameAudio {
     const key = `radio:${request.track.id}`;
     if (playing && playing.key === key) return;
     fadeOutPlaying(active);
-    const voice = startBuffer(active, buffer, active.music, request.loop);
+    const voice = startBuffer(active, buffer, active.radio, request.loop);
     const now = active.context.currentTime;
     voice.gain.gain.setTargetAtTime(1, now, MIX.musicFadeSeconds);
     if (!request.loop) {
@@ -216,7 +218,10 @@ export function createAudio(): GameAudio {
     localSounds = (await localAssets()).sounds;
     await Promise.all(ALL_SOUNDS.map((name) => load(active.context, name, localSounds)));
     for (const name of LOOP_SOUNDS) {
-      const voice = startLoop(active, name, name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop' ? active.ambience : active.sfx);
+      const bus = name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop'
+        ? active.ambience
+        : name.startsWith('engine') ? active.engine : active.sfx;
+      const voice = startLoop(active, name, bus);
       if (voice) loops.set(name, voice);
     }
     loaded = true;
@@ -235,24 +240,30 @@ export function createAudio(): GameAudio {
       const compressor = context.createDynamicsCompressor();
       master.connect(compressor).connect(context.destination);
       const sfx = context.createGain();
-      const sfxTone = context.createBiquadFilter();
-      sfxTone.type = 'peaking';
-      sfxTone.frequency.value = MIX.tunnelResonanceHz;
-      sfxTone.Q.value = 1.1;
-      sfxTone.gain.value = 0;
-      sfx.connect(sfxTone).connect(master);
+      sfx.connect(master);
+
+      const engine = context.createGain();
+      const engineTone = context.createBiquadFilter();
+      engineTone.type = 'peaking';
+      engineTone.frequency.value = MIX.tunnelResonanceHz;
+      engineTone.Q.value = 1.1;
+      engineTone.gain.value = 0;
+      engine.connect(engineTone).connect(sfx);
 
       const ambience = context.createGain();
       ambience.connect(master);
 
       const music = context.createGain();
       music.gain.value = MIX.music;
-      const musicFilter = context.createBiquadFilter();
-      musicFilter.type = 'lowpass';
-      musicFilter.frequency.value = MIX.openRadioHz;
-      music.connect(musicFilter).connect(master);
+      music.connect(master);
 
-      rig = { context, sfx, sfxTone, ambience, music, musicFilter, master };
+      const radio = context.createGain();
+      const radioFilter = context.createBiquadFilter();
+      radioFilter.type = 'lowpass';
+      radioFilter.frequency.value = MIX.openRadioHz;
+      radio.connect(radioFilter).connect(music);
+
+      rig = { context, sfx, engine, engineTone, ambience, music, radio, radioFilter, master };
       document.addEventListener('visibilitychange', () => settle(context));
       settle(context);
       void boot(rig);
@@ -283,8 +294,8 @@ export function createAudio(): GameAudio {
       const shelter = clamp01(frame.shelter ?? 0);
       const now = rig.context.currentTime;
       const targetRadioHz = MIX.openRadioHz + (MIX.tunnelRadioHz - MIX.openRadioHz) * shelter;
-      rig.musicFilter.frequency.setTargetAtTime(targetRadioHz, now, 0.18);
-      rig.sfxTone.gain.setTargetAtTime(MIX.tunnelResonanceDb * shelter, now, 0.18);
+      rig.radioFilter.frequency.setTargetAtTime(targetRadioHz, now, 0.18);
+      rig.engineTone.gain.setTargetAtTime(MIX.tunnelResonanceDb * shelter, now, 0.18);
     },
     play(name, shotVolume = 1, rate = 1) {
       const buffer = buffers.get(name);
