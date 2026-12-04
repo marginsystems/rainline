@@ -323,6 +323,7 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const slideYawBound = car.drifting ? slideYaw : Math.min(slideYaw, gripYaw);
   let yawTarget = steerCurve * lerp(slideYawBound, gripYaw, traction) * direction;
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
+  if (!car.drifting) yawTarget = clamp(yawTarget, -gripYaw, gripYaw);
   car.yawRate = damp(car.yawRate, yawTarget, lerp(CAR.driftYawResponse, CAR.yawResponse, traction), dt);
   car.yaw = wrapAngle(car.yaw + car.yawRate * dt);
 
