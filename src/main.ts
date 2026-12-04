@@ -297,7 +297,8 @@ async function boot(): Promise<void> {
 
   hud.onStart(advance);
   hud.onTrack((id) => {
-    const destination = venueAddress(window.location.pathname, id, writeStorage(VENUE_STORAGE_KEY, id));
+    writeStorage(VENUE_STORAGE_KEY, id);
+    const destination = venueAddress(window.location.pathname, id, window.location.search);
     mode = 'leaving';
     hud.setMode('leaving');
     window.setTimeout(() => window.location.assign(destination), springSeconds(UI_SPRINGS.smooth) * 1000);

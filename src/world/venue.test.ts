@@ -15,10 +15,15 @@ test('a saved track is used, and the address bar wins over it', () => {
   assert.equal(chooseVenue('?track=moon', 'city'), 'city');
 });
 
-test('a pick that could not be saved travels in the address, so the track still changes', () => {
-  assert.equal(venueAddress('/', 'city', true), '/');
-  const address = venueAddress('/', 'city', false);
-  assert.equal(chooseVenue(address.slice(address.indexOf('?')), null), 'city');
+test('venueAddress always carries the picked track in the URL and preserves other query parameters', () => {
+  const plain = venueAddress('/', 'city');
+  assert.equal(plain, '/?track=city');
+  assert.equal(chooseVenue(plain.slice(plain.indexOf('?')), null), 'city');
+  const switched = venueAddress('/b/abc/', 'beaver', '?mp=ws%3A%2F%2Flocalhost%3A8798&track=world');
+  const params = new URLSearchParams(switched.slice(switched.indexOf('?')));
+  assert.equal(params.get('track'), 'beaver');
+  assert.equal(params.get('mp'), 'ws://localhost:8798');
+  assert.equal(chooseVenue(switched.slice(switched.indexOf('?')), null), 'beaver');
 });
 
 test('every track has its own name, tagline and layout', () => {

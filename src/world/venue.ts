@@ -59,7 +59,11 @@ export function chooseVenue(search: string, stored: string | null): VenueId {
   return isVenueId(stored) ? stored : DEFAULT_VENUE;
 }
 
-export const venueAddress = (path: string, id: string, remembered: boolean): string => (remembered ? path : `${path}?${VENUE_QUERY}=${encodeURIComponent(id)}`);
+export function venueAddress(path: string, id: string, search = ''): string {
+  const params = new URLSearchParams(search);
+  params.set(VENUE_QUERY, id);
+  return `${path}?${params.toString()}`;
+}
 
 export function venueInfo(id: VenueId): VenueInfo {
   const found = VENUES.find((venue) => venue.id === id) ?? VENUES[0];
