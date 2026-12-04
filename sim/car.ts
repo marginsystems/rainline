@@ -28,6 +28,7 @@ export interface CarState {
   steer: number;
   wheelAngle: number;
   kick: number;
+  powerOverHold: number;
   grip: number;
   drifting: boolean;
   slip: number;
@@ -115,6 +116,16 @@ export const CAR = {
   damageFreeImpact: 3,
   damagePerImpactSpeed: 0.013,
   damagedPullLoss: 0.15,
+  steerRateSpeedFrom: 14,
+  steerRateSpeedTo: 52,
+  ackermannSpeedFloor: 0.4,
+  ackermannBlendSpeed: 2,
+  slideBiasSlipFrom: 0.08,
+  slideBiasSlipTo: 0.55,
+  slideRollingSpeed: 4,
+  driftWheelSlipShare: 0.65,
+  driftWheelSteerShare: 0.45,
+  nearZero: 1e-4,
 } as const;
 
 export const BOOST_FULL = 1;
@@ -132,6 +143,7 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
   car.steer = 0;
   car.wheelAngle = 0;
   car.kick = 0;
+  car.powerOverHold = 0;
   car.grip = CAR.gripFull;
   car.drifting = false;
   car.slip = 0;
@@ -149,7 +161,7 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
 
 export function createCar(track: Track): CarState {
   const car: CarState = {
-    x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, wheelAngle: 0, kick: 0, grip: CAR.gripFull, drifting: false, slip: 0, speed: 0, forwardSpeed: 0,
+    x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, wheelAngle: 0, kick: 0, powerOverHold: 0, grip: CAR.gripFull, drifting: false, slip: 0, speed: 0, forwardSpeed: 0,
     boost: 0.5, boosting: false, gear: 0, rpm: 0.2, wheelSpin: 0, trackIndex: 0, lateral: 0, progress: 0, distance: 0,
     onRoad: true, wallContact: false, impact: 0, impactNx: 0, impactNz: 0, damage: 0, longAccel: 0, latAccel: 0,
   };
@@ -255,15 +267,16 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const speed = Math.hypot(forward, lateral);
   const offRoad = Math.abs(car.lateral) > track.halfWidth + track.kerbWidth;
 
-  const steerIn = lerp(CAR.steerInRate, CAR.steerHighSpeedRate, smoothstep(14, 52, speed));
+  const steerIn = lerp(CAR.steerInRate, CAR.steerHighSpeedRate, smoothstep(CAR.steerRateSpeedFrom, CAR.steerRateSpeedTo, speed));
   car.steer = damp(car.steer, input.steer, Math.abs(input.steer) > Math.abs(car.steer) ? steerIn : CAR.steerOutRate, dt);
   const steerCurve = Math.sign(car.steer) * (CAR.steerLinearShare * Math.abs(car.steer) + (1 - CAR.steerLinearShare) * car.steer * car.steer);
 
   const slip = speed > 2 ? Math.atan2(lateral, Math.abs(forward)) : 0;
   const pushingLow = input.throttle > 0.8 && Math.abs(car.steer) > 0.85 && speed > 1.5 && speed < CAR.powerOverMaxSpeed;
   const pushingHigh = input.throttle > CAR.kickThrottle && Math.abs(car.steer) > CAR.kickSteer && speed > CAR.kickMinSpeed;
-  car.kick = pushingLow || pushingHigh ? car.kick + dt : 0;
-  const powerOver = pushingLow && car.kick > CAR.powerOverKickSeconds;
+  car.kick = pushingHigh ? car.kick + dt : 0;
+  car.powerOverHold = pushingLow ? car.powerOverHold + dt : 0;
+  const powerOver = pushingLow && car.powerOverHold > CAR.powerOverKickSeconds;
   const brakeFlick = input.brake > 0.5 && Math.abs(car.steer) > 0.6 && speed > CAR.brakeFlickMinSpeed;
   const provoked = powerOver || brakeFlick || (pushingHigh && car.kick > CAR.kickSeconds) || (input.handbrake && speed > CAR.driftMinSpeed);
   if (!car.drifting) car.drifting = provoked || (speed > CAR.driftMinSpeed && Math.abs(slip) > CAR.driftEnterSlip);
@@ -286,7 +299,7 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const beforeGrip = Math.hypot(forward, lateral);
   lateral *= Math.exp(-car.grip * (offRoad ? CAR.offRoadGrip : 1) * dt);
   const afterGrip = Math.hypot(forward, lateral);
-  if (afterGrip > 1e-4) {
+  if (afterGrip > CAR.nearZero) {
     const keep = lerp(CAR.slideSpeedKeep, CAR.gripSpeedKeep, traction) * (CAR.sidewaysSpeedKeep + (1 - CAR.sidewaysSpeedKeep) * Math.abs(Math.cos(slip)));
     const scale = (afterGrip + (beforeGrip - afterGrip) * keep) / afterGrip;
     forward *= scale;
@@ -302,12 +315,13 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const direction = forward < -0.5 ? -1 : 1;
   const kinematicYaw = (speed * Math.tan(CAR.maxSteerAngle)) / CAR.wheelbase;
   const lateralYaw = (CAR.lateralAccelLimit * tune.lateralLimitScale) / Math.max(speed, 1);
-  const smoothGripYaw = kinematicYaw > 1e-4 ? 1 / Math.pow(Math.pow(1 / kinematicYaw, 4) + Math.pow(1 / lateralYaw, 4), 0.25) : 0;
+  const smoothGripYaw = kinematicYaw > CAR.nearZero ? 1 / Math.pow(Math.pow(1 / kinematicYaw, 4) + Math.pow(1 / lateralYaw, 4), 0.25) : 0;
   const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, smoothGripYaw);
   const driftYaw = Math.min(CAR.driftYawRate, CAR.driftLateralLimit / Math.max(speed, 1));
-  const slideRolling = clamp(speed / 4, 0, 1);
+  const slideRolling = clamp(speed / CAR.slideRollingSpeed, 0, 1);
   const slideYaw = (powerOver ? CAR.donutYawRate : driftYaw) * tune.driftYawScale * slideRolling;
-  let yawTarget = steerCurve * lerp(slideYaw, gripYaw, traction) * direction;
+  const slideYawBound = car.drifting ? slideYaw : Math.min(slideYaw, gripYaw);
+  let yawTarget = steerCurve * lerp(slideYawBound, gripYaw, traction) * direction;
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
   car.yawRate = damp(car.yawRate, yawTarget, lerp(CAR.driftYawResponse, CAR.yawResponse, traction), dt);
   car.yaw = wrapAngle(car.yaw + car.yawRate * dt);
@@ -349,11 +363,11 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
 
   const steerLock = steerCurve * CAR.maxSteerAngle;
   const movingSpeed = Math.abs(car.forwardSpeed);
-  const signedSpeed = movingSpeed >= 0.4 ? car.forwardSpeed : (car.forwardSpeed < 0 ? -0.4 : 0.4);
+  const signedSpeed = movingSpeed >= CAR.ackermannSpeedFloor ? car.forwardSpeed : (car.forwardSpeed < 0 ? -CAR.ackermannSpeedFloor : CAR.ackermannSpeedFloor);
   const ackermannAngle = clamp(Math.atan((car.yawRate * CAR.wheelbase) / signedSpeed), -CAR.maxSteerAngle, CAR.maxSteerAngle);
-  const gripWheelAngle = lerp(steerLock, ackermannAngle, smoothstep(0.4, 2.0, movingSpeed));
-  const slideBias = smoothstep(0.08, 0.55, Math.abs(car.slip)) * (1 - traction);
-  const driftWheelAngle = clamp(car.slip * 0.65 + steerLock * 0.45, -CAR.maxSteerAngle, CAR.maxSteerAngle);
+  const gripWheelAngle = lerp(steerLock, ackermannAngle, smoothstep(CAR.ackermannSpeedFloor, CAR.ackermannBlendSpeed, movingSpeed));
+  const slideBias = smoothstep(CAR.slideBiasSlipFrom, CAR.slideBiasSlipTo, Math.abs(car.slip)) * (1 - traction);
+  const driftWheelAngle = clamp(car.slip * CAR.driftWheelSlipShare + steerLock * CAR.driftWheelSteerShare, -CAR.maxSteerAngle, CAR.maxSteerAngle);
   const wheelTarget = lerp(gripWheelAngle, driftWheelAngle, slideBias);
   car.wheelAngle = damp(car.wheelAngle, wheelTarget, CAR.wheelVisualRate, dt);
 }
