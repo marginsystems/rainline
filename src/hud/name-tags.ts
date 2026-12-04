@@ -6,6 +6,7 @@ export const NAME_TAGS = {
   fullUntil: 60,
   goneAt: 180,
   edge: 1.15,
+  farScale: 0.8,
   removeBelow: 0.01,
 } as const;
 
@@ -33,6 +34,10 @@ const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 
 export function reachFor(distance: number): number {
   return 1 - clamp01((distance - NAME_TAGS.fullUntil) / (NAME_TAGS.goneAt - NAME_TAGS.fullUntil));
+}
+
+export function scaleFor(distance: number): number {
+  return NAME_TAGS.farScale + (1 - NAME_TAGS.farScale) * reachFor(distance);
 }
 
 export function createNameTags(): NameTags {
@@ -69,7 +74,10 @@ export function createNameTags(): NameTags {
         const onScreen = Math.abs(point.z) < 1 && Math.abs(point.x) < NAME_TAGS.edge && Math.abs(point.y) < NAME_TAGS.edge;
         stepSpring(tag.fade, onScreen ? reachFor(distance) : 0, UI_SPRINGS.smooth, dt);
         show(tag);
-        if (onScreen) tag.element.style.transform = `translate(${(((point.x + 1) / 2) * width).toFixed(1)}px, ${(((1 - point.y) / 2) * height).toFixed(1)}px) translate(-50%, -100%)`;
+        if (onScreen && tag.fade.x >= NAME_TAGS.removeBelow) {
+          const scale = scaleFor(distance);
+          tag.element.style.transform = `translate(${(((point.x + 1) / 2) * width).toFixed(1)}px, ${(((1 - point.y) / 2) * height).toFixed(1)}px) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+        }
       }
       for (const [id, tag] of tags) {
         if (tag.seen) continue;

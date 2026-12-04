@@ -31,8 +31,10 @@ export const DRIVE = {
   wallRestitution: 0.25,
   wallScrub: 0.02,
   spinFromImpact: 0.05,
+  maxBounceYawKick: 1.8,
   loopReach: 30,
   pitchPerClimb: 0.9,
+  pitchDampRate: 12,
   maxPitch: 0.45,
 } as const;
 
@@ -56,14 +58,21 @@ export function placeCar(car: CarState, air: Air, x: number, z: number, yaw: num
   car.vz = 0;
   car.yawRate = 0;
   car.steer = 0;
+  car.wheelAngle = 0;
   car.kick = 0;
+  car.powerOverHold = 0;
   car.grip = CAR.gripFull;
   car.drifting = false;
   car.slip = 0;
   car.speed = 0;
   car.forwardSpeed = 0;
+  car.boosting = false;
+  car.boostCooldown = 0;
+  car.boostRechargeTime = 0;
   car.impact = 0;
   car.wallContact = false;
+  car.longAccel = 0;
+  car.latAccel = 0;
   air.y = 0;
   air.vy = 0;
   air.airborne = false;
@@ -85,7 +94,7 @@ function bounce(car: CarState, push: Push): void {
   car.vx *= scrub;
   car.vz *= scrub;
   const side = Math.sin(car.yaw) * push.nz - Math.cos(car.yaw) * push.nx;
-  car.yawRate += side * into * DRIVE.spinFromImpact;
+  car.yawRate += clamp(side * into * DRIVE.spinFromImpact, -DRIVE.maxBounceYawKick, DRIVE.maxBounceYawKick);
 }
 
 export function collideCar(car: CarState, world: World, bottom: number): void {
@@ -153,7 +162,8 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
     air.y = ground;
   }
   const climb = car.speed > 1 ? air.vy / Math.max(car.speed, 1) : 0;
-  air.pitch = clamp(-climb * DRIVE.pitchPerClimb, -DRIVE.maxPitch, DRIVE.maxPitch);
+  const targetPitch = clamp(-climb * DRIVE.pitchPerClimb, -DRIVE.maxPitch, DRIVE.maxPitch);
+  air.pitch = damp(air.pitch, targetPitch, DRIVE.pitchDampRate, dt);
   collideCar(car, world, air.y);
   air.waterSeconds = air.surface === 'water' && !air.airborne ? air.waterSeconds + dt : 0;
   const hint = Math.abs(car.lateral) < DRIVE.loopReach ? car.trackIndex : null;

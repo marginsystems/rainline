@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, driveCar, IDLE_INPUT, STOCK_HANDLING, type CarHandling, type CarInput } from '../car.ts';
-import { CITY_HANDLING, createAir, placeCar, stepFreeCar } from './drive.ts';
+import { CITY_HANDLING, collideCar, createAir, DRIVE, placeCar, stepFreeCar } from './drive.ts';
 import { MALIBU } from './malibu.ts';
 import { buildWorld } from './world.ts';
 
@@ -95,4 +95,55 @@ test('a handbrake turn at city speed scrubs speed and swings the car round much 
   assert.ok(city.speed < circuit.speed * 0.6, `${city.speed} vs ${circuit.speed}`);
   assert.ok(city.turned > circuit.turned * 1.5, `${city.turned} vs ${circuit.turned}`);
   assert.ok(city.swung > circuit.swung * 1.3, `${city.swung} vs ${circuit.swung}`);
+});
+
+test('placeCar clears wheel lock, nitro state, and accelerations cleanly', () => {
+  const car = createCar(world.loopTrack);
+  const air = createAir();
+  car.wheelAngle = 0.5;
+  car.powerOverHold = 0.4;
+  car.boosting = true;
+  car.boostCooldown = 1.2;
+  car.boostRechargeTime = 0.8;
+  car.longAccel = 12;
+  car.latAccel = -9;
+  placeCar(car, air, 0, 300, Math.PI);
+  assert.equal(car.wheelAngle, 0);
+  assert.equal(car.powerOverHold, 0);
+  assert.equal(car.boosting, false);
+  assert.equal(car.boostCooldown, 0);
+  assert.equal(car.boostRechargeTime, 0);
+  assert.equal(car.longAccel, 0);
+  assert.equal(car.latAccel, 0);
+});
+
+test('landing pitch eases smoothly and building bounce yaw rate stays clamped', () => {
+  const car = createCar(world.loopTrack);
+  const air = createAir();
+  placeCar(car, air, 0, 300, Math.PI);
+  air.airborne = true;
+  air.y = 0.05;
+  air.vy = -10;
+  air.pitch = 0.35;
+  car.vz = -20;
+  stepFreeCar(car, air, FLOOR_IT, world, STEP);
+  assert.equal(air.airborne, false);
+  assert.ok(air.pitch > 0.25 && air.pitch < 0.35, `expected damped pitch, got ${air.pitch}`);
+
+  const block = world.blocks.find((candidate) => candidate.kind === 'tower');
+  assert.ok(block);
+  const z = (block.minZ + block.maxZ) / 2;
+  placeCar(car, air, block.minX - 0.5, z, Math.PI / 4);
+  car.vx = 90;
+  car.vz = 90;
+  car.yawRate = 0;
+  collideCar(car, world, 0);
+  assert.ok(Math.abs(car.yawRate) <= DRIVE.maxBounceYawKick + 1e-6, `unclamped yaw kick ${car.yawRate}`);
+
+  placeCar(car, air, block.minX - 0.5, z, Math.PI / 2);
+  car.vx = 25;
+  car.vz = 0;
+  car.yawRate = 3.1;
+  collideCar(car, world, 0);
+  assert.ok(car.yawRate > 3.0, `pre-existing spin should not be cut: ${car.yawRate}`);
 });

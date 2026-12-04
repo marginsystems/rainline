@@ -170,3 +170,24 @@ test('clearing heat sends extra chasers away and keeps the patrol', () => {
   assert.ok(police.cops.length >= MALIBU.patrols.length);
   assert.ok(police.cops.every((cop) => cop.mode !== 'chase'));
 });
+
+test('overlapping chasing cruisers separate cleanly instead of merging into one car', () => {
+  const police = createPolice(world);
+  const car = parkedCar(0, 300);
+  reportCrime(police, 'hit-cop', true);
+  const [first, second] = police.cops;
+  assert.ok(first && second);
+  first.mode = 'chase';
+  second.mode = 'chase';
+  first.x = 0;
+  first.z = 240;
+  first.yaw = 0;
+  first.speed = 15;
+  second.x = 0.2;
+  second.z = 240;
+  second.yaw = 0;
+  second.speed = 15;
+  stepPolice(police, world, car, STEP, sequence(9));
+  const spacing = Math.hypot(second.x - first.x, second.z - first.z);
+  assert.ok(spacing >= POLICE.copSeparationGap - 0.1, `expected cops separated to ${POLICE.copSeparationGap}, got ${spacing}`);
+});

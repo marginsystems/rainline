@@ -66,6 +66,8 @@ export const POLICE = {
   radius: 1.3,
   bodyOffsets: [1.2, -1.2],
   contactGap: 3.3,
+  copSeparationGap: 3.2,
+  copSeparationShare: 0.5,
   restitution: 0.3,
   shoveShare: 0.4,
   playerPushShare: 0.35,
@@ -288,10 +290,43 @@ function touchPlayer(cop: Cop, car: CarState): number {
   return closing;
 }
 
+function separateCops(cops: readonly Cop[], world: World): void {
+  const gap = POLICE.copSeparationGap;
+  const gapSq = gap * gap;
+  for (let i = 0; i < cops.length; i++) {
+    const a = cops[i];
+    if (!a || (a.mode !== 'chase' && a.mode !== 'returning')) continue;
+    for (let j = i + 1; j < cops.length; j++) {
+      const b = cops[j];
+      if (!b || (b.mode !== 'chase' && b.mode !== 'returning')) continue;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= gapSq) continue;
+      const dist = Math.sqrt(distSq);
+      const nx = dist > 1e-4 ? dx / dist : Math.cos(a.yaw);
+      const nz = dist > 1e-4 ? dz / dist : -Math.sin(a.yaw);
+      const push = (gap - dist) * POLICE.copSeparationShare;
+      a.x -= nx * push;
+      a.z -= nz * push;
+      b.x += nx * push;
+      b.z += nz * push;
+      for (const cop of [a, b]) {
+        const fx = Math.sin(cop.yaw), fz = Math.cos(cop.yaw);
+        for (const offset of POLICE.bodyOffsets) {
+          const out = pushOutOfBlocks(world, cop.x + fx * offset, cop.z + fz * offset, POLICE.radius);
+          if (!out) continue;
+          cop.x += out.x;
+          cop.z += out.z;
+        }
+      }
+    }
+  }
+}
+
 export function stepPolice(police: Police, world: World, car: CarState, dt: number, random: () => number): PoliceEvent[] {
   const events: PoliceEvent[] = [];
   const heat = police.heat;
-  const leashed = new Set<Cop>();
+  let leashed: Cop[] | null = null;
   for (const cop of police.cops) {
     cop.hitCooldown = Math.max(0, cop.hitCooldown - dt);
     if (cop.mode === 'wrecked') {
@@ -301,7 +336,8 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
       cop.wreckSeconds += dt;
       if (cop.wreckSeconds > POLICE.wreckSeconds && Math.hypot(cop.x - car.x, cop.z - car.z) > sightRange(heat.level)) {
         if (cop.id > world.map.patrols.length) {
-          leashed.add(cop);
+          if (!leashed) leashed = [cop];
+          else leashed.push(cop);
           continue;
         }
         cop.wreckSeconds = 0;
@@ -315,7 +351,8 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
       drive(cop, world, target.x, target.z, POLICE.patrolSpeed, false, dt);
       if (Math.hypot(target.x - cop.x, target.z - cop.z) < POLICE.rejoinMetres) {
         if (cop.id > world.map.patrols.length) {
-          leashed.add(cop);
+          if (!leashed) leashed = [cop];
+          else leashed.push(cop);
           continue;
         }
         cop.mode = 'patrol';
@@ -327,7 +364,8 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
       const speed = cop.hitCooldown > 0 ? Math.min(closeIn, car.speed * POLICE.backOffShare) : closeIn;
       drive(cop, world, car.x + car.vx * POLICE.lead, car.z + car.vz * POLICE.lead, speed, gap < POLICE.bustRadius, dt);
       if (gap > POLICE.leashMetres && cop.id > world.map.patrols.length) {
-        leashed.add(cop);
+        if (!leashed) leashed = [cop];
+        else leashed.push(cop);
         continue;
       }
     }
@@ -349,7 +387,11 @@ export function stepPolice(police: Police, world: World, car: CarState, dt: numb
       if (cop.mode === 'patrol' && heat.level > 0) cop.mode = 'chase';
     }
   }
-  if (leashed.size > 0) police.cops.splice(0, police.cops.length, ...police.cops.filter((cop) => !leashed.has(cop)));
+  if (leashed) {
+    const drop = new Set(leashed);
+    police.cops.splice(0, police.cops.length, ...police.cops.filter((cop) => !drop.has(cop)));
+  }
+  separateCops(police.cops, world);
   if (heat.level === 0) {
     if (car.speed > POLICE.speedingSpeed && copWitnesses(police, car.x, car.z, POLICE.speedingRange)) {
       const caught = reportCrime(police, 'speeding', true);
