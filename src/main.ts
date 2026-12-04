@@ -449,9 +449,8 @@ async function boot(): Promise<void> {
           hud.driftBanked();
           hud.toast(`${miss.oncoming ? 'ONCOMING' : 'NEAR MISS'}  +${miss.points.toLocaleString('en-US')}${miss.streak > 1 ? `  ×${miss.streak}` : ''}`, miss.oncoming || miss.streak > 2 ? 'best' : 'good');
         }
-        const trackSample = sampleAt(track, car.trackIndex);
-        const trackSpeed = car.vx * trackSample.tx + car.vz * trackSample.tz;
-        const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, trackSpeed);
+        const s = sampleAt(track, car.trackIndex);
+        const pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * s.tx + car.vz * s.tz);
         if (pass) playVaried('passby', pass.heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * pass.intensity);
       }
       return;
