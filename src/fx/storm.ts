@@ -1,4 +1,4 @@
-import { clamp, lerp } from '../sim/math.ts';
+import { clamp, lerp } from '../../sim/math.ts';
 
 export const STORM = {
   intervalRange: [18, 46],

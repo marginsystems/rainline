@@ -204,10 +204,7 @@ async function boot(): Promise<void> {
     if (rider && tier.roadsideCast && !castRequested) requestCast();
     if (cast) cast.group.visible = tier.roadsideCast;
   }
-  function chooseQuality(choice: QualityChoice): void {
-    setManualLevel(governor, choice === 'auto' ? null : choice);
-    applyQuality();
-  }
+  const chooseQuality = (choice: QualityChoice): void => { setManualLevel(governor, choice === 'auto' ? null : choice); applyQuality(); };
   chooseQuality(hud.quality);
   hud.onQuality(chooseQuality);
 
@@ -311,13 +308,10 @@ async function boot(): Promise<void> {
     audio.music(rider ? 'meme' : 'radio');
   }
 
-  function advance(): void {
-    if (mode === 'boot') {
-      audio.unlock();
-      audio.play('ui-click');
-      enterLobby();
-    } else if (mode === 'lobby') startCountdown();
-  }
+  const advance = (): void => {
+    if (mode === 'boot') { audio.unlock(); audio.play('ui-click'); enterLobby(); }
+    else if (mode === 'lobby') startCountdown();
+  };
 
   hud.onStart(advance);
   hud.onTrack((id) => {
@@ -326,11 +320,7 @@ async function boot(): Promise<void> {
     hud.setMode('leaving');
     window.setTimeout(() => window.location.assign(destination), springSeconds(UI_SPRINGS.smooth) * 1000);
   });
-  hud.onPaint((id) => {
-    carVisual.setPaint?.(id);
-    writeStorage(PAINT_STORAGE_KEY, id);
-    audio.play('ui-hover', 0.65);
-  });
+  hud.onPaint((id) => { carVisual.setPaint?.(id); writeStorage(PAINT_STORAGE_KEY, id); audio.play('ui-hover', 0.65); });
   hud.onHover(() => audio.play('ui-hover', 0.5));
   hud.setReady();
   void portalStarted.then(() => portal.ready());
