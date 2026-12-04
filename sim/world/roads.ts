@@ -121,6 +121,36 @@ export function roadIndexAt(road: Road, s: number): number {
   return road.closed ? mod(index, road.samples.length) : clamp(index, 0, road.samples.length - 1);
 }
 
+export interface RoadPoint {
+  readonly x: number;
+  readonly z: number;
+  readonly tx: number;
+  readonly tz: number;
+  readonly nx: number;
+  readonly nz: number;
+}
+
+export function roadPointAt(road: Road, s: number): RoadPoint {
+  const clamped = road.closed ? mod(s, road.length) : clamp(s, 0, road.length);
+  const scaled = clamped / road.spacing;
+  const i0 = Math.floor(scaled);
+  const t = scaled - i0;
+  const a = roadSample(road, i0);
+  const b = roadSample(road, i0 + 1);
+  const tx = a.tx + (b.tx - a.tx) * t;
+  const tz = a.tz + (b.tz - a.tz) * t;
+  const len = Math.hypot(tx, tz) || 1;
+  const ux = tx / len, uz = tz / len;
+  return {
+    x: a.x + (b.x - a.x) * t,
+    z: a.z + (b.z - a.z) * t,
+    tx: ux,
+    tz: uz,
+    nx: uz,
+    nz: -ux,
+  };
+}
+
 export function roadAsTrack(road: Road): Track {
   if (!road.closed) throw new Error(`road ${road.id} is not a loop`);
   return { samples: road.samples, length: road.length, spacing: road.spacing, halfWidth: road.halfWidth, kerbWidth: ROADS.kerbWidth, wallOffset: ROADS.wallOffset };

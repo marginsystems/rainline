@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, type CarState } from '../car.ts';
 import { MALIBU } from './malibu.ts';
-import { bustRate, bustShare, clearHeat, createPolice, evadeNeeded, levelFor, POLICE, reportCrime, stepPolice, type Police, type PoliceEvent } from './police.ts';
+import { bustRate, bustShare, clearHeat, createPolice, evadeNeeded, levelFor, obbOverlap, POLICE, reportCrime, stepPolice, type Police, type PoliceEvent } from './police.ts';
 import { roadSample } from './roads.ts';
 import { buildWorld } from './world.ts';
 
@@ -189,5 +189,65 @@ test('overlapping chasing cruisers separate cleanly instead of merging into one 
   second.speed = 15;
   stepPolice(police, world, car, STEP, sequence(9));
   const spacing = Math.hypot(second.x - first.x, second.z - first.z);
-  assert.ok(spacing >= POLICE.copSeparationGap - 0.1, `expected cops separated to ${POLICE.copSeparationGap}, got ${spacing}`);
+  assert.ok(spacing >= POLICE.copHalfWidth * 2 - 0.1, `expected side-by-side cops separated to ${POLICE.copHalfWidth * 2}, got ${spacing}`);
+
+  first.x = 0;
+  first.z = 240;
+  first.yaw = 0;
+  second.x = 0;
+  second.z = 243.5;
+  second.yaw = 0;
+  stepPolice(police, world, car, STEP, sequence(9));
+  const tailSpacing = Math.hypot(second.x - first.x, second.z - first.z);
+  assert.ok(tailSpacing >= POLICE.copHalfLength * 2 - 0.1, `expected nose-to-tail cops separated to ${POLICE.copHalfLength * 2}, got ${tailSpacing}`);
+  assert.equal(obbOverlap(first.x, first.z, first.yaw, POLICE.copHalfWidth, POLICE.copHalfLength, second.x, second.z, second.yaw, POLICE.copHalfWidth, POLICE.copHalfLength), null);
+});
+
+test('patrolling cops advance smoothly every step instead of jumping in discrete road-sample steps', () => {
+  const police = createPolice(world);
+  const cop = police.cops[0];
+  assert.ok(cop);
+  const car = parkedCar(-1400, -700);
+  const steps: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    stepPolice(police, world, car, STEP, sequence(11 + i));
+    steps.push(Math.hypot(cop.x - cop.prevX, cop.z - cop.prevZ));
+  }
+  const expected = POLICE.patrolSpeed * STEP;
+  for (const moved of steps) {
+    assert.ok(moved > expected * 0.5 && moved < expected * 1.5, `expected smooth step near ${expected}, got ${moved}`);
+  }
+});
+
+test('OBB collision prevents a cop behind the player from phasing into the trunk', () => {
+  const noseHit = obbOverlap(0, 10, 0, POLICE.playerHalfWidth, POLICE.playerHalfLength, 0, 7, 0, POLICE.copHalfWidth, POLICE.copHalfLength);
+  assert.ok(noseHit);
+  assert.ok(noseHit.nz > 0.99 && Math.abs(noseHit.overlap - (POLICE.playerHalfLength + POLICE.copHalfLength - 3)) < 1e-6);
+  const noseClear = obbOverlap(0, 10, 0, POLICE.playerHalfWidth, POLICE.playerHalfLength, 0, 5.4, 0, POLICE.copHalfWidth, POLICE.copHalfLength);
+  assert.equal(noseClear, null);
+
+  const police = createPolice(world);
+  const car = parkedCar(0, 200);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = 25;
+  car.speed = 25;
+  reportCrime(police, 'hit-cop', true);
+  const cop = police.cops[2];
+  assert.ok(cop);
+  cop.mode = 'chase';
+  cop.x = 0;
+  cop.z = 196.2;
+  cop.yaw = 0;
+  cop.speed = 32;
+  stepPolice(police, world, car, STEP, sequence(5));
+  const gap = Math.hypot(car.x - cop.x, car.z - cop.z);
+  assert.ok(gap >= POLICE.playerHalfLength + POLICE.copHalfLength - 0.1, `expected non-overlapping bumper gap, got ${gap}`);
+  assert.equal(obbOverlap(car.x, car.z, car.yaw, POLICE.playerHalfWidth, POLICE.playerHalfLength, cop.x, cop.z, cop.yaw, POLICE.copHalfWidth, POLICE.copHalfLength), null);
+});
+
+test('level-one pursuit dispatches a single cruiser with fair acceleration and top speed', () => {
+  assert.equal(POLICE.maxChasers[1], 1);
+  assert.ok((POLICE.chaseSpeeds[1] ?? 0) <= 30);
+  assert.ok(POLICE.accel < 11);
 });

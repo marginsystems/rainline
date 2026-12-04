@@ -50,6 +50,7 @@ import { chooseVenue, VENUE_STORAGE_KEY, venueAddress, venueInfo, VENUES } from 
 const STEP = 1 / 120;
 const MAX_STEPS_PER_FRAME = 8;
 const COUNTDOWN_SECONDS = 3;
+const COUNTDOWN_LEAD_SECONDS = 0.35;
 const METRES_PER_SECOND_TO_KMH = 3.6;
 const DRY_WETNESS = 0.12;
 const CAMERA_WALL_MARGIN = 1;
@@ -281,17 +282,16 @@ async function boot(): Promise<void> {
 
   function startCountdown(): void {
     mode = 'countdown';
-    countdown = COUNTDOWN_SECONDS;
+    countdown = COUNTDOWN_SECONDS + COUNTDOWN_LEAD_SECONDS;
     countdownShown = COUNTDOWN_SECONDS + 1;
     hud.setMode('countdown');
     camera.setMode('chase', car);
-    audio.play('ui-start');
-    audio.play('engine-start', 0.8);
+    audio.play('engine-start', MIX.engineStart);
     audio.music(rider ? 'meme' : 'radio');
   }
 
   const advance = (): void => {
-    if (mode === 'boot') { audio.unlock(); audio.play('ui-click'); enterLobby(); }
+    if (mode === 'boot') { audio.unlock(); audio.play('ui-click', MIX.uiClick); enterLobby(); }
     else if (mode === 'lobby') startCountdown();
   };
 
@@ -306,9 +306,9 @@ async function boot(): Promise<void> {
     carVisual.setPaint?.(id);
     roam?.setPaint(id);
     writeStorage(PAINT_STORAGE_KEY, id);
-    audio.play('ui-hover', 0.65);
+    audio.play('ui-hover', MIX.uiHover);
   });
-  hud.onHover(() => audio.play('ui-hover', 0.5));
+  hud.onHover(() => audio.play('ui-hover', MIX.uiHover));
   hud.setReady();
   void portalStarted.then(() => portal.ready());
   const capture = captureModeOf(window.location.search);
@@ -627,7 +627,7 @@ async function boot(): Promise<void> {
     if (controls.consume('Enter')) advance();
     const escape = controls.consume('Escape'), menu = controls.consume('KeyP');
     if ((escape || menu) && (mode === 'racing' || mode === 'countdown')) {
-      audio.play('ui-click');
+      audio.play('ui-click', MIX.uiClick);
       enterLobby();
       portal.raceEnded();
     }
@@ -663,10 +663,10 @@ async function boot(): Promise<void> {
         countdownShown = shown;
         if (shown > 0) {
           hud.countdown(String(shown));
-          audio.play('countdown-beep', 0.7);
+          audio.play('countdown-beep', MIX.countdownBeep);
         } else {
           hud.countdown('GO');
-          audio.play('countdown-go', 0.8);
+          audio.play('countdown-go', MIX.countdownGo);
           mode = 'racing';
           hud.setMode('racing');
         }

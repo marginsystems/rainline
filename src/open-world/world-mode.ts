@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { IDLE_INPUT, type CarInput, type CarState } from '../../sim/car.ts';
+import { lerp, wrapAngle } from '../../sim/math.ts';
 import { createAir, placeCar, stepFreeCar, type Air } from '../../sim/world/drive.ts';
 import type { CarTune } from '../../sim/tuning.ts';
 import { buildGraph, findRoute, spotNear, type Route } from '../../sim/world/gps.ts';
 import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
 import { roadSample } from '../../sim/world/roads.ts';
 import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
+import { MIX } from '../audio/audio.ts';
 import { POLICE_RADIOS, type ShotSound } from '../audio/sounds.ts';
 import { createNameTags, type NameTagView } from '../hud/name-tags.ts';
 import { createWorldHud, type GarageChoice, type MapDot } from '../hud/world-hud.ts';
@@ -99,6 +101,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let online = '';
   let exitAsked = false;
   let previousY = 0;
+  let renderAlpha = 1;
   let radioCooldown = 0;
   let livePursuit = 0;
   const dots: MapDot[] = [];
@@ -174,7 +177,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     garageArmed = false;
     const choices: GarageChoice[] = places.filter((place) => !(place.kind === 'garage' && place.garage === at)).map((place) => ({ id: placeId(place), label: placeLabel(place) }));
     hud.openGarage(at.name, choices, destination ? placeId(destination) : '');
-    hooks.play('ui-start', 0.6);
+    hooks.play('ui-start', MIX.uiStart);
   };
 
   hud.onDestination(chooseDestination);
@@ -298,6 +301,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       return push.depth;
     },
     pose(root, alpha) {
+      renderAlpha = alpha;
       root.rotation.order = 'YXZ';
       root.position.y = previousY + (air.y - previousY) * alpha;
       root.rotation.x = air.pitch;
@@ -323,8 +327,11 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       dots.length = 0;
       copCars.length = 0;
       for (const cop of police.cops) {
-        if (cop.mode !== 'wrecked') dots.push({ x: cop.x, z: cop.z, kind: 'cop', flash: cop.mode === 'chase' });
-        copCars.push({ x: cop.x, y: 0, z: cop.z, yaw: cop.yaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked' });
+        const cx = lerp(cop.prevX, cop.x, renderAlpha);
+        const cz = lerp(cop.prevZ, cop.z, renderAlpha);
+        const cyaw = cop.prevYaw + wrapAngle(cop.yaw - cop.prevYaw) * renderAlpha;
+        if (cop.mode !== 'wrecked') dots.push({ x: cx, z: cz, kind: 'cop', flash: cop.mode === 'chase' });
+        copCars.push({ x: cx, y: 0, z: cz, yaw: cyaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked' });
       }
       const now = performance.now();
       friendCars.length = 0;
