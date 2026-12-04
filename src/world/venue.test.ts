@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chooseVenue, DEFAULT_VENUE, venueAddress, venueInfo, VENUES } from './venue.ts';
 
-test('with nothing saved the game opens on the coast highway', () => {
-  assert.equal(DEFAULT_VENUE, 'coast');
-  assert.equal(chooseVenue('', null), 'coast');
-  assert.equal(chooseVenue('', 'somewhere'), 'coast');
+test('with nothing saved the game opens in the Malibu open world', () => {
+  assert.equal(DEFAULT_VENUE, 'world');
+  assert.equal(chooseVenue('', null), 'world');
+  assert.equal(chooseVenue('', 'somewhere'), 'world');
 });
 
 test('a saved track is used, and the address bar wins over it', () => {

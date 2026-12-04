@@ -4,7 +4,7 @@ import { COAST_HIGHWAY, DUSK_CIRCUIT, type Track, type TrackLayout } from '../..
 import type { Sky } from '../render/sky.ts';
 import type { RoadSurface } from './road-material.ts';
 
-export type VenueId = 'coast' | 'city' | 'beaver';
+export type VenueId = 'world' | 'coast' | 'city' | 'beaver';
 
 export type TrafficMode = 'none' | 'kicks' | 'ram';
 
@@ -17,12 +17,13 @@ export interface VenueInfo {
 }
 
 export const VENUES: readonly VenueInfo[] = [
+  { id: 'world', name: 'Malibu', tagline: 'Open world · cops, garages, ramps and other drivers', layout: COAST_HIGHWAY, traffic: 'ram' },
   { id: 'coast', name: 'Coast Highway', tagline: 'Coast highway · two-way traffic, tunnel and bridge', layout: COAST_HIGHWAY, traffic: 'ram' },
   { id: 'city', name: 'Night Circuit', tagline: 'Night circuit · rain, drift and street traffic', layout: DUSK_CIRCUIT, traffic: 'ram' },
   { id: 'beaver', name: 'Beaver Run', tagline: 'Shiba on a bike · Z kicks left, C kicks right', layout: COAST_HIGHWAY, traffic: 'kicks' },
 ];
 
-export const DEFAULT_VENUE: VenueId = 'coast';
+export const DEFAULT_VENUE: VenueId = 'world';
 export const VENUE_STORAGE_KEY = 'rainline.track';
 export const VENUE_QUERY = 'track';
 

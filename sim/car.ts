@@ -229,13 +229,12 @@ function collideWithWalls(car: CarState, track: Track, dt: number): void {
   if (outward > CAR.hardImpact) car.yawRate *= 0.6;
 }
 
-export function stepCar(car: CarState, input: CarInput, track: Track, dt: number): void {
+export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: number, roughDrag: number = CAR.offRoadDrag): boolean {
   const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
   const lx = fz, lz = -fx;
   let forward = car.vx * fx + car.vz * fz;
   let lateral = car.vx * lx + car.vz * lz;
   const speed = Math.hypot(forward, lateral);
-  const offRoad = Math.abs(car.lateral) > track.halfWidth + track.kerbWidth;
 
   car.steer = damp(car.steer, input.steer, Math.abs(input.steer) > Math.abs(car.steer) ? CAR.steerInRate : CAR.steerOutRate, dt);
 
@@ -270,7 +269,7 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
     forward *= scale;
     lateral *= scale;
   }
-  const dragScale = Math.exp(-(CAR.drag + (offRoad ? CAR.offRoadDrag : 0)) * dt);
+  const dragScale = Math.exp(-(CAR.drag + (offRoad ? roughDrag : 0)) * dt);
   forward *= dragScale;
   lateral *= dragScale;
 
@@ -288,8 +287,11 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
 
   car.x += car.vx * dt;
   car.z += car.vz * dt;
+  return boosting;
+}
 
-  const location = locate(track, car.x, car.z, car.trackIndex);
+export function followTrack(car: CarState, track: Track, hint: number | null): void {
+  const location = locate(track, car.x, car.z, hint);
   let advanced = location.progress - car.progress;
   if (advanced > track.length / 2) advanced -= track.length;
   if (advanced < -track.length / 2) advanced += track.length;
@@ -297,8 +299,9 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   car.trackIndex = location.index;
   car.lateral = location.lateral;
   car.progress = location.progress;
-  collideWithWalls(car, track, dt);
+}
 
+export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, boosting: boolean, dt: number): void {
   car.speed = Math.hypot(car.vx, car.vz);
   car.forwardSpeed = car.vx * Math.sin(car.yaw) + car.vz * Math.cos(car.yaw);
   car.slip = car.speed > 2 ? Math.atan2(car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw), Math.abs(car.forwardSpeed)) : 0;
@@ -319,4 +322,12 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   if (car.speed < 1 && input.throttle > 0) rpmTarget = Math.max(rpmTarget, 0.5);
   car.rpm = damp(car.rpm, rpmTarget, 9, dt);
   car.wheelSpin = damp(car.wheelSpin, spinning ? 1 : 0, 6, dt);
+}
+
+export function stepCar(car: CarState, input: CarInput, track: Track, dt: number): void {
+  const offRoad = Math.abs(car.lateral) > track.halfWidth + track.kerbWidth;
+  const boosting = driveCar(car, input, offRoad, dt);
+  followTrack(car, track, car.trackIndex);
+  collideWithWalls(car, track, dt);
+  finishCarStep(car, input, offRoad, boosting, dt);
 }

@@ -1,0 +1,173 @@
+import type { Point, RoadLayout } from './roads.ts';
+
+export interface GarageSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly road: string;
+  readonly at: number;
+  readonly side: 1 | -1;
+}
+
+export interface RampSpec {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly length: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface MoundSpec {
+  readonly x: number;
+  readonly z: number;
+  readonly rx: number;
+  readonly rz: number;
+  readonly height: number;
+}
+
+export interface PatrolSpec {
+  readonly road: string;
+  readonly at: number;
+}
+
+export interface DistrictSpec {
+  readonly kind: 'downtown' | 'harbor' | 'beach-houses';
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface WorldMap {
+  readonly id: string;
+  readonly name: string;
+  readonly loop: string;
+  readonly roads: readonly RoadLayout[];
+  readonly shoreZ: number;
+  readonly shoreWave: readonly [number, number];
+  readonly bounds: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
+  readonly garages: readonly GarageSpec[];
+  readonly ramps: readonly RampSpec[];
+  readonly mounds: readonly MoundSpec[];
+  readonly patrols: readonly PatrolSpec[];
+  readonly districts: readonly DistrictSpec[];
+  readonly avenues: readonly number[];
+  readonly streets: readonly number[];
+  readonly parks: readonly Point[];
+  readonly seed: number;
+}
+
+const AVENUES = [-400, -200, 0, 200, 400] as const;
+const STREETS = [320, 120, -80, -280, -480] as const;
+const PCH_Z = 520;
+const NORTH_Z = -640;
+
+const COAST_LOOP: readonly Point[] = [
+  [-1250, 552], [-1000, 545], [-700, 527], [-400, PCH_Z], [-200, PCH_Z], [0, PCH_Z], [200, PCH_Z], [400, PCH_Z], [700, 530], [1000, 556], [1200, 536],
+  [1330, 450], [1380, 300], [1380, 0], [1380, -300], [1340, -480], [1220, -600],
+  [1000, NORTH_Z], [400, NORTH_Z], [200, NORTH_Z], [0, NORTH_Z], [-200, NORTH_Z], [-400, NORTH_Z], [-800, NORTH_Z],
+  [-1100, -600], [-1250, -480], [-1320, -300], [-1340, 0], [-1340, 300], [-1330, 440],
+];
+
+const avenue = (x: number, name: string): RoadLayout => ({
+  id: `avenue-${x}`,
+  name,
+  kind: 'street',
+  closed: false,
+  halfWidth: 6,
+  points: [[x, PCH_Z], ...STREETS.map((z): Point => [x, z]), [x, NORTH_Z]],
+});
+
+const street = (z: number, name: string): RoadLayout => ({
+  id: `street-${z}`,
+  name,
+  kind: 'street',
+  closed: false,
+  halfWidth: 6,
+  points: AVENUES.map((x): Point => [x, z]),
+});
+
+export const MALIBU: WorldMap = {
+  id: 'malibu',
+  name: 'Malibu',
+  loop: 'coast-loop',
+  roads: [
+    { id: 'coast-loop', name: 'Pacific Coast Highway', kind: 'highway', closed: true, halfWidth: 7.4, points: COAST_LOOP },
+    avenue(-400, 'Cross Creek Ave'),
+    avenue(-200, 'Webb Way'),
+    avenue(0, 'Main Street'),
+    avenue(200, 'Civic Center Way'),
+    avenue(400, 'Rambla Ave'),
+    street(320, 'Surfrider St'),
+    street(120, 'Colony Rd'),
+    street(-80, 'Sunset Blvd'),
+    street(-280, 'Topanga St'),
+    street(-480, 'Canyon Crest Dr'),
+    {
+      id: 'canyon',
+      name: 'Latigo Canyon Road',
+      kind: 'canyon',
+      closed: false,
+      halfWidth: 5,
+      points: [[-400, -80], [-480, -150], [-570, -60], [-650, -170], [-740, -40], [-820, -150], [-900, -10], [-980, -140], [-1060, 40], [-1150, -80], [-1240, 30], [-1340, 0]],
+    },
+    {
+      id: 'harbor',
+      name: 'Harbor Boulevard',
+      kind: 'street',
+      closed: false,
+      halfWidth: 6.5,
+      points: [[400, 120], [650, 120], [850, 80], [1100, 20], [1380, 0]],
+    },
+    {
+      id: 'pier',
+      name: 'Malibu Pier',
+      kind: 'pier',
+      closed: false,
+      halfWidth: 4.5,
+      points: [[700, 530], [700, 600], [700, 700], [700, 790]],
+    },
+  ],
+  shoreZ: 640,
+  shoreWave: [12, 160],
+  bounds: { minX: -1480, maxX: 1500, minZ: -760, maxZ: 900 },
+  garages: [
+    { id: 'downtown', name: 'Main Street Garage', road: 'avenue-0', at: 300, side: 1 },
+    { id: 'beach', name: 'Surfrider Garage', road: 'street-320', at: 120, side: -1 },
+    { id: 'canyon', name: 'Canyon Garage', road: 'canyon', at: 470, side: 1 },
+    { id: 'harbor', name: 'Harbor Garage', road: 'harbor', at: 420, side: -1 },
+  ],
+  ramps: [
+    { id: 'beach-ramp', x: -120, z: 585, yaw: Math.PI / 2, length: 16, width: 9, height: 3.4 },
+    { id: 'beach-kicker', x: 360, z: 595, yaw: -Math.PI / 2, length: 11, width: 7, height: 2.2 },
+    { id: 'park-ramp', x: 100, z: 40, yaw: Math.PI, length: 14, width: 8, height: 2.8 },
+  ],
+  mounds: [
+    { x: -560, z: -330, rx: 120, rz: 140, height: 46 },
+    { x: -820, z: -380, rx: 160, rz: 150, height: 70 },
+    { x: -1100, z: -320, rx: 130, rz: 170, height: 58 },
+    { x: -700, z: 140, rx: 110, rz: 70, height: 34 },
+    { x: -960, z: 170, rx: 120, rz: 80, height: 42 },
+    { x: -1220, z: 230, rx: 80, rz: 110, height: 36 },
+  ],
+  patrols: [
+    { road: 'coast-loop', at: 900 },
+    { road: 'coast-loop', at: 4200 },
+    { road: 'avenue-0', at: 500 },
+    { road: 'avenue--200', at: 200 },
+    { road: 'street--80', at: 300 },
+    { road: 'street-320', at: 600 },
+    { road: 'harbor', at: 300 },
+    { road: 'canyon', at: 700 },
+  ],
+  districts: [
+    { kind: 'downtown', minX: -400, maxX: 400, minZ: NORTH_Z, maxZ: PCH_Z },
+    { kind: 'harbor', minX: 420, maxX: 1340, minZ: -600, maxZ: 500 },
+    { kind: 'beach-houses', minX: -1220, maxX: -440, minZ: 0, maxZ: 0 },
+  ],
+  avenues: AVENUES,
+  streets: STREETS,
+  parks: [[100, 20], [-300, 220]],
+  seed: 4242,
+};

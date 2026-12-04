@@ -2,7 +2,7 @@ import type { VenueId } from '../world/venue.ts';
 
 export const ARCADE = {
   global: 'OWA',
-  boards: { coast: 'coast-highway', city: 'night-circuit', beaver: 'beaver-run' },
+  boards: { world: 'malibu', coast: 'coast-highway', city: 'night-circuit', beaver: 'beaver-run' },
   msPerSecond: 1000,
 } as const satisfies { readonly global: string; readonly boards: Readonly<Record<VenueId, string>>; readonly msPerSecond: number };
 

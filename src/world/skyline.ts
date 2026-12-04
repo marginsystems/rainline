@@ -104,7 +104,7 @@ void main(){
   #include <fog_fragment>
 }`;
 
-function stack(random: Random, x: number, z: number, yaw: number, height: number, width: number, depth: number): TowerBox[] {
+export function stack(random: Random, x: number, z: number, yaw: number, height: number, width: number, depth: number): TowerBox[] {
   const seed = random();
   const crown = SKYLINE.crownColours[Math.floor(random() * SKYLINE.crownColours.length)] ?? SKYLINE.crownColours[0];
   const dark: readonly [number, number, number] = [0, 0, 0];
@@ -146,8 +146,9 @@ export function planSkyline(track: Track): SkylinePlan {
   return plan;
 }
 
-export function buildSkyline(track: Track): THREE.Group {
-  const plan = planSkyline(track);
+export const buildSkyline = (track: Track): THREE.Group => buildTowers(planSkyline(track));
+
+export function buildTowers(plan: SkylinePlan): THREE.Group {
   const group = new THREE.Group();
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
