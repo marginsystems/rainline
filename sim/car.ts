@@ -86,8 +86,17 @@ export const CAR = {
   maxSteerAngle: 0.62,
   highSpeedWheelAngle: 0.3,
   wheelVisualRate: 24,
+  wheelSpeedLow: 14,
+  wheelSpeedHigh: 56,
+  wheelSlideSlipLow: 0.12,
+  wheelSlideSlipHigh: 0.55,
+  wheelDriftSlipShare: 0.75,
+  wheelDriftSteerShare: 0.55,
   maxYawRate: 2.85,
   lateralAccelLimit: 32,
+  gripBlendPower: 4,
+  minKinematicYaw: 1e-4,
+  slideRollSpeed: 4,
   driftYawRate: 2.15,
   driftLateralLimit: 44,
   selfAlign: 1.4,
@@ -95,6 +104,8 @@ export const CAR = {
   driftYawResponse: 4.7,
   steerInRate: 12,
   steerHighSpeedRate: 9.5,
+  steerSpeedLow: 14,
+  steerSpeedHigh: 52,
   steerOutRate: 15,
   steerLinearShare: 0.92,
   slideSpeedKeep: 0.93,
@@ -257,7 +268,7 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const speed = Math.hypot(forward, lateral);
   const offRoad = Math.abs(car.lateral) > track.halfWidth + track.kerbWidth;
 
-  const steerIn = lerp(CAR.steerInRate, CAR.steerHighSpeedRate, smoothstep(14, 52, speed));
+  const steerIn = lerp(CAR.steerInRate, CAR.steerHighSpeedRate, smoothstep(CAR.steerSpeedLow, CAR.steerSpeedHigh, speed));
   car.steer = damp(car.steer, input.steer, Math.abs(input.steer) > Math.abs(car.steer) ? steerIn : CAR.steerOutRate, dt);
   const steerCurve = Math.sign(car.steer) * (CAR.steerLinearShare * Math.abs(car.steer) + (1 - CAR.steerLinearShare) * car.steer * car.steer);
 
@@ -304,10 +315,11 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   const direction = forward < -0.5 ? -1 : 1;
   const kinematicYaw = (speed * Math.tan(CAR.maxSteerAngle)) / CAR.wheelbase;
   const lateralYaw = (CAR.lateralAccelLimit * tune.lateralLimitScale) / Math.max(speed, 1);
-  const smoothGripYaw = kinematicYaw > 1e-4 ? 1 / Math.pow(Math.pow(1 / kinematicYaw, 4) + Math.pow(1 / lateralYaw, 4), 0.25) : 0;
+  const blendPow = CAR.gripBlendPower;
+  const smoothGripYaw = kinematicYaw > CAR.minKinematicYaw ? 1 / Math.pow(Math.pow(1 / kinematicYaw, blendPow) + Math.pow(1 / lateralYaw, blendPow), 1 / blendPow) : 0;
   const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, smoothGripYaw);
   const driftYaw = Math.min(CAR.driftYawRate, CAR.driftLateralLimit / Math.max(speed, 1));
-  const slideRolling = clamp(speed / 4, 0, 1);
+  const slideRolling = clamp(speed / CAR.slideRollSpeed, 0, 1);
   const slideYaw = (powerOver ? CAR.donutYawRate : driftYaw) * tune.driftYawScale * slideRolling;
   let yawTarget = steerCurve * lerp(slideYaw, gripYaw, traction) * direction;
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
@@ -350,10 +362,10 @@ export function stepCar(car: CarState, input: CarInput, track: Track, dt: number
   car.wheelSpin = damp(car.wheelSpin, spinning ? 1 : 0, 6, dt);
 
   const movingSpeed = Math.abs(car.forwardSpeed);
-  const visualLock = lerp(CAR.maxSteerAngle, CAR.highSpeedWheelAngle, smoothstep(14, 56, movingSpeed));
+  const visualLock = lerp(CAR.maxSteerAngle, CAR.highSpeedWheelAngle, smoothstep(CAR.wheelSpeedLow, CAR.wheelSpeedHigh, movingSpeed));
   const steerWheel = steerCurve * visualLock;
-  const slideBias = smoothstep(0.12, 0.55, Math.abs(car.slip)) * (1 - traction);
-  const driftWheel = clamp(car.slip * 0.75 + steerCurve * CAR.maxSteerAngle * 0.55, -CAR.maxSteerAngle, CAR.maxSteerAngle);
+  const slideBias = smoothstep(CAR.wheelSlideSlipLow, CAR.wheelSlideSlipHigh, Math.abs(car.slip)) * (1 - traction);
+  const driftWheel = clamp(car.slip * CAR.wheelDriftSlipShare + steerCurve * CAR.maxSteerAngle * CAR.wheelDriftSteerShare, -CAR.maxSteerAngle, CAR.maxSteerAngle);
   const wheelTarget = lerp(steerWheel, driftWheel, slideBias);
   car.wheelAngle = damp(car.wheelAngle, wheelTarget, CAR.wheelVisualRate, dt);
 }
