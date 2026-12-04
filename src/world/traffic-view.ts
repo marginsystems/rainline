@@ -64,6 +64,8 @@ export const TRAFFIC_LOOK = {
   lampEdgeShare: 0.68,
   lampHeightCar: 0.66,
   lampHeightTall: 0.92,
+  brakeDivePitch: 0.024,
+  steerRollFactor: 0.16,
 } as const;
 
 export interface TrafficView {
@@ -250,7 +252,8 @@ export async function loadTrafficView(): Promise<TrafficView> {
   const strobeWhite = new THREE.Color().setRGB(...TRAFFIC_LOOK.strobeWhite);
   const matrix = new THREE.Matrix4(), auxMatrix = new THREE.Matrix4();
   const position = new THREE.Vector3(), localPoint = new THREE.Vector3(), auxScale = new THREE.Vector3(1, 1, 1);
-  const rotation = new THREE.Quaternion(), tilt = new THREE.Quaternion(), flip = new THREE.Quaternion(), steerQuat = new THREE.Quaternion();
+  const rotation = new THREE.Quaternion(), tilt = new THREE.Quaternion(), flip = new THREE.Quaternion(), steerQuat = new THREE.Quaternion(), bodySuspension = new THREE.Quaternion();
+  const suspensionEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const scale = new THREE.Vector3(1, 1, 1);
   const up = new THREE.Vector3(0, 1, 0);
   const flipY = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
@@ -283,6 +286,13 @@ export async function loadTrafficView(): Promise<TrafficView> {
           if (Math.abs(vehicle.steerYaw) > 0.001) {
             steerQuat.setFromAxisAngle(up, vehicle.steerYaw);
             rotation.multiply(steerQuat);
+          }
+          const pitch = vehicle.braking ? TRAFFIC_LOOK.brakeDivePitch : 0;
+          const roll = -vehicle.steerYaw * TRAFFIC_LOOK.steerRollFactor;
+          if (pitch !== 0 || Math.abs(roll) > 0.001) {
+            suspensionEuler.set(pitch, 0, roll);
+            bodySuspension.setFromEuler(suspensionEuler);
+            rotation.multiply(bodySuspension);
           }
         }
         matrix.compose(position, rotation, scale);

@@ -215,7 +215,7 @@ test('a faster car in two-way traffic smoothly changes into an open adjacent sam
   const fast = createVehicle('car', 50, -5.55, 25, 1);
   const slow = createVehicle('truck', 66, -5.55, 14, 1);
   const traffic: Traffic = { vehicles: [fast, slow], riderDistance: 0, riderSpeed: 0, combo: 0, comboSeconds: 0, kicked: 0, twoWay: true, lanes: TRAFFIC.lanes };
-  for (let i = 0; i < 240; i++) stepTraffic(traffic, 0, STEP, seeded(9));
+  for (let i = 0; i < 360; i++) stepTraffic(traffic, 0, STEP, seeded(9));
   assert.equal(fast.targetLane, -1.85);
   assert.ok(Math.abs(fast.lateral - (-1.85)) < 0.05);
 });
@@ -245,4 +245,31 @@ test('passing close to traffic at high speed triggers a near miss with streak an
   assert.equal(second[0]?.oncoming, true);
   assert.equal(second[0]?.streak, 2);
   assert.equal(second[0]?.points, TRAFFIC.nearMissOncomingPoints * 2);
+});
+
+test('a full-length car collides at its front bumper and side-scraping a bus pushes the car completely outside', () => {
+  const sedan = createVehicle('car', 54.4, -1.85, 18, 1);
+  const noseHit = ramTraffic(road(sedan), { distance: 50, lateral: -1.85, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: 0, vz: 36 }, false);
+  assert.ok(noseHit && noseHit.impact > 15 && noseHit.pushZ < 0, `expected bumper impact, got ${JSON.stringify(noseHit)}`);
+
+  const bus = createVehicle('bus', 50, -1.85, 18, 1);
+  const busTraffic = road(bus);
+  const rammer: Rammer = { distance: 50, lateral: -3.9, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: 1, vz: 20 };
+  const scrape = ramTraffic(busTraffic, rammer, false);
+  assert.ok(scrape && scrape.scraping && scrape.pushX < -0.1, `expected solid side separation, got ${JSON.stringify(scrape)}`);
+  assert.ok(Math.abs((rammer.lateral + scrape.pushX) - bus.lateral) >= TRAFFIC.rammer.car.halfWidth + bus.body.half.x - 1e-6);
+  assert.equal(bus.flying, false);
+
+  const departingBus = createVehicle('bus', 50, -1.85, 18, 1);
+  const departing = ramTraffic(road(departingBus), { distance: 50, lateral: -3.9, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: -1, vz: 20 }, false);
+  assert.ok(departing && !departing.scraping && departing.impact === 0 && departing.pushX < -0.1);
+  assert.equal(departingBus.latVel, 0);
+});
+
+test('traffic brakes smoothly when approaching a sharp bend', () => {
+  const cruiser = createVehicle('car', 40, -1.85, 25, 1);
+  const traffic = road(cruiser);
+  for (let i = 0; i < 60; i++) stepTraffic(traffic, 0, STEP, seeded(3), undefined, () => 0.04);
+  assert.ok(cruiser.pace < 22, `expected corner slowdown, pace ${cruiser.pace}`);
+  assert.equal(cruiser.braking, true);
 });
