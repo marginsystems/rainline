@@ -4,9 +4,9 @@ import { buildTrack } from '../../sim/track.ts';
 import { createNightSky } from '../render/night-sky.ts';
 import type { Stage } from '../render/stage.ts';
 import { buildScenery } from './scenery.ts';
-import { buildSkyline } from './skyline.ts';
+import { buildSkyline, planSkyline, streetBuildingOccupies } from './skyline.ts';
 import { buildTrackMeshes } from './track-mesh.ts';
-import { plantTrees } from './trees.ts';
+import { circuitTreeSpots, forestOf } from './trees.ts';
 import type { Venue, VenueInfo } from './venue.ts';
 
 export const CITY = {
@@ -18,9 +18,10 @@ export function buildCityVenue(info: VenueInfo, stage: Stage): Venue {
   const sky = createNightSky(stage.scene, stage.renderer);
   const meshes = buildTrackMeshes(track, stage.reflection);
   const scenery = buildScenery(track);
-  const forest = plantTrees(track);
+  const skyline = planSkyline(track);
+  const forest = forestOf(circuitTreeSpots(track).filter((spot) => !streetBuildingOccupies(skyline.streetBlocks, spot.x, spot.z)), 7);
   const group = new THREE.Group();
-  group.add(meshes.group, scenery.group, forest.group, buildSkyline(track));
+  group.add(meshes.group, scenery.group, forest.group, buildSkyline(skyline));
   return {
     info,
     track,
@@ -32,6 +33,7 @@ export function buildCityVenue(info: VenueInfo, stage: Stage): Venue {
     terrain: FLAT_TERRAIN,
     update(view) {
       scenery.update(view.x, view.z);
+      forest.update(view.x, view.z, view.treeDetailMetres);
       return 0;
     },
   };

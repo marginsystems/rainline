@@ -665,7 +665,10 @@ async function boot(): Promise<void> {
 
     sky.follow(x, z);
     const drawn = stage.drawnSize();
-    const shelter = venue.update({ x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height });
+    const shelter = venue.update({
+      x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
+      treeDetailMetres: tierAt(governor.level).treeDetailMetres,
+    });
     carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
     trafficView?.setEnvironmentLight?.(stage.scene.environmentIntensity);
     stage.setExposure(sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));

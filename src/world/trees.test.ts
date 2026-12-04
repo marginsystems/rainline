@@ -41,6 +41,16 @@ test('foliage sits above the bare trunk and its shading normals point outward or
   }
 });
 
+test('distant crowns use about half the triangles while keeping the upper canopy', () => {
+  for (const tree of treeKinds(19)) {
+    const { foliage, distantFoliage } = tree;
+    const nearIndices = foliage.index?.count ?? 0;
+    const farIndices = distantFoliage.index?.count ?? 0;
+    assert.ok(farIndices > 0 && farIndices <= nearIndices * 0.64);
+    assert.ok(sizeOf(distantFoliage).height >= sizeOf(foliage).height * 0.79);
+  }
+});
+
 test('the same seed grows the same forest', () => {
   const a = treeKinds(5)[0]?.foliage.getAttribute('position').array, b = treeKinds(5)[0]?.foliage.getAttribute('position').array;
   assert.deepEqual(a, b);

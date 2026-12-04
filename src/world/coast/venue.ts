@@ -10,6 +10,7 @@ import { buildCoastLand, LAND } from './land.ts';
 import { buildStreetLamps, type LampSpot } from './lamps.ts';
 import { shelterAt, shoreHeight, spansOf, stations } from './plan.ts';
 import { buildGuardrails, buildHighwayRoad } from './road.ts';
+import { buildCoastRocks, buildShoulderMarkers } from './roadside.ts';
 import { thinLines } from './thin-line.ts';
 import { buildTunnels } from './tunnel.ts';
 
@@ -30,6 +31,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage): Venue {
   const sky = createOvercastSky(stage.scene, stage.renderer);
   const highway = buildHighwayRoad(track, stage.reflection);
   const land = buildCoastLand(track, coast);
+  const rocks = buildCoastRocks(track, coast);
   const tunnels = buildTunnels(track, spans.filter((span) => span.section === 'tunnel'));
   const span = buildBridge(track, bridge);
 
@@ -47,7 +49,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage): Venue {
   for (const lines of [wires, steel]) lines.mesh.layers.set(UNREFLECTED_LAYER);
 
   const group = new THREE.Group();
-  group.add(highway.group, buildGuardrails(track, [coast]), land.group, tunnels.group, span.group, lamps.group, wires.mesh, steel.mesh);
+  group.add(highway.group, buildGuardrails(track, [coast]), land.group, rocks.group, buildShoulderMarkers(track, coast), tunnels.group, span.group, lamps.group, wires.mesh, steel.mesh);
 
   return {
     info,
@@ -63,6 +65,8 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage): Venue {
       sky.setShelter(shelter);
       const sample = sampleAt(track, view.trackIndex);
       tunnels.follow(sample.x, sample.z, view.yaw, shelter);
+      land.forest.update(view.x, view.z, view.treeDetailMetres);
+      rocks.update(view.x, view.z, view.treeDetailMetres);
       wires.setViewport(view.viewportWidth, view.viewportHeight);
       steel.setViewport(view.viewportWidth, view.viewportHeight);
       return shelter;

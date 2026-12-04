@@ -17,8 +17,8 @@ export const TREES = {
   trunkShade: 0.62,
   barkRepeat: [2, 5],
   frondRoll: 0.5,
-  frondWidthShare: 0.72,
-  frondInnerShade: 0.42,
+  frondWidthShare: 0.98,
+  frondInnerShade: 0.58,
   frondUpNormal: 0.8,
   lowDroop: 0.4,
   topRise: 0.3,
@@ -30,6 +30,9 @@ export const TREES = {
   foliageAlphaTest: 0.38,
   foliageRoughness: 0.88,
   foliageTint: 0xdfe8d6,
+  tierSpacingVariation: 0.3,
+  detailRefreshMetres: 6,
+  foliageAnisotropy: 8,
 } as const;
 
 interface PineShape {
@@ -38,24 +41,26 @@ interface PineShape {
   readonly bare: number;
   readonly levels: number;
   readonly whorl: number;
+  readonly tip: boolean;
 }
 
 export const PINES: readonly PineShape[] = [
-  { height: 15, radius: 3, bare: 1.6, levels: 13, whorl: 7 },
-  { height: 10, radius: 3.4, bare: 1, levels: 9, whorl: 7 },
-  { height: 5.5, radius: 2, bare: 0.5, levels: 6, whorl: 6 },
-  { height: 13, radius: 2.6, bare: 6.5, levels: 7, whorl: 6 },
-  { height: 12, radius: 2.3, bare: 2.2, levels: 11, whorl: 6 },
+  { height: 15, radius: 3, bare: 1.6, levels: 13, whorl: 7, tip: false },
+  { height: 10, radius: 3.4, bare: 1, levels: 9, whorl: 7, tip: true },
+  { height: 5.5, radius: 2, bare: 0.5, levels: 6, whorl: 6, tip: false },
+  { height: 13, radius: 2.6, bare: 6.5, levels: 7, whorl: 6, tip: true },
+  { height: 12, radius: 2.3, bare: 2.2, levels: 11, whorl: 6, tip: false },
 ];
 
 export const BROADLEAF_KINDS = 2;
 
-export type FoliageKind = 'needle' | 'leaf';
+export type FoliageKind = 'firBough' | 'firTip' | 'leaf';
 
 export interface TreeKind {
   readonly foliageKind: FoliageKind;
   readonly trunk: THREE.BufferGeometry;
   readonly foliage: THREE.BufferGeometry;
+  readonly distantFoliage: THREE.BufferGeometry;
 }
 
 class Cards {
@@ -107,16 +112,18 @@ function limb(from: THREE.Vector3, to: THREE.Vector3, radiusFrom: number, radius
 function pine(random: Random, shape: PineShape): TreeKind {
   const trunk = limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, shape.height * 0.96, 0), shape.height * 0.022 + 0.06, 0.03);
   const cards = new Cards();
+  const distant = new Cards();
   const crown = shape.height - shape.bare;
+  const tierVariation = crown / shape.levels * TREES.tierSpacingVariation;
   const origin = new THREE.Vector3(), along = new THREE.Vector3(), side = new THREE.Vector3(), lift = new THREE.Vector3(), blade = new THREE.Vector3(), normal = new THREE.Vector3();
   for (let level = 0; level < shape.levels; level++) {
     const t = level / Math.max(1, shape.levels - 1);
-    const y = shape.bare + crown * t * (1 - TREES.tuftShare);
+    const y = shape.bare + crown * t * (1 - TREES.tuftShare) + between(random, -tierVariation, tierVariation);
     const count = Math.max(3, Math.round(shape.whorl * (1 - 0.4 * t)));
     const phase = random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
       const angle = phase + ((i + between(random, -0.25, 0.25)) / count) * Math.PI * 2;
-      const reach = shape.radius * (1 - 0.8 * t) * between(random, 0.8, 1.15);
+      const reach = shape.radius * (1 - 0.8 * t) * between(random, 0.65, 1.22);
       const droop = TREES.lowDroop + (-TREES.topRise - TREES.lowDroop) * t + between(random, -0.1, 0.1);
       along.set(Math.cos(angle) * Math.cos(droop), -Math.sin(droop), Math.sin(angle) * Math.cos(droop));
       side.set(-Math.sin(angle), 0, Math.cos(angle));
@@ -127,7 +134,9 @@ function pine(random: Random, shape: PineShape): TreeKind {
       const shade = between(random, 0.78, 1.08);
       for (const roll of [TREES.frondRoll, -TREES.frondRoll]) {
         blade.copy(side).multiplyScalar(Math.cos(roll)).addScaledVector(lift, Math.sin(roll)).multiplyScalar(reach * TREES.frondWidthShare * 0.5);
-        cards.add(origin, along.clone().multiplyScalar(reach), blade, normal, shade * TREES.frondInnerShade, shade);
+        const length = along.clone().multiplyScalar(reach);
+        cards.add(origin, length, blade, normal, shade * TREES.frondInnerShade, shade);
+        if (roll > 0) distant.add(origin, length, blade, normal, shade * TREES.frondInnerShade, shade);
       }
     }
   }
@@ -136,9 +145,13 @@ function pine(random: Random, shape: PineShape): TreeKind {
     const angle = (i / TREES.tuftCards) * Math.PI + random();
     side.set(Math.cos(angle), 0, Math.sin(angle));
     normal.set(-side.z * 0.5, TREES.frondUpNormal, side.x * 0.5).normalize();
-    cards.add(origin.set(0, shape.height - tuft, 0), along.set(0, tuft, 0), side.clone().multiplyScalar(tuft * 0.3), normal, TREES.frondInnerShade, 1);
+    origin.set(0, shape.height - tuft, 0);
+    along.set(0, tuft, 0);
+    const width = side.clone().multiplyScalar(tuft * 0.3);
+    cards.add(origin, along, width, normal, TREES.frondInnerShade, 1);
+    distant.add(origin, along, width, normal, TREES.frondInnerShade, 1);
   }
-  return { foliageKind: 'needle', trunk, foliage: cards.build() };
+  return { foliageKind: shape.tip ? 'firTip' : 'firBough', trunk, foliage: cards.build(), distantFoliage: distant.build() };
 }
 
 function broadleaf(random: Random): TreeKind {
@@ -146,6 +159,7 @@ function broadleaf(random: Random): TreeKind {
   const top = new THREE.Vector3(between(random, -0.2, 0.2), height, between(random, -0.2, 0.2));
   const wood = [limb(new THREE.Vector3(0, 0, 0), top, between(random, 0.24, 0.36), 0.16)];
   const cards = new Cards();
+  const distant = new Cards();
   const clusters = 5 + Math.floor(random() * 3);
   const centre = new THREE.Vector3(), out = new THREE.Vector3(), along = new THREE.Vector3(), side = new THREE.Vector3(), normal = new THREE.Vector3(), origin = new THREE.Vector3();
   const crownCentre = new THREE.Vector3(0, height + 2, 0);
@@ -166,10 +180,13 @@ function broadleaf(random: Random): TreeKind {
       normal.y = Math.max(normal.y, TREES.leafNormalFloor);
       normal.normalize();
       const shade = between(random, 0.75, 1.1) * (out.y < -0.2 ? TREES.leafInnerShade + 0.2 : 1);
-      cards.add(origin, along.clone().multiplyScalar(reach), side.clone().multiplyScalar(reach / 2), normal, shade, shade);
+      const span = along.clone().multiplyScalar(reach);
+      const width = side.clone().multiplyScalar(reach / 2);
+      cards.add(origin, span, width, normal, shade, shade);
+      if (i % 2 === 0) distant.add(origin, span, width, normal, shade, shade);
     }
   }
-  return { foliageKind: 'leaf', trunk: mergeGeometries(wood), foliage: cards.build() };
+  return { foliageKind: 'leaf', trunk: mergeGeometries(wood), foliage: cards.build(), distantFoliage: distant.build() };
 }
 
 export function treeKinds(seed: number): TreeKind[] {
@@ -182,6 +199,7 @@ export function treeKinds(seed: number): TreeKind[] {
 export interface Forest {
   readonly group: THREE.Group;
   readonly foliage: THREE.Object3D[];
+  update(x: number, z: number, detailMetres: number): void;
 }
 
 export interface TreeSpot {
@@ -189,6 +207,18 @@ export interface TreeSpot {
   readonly y: number;
   readonly z: number;
   readonly size: number;
+}
+
+interface TreePlacement {
+  readonly spot: TreeSpot;
+  readonly matrix: THREE.Matrix4;
+  readonly colour: THREE.Color;
+}
+
+interface TreeBatch {
+  readonly placements: readonly TreePlacement[];
+  readonly near: THREE.InstancedMesh;
+  readonly far: THREE.InstancedMesh;
 }
 
 export function circuitTreeSpots(track: Track): TreeSpot[] {
@@ -219,32 +249,77 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
   const leaves = (map: THREE.Texture): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({
     map, color: TREES.foliageTint, vertexColors: true, roughness: TREES.foliageRoughness, side: THREE.DoubleSide, alphaTest: TREES.foliageAlphaTest, alphaToCoverage: true,
   });
-  const materials: Record<FoliageKind, THREE.MeshStandardMaterial> = { needle: leaves(pineFrondTexture()), leaf: leaves(leafClusterTexture()) };
+  const fallback = pineFrondTexture();
+  const loader = new THREE.TextureLoader();
+  const fir = (path: string): THREE.MeshStandardMaterial => {
+    const material = leaves(fallback);
+    loader.load(path, (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = TREES.foliageAnisotropy;
+      material.map = texture;
+      material.needsUpdate = true;
+    }, undefined, () => {});
+    return material;
+  };
+  const materials: Record<FoliageKind, THREE.MeshStandardMaterial> = {
+    firBough: fir('textures/fir-bough.webp'), firTip: fir('textures/fir-tip.webp'), leaf: leaves(leafClusterTexture()),
+  };
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), lean = new THREE.Euler(), tint = new THREE.Color();
-  kinds.forEach((kind, kindIndex) => {
+  const batches = kinds.map((kind, kindIndex): TreeBatch => {
     const mine = spots.filter((_spot, i) => i % kinds.length === kindIndex);
     const trunks = new THREE.InstancedMesh(kind.trunk, bark, mine.length);
-    const crowns = new THREE.InstancedMesh(kind.foliage, materials[kind.foliageKind], mine.length);
-    mine.forEach((spot, i) => {
+    const near = new THREE.InstancedMesh(kind.foliage, materials[kind.foliageKind], mine.length);
+    const far = new THREE.InstancedMesh(kind.distantFoliage, materials[kind.foliageKind], mine.length);
+    const placements = mine.map((spot, i): TreePlacement => {
       rotation.setFromEuler(lean.set(between(random, -TREES.maxLean, TREES.maxLean), random() * Math.PI * 2, between(random, -TREES.maxLean, TREES.maxLean)));
       matrix.compose(position.set(spot.x, spot.y, spot.z), rotation, scale.set(spot.size * between(random, 0.85, 1.2), spot.size * between(random, 0.85, 1.3), spot.size * between(random, 0.85, 1.2)));
       trunks.setMatrixAt(i, matrix);
-      crowns.setMatrixAt(i, matrix);
       const shade = 1 - TREES.tintSpread / 2 + TREES.tintSpread * random();
-      crowns.setColorAt(i, tint.setRGB(shade * between(random, 0.9, 1.1), shade, shade * between(random, 0.85, 1.1)));
+      tint.setRGB(shade * between(random, 0.9, 1.1), shade, shade * between(random, 0.85, 1.1));
+      far.setMatrixAt(i, matrix);
+      far.setColorAt(i, tint);
+      return { spot, matrix: matrix.clone(), colour: tint.clone() };
     });
-    for (const mesh of [trunks, crowns]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.castShadow = true;
+    trunks.instanceMatrix.needsUpdate = true;
+    trunks.castShadow = true;
+    near.castShadow = true;
+    near.count = 0;
+    for (const mesh of [near, far]) {
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.layers.set(UNREFLECTED_LAYER);
+    }
+    for (const mesh of [trunks, near, far]) {
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       group.add(mesh);
     }
-    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-    crowns.layers.set(UNREFLECTED_LAYER);
-    foliage.push(crowns);
+    foliage.push(near, far);
+    return { placements, near, far };
   });
-  return { group, foliage };
+  let previousX = Infinity, previousZ = Infinity, previousDetail = -1;
+  function update(x: number, z: number, detailMetres: number): void {
+    const moved = (x - previousX) ** 2 + (z - previousZ) ** 2;
+    if (detailMetres === previousDetail && moved < TREES.detailRefreshMetres ** 2) return;
+    previousX = x;
+    previousZ = z;
+    previousDetail = detailMetres;
+    const rangeSquared = detailMetres ** 2;
+    for (const { placements, near, far } of batches) {
+      near.count = 0;
+      far.count = 0;
+      for (const tree of placements) {
+        const distanceSquared = (tree.spot.x - x) ** 2 + (tree.spot.z - z) ** 2;
+        const mesh = distanceSquared < rangeSquared ? near : far;
+        mesh.setMatrixAt(mesh.count, tree.matrix);
+        mesh.setColorAt(mesh.count, tree.colour);
+        mesh.count++;
+      }
+      for (const mesh of [near, far]) {
+        mesh.visible = mesh.count > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+  return { group, foliage, update };
 }
-
-export const plantTrees = (track: Track): Forest => forestOf(circuitTreeSpots(track), 7);

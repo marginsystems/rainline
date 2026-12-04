@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { locate, type Track } from '../../sim/track.ts';
+import { locate, sampleAt, type Track } from '../../sim/track.ts';
+import { boxes, type BoxPlacement } from './coast/ribbon.ts';
 import { between, seededRandom, type Random } from './random.ts';
+import { surfaceMaps, surfaceUrl, tiledTexture } from './surfaces.ts';
 import { bannerTexture } from './textures.ts';
 
 export const SKYLINE = {
@@ -10,6 +12,18 @@ export const SKYLINE = {
   outerRadius: 900,
   trackClearance: 125,
   windowMetres: [2.4, 3.2],
+  facadeTileMetres: 2.1,
+  streetSpacing: 64,
+  maxStreetBlocks: 36,
+  streetSetback: [18, 52],
+  streetWidth: [18, 30],
+  streetDepth: [12, 20],
+  streetHeight: [9, 26],
+  streetPadding: 7,
+  roofHousing: [5.2, 1.95, 4.4],
+  canopySize: [6.4, 0.34, 2.34],
+  canopyHeight: 3.4,
+  roofTin: 0x686b68,
   litShare: 0.2,
   officeFloorBoost: 2.4,
   officeShare: 0.45,
@@ -49,12 +63,17 @@ export interface TowerBox {
 
 const TOWER_VERTEX = `#include <common>
 #include <fog_pars_vertex>
-attribute float aSeed; attribute vec3 aCrown;
+attribute float aSeed; attribute vec3 aCrown; attribute float aStreet;
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
+varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 void main(){
   vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vec2 face = abs(normal.x) > 0.5 ? size.zy : size.xy;
   vWindow = uv * face / vec2(${SKYLINE.windowMetres[0].toFixed(2)}, ${SKYLINE.windowMetres[1].toFixed(2)});
+  vCladding = uv * face / ${SKYLINE.facadeTileMetres.toFixed(2)};
+  vStreet = aStreet;
+  vec3 faceNormal = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+  vFaceLight = 0.76 + 0.24 * max(dot(faceNormal, vec3(-0.48, 0.79, 0.38)), 0.0);
   vRoof = abs(normal.y);
   vRise = uv.y;
   vBelowTop = (1.0 - uv.y) * size.y;
@@ -74,7 +93,9 @@ const TOWER_FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform vec3 uWall; uniform vec3 uGlass; uniform vec3 uStreetGlow; uniform float uStreetGlowMetres; uniform float uWallSpread;
 uniform float uLit; uniform float uOfficeBoost; uniform float uOfficeShare; uniform float uDarkFloors; uniform float uGain; uniform float uCrownGain; uniform float uCrownMetres;
+uniform sampler2D uCladding;
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
+varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void main(){
   vec2 cell = floor(vWindow), f = fract(vWindow);
@@ -84,8 +105,10 @@ void main(){
   float floorOn = step(uDarkFloors, floorSeed);
   float share = uLit * mix(1.0, uOfficeBoost, office * step(0.62, floorSeed));
   float lit = step(1.0 - share, towerHash(cell + vSeed * 31.0)) * floorOn;
-  float across = smoothstep(0.1 - soft.x, 0.1 + soft.x, f.x) * smoothstep(0.9 + soft.x, 0.9 - soft.x, f.x);
-  float up = smoothstep(0.22 - soft.y, 0.22 + soft.y, f.y) * smoothstep(0.82 + soft.y, 0.82 - soft.y, f.y);
+  float jamb = mix(0.17, 0.064, office);
+  float sill = mix(0.26, 0.13, office);
+  float across = smoothstep(jamb - soft.x, jamb + soft.x, f.x) * (1.0 - smoothstep(1.0 - jamb - soft.x, 1.0 - jamb + soft.x, f.x));
+  float up = smoothstep(sill - soft.y, sill + soft.y, f.y) * (1.0 - smoothstep(0.87 - soft.y, 0.87 + soft.y, f.y));
   float pane = across * up;
   vec3 warm = mix(${WARM_DIM}, ${WARM_BRIGHT}, towerHash(cell.yx + vSeed * 7.0));
   vec3 tint = mix(warm, ${COOL_OFFICE}, office * 0.85);
@@ -96,6 +119,8 @@ void main(){
   vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.85) * share * (1.0 - uDarkFloors) * 0.3;
   float detail = 1.0 - smoothstep(0.3, 0.8, max(soft.x, soft.y));
   vec3 wall = uWall * (1.0 + uWallSpread * (towerHash(vec2(vSeed * 17.0, 9.0)) - 0.5)) * (1.25 - 0.5 * vRise);
+  vec3 cladding = texture2D(uCladding, vCladding).rgb;
+  wall *= mix(vec3(1.0), 0.48 + cladding * 1.23, mix(0.44, 0.86, vStreet)) * vFaceLight * mix(1.0, 1.8, vStreet);
   wall += uStreetGlow * exp(-max(vAboveBase, 0.0) / uStreetGlowMetres) * (1.0 - vRoof);
   float facadeBay = towerHash(vec2(floor(cell.x / 3.0), vSeed * 67.0));
   wall *= mix(1.0, (0.83 + 0.24 * facadeBay) * mix(0.86, 1.04, 1.0 - up), detail * (1.0 - vRoof));
@@ -122,13 +147,43 @@ function stack(random: Random, x: number, z: number, yaw: number, height: number
 
 export interface SkylinePlan {
   readonly boxes: TowerBox[];
+  readonly streetBlocks: TowerBox[];
   readonly spires: { x: number; z: number; base: number; height: number }[];
   readonly billboards: { x: number; z: number; y: number; yaw: number }[];
 }
 
+function planStreetBlocks(track: Track): TowerBox[] {
+  const random = seededRandom(173);
+  const blocks: TowerBox[] = [];
+  const stride = Math.max(1, Math.round(SKYLINE.streetSpacing / track.spacing));
+  for (let index = Math.floor(stride / 2); index < track.samples.length && blocks.length < SKYLINE.maxStreetBlocks; index += stride) {
+    const sample = sampleAt(track, index);
+    const side = random() < 0.5 ? -1 : 1;
+    const lateral = side * (track.wallOffset + between(random, ...SKYLINE.streetSetback));
+    const x = sample.x + sample.nx * lateral, z = sample.z + sample.nz * lateral;
+    const width = between(random, ...SKYLINE.streetWidth), depth = between(random, ...SKYLINE.streetDepth);
+    const radius = Math.hypot(width, depth) / 2;
+    if (Math.abs(locate(track, x, z, null).lateral) < track.wallOffset + radius) continue;
+    if (blocks.some((block) => Math.hypot(block.x - x, block.z - z) < Math.hypot(block.width, block.depth) / 2 + radius + SKYLINE.streetPadding)) continue;
+    const yaw = Math.atan2(-side * sample.nx, -side * sample.nz);
+    const height = between(random, ...SKYLINE.streetHeight);
+    blocks.push({ x, z, width, depth, yaw, height, base: 0, seed: random(), crown: [0, 0, 0] });
+  }
+  return blocks;
+}
+
+export function streetBuildingOccupies(blocks: readonly TowerBox[], x: number, z: number): boolean {
+  return blocks.some((block) => {
+    const dx = x - block.x, dz = z - block.z;
+    const cos = Math.cos(block.yaw), sin = Math.sin(block.yaw);
+    return Math.abs(dx * cos - dz * sin) < block.width / 2 + SKYLINE.streetPadding
+      && Math.abs(dx * sin + dz * cos) < block.depth / 2 + SKYLINE.streetPadding;
+  });
+}
+
 export function planSkyline(track: Track): SkylinePlan {
   const random = seededRandom(97);
-  const plan: SkylinePlan = { boxes: [], spires: [], billboards: [] };
+  const plan: SkylinePlan = { boxes: [], streetBlocks: planStreetBlocks(track), spires: [], billboards: [] };
   let towers = 0;
   for (let attempt = 0; attempt < SKYLINE.towers * 8 && towers < SKYLINE.towers; attempt++) {
     const angle = random() * Math.PI * 2;
@@ -149,8 +204,7 @@ export function planSkyline(track: Track): SkylinePlan {
   return plan;
 }
 
-export function buildSkyline(track: Track): THREE.Group {
-  const plan = planSkyline(track);
+export function buildSkyline(plan: SkylinePlan): THREE.Group {
   const group = new THREE.Group();
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -158,24 +212,28 @@ export function buildSkyline(track: Track): THREE.Group {
       uGain: { value: SKYLINE.windowGain }, uCrownGain: { value: SKYLINE.crownGain }, uCrownMetres: { value: SKYLINE.crownMetres },
       uGlass: { value: new THREE.Vector3(...SKYLINE.glass) }, uStreetGlow: { value: new THREE.Vector3(...SKYLINE.streetGlow) }, uStreetGlowMetres: { value: SKYLINE.streetGlowMetres },
       uWallSpread: { value: SKYLINE.wallSpread }, uOfficeBoost: { value: SKYLINE.officeFloorBoost }, uOfficeShare: { value: SKYLINE.officeShare },
+      uCladding: { value: tiledTexture(surfaceUrl('facade', 'diff'), true, 1, 1) },
     }]),
     vertexShader: TOWER_VERTEX,
     fragmentShader: TOWER_FRAGMENT,
     fog: true,
   });
   const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const seeds = new Float32Array(plan.boxes.length), crowns = new Float32Array(plan.boxes.length * 3);
-  const towers = new THREE.InstancedMesh(geometry, material, plan.boxes.length);
+  const buildings = [...plan.boxes, ...plan.streetBlocks];
+  const seeds = new Float32Array(buildings.length), crowns = new Float32Array(buildings.length * 3), street = new Float32Array(buildings.length);
+  const towers = new THREE.InstancedMesh(geometry, material, buildings.length);
   towers.name = 'Skyline facades';
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  plan.boxes.forEach((box, i) => {
+  buildings.forEach((box, i) => {
     rotation.setFromAxisAngle(up, box.yaw);
     towers.setMatrixAt(i, matrix.compose(position.set(box.x, box.base + box.height / 2, box.z), rotation, scale.set(box.width, box.height, box.depth)));
     seeds[i] = box.seed;
     crowns.set(box.crown, i * 3);
+    street[i] = Number(i >= plan.boxes.length);
   });
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
   geometry.setAttribute('aCrown', new THREE.InstancedBufferAttribute(crowns, 3));
+  geometry.setAttribute('aStreet', new THREE.InstancedBufferAttribute(street, 1));
   towers.instanceMatrix.needsUpdate = true;
   towers.frustumCulled = false;
 
@@ -190,6 +248,18 @@ export function buildSkyline(track: Track): THREE.Group {
   spires.frustumCulled = false;
   beacons.frustumCulled = false;
   group.add(towers, spires, beacons);
+
+  const buildingDetails: BoxPlacement[] = [];
+  for (const block of plan.streetBlocks) {
+    const reach = block.depth / 2 + SKYLINE.canopySize[2] / 3;
+    buildingDetails.push(
+      { x: block.x, z: block.z, y: block.height + SKYLINE.roofHousing[1] / 2, yaw: block.yaw, size: SKYLINE.roofHousing },
+      { x: block.x + Math.sin(block.yaw) * reach, z: block.z + Math.cos(block.yaw) * reach, y: SKYLINE.canopyHeight, yaw: block.yaw, size: SKYLINE.canopySize },
+    );
+  }
+  const fittings = boxes(buildingDetails, new THREE.MeshStandardMaterial({ ...surfaceMaps('facade'), color: SKYLINE.roofTin, roughness: 0.92 }));
+  fittings.receiveShadow = true;
+  group.add(fittings);
 
   const board = new THREE.PlaneGeometry(...SKYLINE.billboardSize);
   const tints: readonly (readonly [number, number, number])[] = SKYLINE.crownColours;

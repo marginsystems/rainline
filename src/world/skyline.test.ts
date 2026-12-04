@@ -36,3 +36,14 @@ test('billboards hang on near towers and face the circuit', () => {
     assert.ok(Math.abs(Math.atan2(Math.sin(toCentre - billboard.yaw), Math.cos(toCentre - billboard.yaw))) < 0.2);
   }
 });
+
+test('street buildings fit behind the barriers and leave space for trees between them', () => {
+  assert.ok(plan.streetBlocks.length >= 12 && plan.streetBlocks.length <= SKYLINE.maxStreetBlocks);
+  plan.streetBlocks.forEach((building, index) => {
+    const radius = Math.hypot(building.width, building.depth) / 2;
+    assert.ok(Math.abs(locate(track, building.x, building.z, null).lateral) >= track.wallOffset + radius);
+    for (const other of plan.streetBlocks.slice(index + 1)) {
+      assert.ok(Math.hypot(building.x - other.x, building.z - other.z) >= radius + Math.hypot(other.width, other.depth) / 2 + SKYLINE.streetPadding);
+    }
+  });
+});

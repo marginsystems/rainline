@@ -33,6 +33,7 @@ export interface VenueView {
   readonly trackIndex: number;
   readonly viewportWidth: number;
   readonly viewportHeight: number;
+  readonly treeDetailMetres: number;
 }
 
 export interface Venue {
