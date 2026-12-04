@@ -16,7 +16,7 @@ export const HIGHWAY = {
   lineWidth: 0.15,
   edgeLineInset: 0.35,
   centreGap: 0.14,
-  laneLineAt: 3.7,
+  laneLineAt: 4.6,
   dashMetres: 3,
   dashEveryMetres: 12,
   railLow: 0.46,
