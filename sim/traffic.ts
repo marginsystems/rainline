@@ -446,21 +446,24 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const sideBrush = wasDriving && Math.abs(hit.normal.x) >= TRAFFIC.scrapeSideNormalMin && closing < TRAFFIC.scrapeToWreckImpact;
 
     if (sideBrush) {
-      scraping = true;
       rammerBody.position.x += hit.normal.x * hit.depth * (1 - share);
       rammerBody.position.z += hit.normal.z * hit.depth * (1 - share);
       vehicle.lateral -= hit.normal.x * hit.depth * share;
-      vehicle.latVel -= hit.normal.x * Math.max(closing, TRAFFIC.scrapeShove) * share * 0.85;
-      vehicle.steerYaw = clamp(vehicle.steerYaw - hit.normal.x * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
+      vehicle.distance -= hit.normal.z * hit.depth * share;
       if (closing > 0) {
+        scraping = true;
+        const scrapeImpulse = Math.max(closing, TRAFFIC.scrapeShove) * share * 0.85;
+        vehicle.latVel -= hit.normal.x * scrapeImpulse;
+        vehicle.shove -= hit.normal.z * scrapeImpulse * vehicle.direction;
+        vehicle.steerYaw = clamp(vehicle.steerYaw - hit.normal.x * 0.08 * share, -TRAFFIC.laneChangeMaxYaw, TRAFFIC.laneChangeMaxYaw);
         rammerBody.velocity.x += hit.normal.x * closing * (1.15 - share * 0.65);
         rammerBody.velocity.z += hit.normal.z * closing * (1.15 - share * 0.65);
+        rammerBody.velocity.z *= 1 - TRAFFIC.scrapeFriction;
+        const leverZ = hit.point.z - rammerBody.position.z;
+        yawKick += clamp(leverZ * hit.normal.x * Math.max(closing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
       }
-      rammerBody.velocity.z *= 1 - TRAFFIC.scrapeFriction;
       hold(vehicle);
-      const leverZ = hit.point.z - rammerBody.position.z;
-      yawKick += clamp(-leverZ * hit.normal.x * Math.max(closing, 1.5) * TRAFFIC.scrapeYawKick, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
-      const effectiveImpact = Math.max(0.5, closing);
+      const effectiveImpact = closing > 0 ? Math.max(0.5, closing) : 0;
       if (effectiveImpact > bestImpact) {
         bestImpact = effectiveImpact;
         bestVehicle = vehicle;
@@ -472,6 +475,11 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
 
     if (wasDriving) setFlying(vehicle);
     const impact = collide(rammerBody, vehicle.body, hit);
+    if (wasDriving && impact <= 0) {
+      vehicle.flying = false;
+      hold(vehicle);
+      continue;
+    }
     minFloor = Math.min(minFloor, TRAFFIC.ramSpeedFloor[vehicle.kind]);
     if (vehicle.flying) {
       vehicle.distance = vehicle.body.position.z;
@@ -480,7 +488,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
     const leverX = hit.point.x - rammerBody.position.x;
     const leverZ = hit.point.z - rammerBody.position.z;
     const torque = (leverZ * hit.normal.x - leverX * hit.normal.z) * Math.max(impact, 1) * TRAFFIC.ramYawKick;
-    yawKick += clamp(-torque, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
+    yawKick += clamp(torque, -TRAFFIC.maxYawKick, TRAFFIC.maxYawKick);
     const normalLen = Math.hypot(hit.normal.x, hit.normal.z) || 1;
     const ox = -(hit.normal.x * nx + hit.normal.z * rammer.tx) / normalLen;
     const oz = -(hit.normal.x * nz + hit.normal.z * rammer.tz) / normalLen;
@@ -496,7 +504,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   if (!anyTouch || !bestVehicle) return null;
   let dvAcross = rammerBody.velocity.x - startAcross;
   let dvAlong = rammerBody.velocity.z - startAlong;
-  if (!scraping && startAlong > 8) {
+  if (!scraping && minFloor < 1 && startAlong > 8) {
     const minAlong = startAlong * minFloor;
     if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
   }
@@ -539,6 +547,11 @@ export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track,
   } else {
     car.lateral = loc.lateral;
   }
+  let advanced = loc.progress - car.progress;
+  if (advanced > track.length / 2) advanced -= track.length;
+  if (advanced < -track.length / 2) advanced += track.length;
+  car.distance += advanced;
+  car.progress = loc.progress;
   car.trackIndex = loc.index;
   car.wallContact = car.wallContact || hit.scraping;
   strikeCar(car, hit.impact, hit.nx, hit.nz);
