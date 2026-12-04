@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { baseOf, collide, createBody, FLAT_TERRAIN, lowestPoint, placeBody, poseAt, rotate, stepBody, touching, vec, type BoxBody, type Terrain } from './body.ts';
+import { baseOf, collide, createBody, FLAT_TERRAIN, lowestPoint, placeBody, poseAt, rotate, setBodyYaw, stepBody, touching, vec, type BoxBody, type Terrain } from './body.ts';
 
 const STEP = 1 / 120;
 
@@ -86,4 +86,20 @@ test('the drawn pose blends between the last two steps and finds the base under 
   poseAt(body, 0.5, pose);
   assert.ok(Math.abs(pose.position.z - (body.before.position.z + body.position.z) / 2) < 1e-9);
   assert.ok(Math.abs(baseOf(pose, body.half).y - (pose.position.y - 0.75)) < 1e-9);
+});
+
+test('separating axis contact detects cross overlaps and side scrapes even when no corner sits inside the other box', () => {
+  const car = createBody(vec(0.94, 0.63, 2.2), 1.5);
+  const bus = createBody(vec(1.28, 1.3, 5.27), 11);
+  placeBody(car, 0, 0, 0);
+  setBodyYaw(car, Math.PI / 2);
+  placeBody(bus, 0, 0, 0);
+  const crossHit = touching(car, bus);
+  assert.ok(crossHit && crossHit.depth > 0.5, 'missed cross-shaped overlap');
+
+  const coupe = createBody(vec(0.94, 0.63, 2.2), 1.5);
+  placeBody(coupe, -2.18, 0, 20);
+  placeBody(bus, 0, 0, 18);
+  const sideHit = touching(coupe, bus);
+  assert.ok(sideHit && sideHit.depth > 0.02 && sideHit.normal.x < -0.9, `expected side scrape contact, got ${JSON.stringify(sideHit)}`);
 });

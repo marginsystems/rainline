@@ -142,6 +142,14 @@ export function wake(body: BoxBody): void {
   body.restSeconds = 0;
 }
 
+export function setBodyYaw(body: BoxBody, yaw: number): void {
+  const half = yaw * 0.5;
+  body.rotation.x = 0;
+  body.rotation.y = Math.sin(half);
+  body.rotation.z = 0;
+  body.rotation.w = Math.cos(half);
+}
+
 function inverseInertia(body: BoxBody, v: Vec3): Vec3 {
   const { x: hx, y: hy, z: hz } = body.half;
   const k = body.mass / 3;
@@ -287,31 +295,58 @@ const reachAlong = (body: BoxBody, axes: readonly Vec3[], direction: Vec3): numb
   return body.half.x * Math.abs(dot(x, direction)) + body.half.y * Math.abs(dot(y, direction)) + body.half.z * Math.abs(dot(z, direction));
 };
 
-function leastOverlap(a: BoxBody, b: BoxBody): { readonly normal: Vec3; readonly depth: number } {
+function leastOverlap(a: BoxBody, b: BoxBody): { readonly normal: Vec3; readonly depth: number } | null {
   const aAxes = axesOf(a), bAxes = axesOf(b);
   const apart = minus(a.position, b.position);
   let normal = vec(0, 1, 0), depth = Number.POSITIVE_INFINITY;
-  for (const axis of [...aAxes, ...bAxes]) {
-    const along = dot(apart, axis);
-    const overlap = reachAlong(a, aAxes, axis) + reachAlong(b, bAxes, axis) - Math.abs(along);
-    if (overlap >= depth) continue;
-    depth = overlap;
-    normal = scaled(axis, along < 0 ? -1 : 1);
-  }
-  return { normal, depth };
+  const testAxis = (axis: Vec3): boolean => {
+    const len = length(axis);
+    if (len < 1e-4) return true;
+    const unit = scaled(axis, 1 / len);
+    const along = dot(apart, unit);
+    const overlap = reachAlong(a, aAxes, unit) + reachAlong(b, bAxes, unit) - Math.abs(along);
+    if (overlap <= 0) return false;
+    if (overlap < depth) {
+      depth = overlap;
+      normal = scaled(unit, along < 0 ? -1 : 1);
+    }
+    return true;
+  };
+  for (const axis of aAxes) if (!testAxis(axis)) return null;
+  for (const axis of bAxes) if (!testAxis(axis)) return null;
+  for (const ax of aAxes) for (const bx of bAxes) if (!testAxis(cross(ax, bx))) return null;
+  return Number.isFinite(depth) ? { normal, depth } : null;
+}
+
+function closestPointOnBox(box: BoxBody, target: Vec3): Vec3 {
+  const local = unrotate(box.rotation, minus(target, box.position));
+  const clamped = vec(
+    Math.max(-box.half.x, Math.min(box.half.x, local.x)),
+    Math.max(-box.half.y, Math.min(box.half.y, local.y)),
+    Math.max(-box.half.z, Math.min(box.half.z, local.z)),
+  );
+  const world = rotate(box.rotation, clamped);
+  return vec(box.position.x + world.x, box.position.y + world.y, box.position.z + world.z);
 }
 
 export function touching(a: BoxBody, b: BoxBody): BodyContact | null {
   const reach = length(a.half) + length(b.half);
   if (Math.abs(a.position.z - b.position.z) > reach || Math.abs(a.position.x - b.position.x) > reach || Math.abs(a.position.y - b.position.y) > reach) return null;
+  const sat = leastOverlap(a, b);
+  if (!sat || sat.depth <= 0) return null;
+  const { normal, depth } = sat;
   const into = cornersInside(a, b), back = cornersInside(b, a);
   const count = into.count + back.count;
-  if (count === 0) return null;
-  const { normal, depth } = leastOverlap(a, b);
-  if (depth <= 0) return null;
   const centreHeight = (a.position.y + b.position.y) / 2;
-  const meanY = (into.sum.y + back.sum.y) / count;
-  const point = vec((into.sum.x + back.sum.x) / count, meanY + (centreHeight - meanY) * BODY.contactCentring, (into.sum.z + back.sum.z) / count);
+  if (count > 0) {
+    const meanY = (into.sum.y + back.sum.y) / count;
+    const point = vec((into.sum.x + back.sum.x) / count, meanY + (centreHeight - meanY) * BODY.contactCentring, (into.sum.z + back.sum.z) / count);
+    return { point, normal, depth };
+  }
+  const onA = closestPointOnBox(a, b.position);
+  const onB = closestPointOnBox(b, a.position);
+  const midY = (onA.y + onB.y) * 0.5;
+  const point = vec((onA.x + onB.x) * 0.5, midY + (centreHeight - midY) * BODY.contactCentring, (onA.z + onB.z) * 0.5);
   return { point, normal, depth };
 }
 

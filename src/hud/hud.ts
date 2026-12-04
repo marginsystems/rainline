@@ -3,6 +3,7 @@ import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState }
 import { QUALITY_TIERS } from '../render/quality.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
+import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
 import { createTrackPicker, type TrackOption } from './track-picker.ts';
 
@@ -51,6 +52,9 @@ export interface Hud {
   onHover(handler: () => void): void;
   onTrack(handler: (id: string) => void): void;
   onPaint(handler: (id: string) => void): void;
+  onRadioStation(handler: () => void): void;
+  onRadioNext(handler: () => void): void;
+  setRadio(station: string, track: string, hasNext: boolean): void;
   update(view: HudView, dt: number): void;
   countdown(text: string): void;
   toast(text: string, tone: ToastTone): void;
@@ -67,7 +71,7 @@ export interface Hud {
 
 const KEYS: readonly (readonly [string, string])[] = [
   ['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'],
-  ['Shift', 'Nitro'], ['V', 'Camera'], ['Mouse', 'Look around'], ['R', 'Reset'],
+  ['Shift', 'Nitro'], ['V', 'Camera'], ['Q / E', 'Radio'], ['Mouse', 'Look around'], ['R', 'Reset'],
   ['T', 'Weather'], ['M', 'Mute'], ['H', 'Horn'], ['G', 'Graphics'], ['Esc / P', 'Lobby'],
 ];
 
@@ -180,13 +184,16 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const audio = createAudioControl(localStorageOrNull());
   const quality = createQualityControl(localStorageOrNull(), QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
   audio.element.append(quality.element);
+  const radio = tracks.kicks ? null : createRadioControl();
   const perf = make('div', 'perf');
   const perfFps = make('span', 'fps', '-- fps');
   const perfQuality = createSwapText('quality', '');
   const perfSize = make('span', 'size', '');
   perf.append(perfFps, perfQuality.element, perfSize);
 
-  root.append(shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, audio.element, perf, curtain);
+  const hudItems: HTMLElement[] = [shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, audio.element, perf, curtain];
+  if (radio) hudItems.splice(9, 0, radio.element);
+  root.append(...hudItems);
 
   const totalSpring: SpringState = { x: 0, v: 0 };
   let toastTimer = 0, countdownTimer = 0, textDue = 0;
@@ -217,6 +224,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     },
     onTrack(handler) { picker.onChange(handler); },
     onPaint(handler) { paintHandlers.push(handler); },
+    onRadioStation(handler) { radio?.onStation(handler); },
+    onRadioNext(handler) { radio?.onNext(handler); },
+    setRadio(station, track, hasNext) { radio?.setDisplay(station, track, hasNext); },
     update(view, dt) {
       stepSpring(totalSpring, view.total, UI_SPRINGS.smooth, dt);
       rpmFill.style.transform = `scaleX(${view.rpm.toFixed(3)})`;

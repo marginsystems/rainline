@@ -158,6 +158,22 @@ Every Splice sound of the hosted game has a CC0 stand-in here under the same nam
 | `public/audio/meme-music-loop.ogg` | `main1_not_looped.flac` from [Skateboard Car Chase](https://opengameart.org/content/skateboard-car-chase) by bertsz | 1.5 s crossfade loop, level matched | CC0 1.0 |
 | `public/audio/meme-music-loop-2.ogg` | `Juhani Junkala [Retro Game Music Pack] Ending.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1.5 s crossfade loop, level matched | CC0 1.0 |
 | `public/audio/meme-music-loop-3.ogg` | `shop_not_looped.flac` from [Skateboard Car Chase](https://opengameart.org/content/skateboard-car-chase) by bertsz | 1.5 s crossfade loop, level matched | CC0 1.0 |
+| `public/audio/radio/labubu.ogg` | Original track `labubu-master.wav` | loudness normalised, encoded to Ogg Vorbis 148 kbps | Own work, MIT |
+| `public/audio/turbo-blowoff-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/turbo-blowoff-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/turbo-blowoff-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/turbo-blowoff-4.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/backfire-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/backfire-4.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-end-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-end-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/boost-end-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/gear-shift-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/gear-shift-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
+| `public/audio/gear-shift-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 
 ## Images
 

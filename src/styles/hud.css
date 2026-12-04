@@ -208,6 +208,7 @@ html, body {
   position: absolute;
   right: 24px;
   bottom: 24px;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -316,7 +317,8 @@ html, body {
   min-width: 168px;
   padding: 12px;
   border-radius: var(--radius);
-  background: rgba(8, 10, 18, 0.82);
+  background: rgba(8, 10, 18, 0.94);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   opacity: 0;
   transform: translateY(12px) scale(0.94);
   transform-origin: right bottom;
@@ -460,6 +462,44 @@ html, body {
 
 .wrong-way.on { opacity: 1; transform: translateX(-50%) scale(1); }
 
+.radio {
+  left: 24px;
+  bottom: 36px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 210px;
+  padding: 10px 12px 10px 14px;
+}
+
+.hud[data-mode='racing'] .radio, .hud[data-mode='countdown'] .radio { pointer-events: auto; }
+.radio.off .radio-station { color: var(--dim); }
+.radio-meta { display: grid; gap: 2px; min-width: 124px; }
+.radio-station { font-size: 10.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
+.radio-track { font-size: 15px; font-weight: 800; font-style: italic; letter-spacing: 0.03em; color: var(--ink); min-height: 1.2em; }
+.radio-actions { display: flex; gap: 6px; }
+
+.radio-btn {
+  height: 28px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  outline: none;
+  transition: transform var(--spring-bouncy-ms) var(--spring-bouncy), background-color var(--spring-smooth-ms) var(--spring-smooth), opacity var(--spring-smooth-ms) var(--spring-smooth);
+}
+
+.radio-btn:hover { background: rgba(255, 255, 255, 0.18); transform: scale(1.06); }
+.radio-btn:active { transform: scale(0.92); }
+.radio-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
+
 .track-option {
   height: 40px;
   padding: 0 16px;
@@ -566,5 +606,7 @@ html, body {
   .lap, .score { min-width: 0; }
   .lap .now, .score .total { font-size: 22px; }
   .audio { right: max(18px, env(safe-area-inset-right)); bottom: auto; top: 112px; }
+  .quality-panel { bottom: auto; top: 52px; transform-origin: right top; transform: translateY(-12px) scale(0.94); }
+  .radio { left: max(18px, env(safe-area-inset-left)); bottom: auto; top: 180px; min-width: 0; }
   .drift { top: 24vh; }
 }
