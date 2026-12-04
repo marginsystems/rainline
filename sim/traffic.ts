@@ -96,8 +96,9 @@ export const TRAFFIC = {
   scrapeFriction: 0.08,
   scrapeShove: 2.4,
   scrapeYawKick: 0.16,
-  ramYawKick: 0.22,
-  maxYawKick: 1.8,
+  ramYawKick: 0.18,
+  maxYawKick: 1.5,
+  ramSpeedFloor: { car: 0.68, van: 0.56, truck: 0.35, bus: 0.2 },
   wreckSeconds: 14,
   wreckLongestSeconds: 30,
   wreckBehindRider: 15,
@@ -108,7 +109,7 @@ export const TRAFFIC = {
   riderHalfHeight: 0.75,
   rammer: {
     rider: { mass: 3, halfWidth: 0.45, halfLength: 1, halfHeight: 0.75 },
-    car: { mass: 1.5, halfWidth: 0.94, halfLength: 2.2, halfHeight: 0.64 },
+    car: { mass: 2.6, halfWidth: 0.94, halfLength: 2.2, halfHeight: 0.64 },
   },
   bumpKeep: 0.85,
   bumpShove: 5,
@@ -491,8 +492,12 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   }
 
   if (!anyTouch || !bestVehicle) return null;
-  const dvAcross = rammerBody.velocity.x - startAcross;
-  const dvAlong = rammerBody.velocity.z - startAlong;
+  let dvAcross = rammerBody.velocity.x - startAcross;
+  let dvAlong = rammerBody.velocity.z - startAlong;
+  if (!scraping && startAlong > 8) {
+    const minAlong = startAlong * TRAFFIC.ramSpeedFloor[bestVehicle.kind];
+    if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
+  }
   rammer.vx += dvAcross * nx + dvAlong * rammer.tx;
   rammer.vz += dvAcross * nz + dvAlong * rammer.tz;
   const sepAcross = rammerBody.position.x - rammer.lateral;

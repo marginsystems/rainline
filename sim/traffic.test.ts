@@ -268,3 +268,15 @@ test('traffic brakes smoothly when approaching a sharp bend', () => {
   assert.ok(cruiser.pace < 22, `expected corner slowdown, pace ${cruiser.pace}`);
   assert.equal(cruiser.braking, true);
 });
+
+test('smashing an oncoming sedan retains arcade momentum instead of brick-walling, while a bus still slows you far more', () => {
+  const oncoming = createVehicle('car', 54.3, 1.85, 20, -1);
+  const rammer: Rammer = { distance: 50, lateral: 1.85, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: 0, vz: 44 };
+  const hit = ramTraffic(road(oncoming), rammer, false);
+  assert.ok(hit && oncoming.flying);
+  assert.ok(rammer.vz >= 44 * TRAFFIC.ramSpeedFloor.car - 1e-6 && rammer.vz < 44, `after oncoming sedan vz=${rammer.vz}`);
+  const bus = createVehicle('bus', 57, 1.85, 20, -1);
+  const busRammer: Rammer = { distance: 50, lateral: 1.85, tx: 0, tz: 1, ...TRAFFIC.rammer.car, yawOffset: 0, vx: 0, vz: 44 };
+  assert.ok(ramTraffic(road(bus), busRammer, false));
+  assert.ok(busRammer.vz < rammer.vz - 10, `expected bus to slow much more than sedan (${busRammer.vz} vs ${rammer.vz})`);
+});
