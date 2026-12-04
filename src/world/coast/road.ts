@@ -40,7 +40,7 @@ export const HIGHWAY = {
   fastenerRoughness: 0.52,
   fastenerMetalness: 0.68,
   reflectorInset: 0.01,
-  reflectorHeight: 0.375,
+  reflectorHeight: 0.1,
   reflectorSize: [0.055, 0.066, 0.09],
   reflectorColour: 0xb18753,
   reflectorRoughness: 0.35,
