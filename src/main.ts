@@ -652,7 +652,11 @@ async function boot(): Promise<void> {
     }
     if (controls.consume('KeyG')) cycleQuality();
     if (controls.consume('KeyV') && mode === 'racing') { const next = camera.cycleView(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
-    if (!rider && (mode === 'racing' || mode === 'countdown')) { if (controls.consume('KeyQ')) tuneRadio(); if (controls.consume('KeyE')) skipRadio(); }
+    const tuneKey = controls.consume('KeyQ'), skipKey = controls.consume('KeyE');
+    if (!rider && (mode === 'racing' || mode === 'countdown')) {
+      if (tuneKey) tuneRadio();
+      if (skipKey) skipRadio();
+    }
     if (controls.consume('KeyT')) {
       rainTarget = rainTarget > 0.5 ? 0 : 1;
       hud.toast(rainTarget > 0.5 ? 'Rain' : 'Clearing up', 'good');
