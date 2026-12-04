@@ -47,7 +47,7 @@ export const CAR_LOOK = {
   headlightEmissive: 2.2,
   tailBaseColour: 0x380202,
   tailEmissive: 1.15,
-  brakeEmissive: 4.8,
+  brakeEmissive: 5.8,
   tailColour: [1, 0.008, 0.002],
   reverseEmissive: 3.4,
   reverseColour: [0.95, 0.98, 1],
@@ -87,13 +87,25 @@ export const CAR_LOOK = {
   tailSplashSize: [3.2, 6.2],
   tailSplashZ: -5.0,
   tailSplashIdleOpacity: 0.22,
-  tailSplashBrakeOpacity: 0.58,
-  brakeGlowIntensity: 3.8,
+  tailSplashBrakeOpacity: 0.74,
+  brakeGlowIntensity: 5.4,
   brakeGlowHeight: 0.46,
   brakeGlowBehind: 3.9,
   nitroGlowIntensity: 7.5,
   nitroGlowColour: 0x4ca8ff,
   nitroGlowPosition: [0, 0.34, -2.5],
+  backfireGlowColour: 0xff6a1a,
+  backfireGlowIntensity: 9.5,
+  backfireGlowDistance: 8,
+  backfireMinSpeed: 18,
+  backfireUpshiftThrottle: 0.5,
+  backfireLiftFrom: 0.7,
+  backfireLiftTo: 0.2,
+  backfireLiftRpm: 0.68,
+  backfireDecayRate: 18,
+  shiftSquatPitch: 0.016,
+  shiftSquatRate: 10,
+  pitchHeaveShare: 0.35,
   underglow: [0.08, 1.1, 1.9],
   underglowSize: [3.6, 6],
   underglowOpacity: 0,
@@ -102,6 +114,12 @@ export const CAR_LOOK = {
   fallbackPaint: 0x7a8594,
   hood: [0, 0.78, 1.38],
 } as const;
+
+export function shouldTriggerBackfire(gear: number, lastGear: number, throttle: number, lastThrottle: number, rpm: number, forwardSpeed: number): boolean {
+  if (forwardSpeed <= CAR_LOOK.backfireMinSpeed) return false;
+  if (gear > lastGear && throttle > CAR_LOOK.backfireUpshiftThrottle) return true;
+  return lastThrottle > CAR_LOOK.backfireLiftFrom && throttle < CAR_LOOK.backfireLiftTo && rpm > CAR_LOOK.backfireLiftRpm;
+}
 
 interface Wheel {
   readonly pivot: THREE.Object3D;
@@ -231,6 +249,10 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
   chassis.add(nitroGlow);
 
+  const backfireGlow = new THREE.PointLight(CAR_LOOK.backfireGlowColour, 0, CAR_LOOK.backfireGlowDistance, 2);
+  backfireGlow.position.set(...CAR_LOOK.nitroGlowPosition);
+  chassis.add(backfireGlow);
+
   const contactShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(...CAR_LOOK.shadowSize).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: CAR_LOOK.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
@@ -285,6 +307,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   let roll = 0, pitch = 0, brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0;
   let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1;
+  let lastGear = 0, lastThrottle = 0, backfireLevel = 0, shiftSquat = 0;
 
   return {
     root,
@@ -325,10 +348,22 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       }
       const coneStrength = coneMaterial.uniforms['uStrength'];
       if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale;
+      if (car.gear > lastGear && car.forwardSpeed > CAR_LOOK.backfireMinSpeed && input.throttle > CAR_LOOK.backfireUpshiftThrottle) {
+        shiftSquat = -CAR_LOOK.shiftSquatPitch;
+      }
+      if (shouldTriggerBackfire(car.gear, lastGear, input.throttle, lastThrottle, car.rpm, car.forwardSpeed)) {
+        backfireLevel = 1;
+      }
+      lastGear = car.gear;
+      lastThrottle = input.throttle;
+      shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
+      backfireLevel = damp(backfireLevel, 0, CAR_LOOK.backfireDecayRate, dt);
+      backfireGlow.intensity = CAR_LOOK.backfireGlowIntensity * backfireLevel;
       roll = damp(roll, clamp(car.latAccel * CAR_LOOK.rollPerLateralAccel, -CAR_LOOK.maxRoll, CAR_LOOK.maxRoll), 7, dt);
       pitch = damp(pitch, clamp(-car.longAccel * CAR_LOOK.pitchPerAccel, -CAR_LOOK.maxPitch, CAR_LOOK.maxPitch), 7, dt);
-      chassis.rotation.set(pitch, 0, roll);
-      chassis.position.y = Math.abs(roll) * 0.25;
+      const totalPitch = pitch + shiftSquat;
+      chassis.rotation.set(totalPitch, 0, roll);
+      chassis.position.y = Math.abs(roll) * 0.25 - Math.abs(totalPitch) * CAR_LOOK.pitchHeaveShare;
       const rolling = car.forwardSpeed / wheelRadius;
       const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
       for (const wheel of wheels) {

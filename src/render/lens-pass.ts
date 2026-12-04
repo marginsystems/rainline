@@ -28,7 +28,7 @@ export const LENS_DROPLETS = {
   presentShare: 0.32,
 } as const;
 export const GRADE = {
-  saturation: 0.82,
+  saturation: 0.94,
   grain: 0.07,
   grainSeedWrapSeconds: 97,
 } as const;

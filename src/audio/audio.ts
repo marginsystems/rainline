@@ -9,7 +9,7 @@ export const MIX = {
   skid: 0.55,
   rain: 0.3,
   wind: 0.5,
-  road: 0.35,
+  road: 0.42,
   gravel: 0.6,
   scrape: 0.32,
   nitro: 0.6,
@@ -22,6 +22,10 @@ export const MIX = {
   tunnelResonanceHz: 260,
   tunnelResonanceDb: 5.5,
   nitroPresenceDb: 3.2,
+  throttleGrowlDb: 1.8,
+  nitroMusicDuck: 0.18,
+  pursuitMusicDuck: 0.14,
+  minMusicShare: 0.65,
   nitroBaseRate: 0.9,
   nitroSpeedRate: 0.35,
   heavyRainStart: 0.55,
@@ -88,11 +92,24 @@ interface RadioRequest {
 }
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+const ENGINE_LAYERS: readonly LoopSound[] = LOOP_SOUNDS.filter((name) => name.startsWith('engine'));
+
+export function musicDuckGain(boosting: boolean, pursuit: number): number {
+  const duck = (boosting ? MIX.nitroMusicDuck : 0) + clamp01(pursuit) * MIX.pursuitMusicDuck;
+  return MIX.music * Math.max(MIX.minMusicShare, 1 - duck);
+}
+
+export function engineToneGain(shelter: number, boosting: boolean, racing: boolean, throttle: number): number {
+  return MIX.tunnelResonanceDb * clamp01(shelter)
+    + (boosting ? MIX.nitroPresenceDb : 0)
+    + (racing ? clamp01(throttle) * MIX.throttleGrowlDb : 0);
+}
 
 export function createAudio(): GameAudio {
   const buffers = new Map<SoundName, AudioBuffer>();
   const radioBuffers = new Map<string, AudioBuffer>();
   const loops = new Map<LoopSound, LoopVoice>();
+  const availableLoops: LoopSound[] = [];
   const lastPlayed = new Map<ShotSound, number>();
   let localSounds: readonly string[] = [];
   let rig: Rig | null = null;
@@ -229,12 +246,16 @@ export function createAudio(): GameAudio {
   async function boot(active: Rig): Promise<void> {
     localSounds = (await localAssets()).sounds;
     await Promise.all(ALL_SOUNDS.map((name) => load(active.context, name, localSounds)));
+    availableLoops.length = 0;
     for (const name of LOOP_SOUNDS) {
       const bus = name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop'
         ? active.ambience
         : name.startsWith('engine') ? active.engine : active.sfx;
       const voice = startLoop(active, name, bus);
-      if (voice) loops.set(name, voice);
+      if (voice) {
+        loops.set(name, voice);
+        availableLoops.push(name);
+      }
     }
     loaded = true;
     applyMusic();
@@ -282,12 +303,11 @@ export function createAudio(): GameAudio {
     },
     frame(frame) {
       if (!rig || !loaded) return;
-      const available = LOOP_SOUNDS.filter((name) => loops.has(name));
       const speed01 = clamp01(frame.speed / MIX.speedRef);
       const shelter = clamp01(frame.shelter ?? 0);
       const engineVolume = frame.racing ? MIX.engine * (0.35 + 0.45 * frame.throttle + 0.2 * frame.rpm) : MIX.engine * MIX.lobbyEngine;
-      const mix = engineMix(frame.racing ? frame.rpm : 0.2, available);
-      for (const layer of LOOP_SOUNDS.filter((name) => name.startsWith('engine'))) {
+      const mix = engineMix(frame.racing ? frame.rpm : 0.2, availableLoops);
+      for (const layer of ENGINE_LAYERS) {
         const part = mix.find((entry) => entry.name === layer);
         setLoop(layer, part ? part.volume * engineVolume : 0, part ? part.rate : 1);
       }
@@ -308,9 +328,11 @@ export function createAudio(): GameAudio {
       setLoop('police-siren-loop', pursuit > 0.01 ? MIX.siren * pursuit : 0, 0.94 + pursuit * 0.14);
       const now = rig.context.currentTime;
       const targetRadioHz = MIX.openRadioHz + (MIX.tunnelRadioHz - MIX.openRadioHz) * shelter;
-      const targetEngineDb = MIX.tunnelResonanceDb * shelter + (frame.boosting ? MIX.nitroPresenceDb : 0);
+      const targetEngineDb = engineToneGain(shelter, frame.boosting, frame.racing, frame.throttle);
+      const targetMusicGain = musicDuckGain(frame.boosting, pursuit);
       rig.radioFilter.frequency.setTargetAtTime(targetRadioHz, now, MIX.filterSmoothing);
       rig.engineTone.gain.setTargetAtTime(targetEngineDb, now, MIX.filterSmoothing);
+      rig.music.gain.setTargetAtTime(targetMusicGain, now, MIX.filterSmoothing);
     },
     play(name, shotVolume = 1, rate = 1) {
       const buffer = buffers.get(name);

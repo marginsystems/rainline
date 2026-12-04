@@ -79,3 +79,49 @@ test('drifting shifts the camera look direction toward the slide direction and c
   for (let i = 0; i < 45; i++) drifting.rig.update(drifting.camera, driftCar, driftCar.x, driftCar.z, driftCar.yaw, DT);
   assert.ok(drifting.camera.position.y > baseY + 0.6, `expected lift above ${baseY}, got ${drifting.camera.position.y}`);
 });
+
+test('upshifting and nitrous ignition inject a momentary FOV and distance punch', () => {
+  const car = createCar(track);
+  car.speed = 34;
+  car.forwardSpeed = 34;
+  car.vz = 34;
+  car.gear = 2;
+  car.longAccel = 5;
+  const { rig, camera } = settledCamera(car);
+  const steadyFov = camera.fov;
+  const steadyDist = Math.hypot(camera.position.x - car.x, camera.position.z - car.z);
+
+  car.gear = 3;
+  for (let i = 0; i < 3; i++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.ok(camera.fov > steadyFov + 0.15, `expected upshift FOV punch: ${camera.fov} vs ${steadyFov}`);
+  const shiftDist = Math.hypot(camera.position.x - car.x, camera.position.z - car.z);
+  assert.ok(shiftDist > steadyDist + 0.02, `expected upshift distance punch: ${shiftDist} vs ${steadyDist}`);
+
+  car.boosting = true;
+  for (let i = 0; i < 4; i++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  const boostSurgeFov = camera.fov;
+  assert.ok(boostSurgeFov > steadyFov + 1.5, `expected nitrous surge FOV: ${boostSurgeFov} vs ${steadyFov}`);
+});
+
+test('high-speed cornering shifts the chase camera slightly toward the outside of the turn', () => {
+  const straightCar = createCar(track);
+  straightCar.x = 0;
+  straightCar.z = 0;
+  straightCar.yaw = 0;
+  straightCar.speed = 36;
+  straightCar.forwardSpeed = 36;
+  straightCar.vz = 36;
+  const straight = settledCamera(straightCar);
+
+  const leftCar = createCar(track);
+  leftCar.x = 0;
+  leftCar.z = 0;
+  leftCar.yaw = 0;
+  leftCar.speed = 36;
+  leftCar.forwardSpeed = 36;
+  leftCar.vz = 36;
+  leftCar.latAccel = 14;
+  const leftTurn = settledCamera(leftCar);
+
+  assert.ok(leftTurn.camera.position.x < straight.camera.position.x - 0.15, `expected outside-right camera offset: ${leftTurn.camera.position.x} vs ${straight.camera.position.x}`);
+});

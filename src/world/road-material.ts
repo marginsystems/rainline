@@ -36,7 +36,7 @@ float pooling = drainage * 0.75 + aggregate * 0.25 + shoulder * 0.17 - wheelPath
 float puddle = smoothstep(0.53, 0.83, pooling) * smoothstep(0.2, 0.94, uWetness);
 float damp = uWetness * mix(0.67, 1.0, drainage);
 #include <map_fragment>
-diffuseColor.rgb *= mix(1.06, 0.74, damp) * (1.0 - wheelPath * 0.09 - puddle * 0.17) * mix(0.91, 1.1, aggregate);`;
+diffuseColor.rgb *= mix(1.06, 0.65, damp) * (1.0 - wheelPath * 0.09 - puddle * 0.17) * mix(0.91, 1.1, aggregate);`;
 
 const ROAD_REFLECTION = `if (uMirror > 0.0 && vReflectionCoord.w > 0.0) {
   vec3 roadView = normalize(cameraPosition - vRoadWorld);
@@ -44,9 +44,9 @@ const ROAD_REFLECTION = `if (uMirror > 0.0 && vReflectionCoord.w > 0.0) {
   vec2 roadRipple = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * mix(0.033, 0.003, puddle);
   vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001) + roadRipple;
   vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));
-  vec3 roadSample = textureLod(tReflection, roadUv, mix(4.1, 0.3, puddle)).rgb;
+  vec3 roadSample = textureLod(tReflection, roadUv, mix(3.1, 0.12, puddle)).rgb;
   vec3 roadMirror = ${finiteRgb('roadSample')};
-  outgoingLight += roadMirror * roadFresnel * mix(0.28, 1.0, puddle) * damp * uMirror * uMirrorGain * roadBorder.x * roadBorder.y;
+  outgoingLight += roadMirror * roadFresnel * mix(0.36, 1.12, puddle) * damp * uMirror * uMirrorGain * roadBorder.x * roadBorder.y;
 }`;
 
 export interface RoadSurface {
@@ -77,7 +77,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROAD_PARS}`)
       .replace('#include <map_fragment>', ASPHALT)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor * mix(1.0, 0.69, damp), 0.19, puddle);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max(mix(roughnessFactor * mix(1.0, 0.62, damp), 0.19, puddle), 0.19);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, puddle * 0.9));')
       .replace('#include <opaque_fragment>', `${ROAD_REFLECTION}\n#include <opaque_fragment>`);
   };
