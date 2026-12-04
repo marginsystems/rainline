@@ -12,17 +12,19 @@ export interface ParticleSpawn {
   readonly endSize: number;
   readonly colour: readonly [number, number, number];
   readonly alpha: number;
+  readonly tile?: number;
 }
 
 export interface ParticleOptions {
   readonly capacity: number;
   readonly map: THREE.Texture;
+  readonly atlasColumns?: number;
   readonly additive: boolean;
   readonly gravity: number;
   readonly drag: number;
 }
 
-const STRIDE = 15;
+const STRIDE = 16;
 
 export const PARTICLE = {
   floorY: 0.05,
@@ -53,25 +55,26 @@ export class Particles {
     this.geometry.setAttribute('uv', quad.getAttribute('uv'));
     this.centres = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 3), 3);
     this.colours = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 4), 4);
-    this.shapes = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 2), 2);
+    this.shapes = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 3), 3);
     for (const attribute of [this.centres, this.colours, this.shapes]) attribute.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aCentre', this.centres);
     this.geometry.setAttribute('aColour', this.colours);
     this.geometry.setAttribute('aShape', this.shapes);
     this.geometry.instanceCount = 0;
     const material = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: options.map } },
+      uniforms: { uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 } },
       transparent: true,
       depthWrite: false,
       blending: options.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec2 aShape;
+      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; uniform float uAtlas;
 varying vec2 vUv; varying vec4 vColour;
 void main(){
   vec4 view = modelViewMatrix * vec4(aCentre, 1.0);
   float c = cos(aShape.y), s = sin(aShape.y);
   view.xy += vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aShape.x;
   gl_Position = projectionMatrix * view;
-  vUv = uv;
+  float columns = max(1.0, uAtlas);
+  vUv = (uv + vec2(mod(aShape.z, columns), floor(aShape.z / columns))) / columns;
   vColour = aColour;
 }`,
       fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vColour;
@@ -103,6 +106,7 @@ void main(){
     s[base + 12] = p.colour[2];
     s[base + 13] = p.alpha;
     s[base + 14] = Math.random() * Math.PI * 2;
+    s[base + 15] = p.tile ?? 0;
     this.alive++;
   }
 
@@ -130,6 +134,7 @@ void main(){
         }
       }
       const startSize = at(r + 8), endSize = at(r + 9), red = at(r + 10), green = at(r + 11), blue = at(r + 12), alpha = at(r + 13), spin = at(r + 14);
+      const tile = at(r + 15);
       const w = write * STRIDE;
       s[w] = x;
       s[w + 1] = y;
@@ -146,6 +151,7 @@ void main(){
       s[w + 12] = blue;
       s[w + 13] = alpha;
       s[w + 14] = spin;
+      s[w + 15] = tile;
       const t = age / life;
       const c = write * 3;
       centres[c] = x;
@@ -156,9 +162,10 @@ void main(){
       colours[k + 1] = green;
       colours[k + 2] = blue;
       colours[k + 3] = alpha * (1 - t) * Math.min(1, t * PARTICLE.fadeInRate);
-      const sh = write * 2;
+      const sh = write * 3;
       shapes[sh] = startSize + (endSize - startSize) * t;
       shapes[sh + 1] = spin + t * PARTICLE.spinRate;
+      shapes[sh + 2] = tile;
       write++;
     }
     this.alive = write;

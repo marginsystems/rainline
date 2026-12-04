@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { lerp, smoothstep } from '../../sim/math.ts';
+import { VAPOUR } from '../fx/vehicle-vapour.ts';
 import { seededRandom } from './random.ts';
 import { SURFACES } from './surfaces.ts';
 
@@ -62,20 +64,50 @@ export function tailGlowTexture(): THREE.CanvasTexture {
   return textureOf(canvas, false);
 }
 
+const VAPOUR_ATLAS = {
+  cellSize: 128,
+  seed: 41,
+  octaves: [5, 10, 21],
+  octaveWeight: [0.53, 0.3, 0.17],
+  profiles: [
+    { width: 0.77, height: 0.72, raggedness: 0.56, density: 0.83 },
+    { width: 0.65, height: 0.68, raggedness: 0.4, density: 0.61 },
+    { width: 0.82, height: 0.54, raggedness: 0.65, density: 0.68 },
+    { width: 0.73, height: 0.71, raggedness: 0.48, density: 0.75 },
+  ],
+} as const;
+
 export function smokeTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const { canvas, context } = canvasOf(size, size);
-  const random = seededRandom(41);
-  for (let i = 0; i < 16; i++) {
-    const angle = random() * Math.PI * 2, reach = random() * size * 0.2;
-    const x = size / 2 + Math.cos(angle) * reach, y = size / 2 + Math.sin(angle) * reach;
-    const radius = size * (0.2 + random() * 0.12);
-    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, 'rgba(255,255,255,0.2)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, size, size);
-  }
+  const size = VAPOUR_ATLAS.cellSize;
+  const columns = VAPOUR.tileColumns;
+  const { canvas, context } = canvasOf(size * columns, size * columns);
+  const random = seededRandom(VAPOUR_ATLAS.seed);
+  VAPOUR_ATLAS.profiles.forEach(({ width, height, raggedness, density }, tile) => {
+    const grids = VAPOUR_ATLAS.octaves.map((frequency) => {
+      const stride = frequency + 1;
+      const grid = Float32Array.from({ length: stride ** 2 }, random);
+      return (u: number, v: number): number => {
+        const x = u * frequency, y = v * frequency;
+        const ix = Math.floor(x), iy = Math.floor(y);
+        const fx = smoothstep(0, 1, x - ix), fy = smoothstep(0, 1, y - iy);
+        const first = iy * stride + ix, second = first + stride;
+        return lerp(lerp(grid[first] ?? 0, grid[first + 1] ?? 0, fx), lerp(grid[second] ?? 0, grid[second + 1] ?? 0, fx), fy);
+      };
+    });
+    const image = context.createImageData(size, size);
+    image.data.fill(255);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = x / size, v = y / size;
+        const grain = grids.reduce((sum, sample, band) => sum + sample(u, v) * (VAPOUR_ATLAS.octaveWeight[band] ?? 0), 0);
+        const radius = Math.hypot((u * 2 - 1) / width, (v * 2 - 1) / height);
+        const cloud = 1 - smoothstep(0.02, 1, radius + (grain - 0.5) * raggedness);
+        const opac = density * cloud * smoothstep(0.2, 0.82, grain + cloud * 0.26);
+        image.data[(y * size + x) * 4 + 3] = 255 * opac;
+      }
+    }
+    context.putImageData(image, size * (tile % columns), size * (columns - 1 - Math.floor(tile / columns)));
+  });
   return textureOf(canvas, false);
 }
 

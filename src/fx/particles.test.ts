@@ -25,3 +25,15 @@ test('gravity particles bounce off the floor and expire cleanly without uploadin
   pool.update(1 / 60);
   assert.equal(centres.version, afterExpire);
 });
+
+test('a vapour atlas tile follows its particle through pool compaction', () => {
+  const pool = new Particles({ capacity: 2, map: new THREE.Texture(), atlasColumns: 2, additive: false, gravity: 0, drag: 0 });
+  const p = { x: 0, y: 0.25, z: 0, vx: 0, vy: 0, vz: 0, life: 1, startSize: 0.2, endSize: 0.35, colour: [1, 1, 1] as const, alpha: 1 };
+  pool.spawn({ ...p, life: 0.1, tile: 1 });
+  pool.spawn({ ...p, tile: 2 });
+  pool.update(0.15);
+  const geometry = pool.object.geometry;
+  assert.ok(geometry instanceof THREE.InstancedBufferGeometry);
+  assert.equal(geometry.instanceCount, 1);
+  assert.equal(geometry.getAttribute('aShape').getZ(0), 2);
+});

@@ -1,4 +1,5 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 
 export interface LensShader {
   readonly uniforms: { [name: string]: THREE.IUniform };
@@ -15,6 +16,8 @@ export const LENS_TIME = 'uTime';
 export const LENS_DROPS = 'uDrops';
 export const LENS_DROP_SECONDS = 'uDropSeconds';
 export const LENS_ASPECT = 'uAspect';
+export const LENS_HEAT_COUNT = 'uHeatCount';
+export const LENS_HEAT_STRENGTH = 'uHeatStrength';
 export const LENS_DROPLETS = {
   largeCells: 5,
   smallCells: 11,
@@ -41,11 +44,43 @@ export function guardedHighPass(fragmentShader: string): string {
   return fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}`);
 }
 
-export function createLensShader(): LensShader {
+export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600): LensShader {
   return {
-    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_ABERRATION]: { value: 0.0015 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 } },
+    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_ABERRATION]: { value: 0.0015 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
+      [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
+      uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
+      uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
+    },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
+    fragmentShader: `#include <packing>
+uniform sampler2D tDiffuse; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
+uniform sampler2D uHeatDepth; uniform vec2 uHeatClip; uniform int uHeatCount; uniform float uHeatStrength;
+uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.plumes}], uHeatShapes[${EXHAUST_HEAT.plumes}];
+vec2 heatDisplacement(vec2 uv){
+  vec2 p = vec2(uv.x * uAspect, uv.y);
+  vec2 offset = vec2(0.0);
+  for(int i = 0; i < ${EXHAUST_HEAT.plumes}; i++){
+    if(i >= uHeatCount) break;
+    vec4 bounds = uHeatBounds[i];
+    if(p.x < bounds.x || p.y < bounds.y || p.x > bounds.z || p.y > bounds.w) continue;
+    vec4 segment = uHeatSegments[i], shape = uHeatShapes[i];
+    vec2 axis = segment.zw - segment.xy;
+    float t = clamp(dot(p - segment.xy, axis) / max(dot(axis, axis), 0.000001), 0.0, 1.0);
+    vec2 spread = p - segment.xy - axis * t;
+    float radius = mix(shape.x, shape.y, t);
+    float haze = 1.0 - smoothstep(radius * 0.21, radius, length(spread));
+    if(haze <= 0.0) continue;
+    float roadDepth = -perspectiveDepthToViewZ(texture2D(uHeatDepth, uv).r, uHeatClip.x, uHeatClip.y);
+    float plumeDepth = 1.0 / mix(1.0 / max(shape.z, 0.01), 1.0 / max(shape.w, 0.01), t);
+    float visible = smoothstep(${EXHAUST_HEAT.depthFeather[0]}, ${EXHAUST_HEAT.depthFeather[1]}, roadDepth - plumeDepth);
+    float envelope = mix(0.73, 1.0, smoothstep(0.0, 0.29, t)) * (1.0 - smoothstep(0.37, 1.0, t));
+    float flow = t * 27.0 - uTime * 16.0 + float(i) * 2.1;
+    float curl = sin(flow + spread.y * 160.0) * 0.69 + cos(flow * 1.48 + spread.x * 230.0) * 0.31;
+    offset += vec2(curl, cos(flow * 0.71 + spread.x * 190.0) * 0.52) * haze * envelope * visible;
+  }
+  offset /= max(1.0, length(offset));
+  return offset * vec2(1.0 / max(uAspect, 0.01), 1.0) * uHeatStrength;
+}
 float dropHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 dropLayer(vec2 uv, float cells, float seed){
   vec2 grid = vec2(uv.x * uAspect, uv.y) * cells;
@@ -71,6 +106,7 @@ void main(){
   vec3 drop = largeDrop.z > smallDrop.z ? largeDrop : smallDrop;
   float wet = drop.z * uDrops * mix(${LENS_DROPLETS.centreShare.toFixed(2)}, 1.0, smoothstep(0.12, 0.6, reach));
   vec2 fromCentre = vUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
+  if(uHeatCount > 0) fromCentre += heatDisplacement(vUv);
   vec3 colour = vec3(0.0);
   float total = 0.0;
   float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);

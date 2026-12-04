@@ -5,7 +5,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_SATURATION, LENS_TIME } from './lens-pass.ts';
+import { ExhaustHeat } from './exhaust-heat.ts';
+import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
 import { PlanarReflection, REFLECTED_LAYER, UNREFLECTED_LAYER } from './reflection.ts';
 
@@ -45,6 +46,7 @@ export interface Stage {
   hideFromAo(object: THREE.Object3D): void;
   setLens(blur: number, aberration: number): void;
   setLensDrops(amount: number): void;
+  setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setExposure(exposure: number): void;
   setSaturation(saturation: number): void;
   applyTier(tier: QualityTier): void;
@@ -79,7 +81,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   bloom.materialHighPassFilter.fragmentShader = guardedHighPass(bloom.materialHighPassFilter.fragmentShader);
   bloom.materialHighPassFilter.needsUpdate = true;
   composer.addPass(bloom);
-  const lens = new ShaderPass(createLensShader());
+  const heat = new ExhaustHeat();
+  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far)));
   composer.addPass(lens);
   composer.addPass(new OutputPass());
 
@@ -132,6 +135,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_ABERRATION, aberration);
     },
     setLensDrops(amount) { setLensUniform(LENS_DROPS, amount); },
+    setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
+      heat.update(camera, model, pipes, viewHeight, tier.ambientOcclusion ? tier.exhaustHeat : 0, speed, throttle, wetness, dt);
+      setLensUniform(LENS_HEAT_COUNT, heat.count);
+      setLensUniform(LENS_HEAT_STRENGTH, heat.strength);
+    },
     setExposure(exposure) { renderer.toneMappingExposure = exposure; },
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
     applyTier,
