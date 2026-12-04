@@ -69,9 +69,17 @@ export const OPEN_WORLD_LOOK = {
   canyonLampEveryMetres: 140,
   lampBeyondRoad: 1.6,
   rampTint: 0x9a9fa6,
+  rampGuideWidth: 0.24,
+  rampGuideLipWidth: 0.42,
+  rampGuideLift: 0.03,
+  rampGuideColour: [2.6, 1.45, 0.35],
   garageSignSize: [12, 3],
   garageSignGain: 2.2,
   garageSignColour: [1, 0.72, 0.32],
+  garageDoorSize: [9, 4.4],
+  garageDoorColour: 0x2a2d31,
+  garageDoorMetalness: 0.6,
+  garageDoorRoughness: 0.4,
   garagePadColour: [0.9, 0.62, 0.2],
   garagePadStrength: 0.5,
   garagePadMetres: 22,
@@ -336,9 +344,52 @@ function wedge(width: number, length: number, height: number): THREE.BufferGeome
   return geometry;
 }
 
-function buildRamps(world: World): THREE.Group {
+export interface RampGuideStrip {
+  readonly rampId: string;
+  readonly kind: 'left' | 'right' | 'lip';
+  readonly corners: readonly [
+    readonly [number, number, number],
+    readonly [number, number, number],
+    readonly [number, number, number],
+    readonly [number, number, number],
+  ];
+}
+
+export function rampGuideStrips(world: World): RampGuideStrip[] {
+  const look = OPEN_WORLD_LOOK;
+  const strips: RampGuideStrip[] = [];
+  for (const ramp of world.ramps) {
+    const w = ramp.width / 2, l = ramp.length / 2;
+    const edgeW = Math.min(look.rampGuideWidth, ramp.width * 0.2);
+    const lipW = Math.min(look.rampGuideLipWidth, ramp.length * 0.25);
+    const lift = look.rampGuideLift;
+    const cos = Math.cos(ramp.yaw), sin = Math.sin(ramp.yaw);
+    const toWorld = (lx: number, ly: number, lz: number): readonly [number, number, number] => [
+      ramp.x + lx * cos + lz * sin,
+      ly,
+      ramp.z - lx * sin + lz * cos,
+    ];
+    const deckY = (lz: number): number => ((lz + l) / ramp.length) * ramp.height + lift;
+    const quad = (kind: RampGuideStrip['kind'], x0: number, x1: number, z0: number, z1: number): void => {
+      const y0 = deckY(z0), y1 = deckY(z1);
+      strips.push({
+        rampId: ramp.id,
+        kind,
+        corners: [toWorld(x0, y0, z0), toWorld(x1, y0, z0), toWorld(x1, y1, z1), toWorld(x0, y1, z1)],
+      });
+    };
+    quad('left', -w, -w + edgeW, -l, l);
+    quad('right', w - edgeW, w, -l, l);
+    quad('lip', -w + edgeW, w - edgeW, l - lipW, l);
+  }
+  return strips;
+}
+
+function buildRamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
+  const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: OPEN_WORLD_LOOK.rampTint, roughness: 0.95 });
+  const overlays: THREE.Object3D[] = [];
+  const material = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.rampTint, roughness: 0.95 });
   for (const ramp of world.ramps) {
     const mesh = new THREE.Mesh(wedge(ramp.width, ramp.length, ramp.height), material);
     mesh.position.set(ramp.x, 0, ramp.z);
@@ -347,16 +398,45 @@ function buildRamps(world: World): THREE.Group {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  return group;
+  const strips = rampGuideStrips(world);
+  if (strips.length > 0) {
+    const positions: number[] = [];
+    for (const strip of strips) {
+      const [p0, p1, p2, p3] = strip.corners;
+      positions.push(...p0, ...p2, ...p1, ...p0, ...p3, ...p2);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    const guides = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color().setRGB(...look.rampGuideColour),
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    );
+    group.add(guides);
+    overlays.push(guides);
+  }
+  return { group, overlays };
 }
 
 function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
-  const pad = new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: new THREE.Color().setRGB(look.garagePadColour[0] * look.garagePadStrength, look.garagePadColour[1] * look.garagePadStrength, look.garagePadColour[2] * look.garagePadStrength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const padGeometry = new THREE.PlaneGeometry(look.garagePadMetres, look.garagePadMetres).rotateX(-Math.PI / 2);
+  const padMaterial = new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: new THREE.Color().setRGB(look.garagePadColour[0] * look.garagePadStrength, look.garagePadColour[1] * look.garagePadStrength, look.garagePadColour[2] * look.garagePadStrength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const signGeometry = new THREE.PlaneGeometry(...look.garageSignSize);
+  const signMaterial = new THREE.MeshBasicMaterial({ map: bannerTexture('GARAGE'), color: new THREE.Color().setRGB(look.garageSignColour[0] * look.garageSignGain, look.garageSignColour[1] * look.garageSignGain, look.garageSignColour[2] * look.garageSignGain) });
+  const doorGeometry = new THREE.PlaneGeometry(...look.garageDoorSize);
+  const doorMaterial = new THREE.MeshStandardMaterial({ color: look.garageDoorColour, metalness: look.garageDoorMetalness, roughness: look.garageDoorRoughness });
   for (const garage of world.garages) {
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(look.garagePadMetres, look.garagePadMetres).rotateX(-Math.PI / 2), pad);
+    const glow = new THREE.Mesh(padGeometry, padMaterial);
     glow.position.set(garage.x, look.overlayLift, garage.z);
     glow.layers.set(UNREFLECTED_LAYER);
     overlays.push(glow);
@@ -365,11 +445,11 @@ function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Objec
     const front = { x: Math.sin(facing), z: Math.cos(facing) };
     const halfDepth = Math.abs(front.x) * (b.maxX - b.minX) / 2 + Math.abs(front.z) * (b.maxZ - b.minZ) / 2;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(...look.garageSignSize), new THREE.MeshBasicMaterial({ map: bannerTexture('GARAGE'), color: new THREE.Color().setRGB(look.garageSignColour[0] * look.garageSignGain, look.garageSignColour[1] * look.garageSignGain, look.garageSignColour[2] * look.garageSignGain) }));
+    const sign = new THREE.Mesh(signGeometry, signMaterial);
     sign.position.set(cx + front.x * (halfDepth + 0.2), b.height - 1.2, cz + front.z * (halfDepth + 0.2));
     sign.rotation.y = facing;
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.4), new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.6, roughness: 0.4 }));
-    door.position.set(cx + front.x * (halfDepth + 0.05), 2.2, cz + front.z * (halfDepth + 0.05));
+    const door = new THREE.Mesh(doorGeometry, doorMaterial);
+    door.position.set(cx + front.x * (halfDepth + 0.05), look.garageDoorSize[1] / 2, cz + front.z * (halfDepth + 0.05));
     door.rotation.y = facing;
     group.add(glow, sign, door);
   }
@@ -407,18 +487,19 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
   const sky = createNightSky(stage.scene, stage.renderer);
   const roads = buildRoads(world, stage);
   const hills = buildHills(world);
+  const ramps = buildRamps(world);
   const garages = buildGarages(world);
   const lamps = buildLamps(world);
   const rails = buildRails(world);
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, hills.group, buildBuildings(world), buildRamps(world), garages.group, lamps.group, rails.group);
+  group.add(buildGround(world), roads.group, hills.group, buildBuildings(world), ramps.group, garages.group, lamps.group, rails.group);
   const venue: Venue = {
     info,
     track: world.loopTrack,
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...hills.foliage, ...garages.overlays, ...lamps.overlays, ...rails.overlays],
+    overlays: [...roads.overlays, ...hills.foliage, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

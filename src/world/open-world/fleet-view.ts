@@ -46,11 +46,24 @@ export const FLEET_LOOK = {
   flashOffsetStep: 0.137,
   tailColour: [1.6, 0.05, 0.02],
   tailSize: 0.42,
+  brakeColour: [4.6, 0.12, 0.05],
+  brakeSize: 0.62,
+  boostColour: [0.45, 1.35, 3.8],
+  boostSize: 0.56,
+  boostEdgeShare: 0.34,
+  boostHeight: 0.34,
+  boostRearOffset: 0.08,
   headColour: [2.4, 2.25, 1.9],
   headSize: 0.48,
   lampHeight: 0.68,
   lampEdgeShare: 0.68,
 } as const;
+
+export function decodeFleetFlags(flags: number): { readonly braking: boolean; readonly boosting: boolean } {
+  if (!Number.isFinite(flags)) return { braking: false, boosting: false };
+  const bits = Math.round(flags);
+  return { braking: (bits & 1) !== 0, boosting: (bits & 2) !== 0 };
+}
 
 export function lightbarPhase(seconds: number, offset: number): number {
   const { flashCycle, flashCount, flashOn, flashGap, flashFade } = FLEET_LOOK;
@@ -77,6 +90,12 @@ export interface FleetCar {
   readonly paint: number | null;
   readonly strobe: boolean;
   readonly dim: boolean;
+  readonly braking?: boolean;
+  readonly boosting?: boolean;
+}
+
+export interface FleetViewOptions {
+  readonly lightbar?: boolean;
 }
 
 export interface FleetView {
@@ -91,7 +110,20 @@ interface Part {
   readonly painted: boolean;
 }
 
-export async function loadFleetView(url: string, capacity: number): Promise<FleetView> {
+interface LightbarRig {
+  readonly bar: THREE.InstancedMesh;
+  readonly lenses: THREE.InstancedMesh;
+  readonly strobes: THREE.InstancedMesh;
+  readonly halos: THREE.InstancedMesh;
+  readonly barY: number;
+  readonly barZ: number;
+  readonly lensY: number;
+  readonly lensHeight: number;
+  readonly lensSlots: number;
+}
+
+export async function loadFleetView(url: string, capacity: number, options?: FleetViewOptions): Promise<FleetView> {
+  const hasLightbar = options?.lightbar ?? true;
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.updateMatrixWorld(true);
   const pieces = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -132,42 +164,6 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
     parts.push({ mesh, painted });
   }
   const halfWidth = Math.max(FLEET_LOOK.minHalfWidth, (bounds.max.x - bounds.min.x) / 2), front = Math.max(FLEET_LOOK.minFrontReach, bounds.max.z), rear = Math.min(FLEET_LOOK.minRearReach, bounds.min.z);
-  let roofTop = bounds.max.y * FLEET_LOOK.roofFallbackShare;
-  if (paintPieces.length > 0) {
-    roofTop = -Infinity;
-    for (const piece of paintPieces) {
-      const attribute = piece.getAttribute('position');
-      for (let k = 0; k < attribute.count; k++) roofTop = Math.max(roofTop, attribute.getY(k));
-    }
-  }
-  let roofMin = Infinity, roofMax = -Infinity;
-  for (const piece of paintPieces) {
-    const attribute = piece.getAttribute('position');
-    for (let k = 0; k < attribute.count; k++) {
-      if (attribute.getY(k) < roofTop - FLEET_LOOK.roofBand) continue;
-      roofMin = Math.min(roofMin, attribute.getZ(k));
-      roofMax = Math.max(roofMax, attribute.getZ(k));
-    }
-  }
-  const roofMid = roofMin <= roofMax ? (roofMin + roofMax) / 2 : 0;
-  const barZ = roofMid + FLEET_LOOK.barZShift;
-  const [barWidth, barHeight, barDepth] = FLEET_LOOK.barSize;
-  const [lensWidth, lensHeight, lensDepth] = FLEET_LOOK.lensSize;
-  const barY = roofTop + barHeight / 2 - FLEET_LOOK.barSink;
-  const lensY = barY + FLEET_LOOK.lensLift;
-  const lensSlots = FLEET_LOOK.lensCentres.length * 2;
-  const bar = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(barWidth, barHeight, barDepth),
-    new THREE.MeshStandardMaterial({ color: FLEET_LOOK.barColour, roughness: FLEET_LOOK.barRoughness, metalness: FLEET_LOOK.barMetalness }),
-    capacity,
-  );
-  bar.castShadow = true;
-  bar.frustumCulled = false;
-  bar.count = 0;
-  const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(lensWidth, lensHeight, lensDepth), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), capacity * lensSlots);
-  lenses.frustumCulled = false;
-  lenses.count = 0;
-  group.add(bar);
   const glowMap = radialGlowTexture();
   const plane = new THREE.PlaneGeometry(1, 1);
   const glow = (lights: number): THREE.InstancedMesh => {
@@ -176,7 +172,48 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
     mesh.count = 0;
     return mesh;
   };
-  const strobes = glow(capacity * lensSlots), halos = glow(capacity), heads = glow(capacity * 2), tails = glow(capacity * 2);
+  let lightbarRig: LightbarRig | null = null;
+  if (hasLightbar) {
+    let roofTop = bounds.max.y * FLEET_LOOK.roofFallbackShare;
+    if (paintPieces.length > 0) {
+      roofTop = -Infinity;
+      for (const piece of paintPieces) {
+        const attribute = piece.getAttribute('position');
+        for (let k = 0; k < attribute.count; k++) roofTop = Math.max(roofTop, attribute.getY(k));
+      }
+    }
+    let roofMin = Infinity, roofMax = -Infinity;
+    for (const piece of paintPieces) {
+      const attribute = piece.getAttribute('position');
+      for (let k = 0; k < attribute.count; k++) {
+        if (attribute.getY(k) < roofTop - FLEET_LOOK.roofBand) continue;
+        roofMin = Math.min(roofMin, attribute.getZ(k));
+        roofMax = Math.max(roofMax, attribute.getZ(k));
+      }
+    }
+    const roofMid = roofMin <= roofMax ? (roofMin + roofMax) / 2 : 0;
+    const barZ = roofMid + FLEET_LOOK.barZShift;
+    const [barWidth, barHeight, barDepth] = FLEET_LOOK.barSize;
+    const [lensWidth, lensHeight, lensDepth] = FLEET_LOOK.lensSize;
+    const barY = roofTop + barHeight / 2 - FLEET_LOOK.barSink;
+    const lensY = barY + FLEET_LOOK.lensLift;
+    const lensSlots = FLEET_LOOK.lensCentres.length * 2;
+    const bar = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(barWidth, barHeight, barDepth),
+      new THREE.MeshStandardMaterial({ color: FLEET_LOOK.barColour, roughness: FLEET_LOOK.barRoughness, metalness: FLEET_LOOK.barMetalness }),
+      capacity,
+    );
+    bar.castShadow = true;
+    bar.frustumCulled = false;
+    bar.count = 0;
+    const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(lensWidth, lensHeight, lensDepth), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), capacity * lensSlots);
+    lenses.frustumCulled = false;
+    lenses.count = 0;
+    const strobes = glow(capacity * lensSlots), halos = glow(capacity);
+    group.add(bar, lenses, strobes, halos);
+    lightbarRig = { bar, lenses, strobes, halos, barY, barZ, lensY, lensHeight, lensSlots };
+  }
+  const heads = glow(capacity * 2), tails = glow(capacity * 2), boosts = glow(capacity * 2);
   const shadows = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: FLEET_LOOK.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
@@ -185,16 +222,20 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
   shadows.frustumCulled = false;
   shadows.count = 0;
   shadows.layers.set(UNREFLECTED_LAYER);
-  group.add(lenses, strobes, halos, heads, tails, shadows);
+  group.add(heads, tails, boosts, shadows);
 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(1, 1, 1);
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), local = new THREE.Vector3(), colour = new THREE.Color(), faceCamera = new THREE.Quaternion();
   const red = new THREE.Color().setRGB(...FLEET_LOOK.strobeRed), blue = new THREE.Color().setRGB(...FLEET_LOOK.strobeBlue);
   const head = new THREE.Color().setRGB(...FLEET_LOOK.headColour), tail = new THREE.Color().setRGB(...FLEET_LOOK.tailColour);
+  const brake = new THREE.Color().setRGB(...FLEET_LOOK.brakeColour), boost = new THREE.Color().setRGB(...FLEET_LOOK.boostColour);
   const lensRed = new THREE.Color().setRGB(...FLEET_LOOK.lensRed), lensBlue = new THREE.Color().setRGB(...FLEET_LOOK.lensBlue);
   const darkRed = new THREE.Color().setRGB(...FLEET_LOOK.lensDarkRed), darkBlue = new THREE.Color().setRGB(...FLEET_LOOK.lensDarkBlue);
   const glowColour = new THREE.Color(), origin = new THREE.Vector3(), barMatrix = new THREE.Matrix4(), lensMatrix = new THREE.Matrix4();
   const flat = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), yawOnly = new THREE.Quaternion(), shadowMatrix = new THREE.Matrix4();
+  const lampMeshes: readonly THREE.InstancedMesh[] = [heads, tails];
+  const overlays: THREE.Object3D[] = lightbarRig ? [lightbarRig.lenses, lightbarRig.strobes, lightbarRig.halos, heads, tails, boosts, shadows] : [heads, tails, boosts, shadows];
+  let previousShown = 0, previousBoosts = 0, previousStrobes = 0, previousHalos = 0;
 
   const light = (mesh: THREE.InstancedMesh, at: number, size: number, tint: THREE.Color): void => {
     mesh.setMatrixAt(at, matrix.compose(local, faceCamera, scale.setScalar(size)));
@@ -207,12 +248,13 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
 
   return {
     group,
-    overlays: [lenses, strobes, halos, heads, tails, shadows],
+    overlays,
     glass,
     update(cars, seconds, camera) {
       const shown = Math.min(cars.length, capacity);
+      if (shown === 0 && previousShown === 0) return;
       faceCamera.copy(camera.quaternion);
-      let strobeCount = 0, haloCount = 0;
+      let strobeCount = 0, haloCount = 0, boostCount = 0;
       for (let i = 0; i < shown; i++) {
         const car = cars[i];
         if (!car) continue;
@@ -224,14 +266,23 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
         }
         shadows.setMatrixAt(i, shadowMatrix.compose(position.set(car.x, car.y + FLEET_LOOK.shadowLift, car.z), yawOnly.setFromAxisAngle(up, car.yaw), scale.set(halfWidth * 2 * FLEET_LOOK.shadowScale[0], 1, (front - rear) * FLEET_LOOK.shadowScale[1])));
         origin.set(car.x, car.y, car.z);
+        const tailSize = car.dim ? FLEET_LOOK.dimLampSize : car.braking ? FLEET_LOOK.brakeSize : FLEET_LOOK.tailSize;
+        const tailTint = car.braking && !car.dim ? brake : tail;
         for (const side of SIDES) {
           toWorld(side * halfWidth * FLEET_LOOK.lampEdgeShare, FLEET_LOOK.lampHeight, front);
           light(heads, i * 2 + (side > 0 ? 1 : 0), car.dim ? FLEET_LOOK.dimLampSize : FLEET_LOOK.headSize, head);
           toWorld(side * halfWidth * FLEET_LOOK.lampEdgeShare, FLEET_LOOK.lampHeight, rear);
-          light(tails, i * 2 + (side > 0 ? 1 : 0), car.dim ? FLEET_LOOK.dimLampSize : FLEET_LOOK.tailSize, tail);
+          light(tails, i * 2 + (side > 0 ? 1 : 0), tailSize, tailTint);
         }
-        toWorld(0, barY, barZ);
-        bar.setMatrixAt(i, barMatrix.compose(local, rotation, flat));
+        if (car.boosting && !car.dim) {
+          for (const side of SIDES) {
+            toWorld(side * halfWidth * FLEET_LOOK.boostEdgeShare, FLEET_LOOK.boostHeight, rear - FLEET_LOOK.boostRearOffset);
+            light(boosts, boostCount++, FLEET_LOOK.boostSize, boost);
+          }
+        }
+        if (!lightbarRig) continue;
+        toWorld(0, lightbarRig.barY, lightbarRig.barZ);
+        lightbarRig.bar.setMatrixAt(i, barMatrix.compose(local, rotation, flat));
         const phase = car.strobe && !car.dim ? lightbarPhase(seconds, i * FLEET_LOOK.flashOffsetStep) : 0;
         const dark = car.dim ? FLEET_LOOK.dimShade : 1;
         for (const side of SIDES) {
@@ -240,18 +291,18 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
           const level = lit ? Math.abs(phase) : 0;
           for (let k = 0; k < FLEET_LOOK.lensCentres.length; k++) {
             const centre = FLEET_LOOK.lensCentres[k] ?? 0;
-            const slot = i * lensSlots + (redSide ? 0 : FLEET_LOOK.lensCentres.length) + k;
-            toWorld(side * centre, lensY, barZ);
-            lenses.setMatrixAt(slot, lensMatrix.compose(local, rotation, flat));
-            if (lit) lenses.setColorAt(slot, colour.copy(redSide ? lensRed : lensBlue).multiplyScalar(level));
-            else lenses.setColorAt(slot, colour.copy(redSide ? darkRed : darkBlue).multiplyScalar(dark));
+            const slot = i * lightbarRig.lensSlots + (redSide ? 0 : FLEET_LOOK.lensCentres.length) + k;
+            toWorld(side * centre, lightbarRig.lensY, lightbarRig.barZ);
+            lightbarRig.lenses.setMatrixAt(slot, lensMatrix.compose(local, rotation, flat));
+            if (lit) lightbarRig.lenses.setColorAt(slot, colour.copy(redSide ? lensRed : lensBlue).multiplyScalar(level));
+            else lightbarRig.lenses.setColorAt(slot, colour.copy(redSide ? darkRed : darkBlue).multiplyScalar(dark));
             if (!lit) continue;
-            toWorld(side * centre, lensY + lensHeight / 2, barZ);
-            light(strobes, strobeCount++, FLEET_LOOK.glowSize, glowColour.copy(redSide ? red : blue).multiplyScalar(level));
+            toWorld(side * centre, lightbarRig.lensY + lightbarRig.lensHeight / 2, lightbarRig.barZ);
+            light(lightbarRig.strobes, strobeCount++, FLEET_LOOK.glowSize, glowColour.copy(redSide ? red : blue).multiplyScalar(level));
           }
           if (!lit) continue;
-          toWorld(side * FLEET_LOOK.haloSpread, lensY + lensHeight, barZ);
-          light(halos, haloCount++, FLEET_LOOK.haloSize, glowColour.copy(redSide ? red : blue).multiplyScalar(level * FLEET_LOOK.haloGain));
+          toWorld(side * FLEET_LOOK.haloSpread, lightbarRig.lensY + lightbarRig.lensHeight, lightbarRig.barZ);
+          light(lightbarRig.halos, haloCount++, FLEET_LOOK.haloSize, glowColour.copy(redSide ? red : blue).multiplyScalar(level * FLEET_LOOK.haloGain));
         }
       }
       for (const part of parts) {
@@ -259,24 +310,39 @@ export async function loadFleetView(url: string, capacity: number): Promise<Flee
         part.mesh.instanceMatrix.needsUpdate = true;
         if (part.mesh.instanceColor) part.mesh.instanceColor.needsUpdate = true;
       }
-      for (const mesh of [heads, tails]) {
+      for (const mesh of lampMeshes) {
         mesh.count = shown * 2;
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
-      bar.count = shown;
-      bar.instanceMatrix.needsUpdate = true;
-      lenses.count = shown * lensSlots;
-      lenses.instanceMatrix.needsUpdate = true;
-      if (lenses.instanceColor) lenses.instanceColor.needsUpdate = true;
-      strobes.count = strobeCount;
-      halos.count = haloCount;
-      for (const mesh of [strobes, halos]) {
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      boosts.count = boostCount;
+      if (boostCount > 0 || previousBoosts > 0) {
+        boosts.instanceMatrix.needsUpdate = true;
+        if (boosts.instanceColor) boosts.instanceColor.needsUpdate = true;
+      }
+      previousBoosts = boostCount;
+      if (lightbarRig) {
+        lightbarRig.bar.count = shown;
+        lightbarRig.bar.instanceMatrix.needsUpdate = true;
+        lightbarRig.lenses.count = shown * lightbarRig.lensSlots;
+        lightbarRig.lenses.instanceMatrix.needsUpdate = true;
+        if (lightbarRig.lenses.instanceColor) lightbarRig.lenses.instanceColor.needsUpdate = true;
+        lightbarRig.strobes.count = strobeCount;
+        if (strobeCount > 0 || previousStrobes > 0) {
+          lightbarRig.strobes.instanceMatrix.needsUpdate = true;
+          if (lightbarRig.strobes.instanceColor) lightbarRig.strobes.instanceColor.needsUpdate = true;
+        }
+        previousStrobes = strobeCount;
+        lightbarRig.halos.count = haloCount;
+        if (haloCount > 0 || previousHalos > 0) {
+          lightbarRig.halos.instanceMatrix.needsUpdate = true;
+          if (lightbarRig.halos.instanceColor) lightbarRig.halos.instanceColor.needsUpdate = true;
+        }
+        previousHalos = haloCount;
       }
       shadows.count = shown;
       shadows.instanceMatrix.needsUpdate = true;
+      previousShown = shown;
     },
   };
 }

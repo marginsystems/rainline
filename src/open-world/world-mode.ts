@@ -11,7 +11,7 @@ import { createNameTags, type NameTagView } from '../hud/name-tags.ts';
 import { createWorldHud, type GarageChoice, type MapDot } from '../hud/world-hud.ts';
 import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime.ts';
 import { CAR_PAINTS, paintById } from '../world/car-model.ts';
-import { loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
+import { decodeFleetFlags, loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
 import { PURSUIT_AUDIO, pursuitIntensity } from './pursuit-audio.ts';
 
 export const WORLD_MODE = {
@@ -30,6 +30,7 @@ export const WORLD_MODE = {
   cameraRadius: 0.7,
   netWorld: 'malibu',
   stateAngles: [3],
+  stateDiscrete: [6, 7],
   hitTrafficFrom: 4,
   witnessRange: 90,
 } as const;
@@ -58,6 +59,7 @@ export interface WorldMode {
 }
 
 const STATE_ANGLES: ReadonlySet<number> = new Set(WORLD_MODE.stateAngles);
+const STATE_DISCRETE: ReadonlySet<number> = new Set(WORLD_MODE.stateDiscrete);
 
 type Destination = { readonly kind: 'garage'; readonly garage: Garage } | { readonly kind: 'place'; readonly id: string; readonly label: string; readonly x: number; readonly z: number };
 
@@ -109,12 +111,12 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     hooks.play(clip, PURSUIT_AUDIO.radioVolume);
   };
 
-  void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity).then((view) => {
+  void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity, { lightbar: true }).then((view) => {
     cops = view;
     scene.add(view.group);
     for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
   }).catch((error: unknown) => console.error(error));
-  void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity).then((view) => {
+  void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity, { lightbar: false }).then((view) => {
     friends = view;
     scene.add(view.group);
     for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
@@ -326,13 +328,14 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         link.send([car.x, car.z, air.y, car.yaw, car.speed, car.steer, (input.brake > 0.1 ? 1 : 0) + (car.boosting ? 2 : 0), police.heat.level, air.pitch], now);
         for (const remote of link.remotes.values()) {
           if (friendCars.length >= WORLD_MODE.friendCapacity) break;
-          const state = link.stateOf(remote, now, STATE_ANGLES);
+          const state = link.stateOf(remote, now, STATE_ANGLES, STATE_DISCRETE);
           if (!state) continue;
-          const [rx, rz, ry = 0, ryaw = 0, , , , wanted = 0, rpitch = 0] = state;
+          const [rx, rz, ry = 0, ryaw = 0, , , rawFlags = 0, wanted = 0, rpitch = 0] = state;
           if (rx === undefined || rz === undefined) continue;
           if (rx < world.map.bounds.minX || rx > world.map.bounds.maxX || rz < world.map.bounds.minZ || rz > world.map.bounds.maxZ) continue;
           const remotePaint = typeof remote.profile['paint'] === 'string' ? paintById(remote.profile['paint']).colour : CAR_PAINTS[0]?.colour ?? 0xffffff;
-          friendCars.push({ x: rx, y: ry, z: rz, yaw: ryaw, pitch: rpitch, paint: remotePaint, strobe: false, dim: false });
+          const { braking, boosting } = decodeFleetFlags(rawFlags);
+          friendCars.push({ x: rx, y: ry, z: rz, yaw: ryaw, pitch: rpitch, paint: remotePaint, strobe: false, dim: false, braking, boosting });
           dots.push({ x: rx, z: rz, kind: 'friend', flash: wanted > 0 });
           tagViews.push({ id: remote.id, name: remote.name, x: rx, y: ry, z: rz, wanted: wanted > 0 });
         }

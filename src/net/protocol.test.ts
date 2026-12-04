@@ -37,6 +37,22 @@ test('remote state is interpolated between samples, angles the short way round',
   assert.deepEqual(sampleAtTime(samples, -5, new Set()), [0, 3]);
 });
 
+test('discrete state slots pick the nearest sample instead of interpolating bitmasks', () => {
+  const samples: StateSample[] = [];
+  pushSample(samples, { at: 0, state: [0, 0, 0] });
+  pushSample(samples, { at: 100, state: [10, 2, 3] });
+  const discrete = new Set([1, 2]);
+  const early = sampleAtTime(samples, 40, new Set(), discrete);
+  const mid = sampleAtTime(samples, 50, new Set(), discrete);
+  assert.ok(early && mid);
+  assert.equal(early[0], 4);
+  assert.equal(early[1], 0);
+  assert.equal(early[2], 0);
+  assert.equal(mid[0], 5);
+  assert.equal(mid[1], 2);
+  assert.equal(mid[2], 3);
+});
+
 test('only a few samples are kept per player', () => {
   const samples: StateSample[] = [];
   for (let i = 0; i < 40; i++) pushSample(samples, { at: i, state: [i] });

@@ -24,7 +24,7 @@ export interface RealtimeLink {
   send(state: readonly number[], now: number): void;
   setProfile(profile: Profile): void;
   event(event: Profile): void;
-  stateOf(remote: Remote, now: number, angles: ReadonlySet<number>): number[] | null;
+  stateOf(remote: Remote, now: number, angles: ReadonlySet<number>, discrete?: ReadonlySet<number>): number[] | null;
   onJoin(handler: (remote: Remote) => void): void;
   onLeave(handler: (remote: Remote) => void): void;
   onEvent(handler: (remote: Remote, event: Profile) => void): void;
@@ -94,6 +94,7 @@ export function connectRealtime(win: Window, world: string, profile: Profile, fi
   let status: LinkStatus = 'connecting';
   let room = '';
   let socket: WebSocket | null = null;
+  let retryTimer: number | null = null;
   let attempt = 0;
   let closed = false;
   let lastSent = 0;
@@ -187,7 +188,9 @@ export function connectRealtime(win: Window, world: string, profile: Profile, fi
   const retry = (): void => {
     const wait = LINK.retrySeconds[Math.min(attempt, LINK.retrySeconds.length - 1)] ?? 30;
     attempt++;
-    win.setTimeout(() => {
+    if (retryTimer !== null) win.clearTimeout(retryTimer);
+    retryTimer = win.setTimeout(() => {
+      retryTimer = null;
       if (closed) return;
       void findSession(win).then((fresh) => {
         if (closed) return;
@@ -214,9 +217,9 @@ export function connectRealtime(win: Window, world: string, profile: Profile, fi
     event(event) {
       write({ t: 'event', e: event });
     },
-    stateOf(remote, now, angles) {
+    stateOf(remote, now, angles, discrete) {
       if (now - remote.lastHeard > REALTIME.staleMs) return null;
-      return sampleAtTime(remote.samples, now - REALTIME.interpolationMs, angles);
+      return sampleAtTime(remote.samples, now - REALTIME.interpolationMs, angles, discrete);
     },
     onJoin(handler) { joinHandlers.push(handler); },
     onLeave(handler) { leaveHandlers.push(handler); },
@@ -224,6 +227,10 @@ export function connectRealtime(win: Window, world: string, profile: Profile, fi
     onStatus(handler) { statusHandlers.push(handler); },
     close() {
       closed = true;
+      if (retryTimer !== null) {
+        win.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       remotes.clear();
       setStatus('off');
       socket?.close();

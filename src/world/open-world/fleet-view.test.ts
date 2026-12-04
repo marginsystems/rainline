@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLEET_LOOK, lightbarPhase } from './fleet-view.ts';
+import { decodeFleetFlags, FLEET_LOOK, lightbarPhase } from './fleet-view.ts';
 
 const sample = (offset: number): number[] => Array.from({ length: 1000 }, (_, k) => lightbarPhase(k / 1000, offset));
 
@@ -23,4 +23,13 @@ test('lightbar fires the configured pulse count with gaps', () => {
 test('lightbar offset desynchronises cars and negative seconds stay valid', () => {
   assert.notDeepEqual(sample(0), sample(FLEET_LOOK.flashOffsetStep));
   assert.ok(Math.abs(lightbarPhase(-3.02, 0)) <= 1);
+});
+
+test('fleet flag decoder unpacks brake and boost bits cleanly', () => {
+  assert.deepEqual(decodeFleetFlags(0), { braking: false, boosting: false });
+  assert.deepEqual(decodeFleetFlags(1), { braking: true, boosting: false });
+  assert.deepEqual(decodeFleetFlags(2), { braking: false, boosting: true });
+  assert.deepEqual(decodeFleetFlags(3), { braking: true, boosting: true });
+  assert.deepEqual(decodeFleetFlags(Number.NaN), { braking: false, boosting: false });
+  assert.deepEqual(decodeFleetFlags(Number.POSITIVE_INFINITY), { braking: false, boosting: false });
 });

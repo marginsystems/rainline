@@ -118,7 +118,7 @@ export function pushSample(samples: StateSample[], sample: StateSample): void {
   if (samples.length > REALTIME.keepSamples) samples.splice(0, samples.length - REALTIME.keepSamples);
 }
 
-export function sampleAtTime(samples: readonly StateSample[], at: number, angles: ReadonlySet<number>): number[] | null {
+export function sampleAtTime(samples: readonly StateSample[], at: number, angles: ReadonlySet<number>, discrete?: ReadonlySet<number>): number[] | null {
   const first = samples[0];
   if (!first) return null;
   if (at <= first.at) return [...first.state];
@@ -128,6 +128,7 @@ export function sampleAtTime(samples: readonly StateSample[], at: number, angles
     const t = b.at > a.at ? (at - a.at) / (b.at - a.at) : 1;
     return b.state.map((value, k) => {
       const from = a.state[k] ?? value;
+      if (discrete?.has(k)) return t < 0.5 ? from : value;
       if (!angles.has(k)) return from + (value - from) * t;
       const turn = Math.atan2(Math.sin(value - from), Math.cos(value - from));
       return from + turn * t;
