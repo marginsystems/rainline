@@ -431,6 +431,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   let yawKick = 0;
   let scraping = false;
   let anyTouch = false;
+  let minFloor = Number.POSITIVE_INFINITY;
 
   for (const vehicle of traffic.vehicles) {
     if (wrecksOnly && !vehicle.flying) continue;
@@ -471,6 +472,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
 
     if (wasDriving) setFlying(vehicle);
     const impact = collide(rammerBody, vehicle.body, hit);
+    minFloor = Math.min(minFloor, TRAFFIC.ramSpeedFloor[vehicle.kind]);
     if (vehicle.flying) {
       vehicle.distance = vehicle.body.position.z;
       vehicle.lateral = vehicle.body.position.x;
@@ -495,7 +497,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   let dvAcross = rammerBody.velocity.x - startAcross;
   let dvAlong = rammerBody.velocity.z - startAlong;
   if (!scraping && startAlong > 8) {
-    const minAlong = startAlong * TRAFFIC.ramSpeedFloor[bestVehicle.kind];
+    const minAlong = startAlong * minFloor;
     if (startAlong + dvAlong < minAlong) dvAlong = minAlong - startAlong;
   }
   rammer.vx += dvAcross * nx + dvAlong * rammer.tx;
