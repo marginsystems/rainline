@@ -168,6 +168,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let gradeSeconds = 0;
   let dropSeconds = 0;
   let primeNext = false;
+  let lightsStale = false;
+  const noLights = new THREE.Object3D();
   const unculled: THREE.Object3D[] = [];
 
   const setLensUniform = (name: string, value: number): void => {
@@ -229,6 +231,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       renderer.setRenderTarget(scenePass.target);
       const compiled = renderer.compileAsync(object, camera, scene);
       renderer.setRenderTarget(previous);
+      lightsStale = true;
       await compiled;
     },
     primeNextFrame() { primeNext = true; },
@@ -248,6 +251,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
           object.frustumCulled = false;
           unculled.push(object);
         });
+      }
+      if (lightsStale) {
+        lightsStale = false;
+        renderer.compile(noLights, camera, scene);
       }
       renderer.shadowMap.needsUpdate = true;
       if (tier.reflectionScale > 0) reflection.update(renderer, scene, camera);
