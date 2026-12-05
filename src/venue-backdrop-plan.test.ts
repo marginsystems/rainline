@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { backdropKeyFor, prewarmBackdropOrder, usesCarVehicle, usesCoastReflections } from './venue-backdrop-plan.ts';
+import { backdropKeyFor, compileWhileShown, prewarmBackdropOrder, usesCarVehicle, usesCoastReflections } from './venue-backdrop-plan.ts';
 
 test('coast highway and beaver run share the same cached coast backdrop', () => {
   assert.equal(backdropKeyFor('world'), 'world');
@@ -24,4 +24,12 @@ test('prewarmBackdropOrder queues only the other unique backdrops', () => {
   assert.deepEqual(prewarmBackdropOrder('coast'), ['city', 'world']);
   assert.deepEqual(prewarmBackdropOrder('beaver'), ['city', 'world']);
   assert.deepEqual(prewarmBackdropOrder('city'), ['coast', 'world']);
+});
+
+test('compileWhileShown compiles every part visible and then restores each part as it was', () => {
+  const parts = [{ visible: false }, { visible: true }, { visible: false }];
+  const seen: boolean[][] = [];
+  compileWhileShown(parts, () => { seen.push(parts.map((part) => part.visible)); });
+  assert.deepEqual(seen, [[true, true, true], [true, true, true], [true, true, true]]);
+  assert.deepEqual(parts.map((part) => part.visible), [false, true, false]);
 });

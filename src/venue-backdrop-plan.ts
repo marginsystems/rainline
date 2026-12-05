@@ -22,3 +22,14 @@ export function prewarmBackdropOrder(current: VenueId): BackdropKey[] {
   const active = backdropKeyFor(current);
   return BACKDROP_ORDER.filter((key) => key !== active);
 }
+
+export interface ShowablePart {
+  visible: boolean;
+}
+
+export function compileWhileShown<T extends ShowablePart>(parts: readonly T[], compile: (part: T) => void): void {
+  const shown = parts.map((part) => part.visible);
+  for (const part of parts) part.visible = true;
+  for (const part of parts) compile(part);
+  parts.forEach((part, i) => { part.visible = shown[i] ?? false; });
+}

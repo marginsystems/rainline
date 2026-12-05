@@ -13,7 +13,7 @@ import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import type { Sky } from './render/sky.ts';
 import type { Stage } from './render/stage.ts';
 import { VehicleProbe } from './render/vehicle-probe.ts';
-import { backdropKeyFor, prewarmBackdropOrder, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
+import { backdropKeyFor, compileWhileShown, prewarmBackdropOrder, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
 import { createVenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
@@ -289,10 +289,12 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         const key = keys[index];
         if (key && !backdrops.has(key)) {
           const entry = ensureBackdrop(key, false);
-          const parts = [entry.venue.group, entry.venue.sky.dome, entry.rain.object];
-          for (const part of parts) part.visible = true;
-          for (const part of parts) void stage.compile(part).catch(() => undefined);
-          for (const part of parts) part.visible = false;
+          const compileParts = (): void => {
+            compileWhileShown([entry.venue.group, entry.venue.sky.dome, entry.rain.object], (part) => { void stage.compile(part).catch(() => undefined); });
+            window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
+          };
+          window.requestAnimationFrame(() => window.setTimeout(compileParts, 0));
+          return;
         }
         window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
         return;
