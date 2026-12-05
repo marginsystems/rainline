@@ -27,6 +27,7 @@ import { createQualityGovernor, observeFrame, QUALITY_TIERS, setManualLevel, tie
 import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import { createStage } from './render/stage.ts';
 import { NO_PORTAL, type PortalSdk } from './portal/portal.ts';
+import { startVenueOf } from './portal/builds.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import './styles/dashboard.css';
@@ -98,7 +99,7 @@ async function boot(): Promise<void> {
   const portalStarted = startPortal().then((started) => {
     portal = started;
   });
-  const initialInfo = venueInfo(chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY)));
+  const initialInfo = venueInfo(chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY), startVenueOf(import.meta.env.MODE)));
   let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY)).id;
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);

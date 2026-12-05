@@ -56,10 +56,10 @@ export interface Venue {
 
 const isVenueId = (value: string | null): value is VenueId => VENUES.some((venue) => venue.id === value);
 
-export function chooseVenue(search: string, stored: string | null): VenueId {
+export function chooseVenue(search: string, stored: string | null, fallback: VenueId = DEFAULT_VENUE): VenueId {
   const asked = new URLSearchParams(search).get(VENUE_QUERY);
   if (isVenueId(asked)) return asked;
-  return isVenueId(stored) ? stored : DEFAULT_VENUE;
+  return isVenueId(stored) ? stored : fallback;
 }
 
 export function venueAddress(path: string, id: string, search = ''): string {

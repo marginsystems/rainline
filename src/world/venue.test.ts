@@ -15,6 +15,12 @@ test('a saved track is used, and the address bar wins over it', () => {
   assert.equal(chooseVenue('?track=moon', 'city'), 'city');
 });
 
+test('a build can open on another track when nothing is saved', () => {
+  assert.equal(chooseVenue('', null, 'coast'), 'coast');
+  assert.equal(chooseVenue('', 'city', 'coast'), 'city');
+  assert.equal(chooseVenue('?track=beaver', null, 'coast'), 'beaver');
+});
+
 test('venueAddress always carries the picked track in the URL and preserves other query parameters', () => {
   const plain = venueAddress('/', 'city');
   assert.equal(plain, '/?track=city');

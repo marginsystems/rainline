@@ -1,6 +1,8 @@
+import type { VenueId } from '../world/venue.ts';
+
 export const PORTAL_BUILDS = {
-  portal: { mode: 'portal', outDir: 'dist-portal', zip: 'rainline-portal.zip' },
-  playgama: { mode: 'playgama', outDir: 'dist-playgama', zip: 'rainline-playgama.zip' },
+  portal: { mode: 'portal', outDir: 'dist-portal', zip: 'rainline-portal.zip', startVenue: null },
+  playgama: { mode: 'playgama', outDir: 'dist-playgama', zip: 'rainline-playgama.zip', startVenue: 'coast' },
 } as const;
 
 export type PortalBuild = (typeof PORTAL_BUILDS)[keyof typeof PORTAL_BUILDS];
@@ -18,6 +20,8 @@ export function portalBuildOf(mode: string): PortalBuild | null {
 }
 
 export const isPortalMode = (mode: string): boolean => portalBuildOf(mode) !== null;
+
+export const startVenueOf = (mode: string): VenueId | undefined => portalBuildOf(mode)?.startVenue ?? undefined;
 
 export function withFirstScript(html: string, script: string): string {
   const charset = CHARSET.exec(html);

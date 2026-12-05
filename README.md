@@ -133,6 +133,7 @@ The portal build plus Playgama's Bridge SDK, in `dist-playgama/` and `rainline-p
 - `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` once the lobby can be used and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
 - The world and the sound stop while an ad is open or the Bridge reports a pause.
 - P opens the lobby as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
+- A first visit opens on the Coast Highway instead of the Malibu open world (`startVenue` in `PORTAL_BUILDS`). Malibu takes about a minute to load without a GPU, longer than Playgama's automatic archive check waits for `game_ready`. A `?track=` address or a track the player picked before still wins.
 
 ## Deploy
 

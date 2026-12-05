@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bridgeConfigText, isPortalMode, PLAYGAMA_BRIDGE, portalBuildOf, withFirstScript } from './builds.ts';
+import { bridgeConfigText, isPortalMode, PLAYGAMA_BRIDGE, portalBuildOf, startVenueOf, withFirstScript } from './builds.ts';
 
 test('portal and Playgama are portal modes, the site build is not', () => {
   assert.ok(isPortalMode('portal'));
   assert.ok(isPortalMode('playgama'));
   assert.ok(!isPortalMode('production'));
   assert.equal(portalBuildOf('playgama')?.outDir, 'dist-playgama');
+});
+
+test('the Playgama build opens on the Coast Highway, every other build on the default track', () => {
+  assert.equal(startVenueOf('playgama'), 'coast');
+  assert.equal(startVenueOf('portal'), undefined);
+  assert.equal(startVenueOf('production'), undefined);
 });
 
 test('the Bridge script is the first script on the page', () => {
