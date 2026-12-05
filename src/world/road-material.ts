@@ -5,8 +5,8 @@ import { surfaceMaps } from './surfaces.ts';
 
 export const ROAD = {
   tileMetres: 6,
-  tint: 0x777a7d,
-  environmentIntensity: 0.5,
+  tint: 0x84888d,
+  environmentIntensity: 0.58,
 } as const;
 
 const ROAD_NOISE = `float roadHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -39,12 +39,15 @@ float damp = uWetness * mix(0.67, 1.0, drainage);
 diffuseColor.rgb *= mix(1.06, 0.65, damp) * (1.0 - wheelPath * 0.09 - puddle * 0.17) * mix(0.91, 1.1, aggregate);`;
 
 const MALIBU_ASPHALT = `
-float roadJoint = 1.0 - smoothstep(0.025, 0.08, abs(abs(roadMetres.x) - uRoadEdge + 0.43));
+float roadJoint = 1.0 - smoothstep(0.025, 0.085, abs(abs(roadMetres.x) - uRoadEdge + 0.43));
 float patchedBinder = smoothstep(0.52, 0.79, roadNoise(vRoadWorld.xz * vec2(0.41, 0.97)));
-float exposedStone = smoothstep(0.48, 0.75, roadNoise(vRoadWorld.xz * 5.5 + 31.0));
+float exposedStone = smoothstep(0.46, 0.76, roadNoise(vRoadWorld.xz * 5.8 + 31.0));
+float fineGrit = roadNoise(vRoadWorld.xz * 18.0 + 7.0);
+float vergeWear = smoothstep(0.45, 0.92, roadNoise(vRoadWorld.xz * 0.85 + 3.0)) * shoulder;
 float waterCut = uWetness * (1.0 - shoulder * 0.55);
-diffuseColor.rgb *= (1.0 - roadJoint * (0.13 + waterCut * 0.13)) * mix(0.9, 1.08, exposedStone);
-diffuseColor.rgb *= mix(1.0, 0.8 + waterCut * 0.1, patchedBinder);
+diffuseColor.rgb *= (1.0 - roadJoint * (0.14 + waterCut * 0.14)) * mix(0.88, 1.12, exposedStone) * mix(0.95, 1.06, fineGrit);
+diffuseColor.rgb *= mix(1.0, 0.78 + waterCut * 0.1, patchedBinder);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.25, 0.21), vergeWear * 0.28 * (1.0 - uWetness * 0.4));
 `;
 
 const ROAD_REFLECTION = `if (uMirror > 0.0 && vReflectionCoord.w > 0.0) {

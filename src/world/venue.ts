@@ -36,6 +36,7 @@ export interface VenueView {
   readonly viewportHeight: number;
   readonly treeDetailMetres: number;
   readonly townDetailMetres?: number;
+  readonly grassDensity?: number;
 }
 
 export interface Venue {
@@ -50,6 +51,7 @@ export interface Venue {
   readonly rainDensity: number;
   readonly terrain: Terrain;
   update(view: VenueView): number;
+  dispose?(): void;
 }
 
 const isVenueId = (value: string | null): value is VenueId => VENUES.some((venue) => venue.id === value);

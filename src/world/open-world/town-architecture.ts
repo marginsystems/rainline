@@ -10,10 +10,10 @@ export interface ArchitecturePart {
 export type AddPart = (kind: MaterialKey, x: number, y: number, depth: number, size: ArchitecturePart['size'], tint: number) => void;
 
 const COAST_HOMES = [
-  { name: 'stucco', roof: 'hip-roof', rise: 1.95, eave: 0.62, walls: 0xdbbca1, roofing: 0x9c5947, trim: 0xcfc0a8, door: 0x534945, porch: 1.25, shutters: false },
-  { name: 'craftsman', roof: 'roof', rise: 2.52, eave: 0.86, walls: 0xa7b2a4, roofing: 0x504c49, trim: 0xc4baa2, door: 0x805744, porch: 2.3, shutters: true },
-  { name: 'beach duplex', roof: 'shed-roof', rise: 1.19, eave: 0.54, walls: 0x99adb0, roofing: 0x646965, trim: 0xc6c8ba, door: 0x4b6668, porch: 1.65, shutters: false },
-  { name: 'cottage', roof: 'roof', rise: 2.8, eave: 0.52, walls: 0xe0ceb1, roofing: 0x685a56, trim: 0xdad4bf, door: 0x5a7370, porch: 1.56, shutters: true },
+  { name: 'stucco', roof: 'hip-roof', rise: 1.95, eave: 0.62, walls: 0xf1dfd0, roofing: 0xb0634e, trim: 0xebe3d5, door: 0x5c4d45, porch: 1.25, shutters: false },
+  { name: 'craftsman', roof: 'roof', rise: 2.52, eave: 0.86, walls: 0xc2d0c0, roofing: 0x5d5853, trim: 0xe6decb, door: 0x8b5b44, porch: 2.3, shutters: true },
+  { name: 'beach duplex', roof: 'shed-roof', rise: 1.19, eave: 0.54, walls: 0xbdd0d4, roofing: 0x6f7673, trim: 0xe8eae0, door: 0x456b70, porch: 1.65, shutters: false },
+  { name: 'cottage', roof: 'roof', rise: 2.8, eave: 0.52, walls: 0xf4e8d2, roofing: 0x76645e, trim: 0xf0ead8, door: 0x567b77, porch: 1.56, shutters: true },
 ] as const satisfies ReadonlyArray<{
   readonly name: string; readonly roof: Roof; readonly rise: number; readonly eave: number;
   readonly walls: number; readonly roofing: number; readonly trim: number; readonly door: number;

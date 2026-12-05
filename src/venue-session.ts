@@ -74,6 +74,11 @@ function disposeScenery(root: THREE.Object3D): void {
     child.geometry.dispose();
     for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
       for (const texture of Object.values(material).filter((value): value is THREE.Texture => value instanceof THREE.Texture)) texture.dispose();
+      if (material instanceof THREE.ShaderMaterial) {
+        for (const uniform of Object.values(material.uniforms)) {
+          if (uniform.value instanceof THREE.Texture) uniform.value.dispose();
+        }
+      }
       material.dispose();
     }
   });
@@ -189,6 +194,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           const removals: THREE.Object3D[] = [venue.group, carVisual.root, rain.object, skids.object];
           if (active.trafficView) removals.push(active.trafficView.group);
           stage.scene.remove(...removals);
+          venue.dispose?.();
           disposeScenery(venue.group);
           rain.dispose();
           skids.dispose();

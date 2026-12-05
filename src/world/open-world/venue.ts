@@ -21,6 +21,7 @@ import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildTownBuildings } from './town-buildings.ts';
+import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { buildTownStreets } from './town-streets.ts';
 
@@ -35,29 +36,30 @@ export const OPEN_WORLD_LOOK = {
   dashMetres: 6,
   sidewalkMetres: TOWN.sidewalkWidth,
   sidewalkLift: TOWN.curbHeight,
-  curbTint: 0xaaa59b,
-  centreYellow: 0xba9f57,
+  curbTint: 0xcbc6ba,
+  centreYellow: 0xe0b548,
+  whiteLine: 0xdcded8,
   crossingGap: 3.1,
   garageDriveGap: 6,
-  sidewalkTint: 0x8c8f93,
-  grassTint: 0x3c4636,
+  sidewalkTint: 0xb5b2a8,
+  grassTint: 0x7ca658,
   grassSize: 5200,
   grassTileMetres: 6,
-  sandColour: 0x8a7a5e,
+  sandColour: 0xa49372,
   sandTileMetres: 5,
   sandStepMetres: 8,
   sandBeyondShore: 70,
   sandDepth: 1.4,
-  seaColour: 0x1a2229,
-  seaRoughness: 0.3,
+  seaColour: 0x1a2630,
+  seaRoughness: 0.28,
   seaLevel: -0.32,
   seaSize: 9000,
-  pierTint: 0x6b5643,
+  pierTint: 0x7b634d,
   pilingEveryMetres: 12,
   pilingDepth: 6,
   pilingMetres: 0.5,
-  moundSegments: 28,
-  moundTint: 0x40493a,
+  moundSegments: 36,
+  moundTint: 0x78a155,
   backdropStep: 230,
   backdropGap: 60,
   backdropRadius: [170, 260],
@@ -73,7 +75,7 @@ export const OPEN_WORLD_LOOK = {
   railMarkerEvery: 3,
   railMarkerSize: 0.12,
   railMarkerColour: [2.4, 1.3, 0.3],
-  treesPerMound: 60,
+  treesPerMound: 38,
   parkTrees: 26,
   lampEveryMetres: 62,
   canyonLampEveryMetres: 140,
@@ -182,10 +184,10 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const roads = new THREE.Mesh(mergeGeometries(asphalt), surface.material);
   roads.receiveShadow = true;
   roads.layers.set(UNREFLECTED_LAYER);
-  const lines = new THREE.Mesh(mergeGeometries(paint), roadPaint(0xb9bab4, 0.68));
+  const lines = new THREE.Mesh(mergeGeometries(paint), roadPaint(look.whiteLine, 0.62));
   lines.receiveShadow = true;
   overlays.push(lines);
-  const yellowLines = new THREE.Mesh(mergeGeometries(yellow), roadPaint(look.centreYellow, 0.74));
+  const yellowLines = new THREE.Mesh(mergeGeometries(yellow), roadPaint(look.centreYellow, 0.66));
   yellowLines.receiveShadow = true;
   overlays.push(yellowLines);
   const sidewalks = new THREE.Mesh(mergeGeometries(walks), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.sidewalkTint, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
@@ -216,13 +218,50 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   return { group, overlays, road: surface };
 }
 
+function applyMeadowShading(material: THREE.MeshStandardMaterial, hillside: boolean): void {
+  material.customProgramCacheKey = () => hillside ? 'malibu-hillside-meadow' : 'malibu-ground-meadow';
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorld;\nvarying vec3 vMeadowNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 meadowWorld = modelMatrix * vec4(transformed, 1.0);\nvMeadowWorld = meadowWorld.xyz;\nvMeadowNormal = normalize(mat3(modelMatrix) * objectNormal);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vMeadowWorld;
+varying vec3 vMeadowNormal;
+float meadowHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float meadowNoise(vec2 p){
+  vec2 cell = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(meadowHash(cell), meadowHash(cell + vec2(1.0, 0.0)), f.x), mix(meadowHash(cell + vec2(0.0, 1.0)), meadowHash(cell + vec2(1.0, 1.0)), f.x), f.y);
+}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float meadowPatch = meadowNoise(vMeadowWorld.xz * 0.018);
+float meadowFine = meadowNoise(vMeadowWorld.xz * 0.09 + 11.0);
+vec3 lushDeep = vec3(0.74, 0.9, 0.66);
+vec3 lushWarm = vec3(1.12, 1.1, 0.76);
+diffuseColor.rgb *= mix(lushDeep, lushWarm, meadowPatch * 0.72 + meadowFine * 0.28);
+${hillside ? `float steepRock = 1.0 - smoothstep(0.62, 0.86, vMeadowNormal.y);
+vec3 coastalRock = vec3(0.28, 0.26, 0.23) * (0.82 + 0.35 * meadowFine);
+diffuseColor.rgb = mix(diffuseColor.rgb, coastalRock, steepRock * 0.68);
+float ridgeSun = smoothstep(10.0, 48.0, vMeadowWorld.y);
+diffuseColor.rgb *= mix(0.92, 1.12, ridgeSun);` : ''}`);
+  };
+}
+
 function buildGround(world: World): THREE.Group {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const { minX, maxX } = world.map.bounds;
+  const grassMaterial = new THREE.MeshStandardMaterial({
+    map: tiledTexture(surfaceUrl('grass', 'diff'), true, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres),
+    normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres),
+    color: look.grassTint,
+    roughness: 0.96,
+  });
+  applyMeadowShading(grassMaterial, false);
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(look.grassSize, look.grassSize).rotateX(-Math.PI / 2).translate(0, -0.03, world.map.shoreZ - look.grassSize / 2 - 60),
-    new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres), normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres), color: look.grassTint, roughness: 1 }),
+    grassMaterial,
   );
   grass.receiveShadow = true;
   grass.layers.set(UNREFLECTED_LAYER);
@@ -302,12 +341,19 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
   for (const mound of mounds) {
     const dome = new THREE.SphereGeometry(1, look.moundSegments, look.moundSegments / 2, 0, Math.PI * 2, 0, Math.PI / 2);
     dome.scale(mound.rx, mound.height, mound.rz).translate(mound.x, -0.5, mound.z);
+    const pos = dome.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+      if (vy > -0.45) pos.setY(i, moundSurfaceHeight(mound, vx, vz));
+    }
+    dome.computeVertexNormals();
     pieces.push(dome);
     for (let i = 0; i < mound.trees; i++) {
-      const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * 0.92;
+      const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * 0.88;
       const u = Math.cos(angle) * r, v = Math.sin(angle) * r;
-      const height = mound.height * Math.sqrt(Math.max(0, 1 - r * r)) - 0.5;
-      spots.push({ x: mound.x + u * mound.rx, y: height - 0.4, z: mound.z + v * mound.rz, size: 0.8 + random() * 0.7 });
+      const tx = mound.x + u * mound.rx, tz = mound.z + v * mound.rz;
+      const height = moundSurfaceHeight(mound, tx, tz);
+      spots.push({ x: tx, y: height - 0.35, z: tz, size: 0.8 + random() * 0.7 });
     }
   }
   for (const [px, pz] of world.map.parks) {
@@ -317,7 +363,14 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
       spots.push({ x, y: -0.3, z, size: 0.7 + random() * 0.5 });
     }
   }
-  const hills = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, 18, 18), normalMap: tiledTexture(surfaceUrl('rock', 'nor_gl'), false, 18, 18), color: look.moundTint, roughness: 1 }));
+  const hillMaterial = new THREE.MeshStandardMaterial({
+    map: tiledTexture(surfaceUrl('grass', 'diff'), true, 22, 22),
+    normalMap: tiledTexture(surfaceUrl('rock', 'nor_gl'), false, 22, 22),
+    color: look.moundTint,
+    roughness: 0.96,
+  });
+  applyMeadowShading(hillMaterial, true);
+  const hills = new THREE.Mesh(mergeGeometries(pieces), hillMaterial);
   hills.receiveShadow = true;
   hills.castShadow = true;
   const forest = forestOf(spots, 61);
@@ -560,6 +613,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
   const roads = buildRoads(world, stage, crossings);
   const wear = buildPavementWear(world.pavement, roads.road.wetness);
   const hills = buildHills(world);
+  const grass = buildLushGrass(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
   const rails = buildRails(world);
@@ -568,15 +622,16 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
   const lamps = buildLamps(world, [...crossings, ...streets.lampExclusions]);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object));
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, wear.group, hills.group, buildings.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
   const atmosphere: TownWeather = townWeather(0);
+  let elapsed = 0;
   const venue: Venue = {
     info,
     track: world.loopTrack,
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
+    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -584,14 +639,19 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVen
     update(view) {
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres);
+      grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
       buildings.update(view.x, view.z, view.townDetailMetres ?? 120, atmosphere.day);
       return streets.shelter(view.x, view.z);
+    },
+    dispose() {
+      grass.dispose();
     },
   };
   return {
     venue, world, activity,
     weather(seconds, forcedRain) {
+      elapsed = seconds;
       townWeather(seconds, atmosphere);
       if (forcedRain !== null) {
         atmosphere.rain = forcedRain;

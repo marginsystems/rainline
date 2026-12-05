@@ -129,8 +129,9 @@ void main(){
   float crown = (1.0 - smoothstep(uCrownMetres - 0.2, uCrownMetres + 0.2, vBelowTop)) * (1.0 - vRoof);
   colour += vCrown * uCrownGain * crown;
   if(uDaylight > 0.0) {
-    vec3 dayWall = (vec3(0.126, 0.136, 0.144) + cladding * 0.23) * vFaceLight;
-    vec3 reflectedSky = mix(vec3(0.08, 0.105, 0.132), vec3(0.28, 0.34, 0.37), vRise);
+    vec3 stoneTint = mix(vec3(0.24, 0.25, 0.26), vec3(0.32, 0.30, 0.27), towerHash(vec2(vSeed * 19.0, 5.0)));
+    vec3 dayWall = (stoneTint + cladding * 0.3) * vFaceLight * mix(0.84, 1.06, vRise);
+    vec3 reflectedSky = mix(vec3(0.11, 0.17, 0.23), vec3(0.42, 0.52, 0.62), vRise) * (0.85 + 0.3 * mullion);
     colour = mix(colour, mix(dayWall, reflectedSky, pane * detail * (1.0 - vRoof)), uDaylight);
   }
   gl_FragColor = vec4(colour, 1.0);

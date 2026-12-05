@@ -21,17 +21,27 @@ const BUILDINGS = {
   recessDepth: 0.19,
   warehouseRoof: 2.5,
   warehouseBays: 5,
-  maxDetailedBlocks: 24,
-  maxWindowBlocks: 8,
-  windowReach: 68,
-  claddingMetres: 2.45,
-  walls: { house: [0xb4a38e, 0x9aa9a1, 0xd0bd9e], shop: [0x9c7866, 0xb2aa94, 0x849a91], office: [0x73797b, 0x9d9284, 0x8d9497], tower: [0x8c8d83, 0x757e85, 0x837770], warehouse: [0x738086, 0x9e8e73, 0x866e63], garage: [0x867e70] },
-  trim: [0xaaaba2, 0x363b3e, 0x696760],
-  hoods: [0x424f46, 0x653d32, 0x364957],
-  windowDark: 0x28353c,
-  litWindow: [0xead5a3, 0xb8c6ca, 0xd4bb99],
-  asphalt: 0x414147,
-  roof: 0x555c5c,
+  maxDetailedBlocks: 42,
+  maxWindowBlocks: 14,
+  windowReach: 78,
+  claddingMetres: 2.6,
+  walls: {
+    house: [0xead9c3, 0xc3d3ca, 0xf2e4cc],
+    shop: [0xd9b8a0, 0xe4dcc8, 0xb2c9bf],
+    office: [0xb4bec4, 0xd4cab8, 0xa8b6be],
+    tower: [0xc6c8be, 0x9faab6, 0xc2b7ac],
+    warehouse: [0x99a7b0, 0xc4b59b, 0xb29686],
+    garage: [0xafa696],
+  },
+  trim: [0xdad6cb, 0x2f353b, 0x7c7970],
+  hoods: [0x3b584d, 0x874636, 0x355369],
+  windowDark: 0x3b586e,
+  litWindow: [0xfae1ae, 0xd0e2eb, 0xf2cf98],
+  asphalt: 0x4b4c52,
+  roof: 0x6c7274,
+  hvacTint: 0x9da3a6,
+  litNightIntensity: 0.9,
+  litDayIntensity: 0.14,
 } as const;
 
 interface BuildingDetail {
@@ -176,7 +186,14 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
       coastalRoof(parts, home, x, z, height, face, w, d);
       for (const part of parts) shell[part.kind].push(part);
     } else if (kind === 'warehouse' && tone > 0.44) shell.roof.push({ kind: 'roof', x, y: height - 0.08, z, yaw: w > d ? Math.PI / 2 : 0, size: [Math.min(w, d) + 0.55, BUILDINGS.warehouseRoof, Math.max(w, d) + 0.55], tint: BUILDINGS.roof });
-    else shell.metal.push({ kind: 'metal', x, y: height - 0.02, z, yaw: 0, size: [w + 0.3, 0.22, d + 0.3], tint: BUILDINGS.roof });
+    else {
+      shell.metal.push({ kind: 'metal', x, y: height - 0.02, z, yaw: 0, size: [w + 0.34, 0.28, d + 0.34], tint: BUILDINGS.roof });
+      if ((kind === 'shop' || kind === 'office') && w > 12 && d > 12) {
+        const unitW = Math.min(3.8, w * 0.22), unitD = Math.min(3.2, d * 0.22);
+        const sideSign = tone > 0.5 ? 1 : -1;
+        shell.metal.push({ kind: 'metal', x: x + sideSign * w * 0.22, y: height + 0.65, z: z - sideSign * d * 0.18, yaw: 0, size: [unitW, 1.1, unitD], tint: BUILDINGS.hvacTint });
+      }
+    }
     if (kind === 'warehouse' || kind === 'shop') {
       const side = Math.abs(Math.sin(face)) > 0.5 ? w : d;
       shell.paving.push({ kind: 'paving', x: x + Math.sin(face) * (side / 2), y: 0.027, z: z + Math.cos(face) * (side / 2), yaw: face, size: [Math.abs(Math.sin(face)) > 0.5 ? d : w, 0.055, 4.8], tint: BUILDINGS.asphalt });
@@ -191,19 +208,79 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
   }
   const skyline = plan.boxes.length > 0 ? buildSkyline(plan) : null;
   if (skyline) group.add(skyline);
-  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xc8ab82, emissiveIntensity: 0.18, roughness: 0.26, metalness: 0.13 });
-  const roofing = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.88 });
+  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdec090, emissiveIntensity: 0.32, roughness: 0.18, metalness: 0.22 });
+  lit.customProgramCacheKey = () => 'malibu-lit-window';
+  lit.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPaneUv;\nvarying vec3 vPaneWorld;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vPaneUv = uv;
+vec4 panePos = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  panePos = instanceMatrix * panePos;
+#endif
+vPaneWorld = (modelMatrix * panePos).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vPaneUv;
+varying vec3 vPaneWorld;
+float paneHash(vec2 p){ return fract(sin(dot(p, vec2(41.7, 289.3))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float roomSeed = paneHash(floor(vPaneWorld.xz * 0.35 + vPaneWorld.y * 0.25));
+float ceilingGlow = mix(0.62, 1.24, smoothstep(0.08, 0.92, vPaneUv.y));
+float blindDrop = step(0.42, roomSeed) * smoothstep(0.48, 0.66, vPaneUv.y);
+float slats = 0.82 + 0.18 * sin(vPaneUv.y * 48.0);
+float frameFade = smoothstep(0.0, 0.12, vPaneUv.x) * smoothstep(1.0, 0.88, vPaneUv.x) * smoothstep(0.0, 0.12, vPaneUv.y) * smoothstep(1.0, 0.88, vPaneUv.y);
+float interiorShade = ceilingGlow * mix(1.0, 0.54 * slats, blindDrop) * mix(0.45, 1.0, frameFade) * (0.82 + 0.36 * roomSeed);
+diffuseColor.rgb *= interiorShade;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance *= interiorShade;`);
+  };
+  const glass = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.22, envMapIntensity: 1.4 });
+  glass.customProgramCacheKey = () => 'malibu-architectural-glass';
+  glass.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vGlassUv = uv;
+vec4 glassPos = vec4(transformed, 1.0);
+vec3 glassNorm = objectNormal;
+#ifdef USE_INSTANCING
+  glassPos = instanceMatrix * glassPos;
+  glassNorm = mat3(instanceMatrix) * glassNorm;
+#endif
+vGlassWorld = (modelMatrix * glassPos).xyz;
+vGlassNormal = normalize(mat3(modelMatrix) * glassNorm);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 glassView = normalize(cameraPosition - vGlassWorld);
+float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
+float frameEdge = smoothstep(0.0, 0.08, vGlassUv.x) * smoothstep(1.0, 0.92, vGlassUv.x) * smoothstep(0.0, 0.08, vGlassUv.y) * smoothstep(1.0, 0.92, vGlassUv.y);
+vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.1, 0.95, vGlassUv.y));
+diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, skyTint, 0.45 + 0.42 * fresnel) * mix(0.45, 1.0, frameEdge);`);
+  };
+  const roofing = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.86 });
   const mats: Record<MaterialKey, THREE.Material> = {
-    wall: new THREE.MeshStandardMaterial({ ...surfaceMaps('facade', 1, 1), roughness: 0.94 }),
-    metal: new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0.44 }),
-    glass: new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.45 }),
+    wall: new THREE.MeshStandardMaterial({ ...surfaceMaps('facade', 1, 1), roughness: 0.86 }),
+    metal: new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.42 }),
+    glass,
     lit,
     roof: roofing, 'hip-roof': roofing, 'shed-roof': roofing,
-    window: new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.21, depthWrite: false, roughness: 0.22, metalness: 0.35 }),
-    paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.9 }),
+    window: new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.26, depthWrite: false, roughness: 0.16, metalness: 0.28 }),
+    paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.88 }),
   };
+  mats.wall.customProgramCacheKey = () => 'malibu-building-wall';
   mats.wall.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWallWorld;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vec4 wallPos = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  wallPos = instanceMatrix * wallPos;
+#endif
+vWallWorld = (modelMatrix * wallPos).xyz;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
 #ifdef USE_INSTANCING
   vec3 span = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vec2 courses = (abs(normal.x) > 0.5 ? span.zy : (abs(normal.y) > 0.5 ? span.xz : span.xy)) / ${BUILDINGS.claddingMetres};
@@ -217,6 +294,13 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
     vRoughnessMapUv *= courses;
   #endif
 #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWallWorld;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.89), 0.36) * 1.18;
+float groundAo = mix(0.78, 1.0, smoothstep(0.0, 2.2, vWallWorld.y));
+float band = 0.96 + 0.04 * sin(vWallWorld.y * 1.9);
+diffuseColor.rgb *= groundAo * band;`);
   };
   const box = new THREE.BoxGeometry();
   const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
@@ -258,7 +342,7 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
   return {
     group,
     update(x, z, reach, daylight) {
-      lit.emissiveIntensity = (1 - daylight) * 0.44;
+      lit.emissiveIntensity = (1 - daylight) * BUILDINGS.litNightIntensity + daylight * BUILDINGS.litDayIntensity;
       if (towerMaterial) {
         const day = towerMaterial.uniforms.uDaylight;
         if (day) day.value = daylight;
