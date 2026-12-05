@@ -367,7 +367,10 @@ diffuseColor.rgb *= groundAo * band;`);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.castShadow = distant && (kind === 'wall' || geometry !== box);
-    if (!distant) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (!distant) {
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
+    }
     group.add(mesh);
     return mesh;
   };
