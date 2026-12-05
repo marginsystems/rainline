@@ -17,7 +17,8 @@ import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createStorm, stepStorm, STORM } from './fx/storm.ts';
-import { exhaustOutput, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
+import { createNearExhaust } from './fx/near-exhaust.ts';
+import { createPlayerExhaust, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
 import { finishBoot } from './hud/boot-flow.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
@@ -109,6 +110,8 @@ async function boot(): Promise<void> {
   const audio = createAudio();
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2 });
+  const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff));
+  const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
   const debris = new Debris();
   smoke.object.layers.set(UNREFLECTED_LAYER);
@@ -231,9 +234,6 @@ async function boot(): Promise<void> {
   let sprayDebt = 0;
   let flameDebt = 0;
   let wreckDebt = 0;
-  let exhaustDebt = 0;
-  let exhaustPhase = 0;
-  let nextPipe = 0;
   let nextSmokeWheel = 0;
   let nextSprayWheel = 0;
   let trafficSprayDebt = 0;
@@ -257,6 +257,7 @@ async function boot(): Promise<void> {
     repairCar(car);
     active.carVisual.damage.repair();
     debris.clear();
+    nearbyExhaust.clear();
   }
 
   function resetVenueState(): void {
@@ -269,7 +270,8 @@ async function boot(): Promise<void> {
     lapKicksFrom = 0;
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     accumulator = 0;
-    exhaustDebt = smokeDebt = sprayDebt = flameDebt = wreckDebt = trafficSprayDebt = 0;
+    playerExhaust.clear();
+    smokeDebt = sprayDebt = flameDebt = wreckDebt = trafficSprayDebt = 0;
     mend();
     camera.setMode('orbit', car);
     for (let i = 0; i < active.carVisual.wheels.length; i++) active.skids.lift(i);
@@ -439,7 +441,7 @@ async function boot(): Promise<void> {
     if (car.impact > FX.impactSoundFrom) crash();
     if (car.gear > gearBefore) {
       playVaried('gear', GEAR_SHIFTS, SFX_PACE.gearShiftCooldown, 0.36);
-      exhaustDebt += VAPOUR.exhaustShiftPuffs;
+      playerExhaust.shift();
     }
     if (car.boosting && !wasBoosting) {
       if (playVaried('boost-start', BOOST_STARTS, SFX_PACE.boostStartCooldown, 0.65)) camera.shake(0.22);
@@ -553,27 +555,7 @@ async function boot(): Promise<void> {
         life: 1 + Math.random() * 0.8, startSize: 0.7, endSize: 3.2, colour: FX.wreckColour, alpha: FX.wreckAlpha, tile: VAPOUR_TILE.dust,
       });
     }
-    exhaustPhase = (exhaustPhase + (VAPOUR.exhaustPulseBaseHz + car.rpm * VAPOUR.exhaustPulseRpmHz) * dt) % 1;
-    const pulse = lerp(VAPOUR.exhaustPulseBaseline, 1, Math.sin(exhaustPhase * Math.PI * 2) * 0.5 + 0.5);
-    const exhaust = exhaustOutput(input.throttle, car.speed, car.boosting, pulse, rain);
-    exhaustDebt = car.boosting ? 0 : exhaustDebt + exhaust.rate * dt;
-    while (exhaustDebt >= 1) {
-      exhaustDebt -= 1;
-      const pipe = active.carVisual.exhausts[nextPipe % active.carVisual.exhausts.length];
-      if (!pipe) break;
-      nextPipe = (nextPipe + 1) % active.carVisual.exhausts.length;
-      active.carVisual.localToWorld(pipe.x, pipe.y, pipe.z - VAPOUR.pipeOffset, point);
-      const back = between(Math.random, ...VAPOUR.exhaustJet) + input.throttle * VAPOUR.exhaustThrottleJet;
-      smoke.spawn({
-        x: point.x, y: point.y, z: point.z,
-        vx: car.vx * VAPOUR.exhaustCarry - Math.sin(car.yaw) * back + between(Math.random, -VAPOUR.exhaustJitter, VAPOUR.exhaustJitter),
-        vy: between(Math.random, ...VAPOUR.exhaustLift),
-        vz: car.vz * VAPOUR.exhaustCarry - Math.cos(car.yaw) * back + between(Math.random, -VAPOUR.exhaustJitter, VAPOUR.exhaustJitter),
-        life: between(Math.random, ...VAPOUR.exhaustLife),
-        startSize: between(Math.random, ...VAPOUR.exhaustStartSize), endSize: between(Math.random, ...VAPOUR.exhaustEndSize),
-        colour: VAPOUR.exhaustColour, alpha: exhaust.alpha, tile: VAPOUR_TILE.exhaust,
-      });
-    }
+    playerExhaust.emit(car, active.carVisual, input.throttle, rain, dt);
     if (traffic && rain > 0.25) {
       trafficSprayDebt += TRAFFIC_SPRAY_PER_SECOND * rain * dt;
       while (trafficSprayDebt >= 1) {
@@ -701,7 +683,6 @@ async function boot(): Promise<void> {
     const wallAhead = active.roam || Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (active.track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
     active.carVisual.update(car, driving, wallAhead, dt);
     active.carVisual.damage.update(dt);
-    if (traffic && active.trafficView) active.trafficView.update(traffic, active.track, alpha, seconds);
     active.carVisual.root.updateMatrixWorld(true);
     rainStrength = damp(rainStrength, active.openWorld?.weather(seconds, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
@@ -718,7 +699,6 @@ async function boot(): Promise<void> {
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);
     emit(dt, driving, exposedRain, roadMoisture);
-    smoke.update(dt);
     sparks.update(dt);
     debris.update(dt);
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
@@ -741,8 +721,14 @@ async function boot(): Promise<void> {
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
     wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
 
-    active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving);
-    active.openWorld?.activity.draw(x, z, tierAt(governor.level).treeDetailMetres, seconds, stage.camera);
+    const effectsTier = tierAt(governor.level);
+    nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, effectsTier.trafficExhaustMetres);
+    const exhaust = effectsTier.trafficExhaustMetres > 0 ? nearbyExhaust.offer : undefined;
+    if (traffic && active.trafficView) active.trafficView.update(traffic, active.track, alpha, seconds, exhaust);
+    active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
+    active.openWorld?.activity.draw(x, z, effectsTier.treeDetailMetres, seconds, stage.camera, exhaust);
+    nearbyExhaust.emit(dt, exposedRain);
+    smoke.update(dt);
     hud.update({
       speedKmh: car.speed * METRES_PER_SECOND_TO_KMH,
       gear: car.gear,

@@ -6,6 +6,7 @@ import { bumpPedestrian, bumpTownTraffic, createPedestrian, createTownTraffic, s
 import type { World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { footPose, GAIT, walkingFoot } from './town-gait.ts';
+import type { OfferExhaust } from '../../fx/near-exhaust.ts';
 import { loadFleetView, type FleetCar, type FleetView } from './fleet-view.ts';
 
 const LIFE = {
@@ -41,7 +42,7 @@ export interface TownActivity {
   readonly pedestrianMesh: THREE.InstancedMesh;
   readonly overlays: readonly THREE.Object3D[];
   step(seconds: number, dt: number, player: CarState): void;
-  draw(x: number, z: number, detail: number, seconds: number, camera: THREE.Camera): void;
+  draw(x: number, z: number, detail: number, seconds: number, camera: THREE.Camera, exhaust?: OfferExhaust): void;
   bump(car: CarState, fromX: number, fromZ: number, bottom: number): { pedestrian: boolean; impact: number };
   dispose(): void;
 }
@@ -165,7 +166,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
       }
       stepTownTraffic(cars, crossings, signals, dt, player, world);
     },
-    draw(x, z, detail, seconds, camera) {
+    draw(x, z, detail, seconds, camera, exhaust) {
       const limit = detail >= 70 ? LIFE.pedestrianReach : LIFE.pedestrianLowReach;
       const dt = Math.min(0.1, seconds - (previousDraw ?? seconds));
       previousDraw = seconds;
@@ -190,9 +191,9 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
       vehicleViews.length = 0;
       for (const car of cars) {
         if ((car.x - x) ** 2 + (car.z - z) ** 2 >= LIFE.vehicleReach ** 2) continue;
-        vehicleViews.push({ x: car.x, y: 0, z: car.z, yaw: car.yaw, pitch: 0, paint: car.paint, strobe: false, dim: false, braking: car.braking });
+        vehicleViews.push({ x: car.x, y: 0, z: car.z, yaw: car.yaw, pitch: 0, paint: car.paint, strobe: false, dim: false, braking: car.braking, exhaust: { key: car, speed: car.speed } });
       }
-      fleet.update(vehicleViews, seconds, camera);
+      fleet.update(vehicleViews, seconds, camera, exhaust);
     },
     bump(car, fromX, fromZ, bottom) {
       let pedestrian = false, impact = 0;

@@ -29,6 +29,8 @@ const DETAIL = {
   shardSpinPitch: 0.6,
   shardTiltStep: 0.74,
   paneOffset: -0.03,
+  paneRoughness: 0.38,
+  paneMetalness: 0.04,
   trim: [0x3e423d, 0x526361],
   glass: [0x88a7a9, 0xb5bdab],
   floor: [0x9e9586, 0x848271],
@@ -63,7 +65,7 @@ function mountStorefront(storefront: Storefront) {
   const fixture = new THREE.MeshStandardMaterial({ color: DETAIL.warmWhite[style], emissive: DETAIL.warmWhite[style], emissiveIntensity: 0.69, roughness: 0.45 });
   const shade = new THREE.MeshStandardMaterial({ color: 0x202825, roughness: 0.87 });
   const reflected = new THREE.MeshStandardMaterial({
-    color: DETAIL.glass[style], roughness: 0.23, metalness: 0.43, transparent: true, opacity: market ? 0.31 : 0.43,
+    color: DETAIL.glass[style], roughness: DETAIL.paneRoughness, metalness: DETAIL.paneMetalness, transparent: true, opacity: market ? 0.31 : 0.43,
     depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
   const railGlass = new THREE.MeshStandardMaterial({ color: 0x829390, roughness: 0.27, metalness: 0.5, transparent: true, opacity: 0.46, depthWrite: false });

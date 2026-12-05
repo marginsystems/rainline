@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { trafficTailpipe, type ExhaustKey, type OfferExhaust, type Tailpipe } from '../../fx/near-exhaust.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { contactShadowTexture, radialGlowTexture } from '../textures.ts';
 
@@ -44,14 +45,16 @@ export const FLEET_LOOK = {
   flashGap: 0.04,
   flashFade: 0.3,
   flashOffsetStep: 0.137,
-  tailColour: [1.6, 0.05, 0.02],
-  tailSize: 0.42,
-  brakeColour: [4.6, 0.12, 0.05],
-  brakeSize: 0.62,
+  tailColour: [0.69, 0.036, 0.017],
+  tailSize: 0.31,
+  tailHeightShare: 0.69,
+  brakeColour: [1.88, 0.072, 0.034],
+  brakeSize: 0.39,
   boostColour: [0.45, 1.35, 3.8],
   boostSize: 0.56,
   boostEdgeShare: 0.34,
   boostHeight: 0.34,
+  pipePulseHz: 3,
   boostRearOffset: 0.08,
   headColour: [2.4, 2.25, 1.9],
   headSize: 0.48,
@@ -91,6 +94,7 @@ export interface FleetCar {
   readonly paint: number | null;
   readonly strobe: boolean;
   readonly dim: boolean;
+  readonly exhaust?: { readonly key: ExhaustKey; readonly speed: number };
   readonly braking?: boolean;
   readonly boosting?: boolean;
 }
@@ -104,7 +108,7 @@ export interface FleetView {
   readonly group: THREE.Group;
   readonly overlays: readonly THREE.Object3D[];
   readonly glass: readonly THREE.Object3D[];
-  update(cars: readonly FleetCar[], seconds: number, camera: THREE.Camera): void;
+  update(cars: readonly FleetCar[], seconds: number, camera: THREE.Camera, exhaust?: OfferExhaust): void;
   dispose(): void;
 }
 
@@ -132,7 +136,13 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
   const pieces = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const bounds = new THREE.Box3();
   const paintPieces: THREE.BufferGeometry[] = [];
+  const pipes: Tailpipe[] = [];
+  const outlet = new THREE.Vector3();
   gltf.scene.traverse((child) => {
+    if (child.name.startsWith('Exhaust') && !(child instanceof THREE.Mesh)) {
+      child.getWorldPosition(outlet);
+      pipes.push([outlet.x, outlet.y, outlet.z]);
+    }
     if (!(child instanceof THREE.Mesh)) return;
     const material: THREE.Material | undefined = Array.isArray(child.material) ? child.material[0] : child.material;
     if (!material) return;
@@ -168,6 +178,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
     parts.push({ mesh, painted });
   }
   const halfWidth = Math.max(FLEET_LOOK.minHalfWidth, (bounds.max.x - bounds.min.x) / 2), front = Math.max(FLEET_LOOK.minFrontReach, bounds.max.z), rear = Math.min(FLEET_LOOK.minRearReach, bounds.min.z);
+  const fallbackPipe = trafficTailpipe(halfWidth, rear);
   const glowMap = radialGlowTexture();
   const plane = new THREE.PlaneGeometry(1, 1);
   const glow = (lights: number): THREE.InstancedMesh => {
@@ -244,8 +255,8 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
   const overlays: THREE.Object3D[] = lightbarRig ? [lightbarRig.lenses, lightbarRig.strobes, lightbarRig.halos, heads, tails, boosts, shadows] : [heads, tails, boosts, shadows];
   let previousShown = 0, previousBoosts = 0, previousStrobes = 0, previousHalos = 0;
 
-  const light = (mesh: THREE.InstancedMesh, at: number, size: number, tint: THREE.Color): void => {
-    mesh.setMatrixAt(at, matrix.compose(local, faceCamera, scale.setScalar(size)));
+  const light = (mesh: THREE.InstancedMesh, at: number, size: number, tint: THREE.Color, heightShare = 1): void => {
+    mesh.setMatrixAt(at, matrix.compose(local, faceCamera, scale.set(size, size * heightShare, 1)));
     mesh.setColorAt(at, tint);
   };
 
@@ -257,7 +268,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
     group,
     overlays,
     glass,
-    update(cars, seconds, camera) {
+    update(cars, seconds, camera, exhaust) {
       const shown = Math.min(cars.length, capacity);
       if (shown === 0 && previousShown === 0) return;
       faceCamera.copy(camera.quaternion);
@@ -273,13 +284,17 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
         }
         shadows.setMatrixAt(i, shadowMatrix.compose(position.set(car.x, car.y + FLEET_LOOK.shadowLift, car.z), yawOnly.setFromAxisAngle(up, car.yaw), scale.set(halfWidth * 2 * FLEET_LOOK.shadowScale[0], 1, (front - rear) * FLEET_LOOK.shadowScale[1])));
         origin.set(car.x, car.y, car.z);
+        if (exhaust && car.exhaust && !car.dim && !car.boosting) {
+          const pipe = pipes[pipes.length > 1 ? Math.floor(seconds * FLEET_LOOK.pipePulseHz) % pipes.length : 0] ?? fallbackPipe;
+          exhaust(car.exhaust.key, { x: car.x, y: car.y, z: car.z, yaw: car.yaw, pitch: car.pitch, speed: car.exhaust.speed }, pipe);
+        }
         const tailSize = car.dim ? FLEET_LOOK.dimLampSize : car.braking ? FLEET_LOOK.brakeSize : FLEET_LOOK.tailSize;
         const tailTint = car.braking && !car.dim ? brake : tail;
         for (const side of SIDES) {
           toWorld(side * halfWidth * FLEET_LOOK.lampEdgeShare, FLEET_LOOK.lampHeight, front);
           light(heads, i * 2 + (side > 0 ? 1 : 0), car.dim ? FLEET_LOOK.dimLampSize : FLEET_LOOK.headSize, head);
           toWorld(side * halfWidth * FLEET_LOOK.lampEdgeShare, FLEET_LOOK.lampHeight, rear);
-          light(tails, i * 2 + (side > 0 ? 1 : 0), tailSize, tailTint);
+          light(tails, i * 2 + (side > 0 ? 1 : 0), tailSize, tailTint, FLEET_LOOK.tailHeightShare);
         }
         if (car.boosting && !car.dim) {
           for (const side of SIDES) {

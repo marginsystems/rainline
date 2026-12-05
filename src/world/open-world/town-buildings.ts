@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { lerp } from '../../../sim/math.ts';
 import { STOREFRONT } from '../../../sim/world/storefront.ts';
 import { nearestRoad, roadSample } from '../../../sim/world/roads.ts';
 import type { Block, BlockKind, World } from '../../../sim/world/world.ts';
 import { seededRandom } from '../random.ts';
 import { buildSkyline, stack, towerFacadeStyle, TOWER_FACADES, type SkylinePlan } from '../skyline.ts';
+import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
+import { facadeWearTexture, type FacadeWear } from './town-facade-wear.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
 import { coastalHome, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
@@ -40,12 +43,27 @@ const BUILDINGS = {
   trim: [0xdad6cb, 0x2f353b, 0x7c7970],
   hoods: [0x3b584d, 0x874636, 0x355369],
   windowDark: 0x3b586e,
-  litWindow: [0xfae1ae, 0xd0e2eb, 0xf2cf98],
+  litWindow: [0xe8d3ac, 0xbacfd9, 0xecd6b5, 0xc3c0a7, 0xe6c199],
+  darkGlass: [0x304950, 0x456170, 0x404e4d, 0x526067],
+  occupiedShare: 0.34,
+  retailLightShare: 0.73,
+  cornerDamageShare: 0.042,
+  graffitiShare: 0.21,
+  graffitiOutset: 0.018,
+  graffitiHeight: 0.87,
+  graffitiWidth: 2.6,
+  graffitiY: 0.88,
+  graffitiSideShare: 0.29,
+  storeMarkSideShare: -0.27,
+  crackSize: [0.55, 0.5],
+  crackOffset: [-0.17, -0.22, 0.111],
+  decal: { mark: { opacity: 0.72, fade: [20, 39] }, crack: { opacity: 0.85, fade: [13, 26] } },
+  paneWidthRange: [0.93, 1.05],
+  paneHeightRange: [0.9, 1.06],
+  paneVerticalVariation: 0.19,
   asphalt: 0x4b4c52,
   roof: 0x6c7274,
   hvacTint: 0x9da3a6,
-  darkShopRepeat: 5,
-  shopToneSteps: 17,
   gutterSideSwitch: 0.46,
   rearBays: [-0.25, 0, 0.25],
   rearGlazingShare: 0.19,
@@ -65,7 +83,7 @@ interface BuildingDetail {
   readonly near: readonly Piece[];
 }
 type Pieces = Record<MaterialKey, Piece[]>;
-const empty = (): Pieces => ({ wall: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [] });
+const empty = (): Pieces => ({ wall: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
 
 const palette = (kind: BlockKind, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
@@ -95,6 +113,7 @@ function facade(
   const hood = BUILDINGS.hoods[Math.floor(tone * BUILDINGS.hoods.length)] ?? BUILDINGS.hoods[0];
   const lit = (): number => BUILDINGS.litWindow[Math.floor(tone * BUILDINGS.litWindow.length)] ?? BUILDINGS.litWindow[0];
   const { kind } = block;
+  const random = seededRandom(Math.round(tone * 0x7fffffff) ^ Math.round(yaw * 524287));
   const home = kind === 'house' ? coastalHome(tone) : null;
   add('wall', 0, appliedHeight - 0.12, 0.11, [span + 0.3, 0.32, 0.38], stone);
   const band = (y: number, outset: number, thickness: number, depth: number, tint: number): void => {
@@ -106,6 +125,10 @@ function facade(
     for (const side of [-1, 1]) add('wall', side * (entryWidth + width) / 2, y, outset, [width, thickness, depth], tint);
   };
   band(0.32, 0.09, 0.64, 0.24, fascia);
+  if ((entryWidth > 0 || (!front && (kind === 'warehouse' || kind === 'tower' || kind === 'office') && random() < BUILDINGS.graffitiShare)) && span > BUILDINGS.bayWidth) {
+    const tagU = span * (entryWidth > 0 ? BUILDINGS.storeMarkSideShare : BUILDINGS.graffitiSideShare);
+    addNear('mark', tagU, BUILDINGS.graffitiY, BUILDINGS.graffitiOutset, [BUILDINGS.graffitiWidth, BUILDINGS.graffitiHeight, 1], 0xffffff);
+  }
   if (kind === 'garage') {
     if (front) {
       const sides = span * 0.36;
@@ -171,31 +194,41 @@ function facade(
     for (let column = 0; column < bays; column++) {
       const u = bayCentre(column);
       if (entryWidth > 0 && floor < 2 && Math.abs(u) < (bay + entryWidth) / 2) continue;
-      const w = bay * (retail ? 0.86 : profile?.podiumWidth ?? BUILDINGS.windowShare);
-      const h = floorHeight * (retail ? 0.7 : profile?.podiumHeight ?? 0.51);
-      const y = base + floorHeight * 0.5;
+      const variant = Math.floor(random() * 10_000);
+      const occupancy = random(), heightVariation = random(), widthVariation = random();
+      const w = bay * (retail ? 0.86 : profile?.podiumWidth ?? BUILDINGS.windowShare) * lerp(...BUILDINGS.paneWidthRange, widthVariation);
+      const h = floorHeight * (retail ? 0.7 : profile?.podiumHeight ?? 0.51) * lerp(...BUILDINGS.paneHeightRange, heightVariation);
+      const y = base + floorHeight * 0.5 + (heightVariation - 0.5) * BUILDINGS.paneVerticalVariation;
       const doorway = front && floor === 0 && column === entryColumn && (home !== null || retail || kind === 'office');
-      const shopLit = (column + Math.floor(tone * BUILDINGS.shopToneSteps)) % BUILDINGS.darkShopRepeat !== 0;
+      const shopLit = occupancy < BUILDINGS.retailLightShare;
       if (retail && (front || (kind === 'cafe' && face === 'rear'))) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit);
       if (doorway) {
         entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
         continue;
       }
-      const warm = retail ? shopLit : (column + floor * 5 + Math.floor(tone * 9)) % 5 === 0;
-      add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], warm ? lit() : BUILDINGS.windowDark);
+      const warm = retail ? shopLit : occupancy < BUILDINGS.occupiedShare;
+      const paneTint = warm ? BUILDINGS.litWindow[variant % BUILDINGS.litWindow.length] : BUILDINGS.darkGlass[variant % BUILDINGS.darkGlass.length];
+      add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], paneTint ?? BUILDINGS.windowDark);
       add('wall', u, y - h / 2, 0.22, [w + 0.26, 0.16, 0.47], stone);
-      if (front && (retail || kind !== 'office')) {
-        add('metal', u, y, 0.15, [0.084, h, 0.12], rail);
-        add('wall', u, y + h / 2, 0.15, [w + 0.26, 0.13, 0.34], fascia);
+      if (front) {
+        const trimPane = kind === 'office' ? addNear : add;
+        if (retail || variant % 3 !== 0) trimPane('metal', u + (variant % 3 - 1) * w * 0.19, y, 0.15, [0.084, h, 0.12], rail);
+        if (!retail && variant % 4 === 0) trimPane('metal', u, y + h * 0.26, 0.138, [w, 0.083, 0.08], rail);
+        if (kind !== 'office') add('wall', u, y + h / 2, 0.15, [w + 0.26, 0.13, 0.34], fascia);
       }
       if (front && home?.shutters && !retail && w > 1.65) for (const side of [-1, 1]) {
         const shutter = u + side * (w / 2 + 0.24);
         add('metal', shutter, y, 0.13, [0.42, h, 0.103], home.door);
         for (let slat = -2; slat <= 2; slat++) add('metal', shutter, y + slat * h * 0.16, 0.196, [0.34, 0.067, 0.042], home.trim);
       }
-      const variant = Math.floor(tone * 100) + column * 3 + floor;
+
       if (front && floor === 0 && w > 1.5 && ((home && column % 2 === 0) || (retail && column % 3 !== 1))) {
         windowRoom(addNear, { x: u, y, width: w, height: h, retail, variant, lit: warm });
+      } else if ((!warm && floor < 2 && occupancy > 1 - BUILDINGS.cornerDamageShare)
+        || (entryWidth > 0 && floor === 0 && column === 1)) {
+        const [dx, dy, outset] = BUILDINGS.crackOffset;
+        const [width, height] = BUILDINGS.crackSize;
+        addNear('crack', u + w * dx, y + h * dy, outset, [w * width, h * height, 1], 0xffffff);
       }
       const balcony = front && floor > 0 && (kind === 'house' || kind === 'shop' || (kind === 'tower' && floor <= 2))
         && (column + Math.floor(tone * 7)) % 3 !== 0;
@@ -219,7 +252,7 @@ function facade(
   }
 }
 
-export function buildTownBuildings(world: World): { group: THREE.Group; update(x: number, z: number, reach: number, daylight: number): void } {
+export function buildTownBuildings(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[]; update(x: number, z: number, reach: number, daylight: number): void } {
   const group = new THREE.Group(), shell = empty(), detail: BuildingDetail[] = [];
   const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
   const random = seededRandom(world.map.seed + 7);
@@ -281,61 +314,104 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
   }
   const skyline = plan.boxes.length > 0 ? buildSkyline(plan) : null;
   if (skyline) group.add(skyline);
-  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdec090, emissiveIntensity: 0.32, roughness: 0.18, metalness: 0.22 });
+  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8eb, emissiveIntensity: 0.32, roughness: 0.18, metalness: 0.22 });
   lit.customProgramCacheKey = () => 'malibu-lit-window';
   lit.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vPaneUv;\nvarying vec3 vPaneWorld;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPaneUv;\nvarying vec3 vPaneCentre;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vPaneUv = uv;
-vec4 panePos = vec4(transformed, 1.0);
+vec4 paneCentre = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef USE_INSTANCING
-  panePos = instanceMatrix * panePos;
+  paneCentre = instanceMatrix * paneCentre;
 #endif
-vPaneWorld = (modelMatrix * panePos).xyz;`);
+vPaneCentre = (modelMatrix * paneCentre).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vPaneUv;
-varying vec3 vPaneWorld;
-float paneHash(vec2 p){ return fract(sin(dot(p, vec2(41.7, 289.3))) * 43758.5453); }`)
+varying vec3 vPaneCentre;
+float paneHash(vec3 p){ return fract(sin(dot(p, vec3(41.7, 87.6, 289.3))) * 43758.5453); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float roomSeed = paneHash(floor(vPaneWorld.xz * 0.35 + vPaneWorld.y * 0.25));
-float ceilingGlow = mix(0.62, 1.24, smoothstep(0.08, 0.92, vPaneUv.y));
-float blindDrop = step(0.42, roomSeed) * smoothstep(0.48, 0.66, vPaneUv.y);
-float slats = 0.82 + 0.18 * sin(vPaneUv.y * 48.0);
+float roomSeed = paneHash(vPaneCentre);
+float roomStyle = paneHash(vPaneCentre + vec3(2.7, 8.2, 1.5));
 vec2 edgeDistance = min(vPaneUv, 1.0 - vPaneUv);
-float frameFade = smoothstep(0.0, 0.12, min(edgeDistance.x, edgeDistance.y));
-float interiorShade = ceilingGlow * mix(1.0, 0.54 * slats, blindDrop) * mix(0.45, 1.0, frameFade) * (0.82 + 0.36 * roomSeed);
+float frameFade = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
+float interiorShade = mix(0.57, 1.16, smoothstep(0.05, 0.93, vPaneUv.y));
+if (roomStyle < 0.36) {
+  float hem = mix(0.17, 0.83, roomSeed);
+  float band = 0.87 + 0.13 * cos(vPaneUv.y * 46.0);
+  interiorShade *= mix(1.0, band * 0.46, smoothstep(hem - 0.02, hem + 0.02, vPaneUv.y));
+} else if (roomStyle < 0.72) {
+  float gapFrom = mix(0.02, 0.39, roomSeed);
+  float gapTo = mix(0.53, 0.98, roomSeed);
+  float fabric = 1.0 - smoothstep(gapFrom - 0.02, gapFrom + 0.02, vPaneUv.x) * (1.0 - smoothstep(gapTo - 0.02, gapTo + 0.02, vPaneUv.x));
+  float folds = 0.79 + 0.21 * cos(vPaneUv.x * 63.0);
+  interiorShade *= mix(1.0, folds * 0.42, fabric);
+} else {
+  float hotspot = 1.0 - smoothstep(0.08, 0.86, distance(vPaneUv, vec2(mix(0.2, 0.79, roomSeed), 0.77)));
+  interiorShade *= mix(0.53, 1.05, hotspot);
+}
+interiorShade *= mix(0.39, 1.0, frameFade) * mix(0.53, 1.19, roomSeed);
 diffuseColor.rgb *= interiorShade;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance *= interiorShade;`);
+totalEmissiveRadiance *= interiorShade * diffuseColor.rgb;`);
   };
   const glass = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.22, envMapIntensity: 1.4 });
   glass.customProgramCacheKey = () => 'malibu-architectural-glass';
   glass.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlassUv = uv;
 vec4 glassPos = vec4(transformed, 1.0);
 vec3 glassNorm = objectNormal;
+vec4 glassCentre = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef USE_INSTANCING
   glassPos = instanceMatrix * glassPos;
+  glassCentre = instanceMatrix * glassCentre;
   glassNorm = mat3(instanceMatrix) * glassNorm;
 #endif
 vGlassWorld = (modelMatrix * glassPos).xyz;
+vGlassCentre = (modelMatrix * glassCentre).xyz;
 vGlassNormal = normalize(mat3(modelMatrix) * glassNorm);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 glassView = normalize(cameraPosition - vGlassWorld);
 float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
 vec2 edgeDistance = min(vGlassUv, 1.0 - vGlassUv);
 float frameEdge = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
 vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.1, 0.95, vGlassUv.y));
-diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, skyTint, 0.45 + 0.42 * fresnel) * mix(0.45, 1.0, frameEdge);`);
+vec3 paneTone = mix(diffuseColor.rgb * 0.7, skyTint, 0.2 + 0.52 * fresnel);
+float shadeStyle = fract(sin(dot(vGlassCentre, vec3(14.1, 57.3, 83.7))) * 12515.3);
+float treatment = fract(shadeStyle * 8.31);
+if (shadeStyle < 0.36) {
+  float bottomBar = mix(0.22, 0.83, treatment);
+  float shade = smoothstep(bottomBar - 0.025, bottomBar + 0.025, vGlassUv.y);
+  float slats = 0.88 + 0.12 * cos(vGlassUv.y * 43.0);
+  paneTone = mix(paneTone, vec3(0.19, 0.185, 0.16) * slats, shade * (0.67 - fresnel * 0.37));
+} else if (shadeStyle < 0.58) {
+  float curtain = 1.0 - smoothstep(0.03, 0.07, min(abs(vGlassUv.x - treatment * 0.34), abs(1.0 - vGlassUv.x)));
+  paneTone = mix(paneTone, vec3(0.27, 0.25, 0.22), curtain * 0.46);
+}
+diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   };
   const roofing = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.86 });
+  const makeDecal = (kind: FacadeWear): THREE.MeshStandardMaterial => {
+    const { opacity, fade } = BUILDINGS.decal[kind];
+    const material = new THREE.MeshStandardMaterial({
+      map: facadeWearTexture(kind), transparent: true, opacity, depthWrite: false, roughness: 0.85,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uWearFade = { value: new THREE.Vector2(...fade) };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec2 uWearFade;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(uWearFade.x, uWearFade.y, length(vViewPosition));');
+    };
+    return material;
+  };
+  const overlays: THREE.Object3D[] = [];
   const mats: Record<MaterialKey, THREE.Material> = {
     wall: new THREE.MeshStandardMaterial({ ...surfaceMaps('facade', 1, 1), roughness: 0.86 }),
     metal: new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.42 }),
@@ -343,6 +419,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, skyTint, 0.45 + 0.42 * fresnel) 
     lit,
     roof: roofing, 'hip-roof': roofing, 'shed-roof': roofing,
     window: new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.26, depthWrite: false, roughness: 0.16, metalness: 0.28 }),
+    crack: makeDecal('crack'), mark: makeDecal('mark'),
     paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.88 }),
   };
   mats.wall.customProgramCacheKey = () => 'malibu-building-wall';
@@ -377,17 +454,22 @@ float groundAo = mix(0.78, 1.0, smoothstep(0.0, 2.2, vWallWorld.y));
 float band = 0.96 + 0.04 * sin(vWallWorld.y * 1.9);
 diffuseColor.rgb *= groundAo * band;`);
   };
-  const box = new THREE.BoxGeometry();
+  const box = new THREE.BoxGeometry(), decal = new THREE.PlaneGeometry();
   const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
   const mat = new THREE.Matrix4(), point = new THREE.Vector3(), scale = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion(), tint = new THREE.Color();
   const make = (kind: MaterialKey, count: number, distant: boolean): THREE.InstancedMesh => {
-    const geometry = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : box;
+    const isDecal = kind === 'crack' || kind === 'mark';
+    const geometry = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : isDecal ? decal : box;
     const mesh = new THREE.InstancedMesh(geometry, mats[kind], count);
     mesh.name = `Town ${distant ? 'shell' : 'detail'} ${kind}`;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.castShadow = distant && (kind === 'wall' || geometry !== box);
+    mesh.castShadow = !isDecal && distant && (kind === 'wall' || geometry !== box);
+    if (isDecal) {
+      overlays.push(mesh);
+      mesh.layers.set(UNREFLECTED_LAYER);
+    }
     if (!distant) {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
@@ -418,7 +500,7 @@ diffuseColor.rgb *= groundAo * band;`);
   let lastX = Infinity, lastZ = Infinity, lastReach = -1;
   const close: { building: BuildingDetail; distance: number }[] = [];
   return {
-    group,
+    group, overlays,
     update(x, z, reach, daylight) {
       lit.emissiveIntensity = (1 - daylight) * BUILDINGS.litNightIntensity + daylight * BUILDINGS.litDayIntensity;
       if (towerMaterial) {

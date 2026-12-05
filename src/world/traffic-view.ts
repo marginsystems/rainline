@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { baseOf, poseAt, vec, type Pose } from '../../sim/body.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
 import { TRAFFIC, type Traffic, type VehicleKind } from '../../sim/traffic.ts';
+import { trafficTailpipe, type OfferExhaust, type Tailpipe } from '../fx/near-exhaust.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
@@ -32,9 +33,9 @@ export const TRAFFIC_LOOK = {
   beamOpacity: 0.16,
   beamColour: [1, 0.93, 0.82],
   headLampColour: [1.42, 1.29, 1.09],
-  tailIdleColour: [0.85, 0.025, 0.012],
-  tailBrakeColour: [2.65, 0.085, 0.024],
-  tailBrakeScale: 1.44,
+  tailIdleColour: [0.62, 0.025, 0.012],
+  tailBrakeColour: [1.82, 0.062, 0.024],
+  tailBrakeScale: 1.18,
   strobeHz: 6.5,
   strobeRed: [3.2, 0.13, 0.1],
   strobeBlue: [0.14, 0.59, 3.4],
@@ -58,7 +59,7 @@ export interface TrafficView {
   readonly group: THREE.Group;
   readonly glass: readonly THREE.Object3D[];
   readonly overlays: readonly THREE.Object3D[];
-  update(traffic: Traffic, track: Track, alpha: number, seconds?: number): void;
+  update(traffic: Traffic, track: Track, alpha: number, seconds?: number, exhaust?: OfferExhaust): void;
   setEnvironmentLight?(intensity: number): void;
 }
 
@@ -67,6 +68,7 @@ interface VehicleModel {
   readonly halfWidth: number;
   readonly frontZ: number;
   readonly rearZ: number;
+  readonly pipe: Tailpipe;
   readonly parts: THREE.InstancedMesh[];
   painted: THREE.InstancedMesh | null;
   count: number;
@@ -120,7 +122,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
       const halfWidth = Math.max(0.75, (bounds.max.x - bounds.min.x) / 2);
       const frontZ = Math.max(1.5, bounds.max.z);
       const rearZ = Math.min(-1.5, bounds.min.z);
-      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, parts: [], painted: null, count: 0, previousCount: 0 };
+      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, pipe: trafficTailpipe(halfWidth, rearZ), parts: [], painted: null, count: 0, previousCount: 0 };
       for (const [material, geometry] of merged) {
         if (material.name === TRAFFIC_FINISH.interior) {
           geometry.dispose();
@@ -215,7 +217,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
     glass,
     overlays,
     ...(setEnvironmentLight ? { setEnvironmentLight } : {}),
-    update(traffic, track, alpha, seconds = 0) {
+    update(traffic, track, alpha, seconds = 0, exhaust) {
       for (const models of looks.values()) for (const model of models) model.count = 0;
       let shadowCount = 0, beamCount = 0, headCount = 0, tailCount = 0, strobeCount = 0;
 
@@ -228,12 +230,13 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
         frameAlong(track, base.z, frame);
         position.set(frame.x + frame.nx * base.x, base.y, frame.z + frame.nz * base.x);
         const trackYaw = Math.atan2(frame.tx, frame.tz);
+        const facing = trafficGroundYaw(trackYaw, vehicle.direction, vehicle.steerYaw);
         if (vehicle.flying) {
           rotation.setFromAxisAngle(up, trackYaw);
           rotation.multiply(tilt.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w));
           if (vehicle.direction < 0) rotation.multiply(flipY);
         } else {
-          groundRotation.setFromAxisAngle(up, trafficGroundYaw(trackYaw, vehicle.direction, vehicle.steerYaw));
+          groundRotation.setFromAxisAngle(up, facing);
           rotation.copy(groundRotation);
           const pitch = vehicle.braking ? TRAFFIC_LOOK.brakeDivePitch : 0;
           const roll = -vehicle.steerYaw * TRAFFIC_LOOK.steerRollFactor;
@@ -249,6 +252,9 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
         model.count += 1;
 
         if (vehicle.flying) continue;
+        if (exhaust && vehicle.wreckSeconds <= 0) {
+          exhaust(vehicle, { x: position.x, y: position.y, z: position.z, yaw: facing, speed: vehicle.speed }, model.pipe);
+        }
 
         if (shadowCount < TRAFFIC.count) {
           auxScale.set(model.halfWidth * 2 * TRAFFIC_LOOK.shadowScaleWidth, 1, (model.frontZ - model.rearZ) * TRAFFIC_LOOK.shadowScaleLength);

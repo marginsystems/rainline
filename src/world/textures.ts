@@ -46,21 +46,40 @@ export function contactShadowTexture(): THREE.CanvasTexture {
   return textureOf(canvas, false);
 }
 
+const TAIL_SPILL = {
+  size: 128,
+  centres: [0.31, 0.69],
+  centreY: 0.39,
+  reach: 0.36,
+  stretch: 1.62,
+  width: 0.59,
+} as const;
+
 export function tailGlowTexture(): THREE.CanvasTexture {
-  const width = 128, height = 128;
-  const { canvas, context } = canvasOf(width, height);
-  for (const centre of [0.3, 0.7]) {
+  const { size, centres, centreY, reach, stretch, width } = TAIL_SPILL;
+  const { canvas, context } = canvasOf(size, size);
+  const radius = size * reach;
+  for (const centre of centres) {
     context.save();
-    context.translate(width * centre, height * 0.14);
-    context.scale(0.38, 1);
-    const gradient = context.createRadialGradient(0, 0, 0, 0, 0, height * 0.85);
-    gradient.addColorStop(0, 'rgba(255,255,255,0.85)');
-    gradient.addColorStop(0.35, 'rgba(255,255,255,0.3)');
+    context.translate(size * centre, size * centreY);
+    context.scale(width, stretch);
+    const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radius);
+    gradient.addColorStop(0, 'rgba(255,255,255,0.54)');
+    gradient.addColorStop(0.34, 'rgba(255,255,255,0.30)');
+    gradient.addColorStop(0.72, 'rgba(255,255,255,0.07)');
     gradient.addColorStop(1, 'rgba(255,255,255,0)');
     context.fillStyle = gradient;
-    context.fillRect(-width * 2, 0, width * 4, height);
+    context.fillRect(-radius, -radius, radius * 2, radius * 2);
     context.restore();
   }
+  context.globalCompositeOperation = 'destination-in';
+  const feather = context.createLinearGradient(0, 0, 0, size);
+  feather.addColorStop(0, 'rgba(255,255,255,0)');
+  feather.addColorStop(0.23, 'rgba(255,255,255,1)');
+  feather.addColorStop(0.74, 'rgba(255,255,255,1)');
+  feather.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = feather;
+  context.fillRect(0, 0, size, size);
   return textureOf(canvas, false);
 }
 

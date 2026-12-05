@@ -46,9 +46,9 @@ export const CAR_LOOK = {
   panelGapBase: 0x18191b,
   headlightEmissive: 2.2,
   tailBaseColour: 0x380202,
-  tailEmissive: 1.15,
-  brakeEmissive: 5.8,
-  tailColour: [1, 0.008, 0.002],
+  tailEmissive: 0.69,
+  brakeEmissive: 2.55,
+  tailColour: [0.82, 0.018, 0.008],
   reverseEmissive: 3.4,
   reverseColour: [0.95, 0.98, 1],
   roughnessFloor: 0.22,
@@ -84,11 +84,12 @@ export const CAR_LOOK = {
   beamColour: [1, 0.94, 0.84],
   beamOpacity: 0.34,
   beamStartZ: 2.25,
-  tailSplashSize: [3.2, 6.2],
-  tailSplashZ: -5.0,
-  tailSplashIdleOpacity: 0.22,
-  tailSplashBrakeOpacity: 0.74,
-  brakeGlowIntensity: 5.4,
+  tailSplashSize: [2.45, 4.8],
+  tailSplashZ: -4.33,
+  tailSplashIdleOpacity: 0.115,
+  tailSplashBrakeOpacity: 0.30,
+  brakeGlowIntensity: 1.35,
+  tailSplashOffRoadShare: 0.52,
   brakeGlowHeight: 0.46,
   brakeGlowBehind: 3.9,
   nitroGlowIntensity: 4.0,
@@ -376,7 +377,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       brakeLevel = damp(brakeLevel, braking, 18, dt);
       for (const material of tails) material.emissiveIntensity = CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel;
       brakeGlow.intensity = CAR_LOOK.brakeGlowIntensity * brakeLevel;
-      tailSplashMaterial.opacity = CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel;
+      tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
+        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare);
 
       const reversing = car.forwardSpeed < -0.4 || (input.brake > 0.2 && car.forwardSpeed <= 0.2) ? 1 : 0;
       reverseLevel = damp(reverseLevel, reversing, 16, dt);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import type { FacadeWear } from './town-facade-wear.ts';
 
 export type Roof = 'roof' | 'hip-roof' | 'shed-roof';
-export type MaterialKey = 'wall' | 'metal' | 'glass' | 'lit' | 'paving' | 'window' | Roof;
+export type MaterialKey = 'wall' | 'metal' | 'glass' | 'lit' | 'paving' | 'window' | FacadeWear | Roof;
 export interface ArchitecturePart {
   readonly kind: MaterialKey;
   readonly x: number; readonly y: number; readonly z: number; readonly yaw: number;

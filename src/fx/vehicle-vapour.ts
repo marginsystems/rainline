@@ -1,4 +1,9 @@
+import { Vector3 } from 'three';
+import type { CarState } from '../../sim/car.ts';
 import { clamp, lerp, smoothstep } from '../../sim/math.ts';
+import type { CarVisual } from '../world/car-model.ts';
+import { between } from '../world/random.ts';
+import type { ParticleSpawn } from './particles.ts';
 
 export const VAPOUR_TILE = { rubber: 0, exhaust: 1, spray: 2, dust: 3 } as const;
 
@@ -17,7 +22,7 @@ export const VAPOUR = {
   smokeColour: [0.39, 0.39, 0.4],
   dustColour: [0.27, 0.22, 0.17],
   sprayColour: [0.43, 0.47, 0.53],
-  exhaustColour: [0.45, 0.45, 0.46],
+  exhaustColour: [0.52, 0.53, 0.54],
   smokeAlpha: 0.33,
   dustAlpha: 0.24,
   sprayAlpha: 0.13,
@@ -39,7 +44,7 @@ export const VAPOUR = {
   sprayStartSize: 0.43,
   sprayEndSize: 2.3,
   pipeOffset: 0.11,
-  exhaustIdleRate: 4.5,
+  exhaustIdleRate: 5.2,
   exhaustLoadRate: 10,
   exhaustShiftPuffs: 2,
   exhaustPulseBaseHz: 3.5,
@@ -48,7 +53,7 @@ export const VAPOUR = {
   exhaustSpeed: [6, 37],
   exhaustFastShare: 0.4,
   exhaustWetLift: 1.28,
-  exhaustAlpha: 0.078,
+  exhaustAlpha: 0.091,
   exhaustJitter: 0.32,
   exhaustCarry: 0.32,
   exhaustJet: [1.15, 2.35],
@@ -82,5 +87,37 @@ export function exhaustOutput(throttle: number, speed: number, boosting: boolean
   return {
     rate: boosting ? 0 : (VAPOUR.exhaustIdleRate + load * VAPOUR.exhaustLoadRate) * pulse * visible,
     alpha: boosting ? 0 : VAPOUR.exhaustAlpha * visible * wetLift,
+  };
+}
+
+export function createPlayerExhaust(spawn: (puff: ParticleSpawn) => void) {
+  const point = new Vector3();
+  let phase = 0, debt = 0, nextPipe = 0;
+  return {
+    clear() { debt = 0; },
+    shift() { debt += VAPOUR.exhaustShiftPuffs; },
+    emit(car: CarState, visual: Pick<CarVisual, 'exhausts' | 'localToWorld'>, throttle: number, rain: number, dt: number) {
+      phase = (phase + (VAPOUR.exhaustPulseBaseHz + car.rpm * VAPOUR.exhaustPulseRpmHz) * dt) % 1;
+      const pulse = lerp(VAPOUR.exhaustPulseBaseline, 1, Math.sin(phase * Math.PI * 2) * 0.5 + 0.5);
+      const exhaust = exhaustOutput(throttle, car.speed, car.boosting, pulse, rain);
+      debt = car.boosting ? 0 : debt + exhaust.rate * dt;
+      while (debt >= 1) {
+        debt -= 1;
+        const pipe = visual.exhausts[nextPipe % visual.exhausts.length];
+        if (!pipe) break;
+        nextPipe = (nextPipe + 1) % visual.exhausts.length;
+        visual.localToWorld(pipe.x, pipe.y, pipe.z - VAPOUR.pipeOffset, point);
+        const back = between(Math.random, ...VAPOUR.exhaustJet) + throttle * VAPOUR.exhaustThrottleJet;
+        spawn({
+          x: point.x, y: point.y, z: point.z,
+          vx: car.vx * VAPOUR.exhaustCarry - Math.sin(car.yaw) * back + between(Math.random, -VAPOUR.exhaustJitter, VAPOUR.exhaustJitter),
+          vy: between(Math.random, ...VAPOUR.exhaustLift),
+          vz: car.vz * VAPOUR.exhaustCarry - Math.cos(car.yaw) * back + between(Math.random, -VAPOUR.exhaustJitter, VAPOUR.exhaustJitter),
+          life: between(Math.random, ...VAPOUR.exhaustLife),
+          startSize: between(Math.random, ...VAPOUR.exhaustStartSize), endSize: between(Math.random, ...VAPOUR.exhaustEndSize),
+          colour: VAPOUR.exhaustColour, alpha: exhaust.alpha, tile: VAPOUR_TILE.exhaust,
+        });
+      }
+    },
   };
 }

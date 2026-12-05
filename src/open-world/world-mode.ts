@@ -10,6 +10,7 @@ import { STOREFRONT } from '../../sim/world/storefront.ts';
 import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
 import { MIX } from '../audio/audio.ts';
 import { POLICE_RADIOS, type ShotSound } from '../audio/sounds.ts';
+import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import { createNameTags, type NameTagView } from '../hud/name-tags.ts';
 import { createWorldHud, type GarageChoice, type MapDot } from '../hud/world-hud.ts';
 import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime.ts';
@@ -68,7 +69,7 @@ export interface WorldMode {
   trafficHit(car: CarState, impact: number): void;
   confine(position: THREE.Vector3): number;
   pose(root: THREE.Object3D, alpha: number): void;
-  frame(car: CarState, x: number, z: number, yaw: number, dt: number, seconds: number, camera: THREE.Camera, input: CarInput): void;
+  frame(car: CarState, x: number, z: number, yaw: number, dt: number, seconds: number, camera: THREE.Camera, input: CarInput, exhaust?: OfferExhaust): void;
   setPaint(id: string): void;
   setActive(active: boolean): void;
   dispose(): void;
@@ -385,7 +386,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       root.position.y = previousY + (air.y - previousY) * alpha;
       root.rotation.x = air.pitch;
     },
-    frame(car, x, z, yaw, dt, seconds, camera, input) {
+    frame(car, x, z, yaw, dt, seconds, camera, input, exhaust) {
       if (garage && stepGarageExit(garageExit, input.throttle, input.brake, exitAsked, garageCooldown)) exitGarage();
       exitAsked = false;
       routeIn -= dt;
@@ -407,7 +408,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         const cz = lerp(cop.prevZ, cop.z, renderAlpha);
         const cyaw = cop.prevYaw + wrapAngle(cop.yaw - cop.prevYaw) * renderAlpha;
         if (cop.mode !== 'wrecked') dots.push({ x: cx, z: cz, kind: 'cop', flash: cop.mode === 'chase' });
-        copCars.push({ x: cx, y: 0, z: cz, yaw: cyaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked' });
+        copCars.push({ x: cx, y: 0, z: cz, yaw: cyaw, pitch: 0, paint: null, strobe: cop.mode === 'chase', dim: cop.mode === 'wrecked', exhaust: { key: cop, speed: cop.speed } });
       }
       const now = performance.now();
       friendCars.length = 0;
@@ -418,18 +419,18 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
           if (friendCars.length >= WORLD_MODE.friendCapacity) break;
           const state = link.stateOf(remote, now, STATE_ANGLES, STATE_DISCRETE);
           if (!state) continue;
-          const [rx, rz, ry = 0, ryaw = 0, , , rawFlags = 0, wanted = 0, rpitch = 0] = state;
+          const [rx, rz, ry = 0, ryaw = 0, remoteSpeed = 0, , rawFlags = 0, wanted = 0, rpitch = 0] = state;
           if (rx === undefined || rz === undefined) continue;
           if (rx < world.map.bounds.minX || rx > world.map.bounds.maxX || rz < world.map.bounds.minZ || rz > world.map.bounds.maxZ) continue;
           const remotePaint = typeof remote.profile['paint'] === 'string' ? paintById(remote.profile['paint']).colour : CAR_PAINTS[0]?.colour ?? 0xffffff;
           const { braking, boosting } = decodeFleetFlags(rawFlags);
-          friendCars.push({ x: rx, y: ry, z: rz, yaw: ryaw, pitch: rpitch, paint: remotePaint, strobe: false, dim: false, braking, boosting });
+          friendCars.push({ x: rx, y: ry, z: rz, yaw: ryaw, pitch: rpitch, paint: remotePaint, strobe: false, dim: false, braking, boosting, exhaust: { key: remote.id, speed: remoteSpeed } });
           dots.push({ x: rx, z: rz, kind: 'friend', flash: wanted > 0 });
           tagViews.push({ id: remote.id, name: remote.name, x: rx, y: ry, z: rz, wanted: wanted > 0 });
         }
       }
-      cops?.update(copCars, seconds, camera);
-      friends?.update(friendCars, seconds, camera);
+      cops?.update(copCars, seconds, camera, exhaust);
+      friends?.update(friendCars, seconds, camera, exhaust);
       nameTags.update(tagViews, camera, dt);
       roadLabelIn -= dt;
       if (roadLabelIn <= 0) {
