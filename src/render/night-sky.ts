@@ -129,16 +129,31 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   probe.scale.setScalar(100);
   skyOnly.add(probe);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(skyOnly, NIGHT.environmentSigma, 1, 400).texture;
+  let activeEnv: THREE.Texture | null = pmrem.fromScene(skyOnly, NIGHT.environmentSigma, 1, 400).texture;
+  let disposed = false;
+  let pmremDisposed = false;
+  scene.environment = activeEnv;
   scene.environmentIntensity = NIGHT.environmentIntensity;
   new HDRLoader().load(NIGHT.environmentUrl, (photo) => {
+    if (disposed) {
+      photo.dispose();
+      if (!pmremDisposed) {
+        pmremDisposed = true;
+        pmrem.dispose();
+      }
+      return;
+    }
     photo.mapping = THREE.EquirectangularReflectionMapping;
-    const previous = scene.environment;
-    scene.environment = pmrem.fromEquirectangular(photo).texture;
+    const previous = activeEnv;
+    activeEnv = pmrem.fromEquirectangular(photo).texture;
+    scene.environment = activeEnv;
     scene.environmentIntensity = NIGHT.photoEnvironmentIntensity;
     previous?.dispose();
     photo.dispose();
-    pmrem.dispose();
+    if (!pmremDisposed) {
+      pmremDisposed = true;
+      pmrem.dispose();
+    }
   });
   scene.background = new THREE.Color(0x000000);
   const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
@@ -180,6 +195,20 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     setShadowMapSize: moon.setMapSize,
     setShelter() {
       return;
+    },
+    dispose() {
+      disposed = true;
+      scene.remove(dome, moon.light, moon.light.target, fill);
+      if (scene.environment === activeEnv) scene.environment = null;
+      activeEnv?.dispose();
+      activeEnv = null;
+      if (!pmremDisposed) {
+        pmremDisposed = true;
+        pmrem.dispose();
+      }
+      moon.light.shadow.map?.dispose();
+      geometry.dispose();
+      material.dispose();
     },
   };
 }

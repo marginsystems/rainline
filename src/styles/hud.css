@@ -405,6 +405,8 @@ html, body {
   margin: 0 0 4px 6px;
 }
 
+.paints[hidden] { display: none; }
+
 .paint-swatch {
   width: 28px;
   height: 20px;
@@ -535,6 +537,7 @@ html, body {
 .hud[data-meme] .toast[data-tone='best'] { color: #ff5fa2; }
 .hud[data-meme] .toast[data-tone='bad'] { color: #ff8a3d; }
 .hud[data-meme] .score .total { color: #ffd23f; }
+.hud[data-meme] .radio { display: none; }
 
 .touch {
   display: none;

@@ -73,7 +73,8 @@ export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRende
   probe.scale.setScalar(100);
   skyOnly.add(probe);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(skyOnly, OVERCAST.environmentSigma, 1, 400).texture;
+  const envTexture = pmrem.fromScene(skyOnly, OVERCAST.environmentSigma, 1, 400).texture;
+  scene.environment = envTexture;
   scene.environmentIntensity = OVERCAST.environmentIntensity;
   pmrem.dispose();
   scene.background = new THREE.Color(0x000000);
@@ -105,6 +106,14 @@ export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRende
       fog.color.copy(shelteredFog).lerp(openFog, open);
       fog.density = OVERCAST.shelteredFogDensity + (OVERCAST.fogDensity - OVERCAST.shelteredFogDensity) * open;
       sky.exposure = OVERCAST.shelteredExposure + (OVERCAST.exposure - OVERCAST.shelteredExposure) * open;
+    },
+    dispose(): void {
+      scene.remove(dome, sun.light, sun.light.target, fill);
+      if (scene.environment === envTexture) scene.environment = null;
+      envTexture.dispose();
+      sun.light.shadow.map?.dispose();
+      geometry.dispose();
+      material.dispose();
     },
   };
   return sky;

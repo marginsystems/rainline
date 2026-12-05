@@ -7,6 +7,7 @@ export interface Sky {
   update(camera: THREE.Camera, seconds: number): void;
   setShadowMapSize(size: number): void;
   setShelter(amount: number): void;
+  dispose(): void;
 }
 
 export interface ShadowLightOptions {

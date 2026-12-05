@@ -45,7 +45,13 @@ test('hitting a wall loses the run', () => {
   assert.equal(score.current, 0);
 });
 
-test('sliding on the grass does not score', () => {
-  const score = createDriftScore();
-  assert.deepEqual(run(score, { ...SLIDE, onRoad: false }, 2), []);
+test('off-road slides score while grounded, and airborne slides do not score', () => {
+  const offRoad = createDriftScore();
+  const events = run(offRoad, { ...SLIDE, onRoad: false, grounded: true }, 2);
+  assert.deepEqual(events[0], { kind: 'start' });
+  assert.ok(offRoad.current > 0);
+
+  const airborne = createDriftScore();
+  assert.deepEqual(run(airborne, { ...SLIDE, onRoad: false, grounded: false }, 2), []);
+  assert.equal(airborne.current, 0);
 });

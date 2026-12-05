@@ -42,6 +42,7 @@ export interface TownActivity {
   step(seconds: number, dt: number, player: CarState): void;
   draw(x: number, z: number, detail: number, seconds: number, camera: THREE.Camera): void;
   bump(car: CarState, fromX: number, fromZ: number, bottom: number): { pedestrian: boolean; impact: number };
+  dispose(): void;
 }
 
 export function buildTownActivity(world: World, crossings: readonly Crossing[], hideFromAo: (object: THREE.Object3D) => void): TownActivity {
@@ -50,8 +51,13 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
   const cars = createTownTraffic(world);
   const vehicleViews: FleetCar[] = [];
   let fleet: FleetView | null = null;
+  let disposed = false;
   if (cars.length > 0) {
     void loadFleetView(LIFE.bodyModel, cars.length, { lightbar: false }).then((view) => {
+      if (disposed) {
+        view.dispose();
+        return;
+      }
       fleet = view;
       group.add(view.group);
       for (const overlay of [...view.glass, ...view.overlays]) hideFromAo(overlay);
@@ -193,6 +199,9 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
       }
       if (fleet) for (const vehicle of cars) impact = Math.max(impact, bumpTownTraffic(car, vehicle, bottom));
       return { pedestrian, impact };
+    },
+    dispose() {
+      disposed = true;
     },
   };
 }

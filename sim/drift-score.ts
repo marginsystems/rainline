@@ -12,6 +12,7 @@ export interface DriftSample {
   readonly slip: number;
   readonly speed: number;
   readonly onRoad: boolean;
+  readonly grounded?: boolean;
   readonly impact: number;
 }
 
@@ -47,7 +48,7 @@ export function stepDriftScore(score: DriftScore, sample: DriftSample, dt: numbe
     endRun(score);
     return { kind: 'fail', lost };
   }
-  const sliding = Math.abs(sample.slip) > DRIFT_SCORE.minSlip && sample.speed > DRIFT_SCORE.minSpeed && sample.onRoad;
+  const sliding = Math.abs(sample.slip) > DRIFT_SCORE.minSlip && sample.speed > DRIFT_SCORE.minSpeed && sample.grounded !== false;
   if (sliding) {
     const started = !score.active;
     score.active = true;

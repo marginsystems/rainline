@@ -95,4 +95,8 @@ export class VehicleProbe {
     }
     return this.ready ? this.target.texture : null;
   }
+
+  dispose(): void {
+    this.target.dispose();
+  }
 }

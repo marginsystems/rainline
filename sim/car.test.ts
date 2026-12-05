@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAR, carWallReach, createCar, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
+import { CAR, carWallReach, createCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
 import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
@@ -279,4 +279,29 @@ test('nitrous enforces exhaust cooldown without stutter when shift is held or sp
   assert.ok(spammed.boostCooldown > 0.5, `expected release cooldown, got ${spammed.boostCooldown}`);
   driveOn(spammed, { ...IDLE_INPUT, throttle: 1, boost: true }, 0.3);
   assert.equal(spammed.boosting, false);
+});
+
+test('grounded off-road drifts charge nitro boost while ungrounded or water slides do not', () => {
+  const car = createCar(track);
+  car.drifting = true;
+  car.boost = 0.2;
+  car.boostCooldown = 0.5;
+  car.vx = 18;
+  car.vz = 18;
+  car.yaw = 0;
+  const drive = { boosting: false, steerCurve: 0, traction: 0.4, draft: 0 };
+
+  finishCarStep(car, IDLE_INPUT, true, drive, DT, true);
+  assert.equal(car.onRoad, false);
+  assert.ok(car.boost > 0.2, `expected grounded off-road drift to earn boost, got ${car.boost}`);
+
+  const inWater = createCar(track);
+  inWater.drifting = true;
+  inWater.boost = 0.2;
+  inWater.boostCooldown = 0.5;
+  inWater.vx = 18;
+  inWater.vz = 18;
+  inWater.yaw = 0;
+  finishCarStep(inWater, IDLE_INPUT, true, drive, DT, false);
+  assert.equal(inWater.boost, 0.2);
 });

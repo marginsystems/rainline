@@ -87,6 +87,11 @@ void main(){
     this.object.frustumCulled = false;
   }
 
+  clear(): void {
+    this.alive = 0;
+    this.geometry.instanceCount = 0;
+  }
+
   spawn(p: ParticleSpawn): void {
     if (this.alive >= this.options.capacity) return;
     const s = this.state;

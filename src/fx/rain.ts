@@ -19,6 +19,7 @@ export const RAIN = {
 export interface Rain {
   readonly object: THREE.LineSegments;
   update(camera: THREE.Camera, seconds: number, strength: number): void;
+  dispose(): void;
 }
 
 export function createRain(colour: readonly [number, number, number], density = 1): Rain {
@@ -101,6 +102,10 @@ void main(){ gl_FragColor = vec4(uColour, vAlpha * uOpacity); }`,
       uniforms.uCamera.value.copy(current);
       uniforms.uOpacity.value = RAIN.opacity * strength;
       object.visible = strength > RAIN.visibleThreshold;
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
     },
   };
 }

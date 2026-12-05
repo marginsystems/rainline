@@ -65,6 +65,7 @@ export interface WorldMode {
   pose(root: THREE.Object3D, alpha: number): void;
   frame(car: CarState, x: number, z: number, yaw: number, dt: number, seconds: number, camera: THREE.Camera, input: CarInput): void;
   setPaint(id: string): void;
+  dispose(): void;
 }
 
 const STATE_ANGLES: ReadonlySet<number> = new Set(WORLD_MODE.stateAngles);
@@ -104,6 +105,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let cops: FleetView | null = null;
   let friends: FleetView | null = null;
   let link: RealtimeLink | null = null;
+  let disposed = false;
   let online = '';
   let exitAsked = false;
   let previousY = 0;
@@ -124,18 +126,26 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   };
 
   void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity, { lightbar: true }).then((view) => {
+    if (disposed) {
+      view.dispose();
+      return;
+    }
     cops = view;
     scene.add(view.group);
     for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
   }).catch((error: unknown) => console.error(error));
   void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity, { lightbar: false }).then((view) => {
+    if (disposed) {
+      view.dispose();
+      return;
+    }
     friends = view;
     scene.add(view.group);
     for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
   }).catch((error: unknown) => console.error(error));
 
   void findSession(window).then((session) => {
-    if (!session) return;
+    if (!session || disposed) return;
     link = connectRealtime(window, WORLD_MODE.netWorld, { paint: currentPaint }, session);
     const describe = (): void => {
       if (!link) return;
@@ -406,6 +416,23 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     setPaint(id) {
       currentPaint = id;
       link?.setProfile({ paint: id });
+    },
+    dispose() {
+      disposed = true;
+      link?.close();
+      link = null;
+      if (cops) {
+        scene.remove(cops.group);
+        cops.dispose();
+      }
+      if (friends) {
+        scene.remove(friends.group);
+        friends.dispose();
+      }
+      cops = null;
+      friends = null;
+      hud.element.remove();
+      delete hudRoot.dataset['world'];
     },
   };
   hud.onDriveOut(() => {

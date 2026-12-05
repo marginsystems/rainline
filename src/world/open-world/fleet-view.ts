@@ -103,6 +103,7 @@ export interface FleetView {
   readonly overlays: readonly THREE.Object3D[];
   readonly glass: readonly THREE.Object3D[];
   update(cars: readonly FleetCar[], seconds: number, camera: THREE.Camera): void;
+  dispose(): void;
 }
 
 interface Part {
@@ -343,6 +344,17 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
       shadows.count = shown;
       shadows.instanceMatrix.needsUpdate = true;
       previousShown = shown;
+    },
+    dispose() {
+      group.traverse((child) => {
+        if (!(child instanceof THREE.InstancedMesh)) return;
+        child.dispose();
+        child.geometry.dispose();
+        for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+          for (const texture of Object.values(material).filter((value): value is THREE.Texture => value instanceof THREE.Texture)) texture.dispose();
+          material.dispose();
+        }
+      });
     },
   };
 }

@@ -52,9 +52,18 @@ export interface HudView {
   readonly drafting?: boolean;
 }
 
+export interface HudVenueUpdate {
+  readonly current: string;
+  readonly tagline: string;
+  readonly kicks?: boolean;
+  readonly paints?: readonly PaintOption[];
+  readonly currentPaint?: string;
+}
+
 export interface Hud {
   setMode(mode: GameMode): void;
   setReady(): void;
+  setVenue(venue: HudVenueUpdate): void;
   onStart(handler: () => void): void;
   onHover(handler: () => void): void;
   onTrack(handler: (id: string) => void): void;
@@ -173,23 +182,33 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const startLabel = createSwapText('start-label', 'Loading');
   start.append(startLabel.element);
   const keys = make('ul', 'keys');
-  for (const [key, action] of [...KEYS, ...(tracks.kicks ? BUMP_KEYS : LOOK_BACK_KEYS)]) {
-    const item = document.createElement('li');
-    item.append(make('b', '', key), action);
-    keys.append(item);
-  }
+  const fillKeys = (kicks: boolean): void => {
+    keys.replaceChildren(...[...KEYS, ...(kicks ? BUMP_KEYS : LOOK_BACK_KEYS)].map(([key, action]) => {
+      const item = document.createElement('li');
+      item.append(make('b', '', key), action);
+      return item;
+    }));
+  };
+  fillKeys(Boolean(tracks.kicks));
   const picker = createTrackPicker(tracks.options, tracks.current);
   const paintHandlers: ((id: string) => void)[] = [];
   const paintRow = make('div', 'paints');
   const paintButtons: { id: string; button: HTMLButtonElement }[] = [];
-  if (tracks.paints && tracks.paints.length > 0) {
-    for (const paint of tracks.paints) {
+  const fillPaints = (paints: readonly PaintOption[] | undefined, currentPaint: string | undefined): void => {
+    paintButtons.length = 0;
+    paintRow.replaceChildren();
+    if (!paints || paints.length === 0) {
+      paintRow.hidden = true;
+      return;
+    }
+    paintRow.hidden = false;
+    for (const paint of paints) {
       const button = make('button', 'paint-swatch');
       button.type = 'button';
       button.title = paint.name;
       button.setAttribute('aria-label', paint.name);
       button.style.setProperty('--swatch', paint.swatch);
-      button.classList.toggle('active', paint.id === tracks.currentPaint);
+      button.classList.toggle('active', paint.id === currentPaint);
       button.addEventListener('click', () => {
         button.blur();
         for (const entry of paintButtons) entry.button.classList.toggle('active', entry.id === paint.id);
@@ -198,11 +217,10 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       paintButtons.push({ id: paint.id, button });
       paintRow.append(button);
     }
-  }
-  const lobbyItems: HTMLElement[] = [make('h1', 'title', 'RAINLINE'), make('p', 'tagline', tracks.tagline), picker.element];
-  if (paintButtons.length > 0) lobbyItems.push(paintRow);
-  lobbyItems.push(start, keys);
-  lobby.append(...lobbyItems);
+  };
+  fillPaints(tracks.paints, tracks.currentPaint);
+  const tagline = createSwapText('tagline', tracks.tagline);
+  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, picker.element, paintRow, start, keys);
   const curtain = make('div', 'curtain');
 
   const lap = make('div', 'panel lap');
@@ -217,7 +235,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
 
   const score = make('div', 'panel score');
   const total = make('div', 'total', '0');
-  const bestLabel = tracks.kicks ? 'Bumps' : 'Best drift';
+  let bestLabel = tracks.kicks ? 'Bumps' : 'Best drift';
   const bestDrift = createSwapText('best', `${bestLabel} 0`);
   if (tracks.kicks) root.dataset['meme'] = 'on';
   const scoreHead = make('div', 'label panel-head panel-head-right');
@@ -256,15 +274,14 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const tune = createTuneControl(storage, () => quality.close());
   quality.panel.append(traffic.element, tune.element);
   audio.element.append(quality.element);
-  const radio = tracks.kicks ? null : createRadioControl();
+  const radio = createRadioControl();
   const perf = make('div', 'perf');
   const perfFps = make('span', 'fps', '-- fps');
   const perfQuality = createSwapText('quality', '');
   const perfSize = make('span', 'size', '');
   perf.append(perfFps, perfQuality.element, perfSize);
 
-  const hudItems: HTMLElement[] = [shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, audio.element, perf, curtain];
-  if (radio) hudItems.splice(9, 0, radio.element);
+  const hudItems: HTMLElement[] = [shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, radio.element, audio.element, perf, curtain];
   root.append(...hudItems);
 
   const totalSpring: SpringState = { x: 0, v: 0 };
@@ -287,6 +304,16 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     setReady() {
       start.disabled = false;
       startLabel.set('Enter');
+    },
+    setVenue(venue) {
+      picker.setCurrent(venue.current);
+      tagline.set(venue.tagline);
+      fillPaints(venue.paints, venue.currentPaint);
+      fillKeys(Boolean(venue.kicks));
+      bestLabel = venue.kicks ? 'Bumps' : 'Best drift';
+      bestDrift.set(`${bestLabel} 0`);
+      if (venue.kicks) root.dataset['meme'] = 'on';
+      else delete root.dataset['meme'];
     },
     onStart(handler) {
       start.addEventListener('click', () => {

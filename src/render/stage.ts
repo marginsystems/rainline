@@ -57,6 +57,7 @@ export interface Stage {
   readonly camera: THREE.PerspectiveCamera;
   readonly reflection: PlanarReflection;
   hideFromAo(object: THREE.Object3D): void;
+  clearAoHidden(): void;
   setLens(blur: number, aberration: number): void;
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
@@ -147,6 +148,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     camera,
     reflection,
     hideFromAo(object) { ao.hidden.push(object); },
+    clearAoHidden() { ao.hidden.length = 0; },
     setLens(blur, aberration) {
       setLensUniform(LENS_BLUR, blur);
       setLensUniform(LENS_ABERRATION, aberration);

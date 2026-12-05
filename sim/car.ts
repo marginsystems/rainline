@@ -426,7 +426,7 @@ export function followTrack(car: CarState, track: Track, hint: number | null): v
   car.progress = location.progress;
 }
 
-export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, drive: CarDrive, dt: number): void {
+export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, drive: CarDrive, dt: number, grounded = true): void {
   const { boosting, steerCurve, traction, draft } = drive;
 
   car.speed = Math.hypot(car.vx, car.vz);
@@ -450,7 +450,7 @@ export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, 
       car.boostRechargeTime = 0;
       car.boostCooldown = car.boost <= CAR.nearZero ? CAR.boostEmptyCooldown : CAR.boostReleaseCooldown;
     }
-    const earning = car.drifting && car.onRoad && car.speed > CAR.driftMinSpeed ? CAR.boostDriftGain * clamp(Math.abs(car.slip) / 0.6, 0, 1) : 0;
+    const earning = car.drifting && grounded && car.speed > CAR.driftMinSpeed ? CAR.boostDriftGain * clamp(Math.abs(car.slip) / 0.6, 0, 1) : 0;
     const draftGain = draft * DRAFT.boostGainPerSecond;
     if (car.boostCooldown > 0) {
       const trim = earning > 0 || draftGain > 0 ? 1 + CAR.boostDriftCooldownTrim : 1;
