@@ -107,7 +107,8 @@
   width: 196px;
 }
 
-.minimap .map { width: 196px; height: 196px; border-radius: 50%; display: block; }
+.minimap .map { width: 196px; height: 196px; border-radius: 50%; display: block; visibility: hidden; transition: visibility 0s var(--spring-smooth-ms); }
+.hud[data-mode='racing'] .minimap .map, .hud[data-mode='countdown'] .minimap .map { visibility: visible; transition-delay: 0s; }
 .minimap .where { font-size: 13px; font-weight: 800; font-style: italic; letter-spacing: 0.04em; }
 .gps-row {
   display: inline-flex;
