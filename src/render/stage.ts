@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
@@ -51,6 +52,62 @@ class SceneAoPass extends GTAOPass {
   }
 }
 
+class MultisampledScenePass extends Pass {
+  readonly target: THREE.WebGLRenderTarget;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.Camera;
+  private readonly source: THREE.IUniform<THREE.Texture | null> = { value: null };
+  private readonly copyMaterial: THREE.ShaderMaterial;
+  private readonly copy: FullScreenQuad;
+
+  constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.needsSwap = false;
+    this.target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.copyMaterial = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: this.source, opacity: { value: 1 } },
+      vertexShader: CopyShader.vertexShader,
+      fragmentShader: CopyShader.fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.copy = new FullScreenQuad(this.copyMaterial);
+  }
+
+  setSamples(samples: number): void {
+    if (this.target.samples === samples) return;
+    this.target.samples = samples;
+    this.target.dispose();
+  }
+
+  override setSize(width: number, height: number): void {
+    this.target.setSize(width, height);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    const direct = this.target.samples === 0;
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(direct ? readBuffer : this.target);
+    renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
+    renderer.render(this.scene, this.camera);
+    if (!direct) {
+      this.source.value = this.target.texture;
+      renderer.setRenderTarget(readBuffer);
+      this.copy.render(renderer);
+    }
+    renderer.autoClear = autoClear;
+  }
+
+  override dispose(): void {
+    this.target.dispose();
+    this.copyMaterial.dispose();
+    this.copy.dispose();
+  }
+}
+
 export interface Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -84,8 +141,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   let tier = tierAt(START_LEVEL);
   const reflection = new PlanarReflection();
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: tier.msaaSamples }));
-  composer.addPass(new RenderPass(scene, camera));
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
+  const scenePass = new MultisampledScenePass(scene, camera, tier.msaaSamples);
+  composer.addPass(scenePass);
   const ao = new SceneAoPass(scene, camera, 2, 2);
   ao.blendIntensity = RENDER.aoIntensity;
   ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.6, scale: 1.25, samples: RENDER.aoSamples, screenSpaceRadius: false });
@@ -128,11 +186,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   function applyTier(next: QualityTier): void {
     tier = next;
-    for (const target of [composer.renderTarget1, composer.renderTarget2]) {
-      if (target.samples === next.msaaSamples) continue;
-      target.samples = next.msaaSamples;
-      target.dispose();
-    }
+    scenePass.setSamples(next.msaaSamples);
     ao.enabled = next.ambientOcclusion;
     bloom.enabled = next.bloom;
     reflection.strength.value = next.reflectionScale > 0 ? 1 : 0;
