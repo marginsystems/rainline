@@ -792,6 +792,7 @@ async function boot(): Promise<void> {
   }
 
   await stage.compile(stage.scene).catch((error: unknown) => console.error(error));
+  stage.primeNextFrame();
   requestAnimationFrame(frame);
 }
 

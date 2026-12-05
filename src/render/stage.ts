@@ -122,6 +122,7 @@ export interface Stage {
   setSaturation(saturation: number): void;
   applyTier(tier: QualityTier): void;
   compile(object: THREE.Object3D): Promise<void>;
+  primeNextFrame(): void;
   drawnSize(): { width: number; height: number };
   render(deltaSeconds: number): void;
 }
@@ -164,6 +165,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let viewHeight = 1;
   let gradeSeconds = 0;
   let dropSeconds = 0;
+  let primeNext = false;
+  const unculled: THREE.Object3D[] = [];
 
   const setLensUniform = (name: string, value: number): void => {
     const uniform = lens.uniforms[name];
@@ -226,6 +229,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       renderer.setRenderTarget(previous);
       await compiled;
     },
+    primeNextFrame() { primeNext = true; },
     drawnSize() {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
@@ -235,9 +239,19 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_TIME, gradeSeconds);
       dropSeconds += deltaSeconds;
       setLensUniform(LENS_DROP_SECONDS, dropSeconds);
+      if (primeNext) {
+        primeNext = false;
+        scene.traverse((object) => {
+          if (!object.frustumCulled) return;
+          object.frustumCulled = false;
+          unculled.push(object);
+        });
+      }
       renderer.shadowMap.needsUpdate = true;
       if (tier.reflectionScale > 0) reflection.update(renderer, scene, camera);
       composer.render(deltaSeconds);
+      for (const object of unculled) object.frustumCulled = true;
+      unculled.length = 0;
     },
   };
 }
