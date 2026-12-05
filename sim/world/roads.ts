@@ -206,7 +206,7 @@ export function nearestRoad(index: RoadIndex, x: number, z: number, reach: numbe
   return { road: best.road, index: best.index, distance: Math.sqrt(best.d2), lateral: (x - sample.x) * sample.nx + (z - sample.z) * sample.nz };
 }
 
-export function onAnyRoad(index: RoadIndex, x: number, z: number): Road | null {
+export function onAnyRoad(index: RoadIndex, x: number, z: number, margin = 0): Road | null {
   const cx = Math.floor(x / ROADS.cellMetres), cz = Math.floor(z / ROADS.cellMetres);
   for (let dx = -1; dx <= 1; dx++) {
     for (let dz = -1; dz <= 1; dz++) {
@@ -216,7 +216,7 @@ export function onAnyRoad(index: RoadIndex, x: number, z: number): Road | null {
         const road = index.roads[r];
         const sample = road?.samples[i];
         if (!road || !sample) continue;
-        const reach = road.halfWidth + ROADS.kerbWidth;
+        const reach = road.halfWidth + ROADS.kerbWidth + margin;
         if ((sample.x - x) ** 2 + (sample.z - z) ** 2 <= reach * reach) return road;
       }
     }

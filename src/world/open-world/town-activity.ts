@@ -163,7 +163,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
           if (person) stepPedestrian(person, state, dt);
         }
       }
-      stepTownTraffic(cars, crossings, signals, dt, player);
+      stepTownTraffic(cars, crossings, signals, dt, player, world);
     },
     draw(x, z, detail, seconds, camera) {
       const limit = detail >= 70 ? LIFE.pedestrianReach : LIFE.pedestrianLowReach;
@@ -203,7 +203,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
           pedestrian = true;
         }
       }
-      if (fleet) for (const vehicle of cars) impact = Math.max(impact, bumpTownTraffic(car, vehicle, bottom));
+      for (const vehicle of cars) impact = Math.max(impact, bumpTownTraffic(car, vehicle, bottom));
       return { pedestrian, impact };
     },
     dispose() {

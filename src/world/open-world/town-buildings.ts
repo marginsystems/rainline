@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STOREFRONT } from '../../../sim/world/storefront.ts';
 import { nearestRoad, roadSample } from '../../../sim/world/roads.ts';
 import type { Block, BlockKind, World } from '../../../sim/world/world.ts';
 import { seededRandom } from '../random.ts';
@@ -81,7 +82,7 @@ function facingRoad(world: World, x: number, z: number): number {
 
 function facade(
   out: Piece[], near: Piece[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
-  span: number, depth: number, face: 'front' | 'rear' | 'side', tone: number,
+  span: number, depth: number, face: 'front' | 'rear' | 'side', tone: number, entryWidth: number,
 ): void {
   const front = face === 'front';
   const sine = Math.sin(yaw), cosine = Math.cos(yaw);
@@ -96,7 +97,15 @@ function facade(
   const { kind } = block;
   const home = kind === 'house' ? coastalHome(tone) : null;
   add('wall', 0, appliedHeight - 0.12, 0.11, [span + 0.3, 0.32, 0.38], stone);
-  add('wall', 0, 0.32, 0.09, [span, 0.64, 0.24], fascia);
+  const band = (y: number, outset: number, thickness: number, depth: number, tint: number): void => {
+    if (entryWidth === 0 || y > STOREFRONT.height) {
+      add('wall', 0, y, outset, [span, thickness, depth], tint);
+      return;
+    }
+    const width = (span - entryWidth) / 2;
+    for (const side of [-1, 1]) add('wall', side * (entryWidth + width) / 2, y, outset, [width, thickness, depth], tint);
+  };
+  band(0.32, 0.09, 0.64, 0.24, fascia);
   if (kind === 'garage') {
     if (front) {
       const sides = span * 0.36;
@@ -158,9 +167,10 @@ function facade(
   for (let floor = 0; floor < floors; floor++) {
     const base = floor * floorHeight;
     const retail = floor === 0 && (kind === 'cafe' || (front && (kind === 'shop' || kind === 'tower')));
-    if (front) add('wall', 0, base + 0.36, BUILDINGS.recessDepth, [span, 0.17, 0.39], stone);
+    if (front) band(base + 0.36, BUILDINGS.recessDepth, 0.17, 0.39, stone);
     for (let column = 0; column < bays; column++) {
       const u = bayCentre(column);
+      if (entryWidth > 0 && floor < 2 && Math.abs(u) < (bay + entryWidth) / 2) continue;
       const w = bay * (retail ? 0.86 : profile?.podiumWidth ?? BUILDINGS.windowShare);
       const h = floorHeight * (retail ? 0.7 : profile?.podiumHeight ?? 0.51);
       const y = base + floorHeight * 0.5;
@@ -220,8 +230,19 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
     const height = high ? Math.min(BUILDINGS.podium, block.height) : block.height;
     const home = kind === 'house' ? coastalHome(tone) : null;
     const tint = home?.walls ?? palette(kind, tone);
-    const face = facingRoad(world, x, z);
-    shell.wall.push({ kind: 'wall', x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
+    const storefront = world.storefronts.get(block);
+    const face = storefront?.yaw ?? facingRoad(world, x, z);
+    if (storefront) {
+      for (const part of storefront.wall) {
+        const top = Math.min(part.maxY, height);
+        shell.wall.push({
+          kind: 'wall', x: (part.minX + part.maxX) / 2, y: (part.minY + top) / 2, z: (part.minZ + part.maxZ) / 2, yaw: 0,
+          size: [part.maxX - part.minX, top - part.minY, part.maxZ - part.minZ], tint,
+        });
+      }
+    } else {
+      shell.wall.push({ kind: 'wall', x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
+    }
     if (high && block.height > height) {
       const upper = stack(random, x, z, 0, block.height - height, w * 0.95, d * 0.95);
       plan.boxes.push(...upper.map((box) => ({ ...box, base: box.base + height })));
@@ -254,7 +275,7 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
       const yaw = face + quarter * Math.PI / 2;
       const side = Math.abs(Math.sin(yaw)) > 0.5;
       const facadeFace = quarter === 0 ? 'front' : quarter === 2 ? 'rear' : 'side';
-      facade(pieces, near, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone);
+      facade(pieces, near, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone, quarter === 0 ? storefront?.width ?? 0 : 0);
     }
     detail.push({ centreX: x, centreZ: z, radius: Math.hypot(w, d) / 2, pieces, near });
   }

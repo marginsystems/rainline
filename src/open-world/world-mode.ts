@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { IDLE_INPUT, type CarInput, type CarState } from '../../sim/car.ts';
 import { lerp, wrapAngle } from '../../sim/math.ts';
-import { createAir, placeCar, stepFreeCar, type Air } from '../../sim/world/drive.ts';
+import { collideCar, createAir, placeCar, stepFreeCar, type Air } from '../../sim/world/drive.ts';
 import type { CarTune } from '../../sim/tuning.ts';
 import { buildGraph, findRoute, spotNear, type Route } from '../../sim/world/gps.ts';
 import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, pullOverShare, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
 import { roadSample } from '../../sim/world/roads.ts';
+import { STOREFRONT } from '../../sim/world/storefront.ts';
 import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
 import { MIX } from '../audio/audio.ts';
 import { POLICE_RADIOS, type ShotSound } from '../audio/sounds.ts';
@@ -41,6 +42,8 @@ export const WORLD_MODE = {
   hitTrafficFrom: 4,
   pedestrianBumpSound: 0.25,
   pedestrianBumpShake: 0.075,
+  glassImpactSound: 0.4,
+  glassImpactShake: 0.12,
   witnessRange: 90,
 } as const;
 
@@ -60,7 +63,7 @@ export interface WorldMode {
   readonly pursuit: number;
   readonly overlays: readonly THREE.Object3D[];
   spawn(car: CarState): void;
-  step(car: CarState, input: CarInput, dt: number, tune: CarTune): boolean;
+  step(car: CarState, input: CarInput, dt: number, tune: CarTune, wetness: number): boolean;
   respawn(car: CarState): void;
   trafficHit(car: CarState, impact: number): void;
   confine(position: THREE.Vector3): number;
@@ -88,6 +91,9 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   const random = Math.random;
   const places: Destination[] = [
     ...world.garages.map((garage): Destination => ({ kind: 'garage', garage })),
+    ...Array.from(world.storefronts.values(), ({ id, label, x, z, nx, nz }): Destination => ({
+      kind: 'place', id, label, x: x + nx * STOREFRONT.approach, z: z + nz * STOREFRONT.approach,
+    })),
     ...world.ramps.slice(0, 1).map((ramp): Destination => ({ kind: 'place', id: ramp.id, label: 'Beach ramp', x: ramp.x, z: ramp.z - 40 })),
     { kind: 'place', id: 'pier', label: 'Malibu Pier', x: 700, z: 760 },
     { kind: 'place', id: 'canyon', label: 'Latigo Canyon', x: -900, z: -10 },
@@ -293,7 +299,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       pendingAir = 0;
       roadLabelIn = 0;
     },
-    step(car, input, dt, tune) {
+    step(car, input, dt, tune, wetness) {
       garageCooldown = Math.max(0, garageCooldown - dt);
       radioCooldown = Math.max(0, radioCooldown - dt);
       previousY = air.y;
@@ -301,11 +307,14 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         livePursuit = 0;
         car.vx = 0;
         car.vz = 0;
-        stepFreeCar(car, air, IDLE_INPUT, world, dt, tune);
+        stepFreeCar(car, air, IDLE_INPUT, world, dt, tune, wetness);
         return false;
       }
       const wasAirborne = air.airborne, fromX = car.x, fromZ = car.z;
-      stepFreeCar(car, air, input, world, dt, tune);
+      if (stepFreeCar(car, air, input, world, dt, tune, wetness)) {
+        hooks.play('impact-light', WORLD_MODE.glassImpactSound);
+        hooks.shake(WORLD_MODE.glassImpactShake);
+      }
       const contact = activity.bump(car, fromX, fromZ, air.y);
       if (contact.pedestrian) {
         hooks.play('impact', WORLD_MODE.pedestrianBumpSound);
@@ -324,7 +333,8 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         }
         pendingAir = 0;
       }
-      for (const event of stepPolice(police, world, car, dt, random)) handle(event);
+      for (const event of stepPolice(police, world, car, dt, random, air.y)) handle(event);
+      collideCar(car, world, air.y);
       let nearestChaser = Number.POSITIVE_INFINITY;
       for (const cop of police.cops) {
         if (cop.mode !== 'chase') continue;
@@ -363,7 +373,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       if (event) handle(event);
     },
     confine(position) {
-      const push = pushOutOfBlocks(world, position.x, position.z, WORLD_MODE.cameraRadius);
+      const push = pushOutOfBlocks(world, position.x, position.z, WORLD_MODE.cameraRadius, position.y);
       if (!push) return 0;
       position.x += push.x;
       position.z += push.z;

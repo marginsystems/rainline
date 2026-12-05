@@ -1,5 +1,9 @@
 import { clamp } from '../math.ts';
 import type { Track } from '../track.ts';
+import { hullReach, obbOverlap, type Footprint } from './vehicle-contact.ts';
+import { highwaySignSample, HIGHWAY_GUIDES, planTownLamps, TOWN_LAMPS, type LampRow, type TownLamp } from './town-fixtures.ts';
+import { TOWN, townBridge, townCrossings } from './town.ts';
+import { planStorefronts, type Storefront } from './storefront.ts';
 import { planPavement, potholeDepth, type Pavement } from './town-pavement.ts';
 import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type WorldMap } from './malibu.ts';
 import { buildRoad, indexRoads, nearestRoad, onAnyRoad, roadAsTrack, roadIndexAt, roadSample, type Road, type RoadHit, type RoadIndex } from './roads.ts';
@@ -42,11 +46,15 @@ export interface World {
   readonly loop: Road;
   readonly loopTrack: Track;
   readonly blocks: readonly Block[];
+  readonly storefronts: ReadonlyMap<Block, Storefront>;
   readonly garages: readonly Garage[];
   readonly ramps: readonly RampSpec[];
   readonly mounds: readonly MoundSpec[];
   readonly overpassSupports: readonly OverpassSupport[];
   readonly pavement: Pavement;
+  readonly lampRows: readonly LampRow[];
+  readonly lampPosts: readonly TownLamp[];
+  readonly lampCells: ReadonlyMap<number, readonly number[]>;
   readonly blockCells: ReadonlyMap<number, readonly number[]>;
   readonly beachLine: readonly number[];
   readonly beachFromX: number;
@@ -214,7 +222,7 @@ function pchZ(loop: Road, x: number): number {
 
 const blockCellKey = (cx: number, cz: number): number => (cx + 2048) * 4096 + (cz + 2048);
 
-function indexBlocks(blocks: readonly Block[]): Map<number, number[]> {
+function indexBlocks(blocks: readonly Pick<Block, 'minX' | 'maxX' | 'minZ' | 'maxZ'>[]): Map<number, number[]> {
   const cells = new Map<number, number[]>();
   blocks.forEach((block, i) => {
     for (let cx = Math.floor(block.minX / WORLD.cellMetres); cx <= Math.floor(block.maxX / WORLD.cellMetres); cx++) {
@@ -272,7 +280,13 @@ export function buildWorld(map: WorldMap): World {
   const beachFromX = map.bounds.minX;
   const beachLine: number[] = [];
   for (let x = beachFromX; x <= map.bounds.maxX; x += WORLD.beachStepMetres) beachLine.push(pchZ(loop, x) + loop.halfWidth + WORLD.sandBeyondRoad);
-  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), blockCells: indexBlocks(blocks), beachLine, beachFromX };
+  const bridge = townBridge({ roads });
+  const lampRows = map.id === MALIBU.id ? planTownLamps(roads, [
+    ...townCrossings({ roads }), ...(bridge ? [bridge] : []),
+    ...HIGHWAY_GUIDES.positions.map(([at, direction]) => ({ road: loop, s: highwaySignSample(loop, at, direction).s })),
+  ], TOWN.sidewalkWidth, index) : [];
+  const lampPosts = lampRows.flatMap((row) => row.lamps);
+  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
 }
 
 export function sandStartAt(world: World, x: number): number {
@@ -318,48 +332,83 @@ export interface Push {
 const ROAD_SEARCH_REACHES: readonly number[] = [40, 160, 600, 3000];
 const seenBlocks = new Set<number>();
 
-export function pushOutOfBlocks(world: World, x: number, z: number, radius: number, bottom: number = 0): Push | null {
+export function pushOutOfBlocks(world: World, x: number, z: number, radius: number, bottom = 0, height = 0, body?: Footprint): Push | null {
   let best: Push | null = null;
   const consider = (push: Push | null): void => {
     if (push && (!best || push.depth > best.depth)) best = push;
   };
+  const box = (bounds: Pick<Block, 'minX' | 'maxX' | 'minZ' | 'maxZ'>): Push | null => {
+    if (!body) return circleOutOfBox(bounds, x, z, radius);
+    return pushFromOverlap(obbOverlap(x, z, body.yaw, body.halfWidth, body.halfLength,
+      (bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2, 0, (bounds.maxX - bounds.minX) / 2, (bounds.maxZ - bounds.minZ) / 2));
+  };
+  const considerBlock = (i: number): void => {
+    const block = world.blocks[i];
+    if (!block || block.height <= bottom) return;
+    const storefront = world.storefronts.get(block);
+    if (!storefront) {
+      consider(box(block));
+      return;
+    }
+    const top = bottom + height;
+    for (const wall of storefront.wall) {
+      if (bottom < wall.maxY && top >= wall.minY) consider(box(wall));
+    }
+    if (!storefront.impact && bottom < storefront.pane.maxY && top >= storefront.pane.minY) {
+      consider(box(storefront.pane));
+    }
+  };
   const minCx = Math.floor((x - radius) / WORLD.cellMetres), maxCx = Math.floor((x + radius) / WORLD.cellMetres);
   const minCz = Math.floor((z - radius) / WORLD.cellMetres), maxCz = Math.floor((z + radius) / WORLD.cellMetres);
-  if (minCx === maxCx && minCz === maxCz) {
-    const list = world.blockCells.get(blockCellKey(minCx, minCz));
-    if (list) {
-      for (const i of list) {
-        const block = world.blocks[i];
-        if (block && block.height > bottom) consider(circleOutOfBox(block, x, z, radius));
-      }
-    }
-  } else {
-    seenBlocks.clear();
+  const visit = (cells: ReadonlyMap<number, readonly number[]>, use: (i: number) => void): void => {
+    const singleCell = minCx === maxCx && minCz === maxCz;
     for (let cx = minCx; cx <= maxCx; cx++) {
       for (let cz = minCz; cz <= maxCz; cz++) {
-        const list = world.blockCells.get(blockCellKey(cx, cz));
+        const list = cells.get(blockCellKey(cx, cz));
         if (!list) continue;
         for (const i of list) {
-          if (seenBlocks.has(i)) continue;
-          seenBlocks.add(i);
-          const block = world.blocks[i];
-          if (block && block.height > bottom) consider(circleOutOfBox(block, x, z, radius));
+          if (!singleCell) {
+            if (seenBlocks.has(i)) continue;
+            seenBlocks.add(i);
+          }
+          use(i);
         }
       }
     }
-    seenBlocks.clear();
-  }
+    if (!singleCell) seenBlocks.clear();
+  };
+  visit(world.blockCells, considerBlock);
+  if (bottom < TOWN_LAMPS.height) visit(world.lampCells, (i) => {
+    const post = world.lampPosts[i];
+    if (!post) return;
+    const half = (bottom < post.base + TOWN_LAMPS.baseHeight ? TOWN_LAMPS.baseWidth : TOWN_LAMPS.postWidth) / 2;
+    if (body) consider(pushFromOverlap(obbOverlap(x, z, body.yaw, body.halfWidth, body.halfLength, post.x, post.z, post.yaw, half, half)));
+    else consider(box(post));
+  });
   for (const mound of world.mounds) {
     const u = (x - mound.x) / mound.rx, v = (z - mound.z) / mound.rz;
-    if (mound.height * Math.sqrt(Math.max(0, 1 - u * u - v * v)) >= bottom) consider(circleOutOfMound(mound, x, z, radius));
+    if (mound.height * Math.sqrt(Math.max(0, 1 - u * u - v * v)) >= bottom) {
+      const distance = Math.hypot(x - mound.x, z - mound.z);
+      const reach = body && distance > 0 ? hullReach(body, (x - mound.x) / distance, (z - mound.z) / distance) : radius;
+      consider(circleOutOfMound(mound, x, z, reach));
+    }
   }
   if (bottom < MALIBU_OVERPASS.clearance) for (const support of world.overpassSupports) {
     const dx = x - support.x, dz = z - support.z, { sine, cosine } = support;
+    if (body) {
+      consider(pushFromOverlap(obbOverlap(x, z, body.yaw, body.halfWidth, body.halfLength, support.x, support.z, Math.atan2(sine, cosine), support.bounds.maxX, support.bounds.maxZ)));
+      continue;
+    }
     const hit = circleOutOfBox(support.bounds, dx * cosine - dz * sine, dx * sine + dz * cosine, radius);
     if (hit) consider({ x: hit.x * cosine + hit.z * sine, z: -hit.x * sine + hit.z * cosine, nx: hit.nx * cosine + hit.nz * sine, nz: -hit.nx * sine + hit.nz * cosine, depth: hit.depth });
   }
-  consider(circleInsideBounds(world.map.bounds, x, z, radius));
+  consider(circleInsideBounds(world.map.bounds, x, z, body ? hullReach(body, 1, 0) : radius, body ? hullReach(body, 0, 1) : radius));
   return best;
+}
+
+function pushFromOverlap(hit: ReturnType<typeof obbOverlap>): Push | null {
+  if (!hit) return null;
+  return { x: hit.nx * hit.overlap, z: hit.nz * hit.overlap, nx: hit.nx, nz: hit.nz, depth: hit.overlap };
 }
 
 export function circleOutOfBox(block: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number, radius: number): Push | null {
@@ -394,22 +443,22 @@ function circleOutOfMound(mound: MoundSpec, x: number, z: number, radius: number
   return { x: ex - x, z: ez - z, nx: gx / g, nz: gz / g, depth };
 }
 
-function circleInsideBounds(bounds: WorldMap['bounds'], x: number, z: number, radius: number): Push | null {
+function circleInsideBounds(bounds: WorldMap['bounds'], x: number, z: number, reachX: number, reachZ: number): Push | null {
   let best: Push | null = null;
-  if (x - radius < bounds.minX) {
-    const depth = bounds.minX - (x - radius);
+  if (x - reachX < bounds.minX) {
+    const depth = bounds.minX - (x - reachX);
     best = { x: depth, z: 0, nx: 1, nz: 0, depth };
   }
-  if (x + radius > bounds.maxX) {
-    const depth = x + radius - bounds.maxX;
+  if (x + reachX > bounds.maxX) {
+    const depth = x + reachX - bounds.maxX;
     if (!best || depth > best.depth) best = { x: -depth, z: 0, nx: -1, nz: 0, depth };
   }
-  if (z - radius < bounds.minZ) {
-    const depth = bounds.minZ - (z - radius);
+  if (z - reachZ < bounds.minZ) {
+    const depth = bounds.minZ - (z - reachZ);
     if (!best || depth > best.depth) best = { x: 0, z: depth, nx: 0, nz: 1, depth };
   }
-  if (z + radius > bounds.maxZ) {
-    const depth = z + radius - bounds.maxZ;
+  if (z + reachZ > bounds.maxZ) {
+    const depth = z + reachZ - bounds.maxZ;
     if (!best || depth > best.depth) best = { x: 0, z: -depth, nx: 0, nz: -1, depth };
   }
   return best;

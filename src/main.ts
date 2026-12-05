@@ -432,7 +432,7 @@ async function boot(): Promise<void> {
     const rawDraft = traffic && !active.rider && !active.roam ? measureDraft(traffic.vehicles, car.distance, car.lateral, car.forwardSpeed) : 0;
     draftLevel = damp(draftLevel, rawDraft, rawDraft > draftLevel ? DRAFT.riseRate : DRAFT.decayRate, STEP);
     if (active.roam) {
-      if (active.roam.step(car, input, STEP, carTuneFor(hud.tune))) previous = { x: car.x, z: car.z, yaw: car.yaw };
+      if (active.roam.step(car, input, STEP, carTuneFor(hud.tune), rainStrength)) previous = { x: car.x, z: car.z, yaw: car.yaw };
     } else stepCar(car, input, active.track, STEP, { draft: draftLevel, tune: carTuneFor(hud.tune) });
     simulateTraffic();
 

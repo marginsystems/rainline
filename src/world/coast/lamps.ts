@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fixtureOutput, type LampProfile } from '../../../sim/world/town-fixtures.ts';
+import { fixtureOutput, TOWN_LAMPS, type LampProfile } from '../../../sim/world/town-fixtures.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { lightConeGeometry, lightConeMaterial } from '../light-cone.ts';
@@ -7,8 +7,8 @@ import { radialGlowTexture } from '../textures.ts';
 import { beside, boxes, type BoxPlacement } from './ribbon.ts';
 
 export const STREET_LAMP = {
-  height: 9.5,
-  postMetres: 0.18,
+  height: TOWN_LAMPS.height,
+  postMetres: TOWN_LAMPS.postWidth,
   armMetres: 3.6,
   headSize: [1.2, 0.12, 0.36],
   colour: [3.4, 2.1, 0.8],
@@ -51,7 +51,7 @@ export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profi
     posts.push(beside(sample, spot.lateral + (inward * STREET_LAMP.armMetres) / 2, STREET_LAMP.height, [STREET_LAMP.armMetres + STREET_LAMP.postMetres, 0.12, STREET_LAMP.postMetres]));
     if (profiles) {
       const base = spot.base;
-      repairDoors.push(beside(sample, spot.lateral, base + 0.125, [0.38, 0.25, 0.38]));
+      repairDoors.push(beside(sample, spot.lateral, base + TOWN_LAMPS.baseHeight / 2, [TOWN_LAMPS.baseWidth, TOWN_LAMPS.baseHeight, TOWN_LAMPS.baseWidth]));
       repairDoors.push(beside(sample, spot.lateral + inward * 0.105, base + 0.65, [0.063, 0.31, 0.135]));
     }
     heads.push(beside(sample, headAt, STREET_LAMP.height - 0.12, STREET_LAMP.headSize));

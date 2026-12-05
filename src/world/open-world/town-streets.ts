@@ -180,7 +180,7 @@ function signalFaces(point: Crossing, poles: BoxPlacement[], heads: BoxPlacement
 }
 
 export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossing | null, highway?: Road): {
-  group: THREE.Group; overlays: THREE.Object3D[]; lampExclusions: readonly Crossing[];
+  group: THREE.Group; overlays: THREE.Object3D[];
   update(seconds: number): void; shelter(x: number, z: number): number;
 } {
   const group = new THREE.Group();
@@ -271,7 +271,7 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
   }
   const shown: number[] = crossings.map(() => -1);
   return {
-    group, overlays, lampExclusions: [...(bridge ? [bridge] : []), ...(approach?.boards.map((board) => board.point) ?? [])],
+    group, overlays,
     update(seconds) {
       viaduct?.update(seconds);
       crossings.forEach((crossing, i) => {

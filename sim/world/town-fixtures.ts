@@ -1,3 +1,4 @@
+import { onAnyRoad, roadIndexAt, roadSample, type Road, type RoadIndex } from './roads.ts';
 import { faultyLamp, TOWN_WEATHER } from './town-weather.ts';
 
 export interface LampProfile {
@@ -5,6 +6,78 @@ export interface LampProfile {
   readonly brightness: number;
   readonly condition: 'steady' | 'flicker' | 'out';
   readonly delay: number;
+}
+
+export const TOWN_LAMPS = {
+  spacing: 62,
+  canyonSpacing: 140,
+  beyondRoad: 1.6,
+  setbackFromCurb: 0.6,
+  crossingClearance: 24,
+  endClearance: 4,
+  junctionClearance: 0.4,
+  baseWidth: 0.38,
+  baseHeight: 0.25,
+  postWidth: 0.18,
+  height: 9.5,
+} as const;
+
+export const HIGHWAY_GUIDES = { positions: [[1820, -1], [2120, 1], [4120, -1]], signBefore: 26 } as const;
+
+export const highwaySignSample = (road: Road, at: number, direction: number) =>
+  roadSample(road, roadIndexAt(road, at - direction * HIGHWAY_GUIDES.signBefore));
+
+export interface TownLamp {
+  readonly index: number;
+  readonly lateral: number;
+  readonly base: number;
+  readonly profile: LampProfile;
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface LampRow {
+  readonly road: Road;
+  readonly lamps: readonly TownLamp[];
+}
+
+export function lampClearsCrossings(roadLength: number, closed: boolean, s: number, crossings: readonly number[], clearance: number = TOWN_LAMPS.crossingClearance): boolean {
+  return crossings.every((at) => {
+    const difference = Math.abs(at - s);
+    return (closed ? Math.min(difference, roadLength - difference) : difference) >= clearance;
+  });
+}
+
+export function planTownLamps(roads: readonly Road[], crossings: readonly { road: Road; s: number }[], sidewalkWidth: number, index: RoadIndex): LampRow[] {
+  const rows: LampRow[] = [];
+  let serial = 0;
+  for (const road of roads) {
+    if (road.kind === 'pier') continue;
+    const spacing = road.kind === 'canyon' ? TOWN_LAMPS.canyonSpacing : TOWN_LAMPS.spacing;
+    const stops = crossings.filter((crossing) => crossing.road === road).map((crossing) => crossing.s);
+    const lamps: TownLamp[] = [];
+    let side = 1;
+    for (let s = spacing / 2; s < road.length - TOWN_LAMPS.endClearance; s += spacing) {
+      const id = serial++;
+      const lateral = side * (road.halfWidth + (road.kind === 'street' ? sidewalkWidth - TOWN_LAMPS.setbackFromCurb : TOWN_LAMPS.beyondRoad));
+      side = -side;
+      if (!lampClearsCrossings(road.length, road.closed, s, stops)) continue;
+      const sampleIndex = Math.round(s / road.spacing);
+      const sample = roadSample(road, sampleIndex);
+      const x = sample.x + sample.nx * lateral, z = sample.z + sample.nz * lateral;
+      if (onAnyRoad(index, x, z, TOWN_LAMPS.junctionClearance)) continue;
+      const yaw = Math.atan2(sample.tx, sample.tz);
+      const half = TOWN_LAMPS.baseWidth / 2 * (Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw)));
+      lamps.push({ index: sampleIndex, lateral, base: 0, profile: lampProfile(id), x, z, yaw, minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half });
+    }
+    if (lamps.length) rows.push({ road, lamps });
+  }
+  return rows;
 }
 
 export const TOWN_FIXTURES = {

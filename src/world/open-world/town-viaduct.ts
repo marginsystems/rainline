@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fixtureOutput, lampProfile, TOWN_FIXTURES } from '../../../sim/world/town-fixtures.ts';
+import { fixtureOutput, highwaySignSample, HIGHWAY_GUIDES, lampProfile, TOWN_FIXTURES } from '../../../sim/world/town-fixtures.ts';
 import { roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { crossingPoint, TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
@@ -21,11 +21,9 @@ export const VIADUCT = {
   stairWidth: 1.58,
   fenceEvery: 1.54,
   lampGain: 0.27,
-  highwayGuides: [[1820, -1], [2120, 1], [4120, -1]],
   railApproach: 63,
   postEvery: 3.85,
   edgeMarkerEvery: 15.4,
-  highwaySignBefore: 26,
 } as const;
 
 export interface HighwayBoard {
@@ -118,9 +116,9 @@ export function viaductParts(bridge: Crossing): ViaductParts {
 
 export function highwayApproaches(road: Road): { rails: BoxPlacement[]; markers: BoxPlacement[]; boards: HighwayBoard[] } {
   const rails: BoxPlacement[] = [], markers: BoxPlacement[] = [], boards: HighwayBoard[] = [];
-  for (const [index, [at, direction]] of VIADUCT.highwayGuides.entries()) {
+  for (const [index, [at, direction]] of HIGHWAY_GUIDES.positions.entries()) {
     const side = -direction;
-    const sign = roadSample(road, roadIndexAt(road, at - direction * VIADUCT.highwaySignBefore));
+    const sign = highwaySignSample(road, at, direction);
     const { x, z, tx, tz, nx, nz, s } = sign;
     boards.push({
       point: { road, x, z, tx, tz, nx, nz, s, offset: 0 }, side,

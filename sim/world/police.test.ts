@@ -135,7 +135,7 @@ test('the arrest bar fills when you are slow next to cops and faster with more c
   assert.equal(bustRate([first, second], car), 0);
 });
 
-test('a ramming cop only nudges the car instead of shoving it along', () => {
+test('a cruiser transfers its momentum and slows when it hits a parked coupe', () => {
   const police = createPolice(world);
   const car = parkedCar(0, 200);
   reportCrime(police, 'hit-cop', true);
@@ -147,7 +147,8 @@ test('a ramming cop only nudges the car instead of shoving it along', () => {
   cop.yaw = 0;
   cop.speed = 20;
   stepPolice(police, world, car, STEP, sequence(3));
-  assert.ok(Math.hypot(car.vx, car.vz) < 20 * 0.5, `${Math.hypot(car.vx, car.vz)}`);
+  assert.ok(car.vz > 9 && car.vz < 13, `${car.vz}`);
+  assert.ok(cop.speed > 6 && cop.speed < 13, `${cop.speed}`);
 });
 
 test('getting out of sight long enough loses the cops', () => {
@@ -225,7 +226,7 @@ test('OBB collision prevents a cop behind the player from phasing into the trunk
   const noseHit = obbOverlap(0, 10, 0, POLICE.playerHalfWidth, POLICE.playerHalfLength, 0, 7, 0, POLICE.copHalfWidth, POLICE.copHalfLength);
   assert.ok(noseHit);
   assert.ok(noseHit.nz > 0.99 && Math.abs(noseHit.overlap - (POLICE.playerHalfLength + POLICE.copHalfLength - 3)) < 1e-6);
-  const noseClear = obbOverlap(0, 10, 0, POLICE.playerHalfWidth, POLICE.playerHalfLength, 0, 5.4, 0, POLICE.copHalfWidth, POLICE.copHalfLength);
+  const noseClear = obbOverlap(0, 10, 0, POLICE.playerHalfWidth, POLICE.playerHalfLength, 0, 10 - POLICE.playerHalfLength - POLICE.copHalfLength - 0.1, 0, POLICE.copHalfWidth, POLICE.copHalfLength);
   assert.equal(noseClear, null);
 
   const police = createPolice(world);

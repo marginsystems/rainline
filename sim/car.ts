@@ -11,11 +11,20 @@ export interface CarHandling {
   readonly driftLateralLimit: number;
 }
 
+export interface VehicleGrip {
+  readonly tyreAcceleration: number;
+  readonly wheelbase: number;
+  readonly steerAngle: number;
+  readonly rollingAcceleration: number;
+  readonly dragFactor: number;
+}
+
 export interface StepCarOptions {
   readonly draft?: number;
   readonly tune?: CarTune;
   readonly roughDrag?: number;
   readonly handling?: CarHandling;
+  readonly vehicleGrip?: VehicleGrip;
 }
 
 export interface CarDrive {
@@ -341,6 +350,7 @@ function collideWithWalls(car: CarState, track: Track, dt: number): void {
 
 export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: number, options: StepCarOptions = {}): CarDrive {
   const tune = options.tune ?? CAR_TUNES.street;
+  const vehicle = options.vehicleGrip;
   const handling = options.handling ?? STOCK_HANDLING;
   const draft = clamp(options.draft ?? 0, 0, 1);
   const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
@@ -376,12 +386,15 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   const boosting = input.boost && input.throttle > 0.1 && (canContinue || canIgnite);
   const slideThrust = car.drifting ? CAR.driftThrust : 1;
   const thrust = (powerOver ? CAR.donutThrust : slideThrust) * (1 - CAR.damagedPullLoss * car.damage);
-  const driven = driveAcceleration(input, forward, boosting, thrust, draft, tune.accelScale, handling.handbrakeDecel, dt);
+  const wantedSpeed = driveAcceleration(input, forward, boosting, thrust, draft, tune.accelScale, handling.handbrakeDecel, dt);
+  const damping = 1 - Math.exp(-car.grip * (offRoad ? CAR.offRoadGrip : 1) * dt);
+  const requested = Math.hypot(wantedSpeed - forward, lateral * damping);
+  const available = vehicle ? Math.min(1, vehicle.tyreAcceleration * dt / Math.max(requested, CAR.nearZero)) : 1;
+  const driven = vehicle ? lerp(forward, wantedSpeed, available) : wantedSpeed;
   car.longAccel = damp(car.longAccel, (driven - forward) / dt, 8, dt);
   forward = driven;
-
   const beforeGrip = Math.hypot(forward, lateral);
-  lateral *= Math.exp(-car.grip * (offRoad ? CAR.offRoadGrip : 1) * dt);
+  lateral *= 1 - damping * available;
   const afterGrip = Math.hypot(forward, lateral);
   if (afterGrip > CAR.nearZero) {
     const keep = lerp(handling.slideSpeedKeep, CAR.gripSpeedKeep, traction) * (CAR.sidewaysSpeedKeep + (1 - CAR.sidewaysSpeedKeep) * Math.abs(Math.cos(slip)));
@@ -389,7 +402,9 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
     forward *= scale;
     lateral *= scale;
   }
-  const dragScale = Math.exp(-(CAR.drag + (offRoad ? options.roughDrag ?? CAR.offRoadDrag : 0)) * dt);
+  const baseDrag = vehicle ? vehicle.dragFactor * speed : CAR.drag;
+  const dragScale = Math.exp(-(baseDrag + (offRoad ? options.roughDrag ?? CAR.offRoadDrag : 0)) * dt);
+  if (vehicle) forward -= Math.sign(forward) * Math.min(Math.abs(forward), vehicle.rollingAcceleration * dt);
   forward *= dragScale;
   lateral *= dragScale;
 
@@ -397,8 +412,8 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   car.vz = fz * forward + lz * lateral;
 
   const direction = forward < -0.5 ? -1 : 1;
-  const kinematicYaw = (speed * Math.tan(CAR.maxSteerAngle)) / CAR.wheelbase;
-  const lateralYaw = (CAR.lateralAccelLimit * tune.lateralLimitScale) / Math.max(speed, 1);
+  const kinematicYaw = (speed * Math.tan(vehicle?.steerAngle ?? CAR.maxSteerAngle)) / (vehicle?.wheelbase ?? CAR.wheelbase);
+  const lateralYaw = ((vehicle?.tyreAcceleration ?? CAR.lateralAccelLimit) * tune.lateralLimitScale) / Math.max(speed, 1);
   const blendPow = CAR.gripBlendPower;
   const smoothGripYaw = kinematicYaw > CAR.minKinematicYaw ? 1 / Math.pow(Math.pow(1 / kinematicYaw, blendPow) + Math.pow(1 / lateralYaw, blendPow), 1 / blendPow) : 0;
   const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, smoothGripYaw);

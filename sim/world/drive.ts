@@ -1,6 +1,8 @@
-import { CAR, COASTING, driveCar, finishCarStep, followTrack, strikeCar, type CarDrive, type CarHandling, type CarInput, type CarState } from '../car.ts';
-import { clamp, damp, wrapAngle } from '../math.ts';
+import { CAR, COASTING, driveCar, finishCarStep, followTrack, strikeCar, type CarDrive, type CarHandling, type CarInput, type CarState, type VehicleGrip } from '../car.ts';
+import { clamp, damp, lerp, wrapAngle } from '../math.ts';
 import { CAR_TUNES, type CarTune } from '../tuning.ts';
+import { STOREFRONT, type Storefront } from './storefront.ts';
+import { hullReach, VEHICLES } from './vehicle-contact.ts';
 import { groundHeight, pushOutOfBlocks, surfaceAt, type Push, type Surface, type World } from './world.ts';
 
 export interface Air {
@@ -16,6 +18,11 @@ export interface Air {
 
 export const DRIVE = {
   gravity: 22,
+  earthGravity: 9.81,
+  airDensity: 1.225,
+  wetGrip: 0.81,
+  surfaceGrip: { road: 1, grass: 0.69, sand: 0.66, water: 0.39 },
+  rollingSurface: { road: 1, grass: 2.4, sand: 3.2, water: 4 },
   stepUp: 0.7,
   takeOffDrop: 0.06,
   airYawDamping: 0.6,
@@ -28,6 +35,7 @@ export const DRIVE = {
   grassDrag: 0.22,
   bodyOffsets: [1.25, -1.25],
   bodyRadius: 1.05,
+  contactPasses: 3,
   wallRestitution: 0.25,
   wallScrub: 0.02,
   spinFromImpact: 0.05,
@@ -37,6 +45,16 @@ export const DRIVE = {
   pitchDampRate: 12,
   maxPitch: 0.45,
 } as const;
+
+export function cityGrip(surface: Surface, wetness: number): VehicleGrip {
+  const { friction, rolling, wheelbase, steerAngle, dragArea, mass } = VEHICLES.coupe;
+  return {
+    tyreAcceleration: friction * DRIVE.earthGravity * DRIVE.surfaceGrip[surface] * lerp(1, DRIVE.wetGrip, clamp(wetness, 0, 1)),
+    rollingAcceleration: rolling * DRIVE.earthGravity * DRIVE.rollingSurface[surface],
+    dragFactor: DRIVE.airDensity * dragArea / (2 * mass),
+    wheelbase, steerAngle,
+  };
+}
 
 export const CITY_HANDLING: CarHandling = {
   handbrakeDecel: 16,
@@ -98,12 +116,37 @@ function bounce(car: CarState, push: Push): void {
 }
 
 export function collideCar(car: CarState, world: World, bottom: number): void {
-  car.wallContact = false;
-  const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
-  for (const offset of DRIVE.bodyOffsets) {
-    const push = pushOutOfBlocks(world, car.x + fx * offset, car.z + fz * offset, DRIVE.bodyRadius, bottom);
-    if (push) bounce(car, push);
+  const body = { ...VEHICLES.coupe, yaw: car.yaw };
+  const reach = Math.hypot(body.halfWidth, body.halfLength);
+  for (let pass = 0; pass < DRIVE.contactPasses; pass++) {
+    const push = pushOutOfBlocks(world, car.x, car.z, reach, bottom, body.height, body);
+    if (!push) break;
+    bounce(car, push);
   }
+}
+
+function strikeStorefront(car: CarState, world: World, x0: number, z0: number, yaw0: number, y0: number, y: number): Storefront | null {
+  const body = VEHICLES.coupe;
+  for (const storefront of world.storefronts.values()) {
+    if (storefront.impact) continue;
+    const { x, z, nx, nz, width } = storefront;
+    const inwardSpeed = -(car.vx * nx + car.vz * nz);
+    if (inwardSpeed < STOREFRONT.breakSpeed) continue;
+    const before = (x0 - x) * nx + (z0 - z) * nz - hullReach({ ...body, yaw: yaw0 }, nx, nz);
+    const after = (car.x - x) * nx + (car.z - z) * nz - hullReach({ ...body, yaw: car.yaw }, nx, nz);
+    if (before < 0 || after >= 0) continue;
+    const t = before / (before - after);
+    const u = (x0 - x + (car.x - x0) * t) * nz - (z0 - z + (car.z - z0) * t) * nx;
+    const lateralReach = hullReach({ ...body, yaw: yaw0 + wrapAngle(car.yaw - yaw0) * t }, nz, -nx);
+    const bottom = y0 + (y - y0) * t;
+    if (Math.abs(u) + lateralReach > width / 2 || bottom + body.height >= STOREFRONT.height) continue;
+    storefront.impact = { u, inwardSpeed, lateralSpeed: car.vx * nz - car.vz * nx };
+    const resistance = inwardSpeed * (1 - STOREFRONT.normalSpeedRetained);
+    car.vx += nx * resistance;
+    car.vz += nz * resistance;
+    return storefront;
+  }
+  return null;
 }
 
 function fly(car: CarState, input: CarInput, dt: number): void {
@@ -118,10 +161,11 @@ function fly(car: CarState, input: CarInput, dt: number): void {
   car.z += car.vz * dt;
 }
 
-export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: World, dt: number, tune: CarTune = CAR_TUNES.street): void {
-  const x0 = car.x, z0 = car.z;
+export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: World, dt: number, tune: CarTune = CAR_TUNES.street, wetness = 0): Storefront | null {
+  const x0 = car.x, z0 = car.z, yaw0 = car.yaw, y0 = air.y;
   const groundBefore = groundHeight(world, x0, z0);
   car.impact = 0;
+  car.wallContact = false;
   air.surface = surfaceAt(world, car.x, car.z);
   const offRoad = air.surface !== 'road';
   let drive: CarDrive = COASTING;
@@ -130,7 +174,10 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
     fly(car, input, dt);
     air.airSeconds += dt;
   } else {
-    drive = driveCar(car, input, offRoad, dt, { tune, handling: CITY_HANDLING, roughDrag: air.surface === 'sand' ? DRIVE.sandDrag : DRIVE.grassDrag });
+    drive = driveCar(car, input, offRoad, dt, {
+      tune, handling: CITY_HANDLING, vehicleGrip: cityGrip(air.surface, wetness),
+      roughDrag: air.surface === 'sand' ? DRIVE.sandDrag : DRIVE.grassDrag,
+    });
     if (air.surface === 'water') {
       const keep = Math.exp(-DRIVE.waterDrag * dt);
       car.vx *= keep;
@@ -164,6 +211,7 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
   const climb = car.speed > 1 ? air.vy / Math.max(car.speed, 1) : 0;
   const targetPitch = clamp(-climb * DRIVE.pitchPerClimb, -DRIVE.maxPitch, DRIVE.maxPitch);
   air.pitch = damp(air.pitch, targetPitch, DRIVE.pitchDampRate, dt);
+  const shattered = strikeStorefront(car, world, x0, z0, yaw0, y0, air.y);
   collideCar(car, world, air.y);
   air.waterSeconds = air.surface === 'water' && !air.airborne ? air.waterSeconds + dt : 0;
   const hint = Math.abs(car.lateral) < DRIVE.loopReach ? car.trackIndex : null;
@@ -171,4 +219,5 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
   if (air.airborne) car.drifting = false;
   finishCarStep(car, input, offRoad, drive, dt, !air.airborne && air.surface !== 'water');
   if (air.airborne || air.surface === 'sand' || air.surface === 'grass') car.onRoad = false;
+  return shattered;
 }

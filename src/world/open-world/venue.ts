@@ -5,13 +5,13 @@ import type { Track } from '../../../sim/track.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { townBridge, townCrossings, TOWN, type Crossing } from '../../../sim/world/town.ts';
-import { lampProfile, type LampProfile } from '../../../sim/world/town-fixtures.ts';
+import { TOWN_LAMPS } from '../../../sim/world/town-fixtures.ts';
 import { townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
 import { buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { createNightSky } from '../../render/night-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
-import { buildStreetLamps, type LampSpot, type StreetLamps } from '../coast/lamps.ts';
+import { buildStreetLamps, type StreetLamps } from '../coast/lamps.ts';
 import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
 import { seededRandom } from '../random.ts';
 import { createRoadSurface, ROAD, roadPaint } from '../road-material.ts';
@@ -21,6 +21,7 @@ import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
+import { buildStorefronts } from './storefronts.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
 import { buildPavementWear } from './town-pavement.ts';
@@ -78,10 +79,7 @@ export const OPEN_WORLD_LOOK = {
   railMarkerColour: [2.4, 1.3, 0.3],
   treesPerMound: 38,
   parkTrees: 26,
-  lampEveryMetres: 62,
-  canyonLampEveryMetres: 140,
-  lampBeyondRoad: 1.6,
-  lampCrossingClearance: 24,
+  lampCrossingClearance: TOWN_LAMPS.crossingClearance,
   rampTint: 0x9a9fa6,
   rampGuideWidth: 0.24,
   rampGuideLipWidth: 0.42,
@@ -573,45 +571,14 @@ function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Objec
   return { group, overlays };
 }
 
-export function lampClearsCrossings(
-  roadLength: number,
-  closed: boolean,
-  s: number,
-  crossingPositions: readonly number[],
-  clearance: number = OPEN_WORLD_LOOK.lampCrossingClearance,
-): boolean {
-  for (const at of crossingPositions) {
-    const difference = Math.abs(at - s);
-    const gap = closed ? Math.min(difference, roadLength - difference) : difference;
-    if (gap < clearance) return false;
-  }
-  return true;
-}
+export { lampClearsCrossings } from '../../../sim/world/town-fixtures.ts';
 
-function buildLamps(world: World, crossings: readonly Crossing[]): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
-  const look = OPEN_WORLD_LOOK;
+function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
   const wiring: StreetLamps[] = [];
-  let serial = 0;
-  for (const road of world.roads) {
-    if (road.kind === 'pier') continue;
-    const every = road.kind === 'canyon' ? look.canyonLampEveryMetres : look.lampEveryMetres;
-    const crossingPositions = crossings.filter((crossing) => crossing.road === road).map((crossing) => crossing.s);
-    const spots: LampSpot[] = [], profiles: LampProfile[] = [];
-    let side = 1;
-    for (let s = every / 2; s < road.length - 4; s += every) {
-      const fixture = serial++;
-      if (!lampClearsCrossings(road.length, road.closed, s, crossingPositions, look.lampCrossingClearance)) {
-        side = -side;
-        continue;
-      }
-      profiles.push(lampProfile(fixture));
-      spots.push({ index: Math.round(s / road.spacing), lateral: side * (road.halfWidth + (road.kind === 'street' ? look.sidewalkMetres - 0.6 : look.lampBeyondRoad)), base: 0 });
-      side = -side;
-    }
-    if (spots.length === 0) continue;
-    const lamps = buildStreetLamps(roadTrack(road), spots, profiles);
+  for (const row of world.lampRows) {
+    const lamps = buildStreetLamps(roadTrack(row.road), row.lamps, row.lamps.map((lamp) => lamp.profile));
     group.add(lamps.group);
     overlays.push(...lamps.overlays);
     wiring.push(lamps);
@@ -644,12 +611,13 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const garages = buildGarages(world);
   const rails = buildRails(world);
   const buildings = buildTownBuildings(world);
+  const storefronts = buildStorefronts(world.storefronts);
   const beachfront = buildBeachfront(world);
   const streets = buildTownStreets(crossings, townBridge(world), world.loop);
-  const lamps = buildLamps(world, [...crossings, ...streets.lampExclusions]);
+  const lamps = buildLamps(world);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object));
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
   const venue: Venue = {
@@ -658,7 +626,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
+    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -668,7 +636,9 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       hills.update(view.x, view.z, view.treeDetailMetres);
       grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
-      buildings.update(view.x, view.z, view.townDetailMetres ?? 120, atmosphere.day);
+      const detailReach = view.townDetailMetres ?? 120;
+      buildings.update(view.x, view.z, detailReach, atmosphere.day);
+      storefronts.update(view.x, view.z, detailReach, elapsed);
       return streets.shelter(view.x, view.z);
     },
     dispose() {

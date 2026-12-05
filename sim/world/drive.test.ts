@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, driveCar, IDLE_INPUT, STOCK_HANDLING, type CarHandling, type CarInput } from '../car.ts';
-import { CITY_HANDLING, collideCar, createAir, DRIVE, placeCar, stepFreeCar } from './drive.ts';
+import { CITY_HANDLING, cityGrip, collideCar, createAir, DRIVE, placeCar, stepFreeCar } from './drive.ts';
 import { MALIBU } from './malibu.ts';
-import { buildWorld } from './world.ts';
+import { STOREFRONT, type Storefront } from './storefront.ts';
+import { hullReach, VEHICLES } from './vehicle-contact.ts';
+import { buildWorld, pushOutOfBlocks } from './world.ts';
 
 const world = buildWorld(MALIBU);
 const STEP = 1 / 120;
@@ -146,4 +148,87 @@ test('landing pitch eases smoothly and building bounce yaw rate stays clamped', 
   car.yawRate = 3.1;
   collideCar(car, world, 0);
   assert.ok(car.yawRate > 3.0, `pre-existing spin should not be cut: ${car.yawRate}`);
+});
+
+function storefrontRun(w: ReturnType<typeof buildWorld>, front: Storefront, speed: number, offset: number, y = 0) {
+  const car = createCar(w.loopTrack), air = createAir();
+  placeCar(car, air, front.x + front.nx * STOREFRONT.approach + front.nz * offset, front.z + front.nz * STOREFRONT.approach - front.nx * offset, front.yaw + Math.PI);
+  air.y = y;
+  air.airborne = y > 0;
+  car.vx = -front.nx * speed;
+  car.vz = -front.nz * speed;
+  return { car, air };
+}
+
+test('both Malibu storefronts keep their glass at parking speed and open for an aligned impact', () => {
+  const w = buildWorld(MALIBU);
+  assert.equal(w.storefronts.size, 2);
+  for (const front of w.storefronts.values()) {
+    const slow = storefrontRun(w, front, 2, 0);
+    slow.car.x = front.x + front.nx * (VEHICLES.coupe.halfLength + 0.01);
+    slow.car.z = front.z + front.nz * (VEHICLES.coupe.halfLength + 0.01);
+    for (let i = 0; i < 15; i++) stepFreeCar(slow.car, slow.air, IDLE_INPUT, w, STEP);
+    assert.equal(front.impact, null);
+    assert.ok(slow.car.wallContact || (slow.car.x - front.x) * front.nx + (slow.car.z - front.z) * front.nz >= VEHICLES.coupe.halfLength - 1e-6);
+
+    const fast = storefrontRun(w, front, 23, 0);
+    let inside = 0, events = 0;
+    for (let i = 0; i < 220; i++) {
+      if (stepFreeCar(fast.car, fast.air, FLOOR_IT, w, STEP)) events++;
+      inside = Math.max(inside, (front.x - fast.car.x) * front.nx + (front.z - fast.car.z) * front.nz);
+    }
+    assert.equal(events, 1, front.label);
+    assert.ok(front.impact);
+    assert.ok(inside > 3 && inside <= STOREFRONT.depth - VEHICLES.coupe.halfLength + 1e-6, `${front.label} depth ${inside}`);
+    const { x, z, nx, nz } = front;
+    assert.equal(pushOutOfBlocks(w, x - nx, z - nz, 0.28), null);
+    assert.ok(pushOutOfBlocks(w, x - nx, z - nz, 0.28, STOREFRONT.height + 0.1));
+    assert.ok(pushOutOfBlocks(w, x - nx * 2 + nz * front.width / 2, z - nz * 2 - nx * front.width / 2, 0.28));
+  }
+});
+
+test('a fast hit on a storefront jamb leaves the glass intact', () => {
+  const w = buildWorld(MALIBU);
+  const front = [...w.storefronts.values()][0];
+  assert.ok(front);
+  const { car, air } = storefrontRun(w, front, 23, front.width / 2);
+  for (let i = 0; i < 180; i++) stepFreeCar(car, air, FLOOR_IT, w, STEP);
+  assert.equal(front.impact, null);
+  assert.ok(car.damage > 0);
+});
+
+test('an angled bumper corner clears a wall and a fast coupe cannot pass through a lamppost', () => {
+  const wall = world.blocks.find((block) => block.kind === 'tower' && !world.storefronts.has(block));
+  assert.ok(wall);
+  const car = createCar(world.loopTrack), air = createAir();
+  placeCar(car, air, wall.minX - 1.9, (wall.minZ + wall.maxZ) / 2, Math.PI / 4);
+  const reach = hullReach({ ...VEHICLES.coupe, yaw: car.yaw }, 1, 0);
+  assert.ok(reach > 1.9);
+  collideCar(car, world, 0);
+  assert.ok(car.x + reach <= wall.minX + 1e-6);
+
+  const row = world.lampRows.find(({ road }) => road.id === 'avenue-200');
+  const post = row?.lamps[2];
+  assert.ok(post);
+  const fx = Math.sin(post.yaw), fz = Math.cos(post.yaw);
+  placeCar(car, air, post.x - fx * 6, post.z - fz * 6, post.yaw);
+  car.vx = fx * 36; car.vz = fz * 36;
+  for (let i = 0; i < 36; i++) stepFreeCar(car, air, IDLE_INPUT, world, STEP);
+  assert.ok(car.damage > 0);
+  assert.ok((post.x - car.x) * fx + (post.z - car.z) * fz >= VEHICLES.coupe.halfLength, `${car.x}, ${car.z}`);
+});
+
+test('surface grip, rain and rolling resistance affect the coupe', () => {
+  const dry = cityGrip('road', 0), wet = cityGrip('road', 1), sand = cityGrip('sand', 0);
+  assert.ok(dry.tyreAcceleration > wet.tyreAcceleration && wet.tyreAcceleration > sand.tyreAcceleration);
+  assert.ok(sand.rollingAcceleration > dry.rollingAcceleration);
+  assert.ok(dry.dragFactor > 0);
+  const brake = (vehicleGrip: ReturnType<typeof cityGrip>) => {
+    const car = createCar(world.loopTrack);
+    placeCar(car, createAir(), 0, 300, 0);
+    car.vz = 20;
+    for (let i = 0; i < 120; i++) driveCar(car, { ...IDLE_INPUT, brake: 1 }, false, STEP, { vehicleGrip });
+    return car.z - 300;
+  };
+  assert.ok(brake(wet) > brake(dry) + 0.5);
 });

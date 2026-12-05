@@ -1,9 +1,10 @@
-import type { CarState } from '../car.ts';
+import { strikeCar, type CarState } from '../car.ts';
 import { clamp, dampAngle, lerp, mod, smoothstep } from '../math.ts';
 import { DRIVE } from './drive.ts';
 import { MALIBU_OVERPASS } from './malibu.ts';
 import { roadIndexAt, roadSample, type Road } from './roads.ts';
-import { circleOutOfBox, type World } from './world.ts';
+import { exchangeMomentum, obbOverlap, VEHICLES } from './vehicle-contact.ts';
+import { pushOutOfBlocks, type World } from './world.ts';
 
 export const TOWN = {
   signals: [['harbor', 475], ['avenue-0', 315], ['avenue-200', 520], ['street-320', 630], ['coast-loop', 2110]],
@@ -40,8 +41,10 @@ export const TOWN = {
   highwaySpeed: 19,
   vehicleAccel: 3,
   vehicleDecel: 5,
-  vehicleHalfLength: 2.35,
-  vehicleHalfWidth: 0.97,
+  vehicleHalfLength: VEHICLES.sedan.halfLength,
+  impactSpring: 1.15,
+  impactReach: 6,
+  movingTolerance: 0.005,
   followingDistance: 9,
   loopLateral: 0.55,
   turnaroundSpeed: 3.1,
@@ -76,14 +79,14 @@ export function townFrame(road: Road, distance: number, offset: number = 0): Cro
   return { road, s: sample.s, offset, x: sample.x, z: sample.z, tx: sample.tx, tz: sample.tz, nx: sample.nx, nz: sample.nz };
 }
 
-export function townCrossings(world: World): Crossing[] {
+export function townCrossings(world: Pick<World, 'roads'>): Crossing[] {
   return TOWN.signals.flatMap(([id, distance], index) => {
     const road = world.roads.find((candidate) => candidate.id === id);
     return road ? [townFrame(road, distance, TOWN.offsets[index] ?? 0)] : [];
   });
 }
 
-export function townBridge(world: World): Crossing | null {
+export function townBridge(world: Pick<World, 'roads'>): Crossing | null {
   const road = world.roads.find((candidate) => candidate.id === TOWN.bridge.road);
   return road ? townFrame(road, TOWN.bridge.at) : null;
 }
@@ -197,6 +200,7 @@ export interface TownCar {
   readonly road: Road;
   readonly paint: number;
   s: number; speed: number; turn: number; direction: 1 | -1; x: number; z: number; yaw: number; braking: boolean;
+  offsetX: number; offsetZ: number; shoveX: number; shoveZ: number;
 }
 
 const PAINTS = [0x828d88, 0x572d30, 0x494b53, 0xaba091, 0x2c4654] as const;
@@ -209,8 +213,8 @@ function poseTraffic(car: TownCar): void {
   const tx = lerp(a.tx, b.tx, t), tz = lerp(a.tz, b.tz, t);
   const lane = car.road.halfWidth * TOWN.loopLateral * car.direction;
   const lateral = -lane * Math.cos(car.turn), ahead = lane * Math.sin(car.turn);
-  car.x = lerp(a.x, b.x, t) + nx * lateral + tx * ahead;
-  car.z = lerp(a.z, b.z, t) + nz * lateral + tz * ahead;
+  car.x = lerp(a.x, b.x, t) + nx * lateral + tx * ahead + car.offsetX;
+  car.z = lerp(a.z, b.z, t) + nz * lateral + tz * ahead + car.offsetZ;
   car.yaw = Math.atan2((tx * Math.cos(car.turn) + nx * Math.sin(car.turn)) * car.direction, (tz * Math.cos(car.turn) + nz * Math.sin(car.turn)) * car.direction);
 }
 
@@ -219,7 +223,7 @@ export function createTownTraffic(world: World): TownCar[] {
     const road = world.roads.find((candidate) => candidate.id === id);
     if (!road) return [];
     return positions.map((s, index): TownCar => {
-      const car: TownCar = { road, s, speed: TOWN.vehicleSpeed, turn: 0, direction: index === 1 ? -1 : 1, x: 0, z: 0, yaw: 0, braking: false, paint: PAINTS[(index + roadIndex) % PAINTS.length] ?? 0x888888 };
+      const car: TownCar = { road, s, speed: TOWN.vehicleSpeed, turn: 0, direction: index === 1 ? -1 : 1, x: 0, z: 0, yaw: 0, braking: false, offsetX: 0, offsetZ: 0, shoveX: 0, shoveZ: 0, paint: PAINTS[(index + roadIndex) % PAINTS.length] ?? 0x888888 };
       poseTraffic(car);
       return car;
     });
@@ -231,8 +235,9 @@ function signedDistance(car: TownCar, to: number): number {
   return car.road.closed ? mod(delta, car.road.length) : delta;
 }
 
-export function stepTownTraffic(cars: readonly TownCar[], crossings: readonly Crossing[], states: readonly SignalState[], dt: number, player?: { readonly x: number; readonly z: number }): void {
+export function stepTownTraffic(cars: readonly TownCar[], crossings: readonly Crossing[], states: readonly SignalState[], dt: number, player?: { readonly x: number; readonly z: number }, world?: World): void {
   for (const car of cars) {
+    settleTraffic(car, dt);
     const road = car.road;
     if (car.turn > 0) {
       car.turn += TOWN.turnaroundSpeed * dt / (road.halfWidth * TOWN.loopLateral);
@@ -241,6 +246,7 @@ export function stepTownTraffic(cars: readonly TownCar[], crossings: readonly Cr
         car.direction = car.direction > 0 ? -1 : 1;
       }
       poseTraffic(car);
+      confineTraffic(car, world);
       continue;
     }
     const cruise = road.kind === 'highway' ? TOWN.highwaySpeed : TOWN.vehicleSpeed;
@@ -278,26 +284,41 @@ export function stepTownTraffic(cars: readonly TownCar[], crossings: readonly Cr
       car.turn = TOWN.turnaroundSpeed * dt / (road.halfWidth * TOWN.loopLateral);
     }
     poseTraffic(car);
+    confineTraffic(car, world);
   }
 }
 
+function settleTraffic(car: TownCar, dt: number): void {
+  const spring = TOWN.impactSpring, keep = Math.exp(-spring * dt);
+  const x = (car.shoveX + spring * car.offsetX) * dt, z = (car.shoveZ + spring * car.offsetZ) * dt;
+  car.offsetX = (car.offsetX + x) * keep;
+  car.offsetZ = (car.offsetZ + z) * keep;
+  car.shoveX = (car.shoveX - spring * x) * keep;
+  car.shoveZ = (car.shoveZ - spring * z) * keep;
+}
+
+function confineTraffic(car: TownCar, world: World | undefined): void {
+  if (!world || Math.hypot(car.offsetX, car.offsetZ) < TOWN.movingTolerance) return;
+  const { halfWidth, halfLength, height } = VEHICLES.sedan;
+  const push = pushOutOfBlocks(world, car.x, car.z, Math.hypot(halfWidth, halfLength), 0, height, { yaw: car.yaw, halfWidth, halfLength });
+  if (!push) return;
+  car.x += push.x; car.z += push.z;
+  car.offsetX += push.x; car.offsetZ += push.z;
+  const into = Math.min(0, car.shoveX * push.nx + car.shoveZ * push.nz);
+  car.shoveX -= into * push.nx; car.shoveZ -= into * push.nz;
+}
+
 export function bumpTownTraffic(car: CarState, other: TownCar, bottom: number): number {
-  if (bottom > TOWN.pedHeight || (car.x - other.x) ** 2 + (car.z - other.z) ** 2 > 36) return 0;
-  const fx = Math.sin(other.yaw), fz = Math.cos(other.yaw);
-  const body = { minX: -TOWN.vehicleHalfWidth, maxX: TOWN.vehicleHalfWidth, minZ: -TOWN.vehicleHalfLength, maxZ: TOWN.vehicleHalfLength };
-  const dx = car.x - other.x, dz = car.z - other.z;
-  let impact = 0;
-  for (const offset of DRIVE.bodyOffsets) {
-    const x = dx + Math.sin(car.yaw) * offset, z = dz + Math.cos(car.yaw) * offset;
-    const push = circleOutOfBox(body, x * fz - z * fx, x * fx + z * fz, DRIVE.bodyRadius);
-    if (!push) continue;
-    car.x += push.x * fz + push.z * fx;
-    car.z += -push.x * fx + push.z * fz;
-    const nx = push.nx * fz + push.nz * fx, nz = -push.nx * fx + push.nz * fz;
-    const into = Math.max(0, -((car.vx - other.speed * fx) * nx + (car.vz - other.speed * fz) * nz));
-    car.vx += nx * into;
-    car.vz += nz * into;
-    impact = Math.max(impact, into);
-  }
+  const player = VEHICLES.coupe, sedan = VEHICLES.sedan;
+  if (bottom >= sedan.height || (car.x - other.x) ** 2 + (car.z - other.z) ** 2 > TOWN.impactReach ** 2) return 0;
+  const hit = obbOverlap(car.x, car.z, car.yaw, player.halfWidth, player.halfLength, other.x, other.z, other.yaw, sedan.halfWidth, sedan.halfLength);
+  if (!hit) return 0;
+  const vx = Math.sin(other.yaw) * other.speed, vz = Math.cos(other.yaw) * other.speed;
+  const body = { x: other.x, z: other.z, vx: vx + other.shoveX, vz: vz + other.shoveZ };
+  const impact = exchangeMomentum(car, body, player.mass, sedan.mass, hit);
+  other.offsetX += body.x - other.x; other.offsetZ += body.z - other.z;
+  other.x = body.x; other.z = body.z;
+  other.shoveX = body.vx - vx; other.shoveZ = body.vz - vz;
+  strikeCar(car, impact, -hit.nx, -hit.nz);
   return impact;
 }
