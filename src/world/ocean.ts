@@ -7,7 +7,9 @@ export const OCEAN = {
   waterMetalness: 0.08,
   washColour: 0x9cbcb9,
   washOpacity: 0.78,
-  foamLight: 0.11,
+  foamLight: 0.22,
+  washRows: 12,
+  swellLift: 0.14,
 } as const;
 
 const oceanClock = () => performance.now() / 1000;
@@ -57,19 +59,23 @@ export function oceanWash(geometry: THREE.BufferGeometry): THREE.Mesh {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOceanTime = clock;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWash;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWash = uv;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWash;\nuniform float uOceanTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vWash = uv;
+float rolling = sin(uv.x * 26.0 + sin(uv.y * 2.65) * 1.36 + uOceanTime * 1.43);
+float taper = smoothstep(0.015, 0.13, uv.x) * (1.0 - smoothstep(0.87, 1.0, uv.x));
+transformed.y += rolling * taper * ${OCEAN.swellLift};`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWash;\nuniform float uOceanTime;')
       .replace('#include <map_fragment>', `#include <map_fragment>
 float washDetail = 1.0 - smoothstep(0.035, 0.19, length(fwidth(vWash)));
 float border = smoothstep(0.025, 0.11, vWash.x) * (1.0 - smoothstep(0.75, 1.0, vWash.x));
 float uneven = sin(vWash.y * 2.65 + sin(vWash.y * 0.77) * 1.3) * 0.09;
-float front = sin(vWash.x * 23.0 + uneven * 17.0 + uOceanTime * 1.48);
+float front = sin(vWash.x * 26.0 + uneven * 15.1 + uOceanTime * 1.43);
 float back = sin(vWash.x * 46.5 + uneven * 10.3 + uOceanTime * 1.83);
-float foam = smoothstep(0.71, 0.97, front) * (0.68 + 0.32 * back);
-float broken = 0.42 + 0.58 * smoothstep(-0.34, 0.44, sin(vWash.y * 7.84 + back + uOceanTime * 0.24));
-diffuseColor.a *= (0.10 + foam * broken * washDetail) * border;
+float foam = smoothstep(0.53, 0.92, front) * (0.80 + 0.20 * back);
+float broken = 0.61 + 0.39 * smoothstep(-0.34, 0.44, sin(vWash.y * 7.84 + back + uOceanTime * 0.24));
+diffuseColor.a *= (0.12 + foam * broken * washDetail) * border;
 diffuseColor.rgb *= 0.75 + foam * 0.44;`);
   };
   const mesh = new THREE.Mesh(geometry, material);

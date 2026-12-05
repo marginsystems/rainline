@@ -3,17 +3,17 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { FLAT_TERRAIN } from '../../../sim/body.ts';
 import type { Track } from '../../../sim/track.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
-import { ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
+import { onAnyRoad, ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { townBridge, townCrossings, TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { TOWN_LAMPS } from '../../../sim/world/town-fixtures.ts';
 import { townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
-import { buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
+import { beachHeightAt, buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { createNightSky } from '../../render/night-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
 import { buildStreetLamps, type StreetLamps } from '../coast/lamps.ts';
 import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
-import { oceanSurface, oceanWash } from '../ocean.ts';
+import { OCEAN, oceanSurface, oceanWash } from '../ocean.ts';
 import { seededRandom } from '../random.ts';
 import { createRoadSurface, ROAD, roadPaint } from '../road-material.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
@@ -50,7 +50,8 @@ export const OPEN_WORLD_LOOK = {
   grassTileMetres: 6,
   sandColour: 0xe2d5be,
   sandTileMetres: 7.2,
-  sandStepMetres: 8,
+  sandStepMetres: 6,
+  dryBeachRows: 13,
   sandBeyondShore: 70,
   sandDepth: 1.4,
   washReach: 21,
@@ -286,32 +287,46 @@ function buildGround(world: World): { group: THREE.Group; overlays: readonly THR
   const reach = 600;
   let columns = 0, nearestShore = Infinity;
   for (let x = minX - reach; x <= maxX + reach; x += look.sandStepMetres) {
-    const from = Math.min(sandStartAt(world, Math.min(Math.max(x, minX), maxX)) - 4, shoreAt(world.map, x) - 12);
+    const verge = sandStartAt(world, Math.min(Math.max(x, minX), maxX));
     const shore = shoreAt(world.map, x);
+    const from = Math.min(verge - 4, shore - 12);
     nearestShore = Math.min(nearestShore, shore);
     const inland = -look.grassSize / 2;
     field.push(x, -0.03, inland, x, -0.03, from + 2);
     fieldUvs.push(x / look.grassSize, inland / look.grassSize, x / look.grassSize, (from + 2) / look.grassSize);
-    const rows: readonly (readonly [number, number, number])[] = [
-      [from, -0.015, 0], [shore - 6, -0.04, 0.27], [shore, look.seaLevel, 0.87], [shore + look.sandBeyondShore, -look.sandDepth, 1],
-    ];
-    const washY = look.seaLevel + look.washLift;
-    washPositions.push(x, washY, shore, x, washY, shore + look.washReach);
-    washUvs.push(0, x / look.washArcTile, 1, x / look.washArcTile);
-    for (const [z, y, dampness] of rows) {
+    for (let row = 0; row < look.dryBeachRows; row++) {
+      const t = row / (look.dryBeachRows - 1);
+      const z = from + (shore - 6 - from) * t;
+      const patch = beachHeightAt(world, x, z, verge, shore);
+      const road = patch > 0 && onAnyRoad(world.index, x, z);
+      positions.push(x, -0.015 - t * 0.025 + (road ? 0 : patch), z);
+      uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
+      sandDampness.push(t * 0.27);
+    }
+    for (const [z, y, dampness] of [[shore, look.seaLevel, 0.87], [shore + look.sandBeyondShore, -look.sandDepth, 1]] as const) {
       positions.push(x, y, z);
       uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
       sandDampness.push(dampness);
+    }
+    const washY = look.seaLevel + look.washLift;
+    for (let row = 0; row < OCEAN.washRows; row++) {
+      const t = row / (OCEAN.washRows - 1);
+      washPositions.push(x, washY, shore + look.washReach * t);
+      washUvs.push(t, x / look.washArcTile);
     }
     columns++;
   }
   for (let c = 0; c < columns - 1; c++) {
     const i = c * 2;
-    washIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    for (let row = 0; row < OCEAN.washRows - 1; row++) {
+      const j = c * OCEAN.washRows + row;
+      washIndices.push(j, j + 1, j + OCEAN.washRows, j + 1, j + OCEAN.washRows + 1, j + OCEAN.washRows);
+    }
     fieldIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
-    for (let r = 0; r < 3; r++) {
-      const i = c * 4 + r;
-      indices.push(i, i + 1, i + 4, i + 1, i + 5, i + 4);
+    const stride = look.dryBeachRows + 2;
+    for (let r = 0; r < stride - 1; r++) {
+      const i = c * stride + r;
+      indices.push(i, i + 1, i + stride, i + 1, i + stride + 1, i + stride);
     }
   }
   const grassGeometry = new THREE.BufferGeometry();
@@ -332,20 +347,23 @@ function buildGround(world: World): { group: THREE.Group; overlays: readonly THR
     ...surfaceMaps('beach_sand'), color: look.sandColour, roughness: 1, normalScale: new THREE.Vector2(0.64, 0.64),
   });
   sandMaterial.customProgramCacheKey = () => 'malibu-damp-sand';
-  const backshore = tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1);
+  const grains = tiledTexture(surfaceUrl('beach_sand', 'diff'), true, 1, 1);
   sandMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.uBackshore = { value: backshore };
+    shader.uniforms.uSandGrain = { value: grains };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSandDampness;\nvarying float vSandDampness;\nvarying vec2 vSandPoint;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandDampness = aSandDampness;\nvSandPoint = position.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;\nvarying vec2 vSandPoint;\nuniform sampler2D uBackshore;')
+      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;\nvarying vec2 vSandPoint;\nuniform sampler2D uSandGrain;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-float banks = sin(vSandPoint.x * 0.077 + cos(vSandPoint.y * 0.29) * 1.7) * sin(vSandPoint.y * 0.13 - vSandPoint.x * 0.05);
-float scrub = smoothstep(-0.22, 0.6, banks) * (1.0 - smoothstep(0.045, 0.21, vSandDampness));
-vec3 growth = texture2D(uBackshore, vSandPoint * 0.19).rgb * vec3(0.85, 0.95, 0.71);
-diffuseColor.rgb = mix(diffuseColor.rgb, growth, scrub * 0.68);
-diffuseColor.rgb *= mix(1.01, 0.61, smoothstep(0.21, 0.83, vSandDampness));`)
+float footprint = length(fwidth(vSandPoint));
+float windShift = sin(vSandPoint.x * 0.22) * 1.52 + cos(vSandPoint.y * 0.31) * 0.81;
+float windRows = sin(vSandPoint.y * 2.25 + vSandPoint.x * 0.42 + windShift);
+float sandLod = 1.0 - smoothstep(0.12, 0.78, footprint);
+vec3 closeGrains = texture2D(uSandGrain, vSandPoint * 1.2).rgb;
+diffuseColor.rgb = mix(diffuseColor.rgb, closeGrains * vec3(0.78, 0.70, 0.58), sandLod * 0.37);
+diffuseColor.rgb *= 1.16 + windRows * sandLod * 0.076;
+diffuseColor.rgb *= mix(1.02, 0.56, smoothstep(0.24, 0.83, vSandDampness));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.67, vSandDampness);');
   };
   const sand = new THREE.Mesh(sandGeometry, sandMaterial);

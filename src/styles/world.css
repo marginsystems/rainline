@@ -99,17 +99,29 @@
   to { opacity: 0.55; }
 }
 
-.minimap {
-  top: 22px;
-  left: 24px;
+.panel.minimap {
+  top: 20px;
+  left: 20px;
   display: grid;
-  gap: 5px;
-  width: 196px;
+  justify-items: start;
+  gap: 3px;
+  width: 174px;
+  padding: 0;
+  background: transparent;
+  text-shadow: 0 1px 6px #05070c, 0 1px 2px #05070c;
 }
 
-.minimap .map { width: 196px; height: 196px; border-radius: 50%; display: block; visibility: hidden; transition: visibility 0s var(--spring-smooth-ms); }
+.minimap .map {
+  width: 174px;
+  height: 174px;
+  border-radius: 50%;
+  display: block;
+  box-shadow: 0 3px 18px rgba(5, 7, 12, 0.36);
+  visibility: hidden;
+  transition: visibility 0s var(--spring-smooth-ms);
+}
 .hud[data-mode='racing'] .minimap .map, .hud[data-mode='countdown'] .minimap .map { visibility: visible; transition-delay: 0s; }
-.minimap .where { font-size: 13px; font-weight: 800; font-style: italic; letter-spacing: 0.04em; }
+.minimap .where { font: 800 16px/1 var(--display-face); letter-spacing: 0.035em; }
 .gps-row {
   display: inline-flex;
   align-items: center;
@@ -225,8 +237,8 @@
   .wanted { top: 150px; min-width: 148px; padding: 6px 12px; }
   .wanted .star { font-size: 17px; }
   .arrest { top: 212px; width: 200px; padding: 8px 12px 10px; }
-  .minimap { top: max(14px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); width: 108px; padding: 8px; }
-  .minimap .map { width: 108px; height: 108px; }
+  .panel.minimap { top: max(14px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); width: 98px; padding: 0; }
+  .minimap .map { width: 98px; height: 98px; }
   .minimap .where, .minimap .online, .minimap .gps-row { display: none; }
   .garage-prompt { bottom: 204px; font-size: 13px; }
   .garage { top: auto; bottom: 24px; right: 50%; translate: 50% 0; min-width: 260px; }

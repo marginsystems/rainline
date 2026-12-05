@@ -2,7 +2,7 @@
 
 Every file under `public/` and every image under `blender/` and `docs/` is listed here with its source and licence. `test/assets.test.ts` fails when a file under `public/` has no row.
 
-Shipped files are CC0 (public domain), CC BY 4.0 with the credit below, or made for this project. Nothing in this repository is Splice, Mixamo or any other licence that forbids redistributing the file.
+Shipped files are CC0 (public domain), CC BY 4.0 with the credit below, SIL Open Font License 1.1, or made for this project. Nothing in this repository is Splice, Mixamo or any other licence that forbids redistributing the file.
 
 ## Private assets
 
@@ -15,6 +15,14 @@ The game hosted at https://rainline.openwebarcade.com plays sounds licensed from
 | CC0 1.0 | [licenses/CC0-1.0.txt](licenses/CC0-1.0.txt) |
 | CC BY 4.0 | [licenses/CC-BY-4.0.txt](licenses/CC-BY-4.0.txt) |
 | MIT (the code, and the files made for this project) | [LICENSE](LICENSE) |
+
+## Fonts
+
+| File | Source | Changes | Licence |
+|---|---|---|---|
+| `src/styles/fonts/barlow-condensed-600.woff2` | [Barlow, Jeremy Tribby](https://github.com/jpt/barlow), Latin WOFF2 from Google Fonts | None | [SIL OFL 1.1](public/fonts/barlow-ofl.txt) |
+| `src/styles/fonts/barlow-condensed-800.woff2` | [Barlow, Jeremy Tribby](https://github.com/jpt/barlow), Latin WOFF2 from Google Fonts | None | [SIL OFL 1.1](public/fonts/barlow-ofl.txt) |
+| `public/fonts/barlow-ofl.txt` | [The Barlow Project Authors](https://github.com/google/fonts/blob/main/ofl/barlowcondensed/OFL.txt) | None | SIL OFL 1.1 |
 
 ## Models
 

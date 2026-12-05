@@ -6,7 +6,7 @@ If you enjoy the game or find the code useful, please [star the repository](http
 
 **Play it:** https://rainline.openwebarcade.com
 
-Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0 or made for the game; see [ASSETS.md](ASSETS.md).
+Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
 - **Coast Highway** (the default): a 6.4 km loop of mostly straight road under grey daylight, along a wooded coast, through two tiled tunnels and over a suspension bridge, with light traffic in four lanes. Hit a car and it is shoved on as a wreck; hit a bus and you bounce off it.
 - **Night Circuit**: a twisty 2.1 km circuit under a city skyline.

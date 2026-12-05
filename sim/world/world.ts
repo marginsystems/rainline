@@ -1,3 +1,4 @@
+import { beachRelief } from './beach-profile.ts';
 import { clamp } from '../math.ts';
 import type { Track } from '../track.ts';
 import { hullReach, obbOverlap, type Footprint } from './vehicle-contact.ts';
@@ -321,12 +322,25 @@ export function rampHeight(ramp: RampSpec, x: number, z: number): number {
   return ramp.height * (along / ramp.length + 0.5);
 }
 
+export function beachHeightAt(world: World, x: number, z: number, verge = sandStartAt(world, x), shore = shoreAt(world.map, x)): number {
+  if (z <= verge || z >= shore) return 0;
+  let strength = 0;
+  for (const [centre, reach] of world.map.shoreBays ?? []) {
+    const distance = Math.abs(x - centre) / reach;
+    if (distance < 1) strength = Math.max(strength, (0.5 + 0.5 * Math.cos(distance * Math.PI)));
+  }
+  return strength > 0 ? strength * beachRelief(x, z, verge, shore) : 0;
+}
+
 export function groundHeight(world: World, x: number, z: number): number {
   let height = 0;
   for (const ramp of world.ramps) height = Math.max(height, rampHeight(ramp, x, z));
   if (height > 0) return height;
   if (z > shoreAt(world.map, x) && !onAnyRoad(world.index, x, z)) return -WORLD.waterDepth;
-  return -potholeDepth(world.pavement, x, z) || 0;
+  const pothole = potholeDepth(world.pavement, x, z);
+  if (pothole > 0) return -pothole;
+  const sandHeight = beachHeightAt(world, x, z);
+  return sandHeight > 0 && !onAnyRoad(world.index, x, z) ? sandHeight : 0;
 }
 
 export function blocksNear(world: World, x: number, z: number): readonly number[] {
