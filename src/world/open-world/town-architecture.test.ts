@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coastalHome, coastalRoof, entrance, roofGeometry, type ArchitecturePart } from './town-architecture.ts';
+import { coastalHome, coastalRoof, entrance, porch, roofGeometry, storefrontCanopy, type ArchitecturePart } from './town-architecture.ts';
 
 test('the four home styles keep distinct profiles, trim, and palettes', () => {
   const styles = [0.08, 0.28, 0.61, 0.95].map(coastalHome);
@@ -41,4 +41,26 @@ test('ground level doors have a step, surround, glazed insert, and handle', () =
   assert.ok(kinds.filter((kind) => kind === 'wall').length >= 4);
   assert.ok(kinds.filter((kind) => kind === 'metal').length >= 2);
   assert.ok(kinds.includes('glass') && kinds.includes('lit'));
+});
+
+test('a porch aligns its walkable entry with an off-centre door', () => {
+  const entry = 2.4;
+  const parts: ArchitecturePart[] = [];
+  porch((kind, x, y, z, size, tint) => parts.push({ kind, x, y, z, size, tint, yaw: 0 }), coastalHome(0.28), entry, 19.2, 3.3, 4.8);
+  const [landing, step, roof, mat] = parts;
+  assert.equal(landing?.x, entry);
+  assert.equal(step?.x, entry);
+  assert.equal(roof?.x, entry);
+  assert.equal(mat?.x, entry);
+  assert.ok(step && landing && step.z > landing.z);
+  assert.ok(parts.slice(4).every((part) => Math.abs(part.x - entry) > 0.55));
+});
+
+test('dark shop bays keep their physical canopy and fittings', () => {
+  const litKinds: ArchitecturePart['kind'][] = [], darkKinds: ArchitecturePart['kind'][] = [];
+  storefrontCanopy((kind) => litKinds.push(kind), 0, 5, 3.4, 0x445566, 0xeeeeee, true);
+  storefrontCanopy((kind) => darkKinds.push(kind), 0, 5, 3.4, 0x445566, 0xeeeeee, false);
+  assert.deepEqual(litKinds.slice(0, -1), darkKinds.slice(0, -1));
+  assert.equal(litKinds.at(-1), 'lit');
+  assert.equal(darkKinds.at(-1), 'metal');
 });

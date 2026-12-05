@@ -20,7 +20,7 @@ const ROOM = {
 
 interface RoomView {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  readonly retail: boolean; readonly variant: number;
+  readonly retail: boolean; readonly variant: number; readonly lit?: boolean;
 }
 
 function curtains(add: AddPart, view: RoomView, bottom: number): void {
@@ -75,7 +75,7 @@ export function windowRoom(add: AddPart, view: RoomView): void {
           [size, tall, size * 0.73], ROOM.pillows[(item + variant) % ROOM.pillows.length] ?? shelf);
       }
     }
-    add('lit', x, y + height * 0.38, 0.48, [width * 0.29, 0.11, 0.11], ROOM.roomLamp);
+    add(view.lit === false ? 'metal' : 'lit', x, y + height * 0.38, 0.48, [width * 0.29, 0.11, 0.11], view.lit === false ? ROOM.casing : ROOM.roomLamp);
   } else {
     const sofa = width * 0.58, tall = Math.min(0.56, height * 0.28);
     add('metal', x, bottom + tall * 0.43, 0.41, [sofa, tall * 0.83, 0.39], shelf);

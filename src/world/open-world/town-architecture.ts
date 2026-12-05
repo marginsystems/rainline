@@ -90,6 +90,41 @@ const PORCH = {
   balusterBase: 0.55,
   balusterSpans: [0.24, 0.32, 0.4],
   balusterSize: [0.066, 0.7, 0.074],
+  matReach: 0.58,
+  matSize: [0.94, 0.025, 0.48],
+  matTint: 0x4a4037,
+} as const;
+
+const CANOPY = {
+  bayShare: 0.91,
+  depth: 1.24,
+  mountingHeight: 0.93,
+  thickness: 0.11,
+  fasciaHeight: 0.26,
+  fasciaDepth: 0.1,
+  bracketInset: 0.41,
+  bracketHeight: 0.3,
+  bracketWidth: 0.09,
+  lightWidthShare: 0.43,
+  lightDepth: 0.17,
+  lightThickness: 0.065,
+  litTint: 0xffd9a5,
+  unlitTint: 0xb2afa3,
+} as const;
+
+const GUTTER = {
+  span: 0.96,
+  eaveInset: 0.34,
+  outset: 0.34,
+  depth: 0.27,
+  height: 0.14,
+  pipeWidth: 0.115,
+  pipeOutset: 0.18,
+  pipeSide: 0.46,
+  elbowHeight: 0.29,
+  elbowDepth: 0.48,
+  strapLevels: [0.21, 0.48, 0.76],
+  strapSize: [0.152, 0.075, 0.154],
 } as const;
 
 const COASTAL_ROOF = {
@@ -98,11 +133,6 @@ const COASTAL_ROOF = {
   flueOffsetX: 0.2,
   flueSetback: 0.1,
   flueRise: 0.67,
-  gutterOffset: 0.28,
-  gutterLift: 0.15,
-  gutterLengthShare: 0.72,
-  gutterHeight: 0.16,
-  gutterDepth: 0.22,
 } as const;
 
 export type CoastalHome = typeof COAST_HOMES[number];
@@ -155,39 +185,57 @@ export function entrance(add: AddPart, u: number, base: number, width: number, c
   }
 }
 
-export function porch(add: AddPart, style: CoastalHome, span: number, floorHeight: number, width: number): void {
+export function porch(add: AddPart, style: CoastalHome, entry: number, span: number, floorHeight: number, width: number): void {
   const reach = style.porch;
   const deckWidth = Math.min(span * ARCHITECTURE.openPorchShare, width * PORCH.deckWidthRatio);
   const post = style.name === 'craftsman' ? PORCH.craftsmanPost : PORCH.post;
   const height = Math.min(floorHeight - PORCH.floorClearance, PORCH.maxHeight);
-  add('wall', 0, ARCHITECTURE.stepHeight, reach * PORCH.deckReach, [deckWidth, ARCHITECTURE.stepHeight * 2, reach], style.trim);
-  add('wall', 0, ARCHITECTURE.stepHeight / 2, reach + PORCH.stepReach, [deckWidth * PORCH.stepWidth, ARCHITECTURE.stepHeight, PORCH.stepDepth], style.trim);
-  add('metal', 0, height, reach * 0.5, [deckWidth + PORCH.roofOverhang, ARCHITECTURE.roofTrim, reach + PORCH.roofOverhang], style.roofing);
+  add('wall', entry, ARCHITECTURE.stepHeight, reach * PORCH.deckReach, [deckWidth, ARCHITECTURE.stepHeight * 2, reach], style.trim);
+  add('wall', entry, ARCHITECTURE.stepHeight / 2, reach + PORCH.stepReach, [deckWidth * PORCH.stepWidth, ARCHITECTURE.stepHeight, PORCH.stepDepth], style.trim);
+  add('metal', entry, height, reach * 0.5, [deckWidth + PORCH.roofOverhang, ARCHITECTURE.roofTrim, reach + PORCH.roofOverhang], style.roofing);
+  add('wall', entry, ARCHITECTURE.stepHeight * 2 + PORCH.matSize[1] / 2, reach * PORCH.matReach, PORCH.matSize, PORCH.matTint);
   for (const side of [-1, 1]) {
-    const support = side * (deckWidth / 2 - PORCH.supportInset);
+    const support = entry + side * (deckWidth / 2 - PORCH.supportInset);
     add('wall', support, height / 2, reach * PORCH.postReach, [post, height, post], style.trim);
     add('wall', support, PORCH.plinthHeight, reach * PORCH.postReach, [post * PORCH.plinthWidth, PORCH.plinthSize, post * PORCH.plinthWidth], style.walls);
     if (style.name === 'craftsman' || style.name === 'cottage') {
-      add('metal', side * deckWidth * PORCH.railSpan, PORCH.railHeight, reach * PORCH.railReach, [deckWidth * PORCH.railWidth, PORCH.railThickness, PORCH.railDepth], style.trim);
-      for (const at of PORCH.balusterSpans) add('metal', side * deckWidth * at, PORCH.balusterBase, reach * PORCH.railReach, PORCH.balusterSize, style.trim);
+      add('metal', entry + side * deckWidth * PORCH.railSpan, PORCH.railHeight, reach * PORCH.railReach, [deckWidth * PORCH.railWidth, PORCH.railThickness, PORCH.railDepth], style.trim);
+      for (const at of PORCH.balusterSpans) add('metal', entry + side * deckWidth * at, PORCH.balusterBase, reach * PORCH.railReach, PORCH.balusterSize, style.trim);
     }
   }
+}
+
+export function storefrontCanopy(add: AddPart, u: number, bay: number, floorHeight: number, colour: number, trim: number, lit: boolean): void {
+  const { bayShare, depth, mountingHeight, thickness, fasciaHeight, fasciaDepth, bracketInset, bracketHeight, bracketWidth } = CANOPY;
+  const y = floorHeight * mountingHeight;
+  const width = bay * bayShare;
+  add('metal', u, y, depth / 2, [width, thickness, depth], colour);
+  add('metal', u, y - (fasciaHeight - thickness) / 2, depth, [width, fasciaHeight, fasciaDepth], colour);
+  for (const side of [-1, 1]) add('metal', u + width * bracketInset * side, y - bracketHeight / 2, depth / 4, [bracketWidth, bracketHeight, depth / 2], trim);
+  add(lit ? 'lit' : 'metal', u, y - (thickness + CANOPY.lightThickness) / 2, depth / 2,
+    [width * CANOPY.lightWidthShare, CANOPY.lightThickness, CANOPY.lightDepth], lit ? CANOPY.litTint : CANOPY.unlitTint);
+}
+
+export function rainGutter(add: AddPart, span: number, wallTop: number, colour: number, side: -1 | 1): void {
+  const { eaveInset, outset, height, depth, pipeWidth, pipeOutset, pipeSide, elbowHeight, elbowDepth } = GUTTER;
+  const eave = wallTop - eaveInset;
+  const u = side * span * pipeSide;
+  add('metal', 0, eave, outset, [span * GUTTER.span, height, depth], colour);
+  add('metal', u, (eave + elbowHeight) / 2, pipeOutset, [pipeWidth, eave - elbowHeight, pipeWidth], colour);
+  add('metal', u, eave - height / 2, (pipeOutset + outset) / 2, [pipeWidth, pipeWidth, outset - pipeOutset + pipeWidth], colour);
+  add('metal', u, elbowHeight, pipeOutset + elbowDepth / 2 - pipeWidth / 2, [pipeWidth, pipeWidth, elbowDepth], colour);
+  for (const level of GUTTER.strapLevels) add('metal', u, eave * level, pipeOutset, GUTTER.strapSize, colour);
 }
 
 export function coastalRoof(
   out: ArchitecturePart[], style: CoastalHome, x: number, z: number, height: number, front: number, width: number, depth: number,
 ): void {
   const roofWidth = width + style.eave * 2, roofDepth = depth + style.eave * 2;
-  const acrossRoad = Math.abs(Math.sin(front)) < COASTAL_ROOF.alignedSine;
   const slopeYaw = style.name === 'craftsman' || style.name === 'beach duplex' ? front + Math.PI / 2 : front;
   const alongX = Math.abs(Math.sin(slopeYaw)) < COASTAL_ROOF.alignedSine;
   out.push({ kind: style.roof, x, z, y: height - COASTAL_ROOF.ridgeSink, yaw: slopeYaw, size: alongX ? [roofWidth, style.rise, roofDepth] : [roofDepth, style.rise, roofWidth], tint: style.roofing });
   out.push({ kind: 'metal', x, z, y: height, yaw: 0, size: [roofWidth, ARCHITECTURE.roofTrim, roofDepth], tint: style.trim });
   if (style.name === 'craftsman' || style.name === 'cottage') {
     out.push({ kind: 'wall', x: x + width * COASTAL_ROOF.flueOffsetX, z: z - depth * COASTAL_ROOF.flueSetback, y: height + style.rise * COASTAL_ROOF.flueRise, yaw: 0, size: ARCHITECTURE.houseFlue, tint: style.walls });
-  }
-  if (style.name === 'beach duplex') {
-    const gutterLength = acrossRoad ? roofWidth : roofDepth;
-    out.push({ kind: 'metal', x: x + Math.sin(front) * depth * COASTAL_ROOF.gutterOffset, z: z + Math.cos(front) * width * COASTAL_ROOF.gutterOffset, y: height + COASTAL_ROOF.gutterLift, yaw: front, size: [gutterLength * COASTAL_ROOF.gutterLengthShare, COASTAL_ROOF.gutterHeight, COASTAL_ROOF.gutterDepth], tint: style.trim });
   }
 }

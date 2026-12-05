@@ -5,7 +5,7 @@ import { seededRandom } from '../random.ts';
 import { buildSkyline, stack, type SkylinePlan } from '../skyline.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
-import { coastalHome, coastalRoof, entrance, porch, roofGeometry, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
+import { coastalHome, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
 const BUILDINGS = {
   studioHeight: 3.25,
@@ -40,6 +40,9 @@ const BUILDINGS = {
   asphalt: 0x4b4c52,
   roof: 0x6c7274,
   hvacTint: 0x9da3a6,
+  darkShopRepeat: 5,
+  shopToneSteps: 17,
+  gutterSideSwitch: 0.46,
   litNightIntensity: 0.9,
   litDayIntensity: 0.14,
 } as const;
@@ -112,22 +115,25 @@ function facade(
   const floors = Math.max(1, Math.min(BUILDINGS.maxFloors, Math.floor(appliedHeight / BUILDINGS.studioHeight)));
   const bay = span / bays;
   const floorHeight = appliedHeight / floors;
+  const entryColumn = Math.floor(bays / 2);
+  const bayCentre = (column: number): number => -span / 2 + bay * (column + 0.5);
   for (let floor = 0; floor < floors; floor++) {
     const base = floor * floorHeight;
     const retail = front && floor === 0 && (kind === 'shop' || kind === 'tower');
-    if (retail) add('metal', 0, floorHeight * 0.89, 0.68, [span * 0.94, 0.18, 1.4], hood);
     if (front) add('wall', 0, base + 0.36, BUILDINGS.recessDepth, [span, 0.17, 0.39], stone);
     for (let column = 0; column < bays; column++) {
-      const u = -span / 2 + bay * (column + 0.5);
+      const u = bayCentre(column);
       const w = bay * (retail ? 0.86 : BUILDINGS.windowShare);
       const h = floorHeight * (retail ? 0.7 : 0.51);
       const y = base + floorHeight * 0.5;
-      const doorway = front && floor === 0 && column === Math.floor(bays / 2) && (home !== null || retail || kind === 'office');
+      const doorway = front && floor === 0 && column === entryColumn && (home !== null || retail || kind === 'office');
+      const shopLit = (column + Math.floor(tone * BUILDINGS.shopToneSteps)) % BUILDINGS.darkShopRepeat !== 0;
+      if (retail) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit);
       if (doorway) {
         entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
         continue;
       }
-      const warm = (column + floor * 5 + Math.floor(tone * 9)) % 5 === 0 || retail;
+      const warm = retail ? shopLit : (column + floor * 5 + Math.floor(tone * 9)) % 5 === 0;
       add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], warm ? lit() : BUILDINGS.windowDark);
       add('wall', u, y - h / 2, 0.22, [w + 0.26, 0.16, 0.47], stone);
       if (front && (retail || kind !== 'office')) {
@@ -141,7 +147,7 @@ function facade(
       }
       const variant = Math.floor(tone * 100) + column * 3 + floor;
       if (front && floor === 0 && w > 1.5 && ((home && column % 2 === 0) || (retail && column % 3 !== 1))) {
-        windowRoom(addNear, { x: u, y, width: w, height: h, retail, variant });
+        windowRoom(addNear, { x: u, y, width: w, height: h, retail, variant, lit: warm });
       }
       const balcony = front && floor > 0 && (kind === 'house' || kind === 'shop' || (kind === 'tower' && floor <= 2))
         && (column + Math.floor(tone * 7)) % 3 !== 0;
@@ -159,7 +165,10 @@ function facade(
       }
     }
   }
-  if (front && home) porch(add, home, span, floorHeight, bay);
+  if (front && home) {
+    porch(add, home, bayCentre(entryColumn), span, floorHeight, bay);
+    rainGutter(add, span, appliedHeight, home.trim, tone < BUILDINGS.gutterSideSwitch ? -1 : 1);
+  }
 }
 
 export function buildTownBuildings(world: World): { group: THREE.Group; update(x: number, z: number, reach: number, daylight: number): void } {
@@ -230,7 +239,8 @@ float roomSeed = paneHash(floor(vPaneWorld.xz * 0.35 + vPaneWorld.y * 0.25));
 float ceilingGlow = mix(0.62, 1.24, smoothstep(0.08, 0.92, vPaneUv.y));
 float blindDrop = step(0.42, roomSeed) * smoothstep(0.48, 0.66, vPaneUv.y);
 float slats = 0.82 + 0.18 * sin(vPaneUv.y * 48.0);
-float frameFade = smoothstep(0.0, 0.12, vPaneUv.x) * smoothstep(1.0, 0.88, vPaneUv.x) * smoothstep(0.0, 0.12, vPaneUv.y) * smoothstep(1.0, 0.88, vPaneUv.y);
+vec2 edgeDistance = min(vPaneUv, 1.0 - vPaneUv);
+float frameFade = smoothstep(0.0, 0.12, min(edgeDistance.x, edgeDistance.y));
 float interiorShade = ceilingGlow * mix(1.0, 0.54 * slats, blindDrop) * mix(0.45, 1.0, frameFade) * (0.82 + 0.36 * roomSeed);
 diffuseColor.rgb *= interiorShade;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -256,7 +266,8 @@ vGlassNormal = normalize(mat3(modelMatrix) * glassNorm);`);
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 glassView = normalize(cameraPosition - vGlassWorld);
 float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
-float frameEdge = smoothstep(0.0, 0.08, vGlassUv.x) * smoothstep(1.0, 0.92, vGlassUv.x) * smoothstep(0.0, 0.08, vGlassUv.y) * smoothstep(1.0, 0.92, vGlassUv.y);
+vec2 edgeDistance = min(vGlassUv, 1.0 - vGlassUv);
+float frameEdge = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
 vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.1, 0.95, vGlassUv.y));
 diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, skyTint, 0.45 + 0.42 * fresnel) * mix(0.45, 1.0, frameEdge);`);
   };
