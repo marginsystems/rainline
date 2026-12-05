@@ -4,7 +4,7 @@ import { planPavement, potholeDepth, type Pavement } from './town-pavement.ts';
 import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type WorldMap } from './malibu.ts';
 import { buildRoad, indexRoads, nearestRoad, onAnyRoad, roadAsTrack, roadIndexAt, roadSample, type Road, type RoadHit, type RoadIndex } from './roads.ts';
 
-export type BlockKind = 'tower' | 'office' | 'shop' | 'house' | 'warehouse' | 'garage';
+export type BlockKind = 'tower' | 'office' | 'shop' | 'cafe' | 'house' | 'warehouse' | 'garage';
 
 export interface Block {
   readonly kind: BlockKind;
@@ -244,6 +244,9 @@ export function buildWorld(map: WorldMap): World {
     if (district.kind === 'downtown') candidates.push(...downtownBlocks(map, random));
     else if (district.kind === 'harbor') candidates.push(...harborBlocks(district, random));
     else candidates.push(...beachHouses(map, loop, random, district.minX, district.maxX));
+  }
+  for (const { x, z, width, depth, height, tone } of map.shoreCafes ?? []) {
+    candidates.push({ kind: 'cafe', minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2, height, tone });
   }
   const blocks: Block[] = garages.map((garage) => garage.building);
   for (const block of candidates) {

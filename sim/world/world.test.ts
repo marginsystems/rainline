@@ -50,6 +50,17 @@ test('the pier is road over the water', () => {
   assert.ok(groundHeight(world, 760, 720) < 0);
 });
 
+test('the two waterfront cafes sit on dry land without narrowing the highway or pier', () => {
+  const cafes = world.blocks.filter((block) => block.kind === 'cafe');
+  assert.equal(cafes.length, MALIBU.shoreCafes?.length);
+  for (const cafe of cafes) {
+    const x = (cafe.minX + cafe.maxX) / 2, z = (cafe.minZ + cafe.maxZ) / 2;
+    assert.equal(surfaceAt(world, x, z), 'sand');
+    assert.ok(cafe.maxZ + 9 < shoreAt(MALIBU, x));
+    assert.ok(pushOutOfBlocks(world, cafe.minX + 0.2, z, 1));
+  }
+});
+
 test('a ramp rises from nothing to its height along its heading', () => {
   const ramp = MALIBU.ramps[0];
   assert.ok(ramp);

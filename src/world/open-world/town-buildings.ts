@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { nearestRoad, roadSample } from '../../../sim/world/roads.ts';
 import type { Block, BlockKind, World } from '../../../sim/world/world.ts';
 import { seededRandom } from '../random.ts';
-import { buildSkyline, stack, type SkylinePlan } from '../skyline.ts';
+import { buildSkyline, stack, towerFacadeStyle, TOWER_FACADES, type SkylinePlan } from '../skyline.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
 import { coastalHome, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
@@ -20,6 +20,8 @@ const BUILDINGS = {
   railHeight: 1.04,
   recessDepth: 0.19,
   warehouseRoof: 2.5,
+  cafeRoof: [1.38, 0.43, 0.58],
+  cafeRoofTints: [0x66736a, 0x795a4c],
   warehouseBays: 5,
   maxDetailedBlocks: 42,
   maxWindowBlocks: 14,
@@ -28,6 +30,7 @@ const BUILDINGS = {
   walls: {
     house: [0xead9c3, 0xc3d3ca, 0xf2e4cc],
     shop: [0xd9b8a0, 0xe4dcc8, 0xb2c9bf],
+    cafe: [0xd7ddd2, 0xe1d0b1],
     office: [0xb4bec4, 0xd4cab8, 0xa8b6be],
     tower: [0xc6c8be, 0x9faab6, 0xc2b7ac],
     warehouse: [0x99a7b0, 0xc4b59b, 0xb29686],
@@ -43,6 +46,14 @@ const BUILDINGS = {
   darkShopRepeat: 5,
   shopToneSteps: 17,
   gutterSideSwitch: 0.46,
+  rearBays: [-0.25, 0, 0.25],
+  rearGlazingShare: 0.19,
+  rearGlassHeight: 2.12,
+  rearGlassSill: 0.28,
+  rearBackset: 0.065,
+  rearFrame: 0.12,
+  rearFrameDepth: 0.14,
+  rearBalconySize: [0.2, 1.38],
   litNightIntensity: 0.9,
   litDayIntensity: 0.14,
 } as const;
@@ -70,8 +81,9 @@ function facingRoad(world: World, x: number, z: number): number {
 
 function facade(
   out: Piece[], near: Piece[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
-  span: number, depth: number, front: boolean, tone: number,
+  span: number, depth: number, face: 'front' | 'rear' | 'side', tone: number,
 ): void {
+  const front = face === 'front';
   const sine = Math.sin(yaw), cosine = Math.cos(yaw);
   const facadeParts = (parts: Piece[]): AddPart => (kind, u, y, outset, size, tint) => {
     const v = depth / 2 + outset;
@@ -107,11 +119,37 @@ function facade(
     }
     return;
   }
+  if (face === 'rear' && home) {
+    const { rearGlazingShare, rearGlassHeight, rearGlassSill, rearBackset, rearFrame, rearFrameDepth, rearBalconySize } = BUILDINGS;
+    const width = Math.min(BUILDINGS.bayWidth, span * rearGlazingShare);
+    const y = rearGlassSill + rearGlassHeight / 2;
+    for (const lane of BUILDINGS.rearBays) {
+      const u = span * lane;
+      const isDoor = lane === 0;
+      add(isDoor ? 'glass' : 'lit', u, y, rearBackset, [width, rearGlassHeight, rearFrame], isDoor ? BUILDINGS.windowDark : lit());
+      add('wall', u, y - rearGlassHeight / 2, rearFrameDepth, [width + rearFrame, rearFrame, rearFrameDepth * 2], home.trim);
+      add('metal', u, y, rearFrameDepth, [rearFrame, rearGlassHeight, rearFrameDepth], home.door);
+    }
+    if (home.name !== 'cottage') {
+      const level = appliedHeight / 2;
+      const [thickness, reach] = rearBalconySize;
+      const balcony = width * 1.65;
+      add('wall', 0, level, reach / 2, [balcony, thickness, reach], home.trim);
+      add('glass', 0, level + rearGlassSill + rearGlassHeight / 2, rearBackset, [width, rearGlassHeight, rearFrame], BUILDINGS.windowDark);
+      add('metal', 0, level + BUILDINGS.railHeight, reach, [balcony, rearFrame, rearFrame], home.door);
+      for (const at of BUILDINGS.rearBays) {
+        const u = at * balcony * 2;
+        add('metal', u, level + BUILDINGS.railHeight / 2, reach, [rearFrame, BUILDINGS.railHeight, rearFrame], home.door);
+      }
+    }
+    return;
+  }
   if (!front && (kind === 'shop' || kind === 'house')) {
     add('glass', 0, appliedHeight * 0.53, 0.05, [span * 0.18, 1.18, 0.08], BUILDINGS.windowDark);
     return;
   }
-  const bays = Math.max(2, Math.min(BUILDINGS.maxBays, Math.round(span / BUILDINGS.bayWidth)));
+  const profile = kind === 'office' || kind === 'tower' ? TOWER_FACADES[towerFacadeStyle(x, z)] : undefined;
+  const bays = Math.max(2, Math.min(BUILDINGS.maxBays, Math.round(span / (profile?.podiumBay ?? BUILDINGS.bayWidth))));
   const floors = Math.max(1, Math.min(BUILDINGS.maxFloors, Math.floor(appliedHeight / BUILDINGS.studioHeight)));
   const bay = span / bays;
   const floorHeight = appliedHeight / floors;
@@ -119,16 +157,16 @@ function facade(
   const bayCentre = (column: number): number => -span / 2 + bay * (column + 0.5);
   for (let floor = 0; floor < floors; floor++) {
     const base = floor * floorHeight;
-    const retail = front && floor === 0 && (kind === 'shop' || kind === 'tower');
+    const retail = floor === 0 && (kind === 'cafe' || (front && (kind === 'shop' || kind === 'tower')));
     if (front) add('wall', 0, base + 0.36, BUILDINGS.recessDepth, [span, 0.17, 0.39], stone);
     for (let column = 0; column < bays; column++) {
       const u = bayCentre(column);
-      const w = bay * (retail ? 0.86 : BUILDINGS.windowShare);
-      const h = floorHeight * (retail ? 0.7 : 0.51);
+      const w = bay * (retail ? 0.86 : profile?.podiumWidth ?? BUILDINGS.windowShare);
+      const h = floorHeight * (retail ? 0.7 : profile?.podiumHeight ?? 0.51);
       const y = base + floorHeight * 0.5;
       const doorway = front && floor === 0 && column === entryColumn && (home !== null || retail || kind === 'office');
       const shopLit = (column + Math.floor(tone * BUILDINGS.shopToneSteps)) % BUILDINGS.darkShopRepeat !== 0;
-      if (retail) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit);
+      if (retail && (front || (kind === 'cafe' && face === 'rear'))) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit);
       if (doorway) {
         entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
         continue;
@@ -194,6 +232,10 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
       const parts: Piece[] = [];
       coastalRoof(parts, home, x, z, height, face, w, d);
       for (const part of parts) shell[part.kind].push(part);
+    } else if (kind === 'cafe') {
+      const [rise, shedRise, margin] = BUILDINGS.cafeRoof;
+      const style = tone < BUILDINGS.gutterSideSwitch ? 'roof' : 'shed-roof';
+      shell[style].push({ kind: style, x, z, y: height, yaw: 0, size: [w + margin, style === 'roof' ? rise : shedRise, d + margin], tint: BUILDINGS.cafeRoofTints[style === 'roof' ? 0 : 1] });
     } else if (kind === 'warehouse' && tone > 0.44) shell.roof.push({ kind: 'roof', x, y: height - 0.08, z, yaw: w > d ? Math.PI / 2 : 0, size: [Math.min(w, d) + 0.55, BUILDINGS.warehouseRoof, Math.max(w, d) + 0.55], tint: BUILDINGS.roof });
     else {
       shell.metal.push({ kind: 'metal', x, y: height - 0.02, z, yaw: 0, size: [w + 0.34, 0.28, d + 0.34], tint: BUILDINGS.roof });
@@ -211,7 +253,8 @@ export function buildTownBuildings(world: World): { group: THREE.Group; update(x
     for (let quarter = 0; quarter < 4; quarter++) {
       const yaw = face + quarter * Math.PI / 2;
       const side = Math.abs(Math.sin(yaw)) > 0.5;
-      facade(pieces, near, block, x, z, yaw, height, side ? d : w, side ? w : d, quarter === 0, tone);
+      const facadeFace = quarter === 0 ? 'front' : quarter === 2 ? 'rear' : 'side';
+      facade(pieces, near, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone);
     }
     detail.push({ centreX: x, centreZ: z, radius: Math.hypot(w, d) / 2, pieces, near });
   }

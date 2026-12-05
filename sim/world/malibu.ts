@@ -55,6 +55,9 @@ export interface WorldMap {
   readonly avenues: readonly number[];
   readonly streets: readonly number[];
   readonly parks: readonly Point[];
+  readonly shoreCafes?: ReadonlyArray<{
+    readonly x: number; readonly z: number; readonly width: number; readonly depth: number; readonly height: number; readonly tone: number;
+  }>;
   readonly seed: number;
 }
 
@@ -188,5 +191,9 @@ export const MALIBU: WorldMap = {
   avenues: AVENUES,
   streets: STREETS,
   parks: [[100, 20], [-300, 220]],
+  shoreCafes: [
+    { x: 673, z: 558, width: 16, depth: 9.4, height: 3.9, tone: 0.25 },
+    { x: 763, z: 568, width: 20, depth: 11.6, height: 4.35, tone: 0.78 },
+  ],
   seed: 4242,
 };

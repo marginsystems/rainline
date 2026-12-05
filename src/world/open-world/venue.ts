@@ -19,6 +19,7 @@ import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { bannerTexture, radialGlowTexture } from '../textures.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
+import { buildBeachfront } from './beachfront.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
@@ -45,8 +46,8 @@ export const OPEN_WORLD_LOOK = {
   grassTint: 0x7ca658,
   grassSize: 5200,
   grassTileMetres: 6,
-  sandColour: 0xa49372,
-  sandTileMetres: 5,
+  sandColour: 0xe2d5be,
+  sandTileMetres: 24,
   sandStepMetres: 8,
   sandBeyondShore: 70,
   sandDepth: 1.4,
@@ -147,8 +148,18 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   for (const road of world.roads) {
     const hw = road.halfWidth, y = look.roadLift[road.kind];
     const body = roadStrip(road, { lateral: -hw, y, u: -hw / ROAD.tileMetres }, { lateral: hw, y, u: hw / ROAD.tileMetres }, 1 / ROAD.tileMetres);
-    (road.kind === 'pier' ? deck : asphalt).push(body);
-    if (road.kind === 'pier') continue;
+    if (road.kind === 'pier') {
+      deck.push(body);
+      continue;
+    }
+    const vertices = body.getAttribute('position').count;
+    const profile = new Float32Array(vertices * 2);
+    for (let i = 0; i < vertices; i++) {
+      profile[i * 2] = hw * TOWN.loopLateral;
+      profile[i * 2 + 1] = hw - look.lineInset;
+    }
+    body.setAttribute('aRoadProfile', new THREE.BufferAttribute(profile, 2));
+    asphalt.push(body);
     const line = y + look.lineLift, inner = hw - look.lineInset - look.lineWidth;
     const nearby = crossings.filter((crossing) => crossing.road === road);
     const layout = world.map.roads.find((candidate) => candidate.id === road.id);
@@ -265,16 +276,17 @@ function buildGround(world: World): THREE.Group {
   );
   grass.receiveShadow = true;
   grass.layers.set(UNREFLECTED_LAYER);
-  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = [], sandDampness: number[] = [];
   const reach = 600;
   let columns = 0;
   for (let x = minX - reach; x <= maxX + reach; x += look.sandStepMetres) {
     const from = Math.min(sandStartAt(world, Math.min(Math.max(x, minX), maxX)) - 4, shoreAt(world.map, x) - 12);
     const shore = shoreAt(world.map, x);
-    const rows: readonly (readonly [number, number])[] = [[from, -0.015], [shore - 6, -0.04], [shore + 8, -0.6], [shore + look.sandBeyondShore, -look.sandDepth]];
-    for (const [z, y] of rows) {
+    const rows: readonly (readonly [number, number, number])[] = [[from, -0.015, 0], [shore - 6, -0.04, 0.24], [shore + 8, -0.6, 1], [shore + look.sandBeyondShore, -look.sandDepth, 1]];
+    for (const [z, y, dampness] of rows) {
       positions.push(x, y, z);
       uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
+      sandDampness.push(dampness);
     }
     columns++;
   }
@@ -287,9 +299,23 @@ function buildGround(world: World): THREE.Group {
   const sandGeometry = new THREE.BufferGeometry();
   sandGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   sandGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  sandGeometry.setAttribute('aSandDampness', new THREE.Float32BufferAttribute(sandDampness, 1));
   sandGeometry.setIndex(indices);
   sandGeometry.computeVertexNormals();
-  const sand = new THREE.Mesh(sandGeometry, new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 1, 1), color: look.sandColour, roughness: 1 }));
+  const sandMaterial = new THREE.MeshStandardMaterial({
+    ...surfaceMaps('beach_sand'), color: look.sandColour, roughness: 1, normalScale: new THREE.Vector2(0.64, 0.64),
+  });
+  sandMaterial.customProgramCacheKey = () => 'malibu-damp-sand';
+  sandMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSandDampness;\nvarying float vSandDampness;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandDampness = aSandDampness;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.59, smoothstep(0.21, 0.77, vSandDampness));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.67, vSandDampness);');
+  };
+  const sand = new THREE.Mesh(sandGeometry, sandMaterial);
   sand.receiveShadow = true;
   sand.layers.set(UNREFLECTED_LAYER);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(look.seaSize, look.seaSize).rotateX(-Math.PI / 2).translate(0, look.seaLevel, world.map.shoreZ + look.seaSize / 2 - 20), new THREE.MeshStandardMaterial({ color: look.seaColour, roughness: look.seaRoughness }));
@@ -618,11 +644,12 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const garages = buildGarages(world);
   const rails = buildRails(world);
   const buildings = buildTownBuildings(world);
+  const beachfront = buildBeachfront(world);
   const streets = buildTownStreets(crossings, townBridge(world), world.loop);
   const lamps = buildLamps(world, [...crossings, ...streets.lampExclusions]);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object));
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
   const venue: Venue = {
@@ -631,7 +658,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
+    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

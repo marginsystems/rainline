@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTrack, DUSK_CIRCUIT, locate } from '../../sim/track.ts';
 import { metresPerPixel, NATIVE_HEIGHT_PIXELS } from '../render/pixel-footprint.ts';
-import { planSkyline, SKYLINE } from './skyline.ts';
+import { planSkyline, SKYLINE, TOWER_FACADES, towerFacadeStyle } from './skyline.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
 const plan = planSkyline(track);
@@ -19,6 +19,22 @@ test('towers step back as they rise, and each stack sits on the tier below', () 
     const below = plan.boxes.find((box) => box.x === upper.x && box.z === upper.z && Math.abs(box.base + box.height - upper.base) < 1e-6);
     assert.ok(below && below.width > upper.width && below.depth > upper.depth);
   }
+});
+
+test('the skyline uses distinct window formats that remain consistent across setback tiers', () => {
+  const groups = TOWER_FACADES.map(() => 0);
+  const stylesByTower = new Map<string, number>();
+  for (const box of plan.boxes) {
+    const style = towerFacadeStyle(box.x, box.z);
+    const key = box.x + ':' + box.z;
+    if (stylesByTower.has(key)) assert.equal(style, stylesByTower.get(key));
+    else {
+      stylesByTower.set(key, style);
+      groups[style] = (groups[style] ?? 0) + 1;
+    }
+  }
+  assert.ok(groups.every((count) => count > 20), groups.join(','));
+  assert.equal(new Set(TOWER_FACADES.map(({ module, opening }) => [module, opening].flat().join(','))).size, TOWER_FACADES.length);
 });
 
 test('spires, beacons and crown bands stay at least a pixel wide from the far side of the circuit', () => {
