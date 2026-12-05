@@ -58,6 +58,7 @@ export interface WorldMode {
   readonly air: Air;
   readonly inGarage: boolean;
   readonly pursuit: number;
+  readonly overlays: readonly THREE.Object3D[];
   spawn(car: CarState): void;
   step(car: CarState, input: CarInput, dt: number, tune: CarTune): boolean;
   respawn(car: CarState): void;
@@ -66,6 +67,7 @@ export interface WorldMode {
   pose(root: THREE.Object3D, alpha: number): void;
   frame(car: CarState, x: number, z: number, yaw: number, dt: number, seconds: number, camera: THREE.Camera, input: CarInput): void;
   setPaint(id: string): void;
+  setActive(active: boolean): void;
   dispose(): void;
 }
 
@@ -108,6 +110,9 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let friends: FleetView | null = null;
   let link: RealtimeLink | null = null;
   let disposed = false;
+  let active = true;
+  let connectToken = 0;
+  const overlays: THREE.Object3D[] = [];
   let online = '';
   let exitAsked = false;
   let previousY = 0;
@@ -133,8 +138,12 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       return;
     }
     cops = view;
+    view.group.visible = active;
     scene.add(view.group);
-    for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
+    for (const object of [...view.glass, ...view.overlays]) {
+      overlays.push(object);
+      if (active) hideFromAo(object);
+    }
   }).catch((error: unknown) => console.error(error));
   void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity, { lightbar: false }).then((view) => {
     if (disposed) {
@@ -142,26 +151,34 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       return;
     }
     friends = view;
+    view.group.visible = active;
     scene.add(view.group);
-    for (const object of [...view.glass, ...view.overlays]) hideFromAo(object);
+    for (const object of [...view.glass, ...view.overlays]) {
+      overlays.push(object);
+      if (active) hideFromAo(object);
+    }
   }).catch((error: unknown) => console.error(error));
 
-  void findSession(window).then((session) => {
-    if (!session || disposed) return;
-    link = connectRealtime(window, WORLD_MODE.netWorld, { paint: currentPaint }, session);
-    const describe = (): void => {
-      if (!link) return;
-      const others = link.remotes.size;
-      online = link.status === 'online' ? `${others + 1} driver${others === 0 ? '' : 's'} online` : link.status === 'connecting' ? 'Connecting' : link.status === 'offline' ? 'Reconnecting' : link.status === 'elsewhere' ? 'Playing in another tab' : '';
-    };
-    link.onStatus(describe);
-    link.onJoin((remote) => { describe(); hooks.toast(`${remote.name} joined`, 'good'); });
-    link.onLeave((remote) => { describe(); hooks.toast(`${remote.name} left`, 'good'); });
-    link.onEvent((remote, event) => {
-      if (event['kind'] === 'wanted' && typeof event['level'] === 'number' && event['level'] >= 3) hooks.toast(`${remote.name} is wanted  ${'★'.repeat(Math.min(event['level'], POLICE.thresholds.length))}`, 'bad');
-    });
-    describe();
-  }).catch((error: unknown) => console.error(error));
+  const startRealtime = (): void => {
+    const token = ++connectToken;
+    void findSession(window).then((session) => {
+      if (!session || disposed || !active || token !== connectToken) return;
+      link = connectRealtime(window, WORLD_MODE.netWorld, { paint: currentPaint }, session);
+      const describe = (): void => {
+        if (!link) return;
+        const others = link.remotes.size;
+        online = link.status === 'online' ? `${others + 1} driver${others === 0 ? '' : 's'} online` : link.status === 'connecting' ? 'Connecting' : link.status === 'offline' ? 'Reconnecting' : link.status === 'elsewhere' ? 'Playing in another tab' : '';
+      };
+      link.onStatus(describe);
+      link.onJoin((remote) => { describe(); hooks.toast(`${remote.name} joined`, 'good'); });
+      link.onLeave((remote) => { describe(); hooks.toast(`${remote.name} left`, 'good'); });
+      link.onEvent((remote, event) => {
+        if (event['kind'] === 'wanted' && typeof event['level'] === 'number' && event['level'] >= 3) hooks.toast(`${remote.name} is wanted  ${'★'.repeat(Math.min(event['level'], POLICE.thresholds.length))}`, 'bad');
+      });
+      describe();
+    }).catch((error: unknown) => console.error(error));
+  };
+  startRealtime();
 
   const lastGarage = (): Garage => {
     const id = hooks.storage.read(WORLD_MODE.storageKey);
@@ -264,6 +281,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     air,
     get inGarage() { return garage !== null; },
     get pursuit() { return livePursuit; },
+    overlays,
     spawn(car) {
       const at = garage ?? lastGarage();
       garage = null;
@@ -428,6 +446,25 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     setPaint(id) {
       currentPaint = id;
       link?.setProfile({ paint: id });
+    },
+    setActive(next) {
+      if (active === next || disposed) return;
+      active = next;
+      if (cops) cops.group.visible = next;
+      if (friends) friends.group.visible = next;
+      hud.element.hidden = !next;
+      if (next) {
+        hudRoot.dataset['world'] = 'on';
+        startRealtime();
+      } else {
+        connectToken++;
+        link?.close();
+        link = null;
+        online = '';
+        garage = null;
+        hud.closeGarage();
+        delete hudRoot.dataset['world'];
+      }
     },
     dispose() {
       disposed = true;

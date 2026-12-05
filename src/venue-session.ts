@@ -13,14 +13,15 @@ import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import type { Sky } from './render/sky.ts';
 import type { Stage } from './render/stage.ts';
 import { VehicleProbe } from './render/vehicle-probe.ts';
+import { backdropKeyFor, prewarmBackdropOrder, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
+import { createVenueSwitcher } from './venue-switcher.ts';
+export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
 import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
 import { loadRider, type Rider } from './world/rider.ts';
 import { loadTrafficView, type TrafficView } from './world/traffic-view.ts';
-import { createVenueSwitcher } from './venue-switcher.ts';
-export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { venueAddress, venueInfo, VENUE_STORAGE_KEY, type Venue, type VenueId, type VenueInfo } from './world/venue.ts';
 
 export interface ActiveVenue {
@@ -60,6 +61,7 @@ export interface VenueSessionOptions {
 export interface VenueSession {
   readonly current: ActiveVenue | null;
   switchTo(id: VenueId): Promise<ActiveVenue | null>;
+  prewarm(): void;
 }
 
 interface PreparedVehicle {
@@ -67,48 +69,66 @@ interface PreparedVehicle {
   readonly carVisual: CarVisual;
 }
 
-function disposeScenery(root: THREE.Object3D): void {
-  root.traverse((child) => {
-    if (!(child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Points)) return;
-    if (child instanceof THREE.InstancedMesh) child.dispose();
-    child.geometry.dispose();
-    for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
-      for (const texture of Object.values(material).filter((value): value is THREE.Texture => value instanceof THREE.Texture)) texture.dispose();
-      if (material instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(material.uniforms)) {
-          if (uniform.value instanceof THREE.Texture) uniform.value.dispose();
-        }
-      }
-      material.dispose();
-    }
-  });
+interface CachedBackdrop {
+  readonly key: BackdropKey;
+  readonly openWorld: OpenWorldVenue | null;
+  readonly venue: Venue;
+  readonly rain: ReturnType<typeof createRain>;
+  readonly vehicleProbe: VehicleProbe;
+  roam: WorldMode | null;
 }
+
+const PREWARM_STEP_MS = 450;
 
 export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
-  const carCache = new Map<'coast' | 'night', Promise<CarVisual>>();
+  let carCache: Promise<CarVisual> | null = null;
+  let loadedCar: CarVisual | null = null;
   let riderCache: Promise<Rider> | null = null;
+  let loadedRider: Rider | null = null;
   const trafficCache = new Map<'coast' | 'night', Promise<TrafficView | null>>();
+  const backdrops = new Map<BackdropKey, CachedBackdrop>();
+  const skids = new SkidMarks(4);
+  skids.object.layers.set(UNREFLECTED_LAYER);
+  stage.scene.add(skids.object);
+  let prewarmStarted = false;
+
+  const ensureCar = async (): Promise<CarVisual> => {
+    if (!carCache) {
+      carCache = loadCar(getPaint(), true).then((car) => {
+        loadedCar = car;
+        car.root.visible = false;
+        stage.scene.add(car.root);
+        return car;
+      });
+      void carCache.catch(() => {
+        carCache = null;
+      });
+    }
+    return carCache;
+  };
+
+  const ensureRider = async (): Promise<Rider> => {
+    if (!riderCache) {
+      riderCache = loadRider().then((rider) => {
+        loadedRider = rider;
+        rider.root.visible = false;
+        stage.scene.add(rider.root);
+        return rider;
+      });
+      void riderCache.catch(() => {
+        riderCache = null;
+      });
+    }
+    return riderCache;
+  };
 
   const loadVehicle = async (id: VenueId): Promise<PreparedVehicle> => {
-    if (id === 'beaver') {
-      if (!riderCache) {
-        riderCache = loadRider();
-        void riderCache.catch(() => {
-          riderCache = null;
-        });
-      }
-      const rider = await riderCache;
+    if (!usesCarVehicle(id)) {
+      const rider = await ensureRider();
       return { rider, carVisual: rider };
     }
-    const envKey: 'coast' | 'night' = id === 'city' ? 'night' : 'coast';
-    let cached = carCache.get(envKey);
-    if (!cached) {
-      cached = loadCar(getPaint(), envKey === 'coast');
-      carCache.set(envKey, cached);
-      void cached.catch(() => carCache.delete(envKey));
-    }
-    const carVisual = await cached;
+    const carVisual = await ensureCar();
     return { rider: null, carVisual };
   };
 
@@ -116,7 +136,11 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     const envKey: 'coast' | 'night' = id === 'city' ? 'night' : 'coast';
     let cached = trafficCache.get(envKey);
     if (!cached) {
-      cached = loadTrafficView(envKey === 'coast').catch((error: unknown) => {
+      cached = loadTrafficView(envKey === 'coast').then((view) => {
+        view.group.visible = false;
+        stage.scene.add(view.group);
+        return view;
+      }).catch((error: unknown) => {
         console.error(error);
         hud.toast('Could not load the traffic. Reload to try again.', 'bad');
         return null;
@@ -126,33 +150,72 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return cached;
   };
 
+  const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean): CachedBackdrop => {
+    const existing = backdrops.get(key);
+    if (existing) return existing;
+    const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive) : null;
+    const venue = openWorld?.venue ?? (key === 'city' ? buildCityVenue(venueInfo('city'), stage, initiallyActive) : buildCoastVenue(venueInfo('coast'), stage, initiallyActive));
+    const rain = createRain(venue.rainColour, venue.rainDensity);
+    rain.object.layers.set(UNREFLECTED_LAYER);
+    venue.group.visible = initiallyActive;
+    rain.object.visible = initiallyActive;
+    stage.scene.add(venue.group, rain.object);
+    const vehicleProbe = new VehicleProbe(stage.renderer, stage.scene, venue.group, venue.sky.dome);
+    const entry: CachedBackdrop = { key, openWorld, venue, rain, vehicleProbe, roam: null };
+    backdrops.set(key, entry);
+    return entry;
+  };
+
   const switcher = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
     loadVehicle,
     (id, { rider, carVisual }) => {
       const info = venueInfo(id);
       const paint = getPaint();
+      const backdrop = ensureBackdrop(backdropKeyFor(id), true);
+      const { openWorld, venue, rain } = backdrop;
+      const track = venue.track;
+      const sky = venue.sky;
+
+      venue.group.visible = true;
+      rain.object.visible = true;
+      sky.setActive(true);
+      backdrop.vehicleProbe.invalidate();
+
+      if (loadedCar && loadedCar !== carVisual) loadedCar.root.visible = false;
+      if (loadedRider && loadedRider !== carVisual) loadedRider.root.visible = false;
+      carVisual.root.visible = true;
       carVisual.damage.repair();
+      carVisual.setCoastFallback?.(usesCoastReflections(id));
       carVisual.setPaint?.(paint);
       carVisual.root.position.set(0, 0, 0);
       carVisual.root.rotation.set(0, 0, 0);
 
-      const openWorld = info.id === 'world' ? buildOpenWorldVenue(info, stage) : null;
-      const venue = openWorld?.venue ?? (info.id === 'city' ? buildCityVenue(info, stage) : buildCoastVenue(info, stage));
-      const track = venue.track;
-      const sky = venue.sky;
-      const rain = createRain(venue.rainColour, venue.rainDensity);
-      const skids = new SkidMarks(carVisual.wheels.length);
-      rain.object.layers.set(UNREFLECTED_LAYER);
-      skids.object.layers.set(UNREFLECTED_LAYER);
+      let roam: WorldMode | null = null;
+      if (openWorld) {
+        if (!backdrop.roam) {
+          backdrop.roam = createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), paint, worldHooks, openWorld.activity);
+        } else {
+          backdrop.roam.setActive(true);
+          backdrop.roam.setPaint(paint);
+        }
+        roam = backdrop.roam;
+      }
 
-      const roam = openWorld ? createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), paint, worldHooks, openWorld.activity) : null;
       const touchElement = createTouchControls(controls, info.id === 'beaver');
       hudRoot.append(touchElement);
       const arcade = createArcadeScores(captureActive ? null : readArcade(window), info.id);
+      const vehicleProbe = carVisual.setReflectionProbe ? backdrop.vehicleProbe : null;
 
-      stage.scene.add(venue.group, carVisual.root, rain.object, skids.object);
-      const vehicleProbe = carVisual.setReflectionProbe ? new VehicleProbe(stage.renderer, stage.scene, venue.group, sky.dome) : null;
-      for (const overlay of [...venue.overlays, ...carVisual.overlays, skids.object, smoke.object, sparks.object]) stage.hideFromAo(overlay);
+      stage.clearAoHidden();
+      for (const overlay of [
+        ...venue.overlays,
+        ...(openWorld ? openWorld.activity.overlays : []),
+        ...(roam ? roam.overlays : []),
+        ...carVisual.overlays,
+        skids.object,
+        smoke.object,
+        sparks.object,
+      ]) stage.hideFromAo(overlay);
 
       hud.setVenue({
         current: info.id,
@@ -187,19 +250,14 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         trafficView: null,
         dispose() {
           alive = false;
-          roam?.dispose();
-          openWorld?.activity.dispose();
-          vehicleProbe?.dispose();
-          sky.dispose();
-          const removals: THREE.Object3D[] = [venue.group, carVisual.root, rain.object, skids.object];
-          if (active.trafficView) removals.push(active.trafficView.group);
-          stage.scene.remove(...removals);
-          venue.dispose?.();
-          disposeScenery(venue.group);
-          rain.dispose();
-          skids.dispose();
+          roam?.setActive(false);
+          venue.group.visible = false;
+          rain.object.visible = false;
+          sky.setActive(false);
+          if (active.trafficView) active.trafficView.group.visible = false;
           touchElement.remove();
           stage.clearAoHidden();
+          skids.clear();
           smoke.clear();
           sparks.clear();
           debris.clear();
@@ -209,7 +267,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       if (info.traffic !== 'none' && openWorld === null) {
         void loadTraffic(info.id).then((view) => {
           if (!view || !alive) return;
-          stage.scene.add(view.group);
+          view.group.visible = true;
           for (const object of [...view.glass, ...view.overlays]) stage.hideFromAo(object);
           active.trafficView = view;
         });
@@ -220,8 +278,36 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     onMounted,
   );
 
+  const prewarm = (): void => {
+    if (prewarmStarted || captureActive) return;
+    const current = switcher.current;
+    if (!current) return;
+    prewarmStarted = true;
+    const keys = prewarmBackdropOrder(current.info.id);
+    const warmNext = (index: number): void => {
+      if (index < keys.length) {
+        const key = keys[index];
+        if (key && !backdrops.has(key)) {
+          const entry = ensureBackdrop(key, false);
+          const parts = [entry.venue.group, entry.venue.sky.dome, entry.rain.object];
+          for (const part of parts) part.visible = true;
+          for (const part of parts) void stage.renderer.compileAsync(part, stage.camera, stage.scene).catch(() => undefined);
+          for (const part of parts) part.visible = false;
+        }
+        window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
+        return;
+      }
+      if (!carCache) void ensureCar().catch(() => undefined);
+      if (!riderCache) void ensureRider().catch(() => undefined);
+      void loadTraffic('coast');
+      void loadTraffic('city');
+    };
+    window.setTimeout(() => warmNext(0), PREWARM_STEP_MS);
+  };
+
   return {
     get current() { return switcher.current; },
     switchTo(id) { return switcher.switchTo(id); },
+    prewarm,
   };
 }

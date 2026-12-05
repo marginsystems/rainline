@@ -100,7 +100,7 @@ void main(){
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
-export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer): NightSky {
+export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true): NightSky {
   const direction = new THREE.Vector3(...NIGHT.moonDirection).normalize();
   const uniforms = {
     uMoon: { value: direction.clone() },
@@ -130,10 +130,29 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   skyOnly.add(probe);
   const pmrem = new THREE.PMREMGenerator(renderer);
   let activeEnv: THREE.Texture | null = pmrem.fromScene(skyOnly, NIGHT.environmentSigma, 1, 400).texture;
+  let envIntensity: number = NIGHT.environmentIntensity;
+  let active = initiallyActive;
   let disposed = false;
   let pmremDisposed = false;
-  scene.environment = activeEnv;
-  scene.environmentIntensity = NIGHT.environmentIntensity;
+  const background = new THREE.Color(0x000000);
+  const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
+  const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
+  const fill = new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill);
+  scene.add(fill);
+
+  const applyActive = (next: boolean): void => {
+    active = next;
+    dome.visible = next;
+    moon.light.visible = next;
+    fill.visible = next;
+    if (!next) return;
+    scene.environment = activeEnv;
+    scene.environmentIntensity = envIntensity;
+    scene.background = background;
+    scene.fog = fog;
+  };
+  applyActive(initiallyActive);
+
   new HDRLoader().load(NIGHT.environmentUrl, (photo) => {
     if (disposed) {
       photo.dispose();
@@ -146,8 +165,11 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     photo.mapping = THREE.EquirectangularReflectionMapping;
     const previous = activeEnv;
     activeEnv = pmrem.fromEquirectangular(photo).texture;
-    scene.environment = activeEnv;
-    scene.environmentIntensity = NIGHT.photoEnvironmentIntensity;
+    envIntensity = NIGHT.photoEnvironmentIntensity;
+    if (active) {
+      scene.environment = activeEnv;
+      scene.environmentIntensity = envIntensity;
+    }
     previous?.dispose();
     photo.dispose();
     if (!pmremDisposed) {
@@ -155,13 +177,6 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       pmrem.dispose();
     }
   });
-  scene.background = new THREE.Color(0x000000);
-  const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
-  scene.fog = fog;
-
-  const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
-  const fill = new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill);
-  scene.add(fill);
   const moonColour = new THREE.Color(NIGHT.moonColour), sunColour = new THREE.Color(DAY.sunColour);
   const dayFog = new THREE.Color(DAY.fog), nightFog = new THREE.Color(NIGHT.fogColour), stormFog = new THREE.Color(DAY.stormFog);
   const dayFill = new THREE.Color(DAY.skyColour), nightFill = new THREE.Color(NIGHT.skyFillColour);
@@ -195,6 +210,9 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     setShadowMapSize: moon.setMapSize,
     setShelter() {
       return;
+    },
+    setActive(next) {
+      applyActive(next);
     },
     dispose() {
       disposed = true;

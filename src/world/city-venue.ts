@@ -15,9 +15,9 @@ export const CITY = {
   rainDensity: 0.4,
 } as const;
 
-export function buildCityVenue(info: VenueInfo, stage: Stage): Venue {
+export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
   const track = buildTrack(info.layout);
-  const sky = createNightSky(stage.scene, stage.renderer);
+  const sky = createNightSky(stage.scene, stage.renderer, initiallyActive);
   const meshes = buildTrackMeshes(track, stage.reflection);
   const scenery = buildScenery(track);
   const skyline = planSkyline(track);

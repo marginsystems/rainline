@@ -11,6 +11,7 @@ interface ReflectiveFinish {
 interface VehicleReflections {
   setEnvironmentLight(intensity: number): void;
   setReflectionProbe(texture: THREE.Texture | null): void;
+  setCoastFallback(enabled: boolean): void;
 }
 
 let coastMap: Promise<THREE.Texture | null> | undefined;
@@ -27,12 +28,14 @@ export function loadCoastReflectionMap(): Promise<THREE.Texture | null> {
 }
 
 export function vehicleReflections(map: Promise<THREE.Texture | null> | null, finishes: readonly ReflectiveFinish[]): VehicleReflections {
-  let fallback: THREE.Texture | null = null;
+  let coastTexture: THREE.Texture | null = null;
+  let coastEnabled = map !== null;
+  let coastRequested = false;
   let probe: THREE.Texture | null = null;
   let sceneIntensity = 1;
 
   const refresh = (): void => {
-    const texture = probe ?? fallback;
+    const texture = probe ?? (coastEnabled ? coastTexture : null);
     const light = probe ? 1 : sceneIntensity;
     for (const { material, strength } of finishes) {
       if (material.envMap !== texture) {
@@ -43,10 +46,16 @@ export function vehicleReflections(map: Promise<THREE.Texture | null> | null, fi
     }
   };
 
-  void map?.then((texture) => {
-    fallback = texture;
-    refresh();
-  });
+  const loadCoast = (source: Promise<THREE.Texture | null>): void => {
+    if (coastRequested) return;
+    coastRequested = true;
+    void source.then((texture) => {
+      coastTexture = texture;
+      refresh();
+    });
+  };
+
+  if (map) loadCoast(map);
   return {
     setEnvironmentLight(intensity) {
       if (intensity === sceneIntensity) return;
@@ -56,6 +65,12 @@ export function vehicleReflections(map: Promise<THREE.Texture | null> | null, fi
     setReflectionProbe(texture) {
       if (texture === probe) return;
       probe = texture;
+      refresh();
+    },
+    setCoastFallback(enabled) {
+      if (enabled) loadCoast(loadCoastReflectionMap());
+      if (coastEnabled === enabled) return;
+      coastEnabled = enabled;
       refresh();
     },
   };

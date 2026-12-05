@@ -22,13 +22,13 @@ export const COAST_LOOK = {
   bridgeLampAt: 11.3,
 } as const;
 
-export function buildCoastVenue(info: VenueInfo, stage: Stage): Venue {
+export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
   const track = buildTrack(info.layout);
   const spans = spansOf(track);
   const coast = spans.find((span) => span.section === 'coast');
   const bridge = spans.find((span) => span.section === 'bridge');
   if (!coast || !bridge) throw new Error('the coast highway needs a coast and a bridge');
-  const sky = createOvercastSky(stage.scene, stage.renderer);
+  const sky = createOvercastSky(stage.scene, stage.renderer, initiallyActive);
   const highway = buildHighwayRoad(track, stage.reflection);
   const land = buildCoastLand(track, coast);
   const rocks = buildCoastRocks(track, coast);

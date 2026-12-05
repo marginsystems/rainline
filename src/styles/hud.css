@@ -71,6 +71,14 @@ html, body {
   opacity: 0;
 }
 
+.venue-swipe {
+  position: absolute;
+  inset: 0 -14%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 0%, rgba(5, 7, 11, 0.72) 45%, rgba(98, 228, 255, 0.08) 54%, transparent 100%);
+}
+
 .hud[data-mode='boot'] .shade, .hud[data-mode='lobby'] .shade { opacity: 1; }
 
 .lobby {

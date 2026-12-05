@@ -50,9 +50,13 @@ export class VehicleProbe {
   setInterval(seconds: number): void {
     if (seconds === this.interval) return;
     this.interval = seconds;
+    this.invalidate();
+  }
+
+  invalidate(): void {
     this.face = 0;
     this.nextCapture = Number.NEGATIVE_INFINITY;
-    if (seconds === 0) this.ready = false;
+    this.ready = false;
   }
 
   update(x: number, z: number, seconds: number, mirror: THREE.IUniform<number>): THREE.Texture | null {

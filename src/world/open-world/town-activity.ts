@@ -39,6 +39,7 @@ const LIFE = {
 export interface TownActivity {
   readonly group: THREE.Group;
   readonly pedestrianMesh: THREE.InstancedMesh;
+  readonly overlays: readonly THREE.Object3D[];
   step(seconds: number, dt: number, player: CarState): void;
   draw(x: number, z: number, detail: number, seconds: number, camera: THREE.Camera): void;
   bump(car: CarState, fromX: number, fromZ: number, bottom: number): { pedestrian: boolean; impact: number };
@@ -47,6 +48,11 @@ export interface TownActivity {
 
 export function buildTownActivity(world: World, crossings: readonly Crossing[], hideFromAo: (object: THREE.Object3D) => void): TownActivity {
   const group = new THREE.Group();
+  const overlays: THREE.Object3D[] = [];
+  const registerOverlay = (object: THREE.Object3D): void => {
+    overlays.push(object);
+    hideFromAo(object);
+  };
   const people = crossings.flatMap((crossing) => Array.from({ length: TOWN.pedestriansPerCrossing }, (_, i) => createPedestrian(crossing, i)));
   const cars = createTownTraffic(world);
   const vehicleViews: FleetCar[] = [];
@@ -60,7 +66,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
       }
       fleet = view;
       group.add(view.group);
-      for (const overlay of [...view.glass, ...view.overlays]) hideFromAo(overlay);
+      for (const overlay of [...view.glass, ...view.overlays]) registerOverlay(overlay);
     }).catch((error: unknown) => console.warn('Malibu ambient traffic could not load.', error));
   }
   const fabric = new THREE.MeshStandardMaterial({ roughness: 0.87, metalness: 0 });
@@ -73,7 +79,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
     batch.count = 0;
     batch.layers.set(UNREFLECTED_LAYER);
     group.add(batch);
-    hideFromAo(batch);
+    registerOverlay(batch);
     return batch;
   };
   const mesh = make(new THREE.SphereGeometry(0.5, 9, 7), 'Malibu articulated pedestrians');
@@ -146,7 +152,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
   };
 
   return {
-    group, pedestrianMesh: mesh,
+    group, pedestrianMesh: mesh, overlays,
     step(seconds, dt, player) {
       const signals = crossings.map((crossing) => signalAt(seconds, crossing.offset));
       for (let i = 0; i < crossings.length; i++) {

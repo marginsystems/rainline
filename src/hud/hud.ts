@@ -177,6 +177,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   root.dataset['loading'] = 'on';
 
   const shade = make('div', 'shade');
+  const swipe = make('div', 'venue-swipe');
   const bootLoader = make('div', 'boot-loader', 'Loading…');
   const lobby = make('section', 'lobby');
   const start = make('button', 'start');
@@ -291,13 +292,14 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     toastTimer = window.setTimeout(() => toast.set(''), HUD.toastSeconds * 1000);
   };
   const accountMenu = createAccountMenu((text, tone) => showToast(text, tone));
-  const hudItems: HTMLElement[] = [shade, bootLoader, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, radio.element, audio.element, perf, curtain];
+  const hudItems: HTMLElement[] = [shade, swipe, bootLoader, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, radio.element, audio.element, perf, curtain];
   if (accountMenu) hudItems.push(accountMenu.element);
   root.append(...hudItems);
 
   const totalSpring: SpringState = { x: 0, v: 0 };
   let toastTimer = 0, countdownTimer = 0, textDue = 0;
   let mode: GameMode = 'boot';
+  let readyShown = false;
   let lastRpmFill = '', lastNitroFill = '', lastDamageFill = '';
   let lastSpeedText = '0', lastRpmText = '1.0k', lastNitroText = 'READY', lastDamageText = 'OK';
   let lastLapNowText = lapNow.textContent ?? '', lastTotalText = '0', lastDriftPointsText = '0';
@@ -314,6 +316,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       if (next !== 'boot' && next !== 'lobby') accountMenu?.close();
     },
     setReady() {
+      readyShown = true;
       delete root.dataset['loading'];
       start.disabled = false;
       startLabel.set('Enter');
@@ -327,6 +330,12 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       bestDrift.set(`${bestLabel} 0`);
       if (venue.kicks) root.dataset['meme'] = 'on';
       else delete root.dataset['meme'];
+      if (readyShown) {
+        swipe.animate(
+          [{ opacity: 0.52, transform: 'translateX(-10%)' }, { opacity: 0, transform: 'translateX(10%)' }],
+          { duration: 220, easing: springEasing(UI_SPRINGS.snappy) },
+        );
+      }
     },
     onStart(handler) {
       start.addEventListener('click', () => {

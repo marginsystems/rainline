@@ -281,13 +281,13 @@ async function boot(): Promise<void> {
   }
 
   function startCountdown(): void {
+    camera.setMode('chase', car);
+    audio.music(active.rider ? 'meme' : 'radio');
+    if (active.openWorld) { mode = 'racing'; hud.setMode('racing'); return; }
     mode = 'countdown';
     countdown = COUNTDOWN_SECONDS + COUNTDOWN_LEAD_SECONDS;
     countdownShown = COUNTDOWN_SECONDS + 1;
     hud.setMode('countdown');
-    camera.setMode('chase', car);
-    audio.play('engine-start', MIX.engineStart);
-    audio.music(active.rider ? 'meme' : 'radio');
   }
 
   const advance = (): void => {
@@ -316,16 +316,13 @@ async function boot(): Promise<void> {
   booted = true;
   resetVenueState();
   finishBoot(window, hud, audio, enterLobby, capture !== null);
+  session.prewarm();
   void portalStarted.then(() => portal.ready());
   if (capture) {
     mode = 'racing';
     hud.setMode('racing');
     const startMetres = captureStartMetres(window.location.search);
-    if (startMetres > 0) {
-      moveAlongTrack(car, active.track, startMetres);
-      traffic = freshTraffic();
-      previous = { x: car.x, z: car.z, yaw: car.yaw };
-    }
+    if (startMetres > 0) { moveAlongTrack(car, active.track, startMetres); traffic = freshTraffic(); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
     camera.setMode('chase', car);
   }
 

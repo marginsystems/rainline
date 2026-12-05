@@ -51,7 +51,7 @@ void main(){
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
-export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Sky {
+export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true): Sky {
   const uniforms = {
     uSun: { value: new THREE.Vector3(...OVERCAST.sunDirection).normalize() },
     uTime: { value: 0 },
@@ -74,19 +74,31 @@ export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRende
   skyOnly.add(probe);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTexture = pmrem.fromScene(skyOnly, OVERCAST.environmentSigma, 1, 400).texture;
-  scene.environment = envTexture;
-  scene.environmentIntensity = OVERCAST.environmentIntensity;
   pmrem.dispose();
-  scene.background = new THREE.Color(0x000000);
+  const background = new THREE.Color(0x000000);
   const openFog = new THREE.Color().setRGB(...OVERCAST.horizon);
   const shelteredFog = new THREE.Color().setRGB(...OVERCAST.shelteredFog);
   const fog = new THREE.FogExp2(openFog.getHex(), OVERCAST.fogDensity);
   fog.color.copy(openFog);
-  scene.fog = fog;
 
   const sun = createShadowLight(scene, { direction: OVERCAST.sunDirection, colour: OVERCAST.sunColour, intensity: OVERCAST.sunIntensity, halfExtent: OVERCAST.shadowHalfExtent, distance: OVERCAST.shadowDistance });
   const fill = new THREE.HemisphereLight(OVERCAST.skyFillColour, OVERCAST.groundFillColour, OVERCAST.skyFill);
   scene.add(fill);
+  let active = initiallyActive;
+  let envIntensity: number = OVERCAST.environmentIntensity;
+
+  const applyActive = (next: boolean): void => {
+    active = next;
+    dome.visible = next;
+    sun.light.visible = next;
+    fill.visible = next;
+    if (!next) return;
+    scene.environment = envTexture;
+    scene.environmentIntensity = envIntensity;
+    scene.background = background;
+    scene.fog = fog;
+  };
+  applyActive(initiallyActive);
 
   const sky = {
     dome,
@@ -102,10 +114,14 @@ export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRende
       const light = OVERCAST.shelteredLight + (1 - OVERCAST.shelteredLight) * open;
       sun.light.intensity = OVERCAST.sunIntensity * open;
       fill.intensity = OVERCAST.skyFill * light;
-      scene.environmentIntensity = OVERCAST.environmentIntensity * light;
+      envIntensity = OVERCAST.environmentIntensity * light;
+      if (active) scene.environmentIntensity = envIntensity;
       fog.color.copy(shelteredFog).lerp(openFog, open);
       fog.density = OVERCAST.shelteredFogDensity + (OVERCAST.fogDensity - OVERCAST.shelteredFogDensity) * open;
       sky.exposure = OVERCAST.shelteredExposure + (OVERCAST.exposure - OVERCAST.shelteredExposure) * open;
+    },
+    setActive(next: boolean): void {
+      applyActive(next);
     },
     dispose(): void {
       scene.remove(dome, sun.light, sun.light.target, fill);

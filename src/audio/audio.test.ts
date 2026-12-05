@@ -15,3 +15,8 @@ test('engineToneGain stacks tunnel resonance, nitrous presence, and racing throt
   assert.ok(Math.abs(engineToneGain(0, false, true, 1) - MIX.throttleGrowlDb) < 1e-9);
   assert.ok(Math.abs(engineToneGain(1, true, true, 1) - (MIX.tunnelResonanceDb + MIX.nitroPresenceDb + MIX.throttleGrowlDb)) < 1e-9);
 });
+
+test('race countdown tones stay subtle so start transitions never clip or overwhelm the mix', () => {
+  assert.ok(MIX.countdownBeep <= 0.1);
+  assert.ok(MIX.countdownGo <= 0.12);
+});

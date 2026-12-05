@@ -146,6 +146,7 @@ export interface CarVisual {
   setPaint?(id: string): void;
   setEnvironmentLight?(intensity: number): void;
   setReflectionProbe?(texture: THREE.Texture | null): void;
+  setCoastFallback?(enabled: boolean): void;
 }
 
 function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THREE.MeshStandardMaterial[] {

@@ -51,6 +51,17 @@ export class SkidMarks {
     this.material.dispose();
   }
 
+  clear(): void {
+    (this.positions.array as Float32Array).fill(0);
+    (this.colours.array as Float32Array).fill(0);
+    this.positions.clearUpdateRanges();
+    this.colours.clearUpdateRanges();
+    this.positions.needsUpdate = true;
+    this.colours.needsUpdate = true;
+    this.next = 0;
+    for (let i = 0; i < this.trails.length; i++) this.lift(i);
+  }
+
   lift(wheel: number): void {
     const trail = this.trails[wheel];
     if (!trail) return;

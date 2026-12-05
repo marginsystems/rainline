@@ -606,10 +606,10 @@ export interface OpenWorldVenue {
   weather(seconds: number, forcedRain: number | null): number;
 }
 
-export function buildOpenWorldVenue(info: VenueInfo, stage: Stage): OpenWorldVenue {
+export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActive = true): OpenWorldVenue {
   const world = buildWorld(MALIBU);
   const crossings = townCrossings(world);
-  const sky = createNightSky(stage.scene, stage.renderer);
+  const sky = createNightSky(stage.scene, stage.renderer, initiallyActive);
   const roads = buildRoads(world, stage, crossings);
   const wear = buildPavementWear(world.pavement, roads.road.wetness);
   const hills = buildHills(world);
