@@ -193,7 +193,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       let roam: WorldMode | null = null;
       if (openWorld) {
         if (!backdrop.roam) {
-          backdrop.roam = createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), paint, worldHooks, openWorld.activity);
+          backdrop.roam = createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), (object) => stage.compile(object), paint, worldHooks, openWorld.activity);
         } else {
           backdrop.roam.setActive(true);
           backdrop.roam.setPaint(paint);

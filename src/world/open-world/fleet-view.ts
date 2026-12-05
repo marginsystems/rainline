@@ -80,6 +80,7 @@ export function lightbarPhase(seconds: number, offset: number): number {
 }
 
 const SIDES: readonly number[] = [-1, 1];
+const UNTINTED = new THREE.Color(1, 1, 1);
 
 export interface FleetCar {
   readonly x: number;
@@ -96,6 +97,7 @@ export interface FleetCar {
 
 export interface FleetViewOptions {
   readonly lightbar?: boolean;
+  readonly prepare?: (group: THREE.Object3D) => Promise<void>;
 }
 
 export interface FleetView {
@@ -161,6 +163,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
     mesh.receiveShadow = !isGlass;
     mesh.frustumCulled = false;
     mesh.count = 0;
+    if (painted) mesh.setColorAt(0, UNTINTED);
     group.add(mesh);
     parts.push({ mesh, painted });
   }
@@ -171,6 +174,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
     const mesh = new THREE.InstancedMesh(plane, new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), lights);
     mesh.frustumCulled = false;
     mesh.count = 0;
+    mesh.setColorAt(0, UNTINTED);
     return mesh;
   };
   let lightbarRig: LightbarRig | null = null;
@@ -210,6 +214,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
     const lenses = new THREE.InstancedMesh(new THREE.BoxGeometry(lensWidth, lensHeight, lensDepth), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), capacity * lensSlots);
     lenses.frustumCulled = false;
     lenses.count = 0;
+    lenses.setColorAt(0, UNTINTED);
     const strobes = glow(capacity * lensSlots), halos = glow(capacity);
     group.add(bar, lenses, strobes, halos);
     lightbarRig = { bar, lenses, strobes, halos, barY, barZ, lensY, lensHeight, lensSlots };
@@ -224,6 +229,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
   shadows.count = 0;
   shadows.layers.set(UNREFLECTED_LAYER);
   group.add(heads, tails, boosts, shadows);
+  await options?.prepare?.(group).catch((error: unknown) => console.error(error));
 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(1, 1, 1);
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), local = new THREE.Vector3(), colour = new THREE.Color(), faceCamera = new THREE.Quaternion();

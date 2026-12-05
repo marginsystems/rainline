@@ -76,7 +76,7 @@ const STATE_DISCRETE: ReadonlySet<number> = new Set(WORLD_MODE.stateDiscrete);
 
 type Destination = { readonly kind: 'garage'; readonly garage: Garage } | { readonly kind: 'place'; readonly id: string; readonly label: string; readonly x: number; readonly z: number };
 
-export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLElement, hideFromAo: (object: THREE.Object3D) => void, paint: string, hooks: WorldModeHooks, activity: TownActivity): WorldMode {
+export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLElement, hideFromAo: (object: THREE.Object3D) => void, prepare: (object: THREE.Object3D) => Promise<void>, paint: string, hooks: WorldModeHooks, activity: TownActivity): WorldMode {
   const air = createAir();
   const police = createPolice(world);
   const graph = buildGraph(world);
@@ -132,7 +132,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     hooks.play(clip, PURSUIT_AUDIO.radioVolume);
   };
 
-  void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity, { lightbar: true }).then((view) => {
+  void loadFleetView(WORLD_MODE.copModel, WORLD_MODE.copCapacity, { lightbar: true, prepare }).then((view) => {
     if (disposed) {
       view.dispose();
       return;
@@ -145,7 +145,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       if (active) hideFromAo(object);
     }
   }).catch((error: unknown) => console.error(error));
-  void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity, { lightbar: false }).then((view) => {
+  void loadFleetView(WORLD_MODE.friendModel, WORLD_MODE.friendCapacity, { lightbar: false, prepare }).then((view) => {
     if (disposed) {
       view.dispose();
       return;

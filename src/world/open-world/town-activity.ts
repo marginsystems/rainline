@@ -46,7 +46,7 @@ export interface TownActivity {
   dispose(): void;
 }
 
-export function buildTownActivity(world: World, crossings: readonly Crossing[], hideFromAo: (object: THREE.Object3D) => void): TownActivity {
+export function buildTownActivity(world: World, crossings: readonly Crossing[], hideFromAo: (object: THREE.Object3D) => void, prepare: (object: THREE.Object3D) => Promise<void>): TownActivity {
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
   const registerOverlay = (object: THREE.Object3D): void => {
@@ -59,7 +59,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
   let fleet: FleetView | null = null;
   let disposed = false;
   if (cars.length > 0) {
-    void loadFleetView(LIFE.bodyModel, cars.length, { lightbar: false }).then((view) => {
+    void loadFleetView(LIFE.bodyModel, cars.length, { lightbar: false, prepare }).then((view) => {
       if (disposed) {
         view.dispose();
         return;

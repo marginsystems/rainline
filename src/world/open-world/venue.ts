@@ -647,7 +647,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const beachfront = buildBeachfront(world);
   const streets = buildTownStreets(crossings, townBridge(world), world.loop);
   const lamps = buildLamps(world, [...crossings, ...streets.lampExclusions]);
-  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object));
+  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object));
   const group = new THREE.Group();
   group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
   const atmosphere: TownWeather = townWeather(0);
