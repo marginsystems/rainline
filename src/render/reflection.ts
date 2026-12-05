@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export const REFLECTED_LAYER = 0;
 export const UNREFLECTED_LAYER = 1;
 export const REFLECTION_MSAA_SAMPLES = 4;
+export const COLOR_ONLY_RESOLVE: Pick<THREE.RenderTargetOptions, 'resolveDepthBuffer' | 'resolveStencilBuffer'> = { resolveDepthBuffer: false, resolveStencilBuffer: false };
 
 export class PlanarReflection {
   readonly target: THREE.WebGLRenderTarget;
@@ -14,7 +15,7 @@ export class PlanarReflection {
   private readonly ahead = new THREE.Vector3();
 
   constructor() {
-    this.target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: REFLECTION_MSAA_SAMPLES });
+    this.target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: REFLECTION_MSAA_SAMPLES });
     this.mirrored.layers.set(REFLECTED_LAYER);
   }
 
