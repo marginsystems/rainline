@@ -1,3 +1,4 @@
+import { fetchStandaloneRealtimeSession, isStandaloneSubdomain } from '../portal/owa-account.ts';
 import { devSession, pushSample, readServerMessage, readSessionReply, REALTIME, sampleAtTime, type Profile, type RealtimeSession, type StateSample } from './protocol.ts';
 
 export const LINK = {
@@ -80,7 +81,10 @@ export async function findSession(win: Window): Promise<RealtimeSession | null> 
     }
     return null;
   }
-  return askParent(win);
+  const fromParent = await askParent(win);
+  if (fromParent) return fromParent;
+  if (isStandaloneSubdomain(win)) return fetchStandaloneRealtimeSession();
+  return null;
 }
 
 const round = (value: number): number => Math.round(value * 100) / 100;

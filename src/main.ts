@@ -18,6 +18,7 @@ import { Debris } from './fx/debris.ts';
 import { Particles } from './fx/particles.ts';
 import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { exhaustOutput, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
+import { finishBoot } from './hud/boot-flow.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
 import { trafficCountFor, trafficDensityLabel, type TrafficDensity } from './hud/traffic-control.ts';
@@ -314,7 +315,7 @@ async function boot(): Promise<void> {
   hud.onHover(() => audio.play('ui-hover', MIX.uiHover));
   booted = true;
   resetVenueState();
-  hud.setReady();
+  finishBoot(window, hud, audio, enterLobby, capture !== null);
   void portalStarted.then(() => portal.ready());
   if (capture) {
     mode = 'racing';

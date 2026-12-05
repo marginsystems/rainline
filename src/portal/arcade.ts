@@ -1,4 +1,5 @@
 import type { VenueId } from '../world/venue.ts';
+import { createStandaloneArcade, getStandaloneUser, isStandaloneSubdomain } from './owa-account.ts';
 
 export const ARCADE = {
   global: 'OWA',
@@ -24,12 +25,18 @@ export const pointsSourceOf = (venue: VenueId): PointsSource => (venue === 'beav
 export function readArcade(root: unknown): ArcadeSdk | null {
   if (typeof root !== 'object' || root === null) return null;
   const sdk: unknown = Reflect.get(root, ARCADE.global);
-  if (typeof sdk !== 'object' || sdk === null) return null;
-  const score: unknown = Reflect.get(sdk, 'score');
-  if (typeof score !== 'function') return null;
-  return {
-    score: (value, unit, board) => void Reflect.apply(score, sdk, [value, { unit, board }]),
-  };
+  if (typeof sdk === 'object' && sdk !== null) {
+    const score: unknown = Reflect.get(sdk, 'score');
+    if (typeof score === 'function') {
+      return {
+        score: (value, unit, board) => void Reflect.apply(score, sdk, [value, { unit, board }]),
+      };
+    }
+  }
+  if (isStandaloneSubdomain(root)) {
+    return createStandaloneArcade(() => getStandaloneUser() !== null);
+  }
+  return null;
 }
 
 export function createArcadeScores(sdk: ArcadeSdk | null, venue: VenueId): ArcadeScores {

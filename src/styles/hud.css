@@ -1,3 +1,5 @@
+@import './account.css';
+
 :root {
   --ink: #f3f6fb;
   --dim: rgba(243, 246, 251, 0.62);
@@ -39,8 +41,27 @@ html, body {
   letter-spacing: 0.02em;
 }
 
-.hud .panel, .hud .drift, .hud .lobby, .hud .keys, .hud .countdown, .hud .toast, .hud .shade {
+.hud .panel, .hud .drift, .hud .lobby, .hud .keys, .hud .countdown, .hud .toast, .hud .shade, .hud .boot-loader {
   transition: opacity var(--spring-smooth-ms) var(--spring-smooth), transform var(--spring-bouncy-ms) var(--spring-bouncy), filter var(--spring-smooth-ms) var(--spring-smooth);
+}
+
+.boot-loader {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.hud[data-loading='on'] .boot-loader {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
 }
 
 .shade {
@@ -69,6 +90,17 @@ html, body {
   opacity: 1;
   transform: none;
   pointer-events: auto;
+}
+
+.hud[data-loading='on'] .lobby {
+  opacity: 0;
+  transform: translateY(18px) scale(0.98);
+  pointer-events: none;
+}
+
+.hud[data-loading='on'] .perf, .hud[data-loading='on'] .audio {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .title {

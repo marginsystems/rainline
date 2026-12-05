@@ -3,6 +3,7 @@ import { formatLapTime } from '../../sim/race.ts';
 import type { CarTuneId } from '../../sim/tuning.ts';
 import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { QUALITY_TIERS } from '../render/quality.ts';
+import { createAccountMenu } from './account-menu.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
 import { createHudIcon, type HudIconName } from './icons.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
@@ -173,8 +174,10 @@ function localStorageOrNull(): Storage | null {
 export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   root.className = 'hud';
   root.dataset['mode'] = 'boot';
+  root.dataset['loading'] = 'on';
 
   const shade = make('div', 'shade');
+  const bootLoader = make('div', 'boot-loader', 'Loading…');
   const lobby = make('section', 'lobby');
   const start = make('button', 'start');
   start.type = 'button';
@@ -281,7 +284,15 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const perfSize = make('span', 'size', '');
   perf.append(perfFps, perfQuality.element, perfSize);
 
-  const hudItems: HTMLElement[] = [shade, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, radio.element, audio.element, perf, curtain];
+  const showToast = (text: string, tone: ToastTone): void => {
+    toast.element.dataset['tone'] = tone;
+    toast.set(text);
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.set(''), HUD.toastSeconds * 1000);
+  };
+  const accountMenu = createAccountMenu((text, tone) => showToast(text, tone));
+  const hudItems: HTMLElement[] = [shade, bootLoader, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, radio.element, audio.element, perf, curtain];
+  if (accountMenu) hudItems.push(accountMenu.element);
   root.append(...hudItems);
 
   const totalSpring: SpringState = { x: 0, v: 0 };
@@ -300,8 +311,10 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       mode = next;
       root.dataset['mode'] = next;
       if (next === 'lobby') startLabel.set('Drive');
+      if (next !== 'boot' && next !== 'lobby') accountMenu?.close();
     },
     setReady() {
+      delete root.dataset['loading'];
       start.disabled = false;
       startLabel.set('Enter');
     },
@@ -422,10 +435,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       countdownTimer = window.setTimeout(() => countdown.set(''), HUD.countdownSeconds * 1000);
     },
     toast(text, tone) {
-      toast.element.dataset['tone'] = tone;
-      toast.set(text);
-      window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => toast.set(''), HUD.toastSeconds * 1000);
+      showToast(text, tone);
     },
     driftBanked() {
       pulse(total, [{ transform: 'scale(1.35)', color: '#7dffb0' }, { transform: 'scale(1)', color: '#f3f6fb' }]);
