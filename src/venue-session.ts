@@ -291,7 +291,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           const entry = ensureBackdrop(key, false);
           const parts = [entry.venue.group, entry.venue.sky.dome, entry.rain.object];
           for (const part of parts) part.visible = true;
-          for (const part of parts) void stage.renderer.compileAsync(part, stage.camera, stage.scene).catch(() => undefined);
+          for (const part of parts) void stage.compile(part).catch(() => undefined);
           for (const part of parts) part.visible = false;
         }
         window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);

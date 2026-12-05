@@ -140,6 +140,7 @@ async function boot(): Promise<void> {
     },
     onMounted: (next) => {
       activeVenue = next;
+      void next.vehicleProbe?.compile().catch((error: unknown) => console.error(error));
       if (!booted) return;
       active = next;
       rainTarget = next.openWorld ? null : 1;
@@ -790,7 +791,7 @@ async function boot(): Promise<void> {
     requestAnimationFrame(frame);
   }
 
-  await stage.renderer.compileAsync(stage.scene, stage.camera).catch((error: unknown) => console.error(error));
+  await stage.compile(stage.scene).catch((error: unknown) => console.error(error));
   requestAnimationFrame(frame);
 }
 

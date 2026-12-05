@@ -121,6 +121,7 @@ export interface Stage {
   setExposure(exposure: number): void;
   setSaturation(saturation: number): void;
   applyTier(tier: QualityTier): void;
+  compile(object: THREE.Object3D): Promise<void>;
   drawnSize(): { width: number; height: number };
   render(deltaSeconds: number): void;
 }
@@ -218,6 +219,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     setExposure(exposure) { renderer.toneMappingExposure = exposure; },
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
     applyTier,
+    async compile(object) {
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(scenePass.target);
+      const compiled = renderer.compileAsync(object, camera, scene);
+      renderer.setRenderTarget(previous);
+      await compiled;
+    },
     drawnSize() {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },

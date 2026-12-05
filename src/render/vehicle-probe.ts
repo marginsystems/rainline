@@ -18,6 +18,7 @@ export class VehicleProbe {
   private readonly camera = new THREE.CubeCamera(PROBE.near, PROBE.far, this.target);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
+  private readonly included: THREE.Object3D[] = [];
   private face = 0;
   private nextCapture = Number.NEGATIVE_INFINITY;
   private interval = 0;
@@ -35,12 +36,14 @@ export class VehicleProbe {
     this.camera.coordinateSystem = renderer.coordinateSystem;
     this.camera.updateCoordinateSystem();
     dome.layers.enable(PROBE.layer);
+    this.included.push(dome);
     const include = (object: THREE.Object3D): void => {
       if (object instanceof THREE.Light) object.layers.enable(PROBE.layer);
       if (!(object instanceof THREE.Mesh)) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (object.name === 'Skyline facades' || materials.every((material) => material instanceof THREE.MeshStandardMaterial)) {
         object.layers.enable(PROBE.layer);
+        this.included.push(object);
       }
     };
     venue.traverse(include);
@@ -51,6 +54,22 @@ export class VehicleProbe {
     if (seconds === this.interval) return;
     this.interval = seconds;
     this.invalidate();
+  }
+
+  async compile(): Promise<void> {
+    const camera = this.camera.children[0];
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const { renderer } = this;
+    const previous = renderer.getRenderTarget();
+    const previousFace = renderer.getActiveCubeFace();
+    const previousMip = renderer.getActiveMipmapLevel();
+    const shadows = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = false;
+    renderer.setRenderTarget(this.target, 0);
+    const compiled = this.included.map((object) => renderer.compileAsync(object, camera, this.scene));
+    renderer.shadowMap.enabled = shadows;
+    renderer.setRenderTarget(previous, previousFace, previousMip);
+    await Promise.all(compiled);
   }
 
   invalidate(): void {
