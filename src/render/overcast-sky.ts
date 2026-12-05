@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createShadowLight, type Sky } from './sky.ts';
+import { skyEnvironment } from './sky-environment.ts';
 
 export const OVERCAST = {
   sunDirection: [0.32, 0.78, -0.4],
@@ -72,9 +73,7 @@ export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRende
   const probe = new THREE.Mesh(geometry, material);
   probe.scale.setScalar(100);
   skyOnly.add(probe);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTexture = pmrem.fromScene(skyOnly, OVERCAST.environmentSigma, 1, 400).texture;
-  pmrem.dispose();
+  const envTexture = skyEnvironment(renderer, skyOnly, OVERCAST.environmentSigma, 1, 400);
   const background = new THREE.Color(0x000000);
   const openFog = new THREE.Color().setRGB(...OVERCAST.horizon);
   const shelteredFog = new THREE.Color().setRGB(...OVERCAST.shelteredFog);

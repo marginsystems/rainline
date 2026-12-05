@@ -3,6 +3,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { lerp } from '../../sim/math.ts';
 import type { TownWeather } from '../../sim/world/town-weather.ts';
 import { createShadowLight, type Sky } from './sky.ts';
+import { skyEnvironment } from './sky-environment.ts';
 
 export const NIGHT = {
   moonDirection: [0.35, 0.5, -0.8],
@@ -129,7 +130,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   probe.scale.setScalar(100);
   skyOnly.add(probe);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let activeEnv: THREE.Texture | null = pmrem.fromScene(skyOnly, NIGHT.environmentSigma, 1, 400).texture;
+  let activeEnv: THREE.Texture | null = skyEnvironment(renderer, skyOnly, NIGHT.environmentSigma, 1, 400);
   let envIntensity: number = NIGHT.environmentIntensity;
   let active = initiallyActive;
   let disposed = false;
