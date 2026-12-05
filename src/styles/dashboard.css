@@ -194,12 +194,16 @@
 .damage-meter[data-severity='warn'] .meter-icon, .damage-meter[data-severity='warn'] .meter-status { color: var(--amber); }
 .damage-meter[data-severity='critical'] .meter-icon, .damage-meter[data-severity='critical'] .meter-status { color: var(--red); filter: drop-shadow(0 0 6px rgba(255, 90, 74, 0.6)); }
 
-@media (pointer: coarse) {
-  .speedo { bottom: auto; top: 22px; right: 50%; translate: 50% 0; min-width: 174px; padding: 10px 12px; gap: 6px; }
+@media (max-width: 760px), (pointer: coarse) {
+  .speedo { top: auto; bottom: 26px; right: max(14px, env(safe-area-inset-right)); min-width: 170px; padding: 10px 12px; gap: 6px; }
   .telemetry-top { gap: 10px; padding-bottom: 5px; }
-  .gear-badge { width: 40px; min-height: 40px; }
+  .gear-badge { width: 38px; min-height: 38px; }
   .gear-caption { display: none; }
-  .speedo .speed { font-size: 38px; }
+  .speedo .speed { font-size: 36px; }
   .speedo .gear { font-size: 20px; }
   .meter { gap: 3px; }
+}
+
+@media (pointer: coarse) {
+  .speedo { left: max(14px, env(safe-area-inset-left)); right: auto; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 106px); top: auto; translate: none; }
 }

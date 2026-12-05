@@ -12,14 +12,24 @@ export function createSwapText(className: string, initial = ''): SwapText {
   current.textContent = initial;
   element.append(current);
   let shown = initial;
+  let leaving: HTMLSpanElement | null = null;
+  let clearTimer = 0;
   return {
     element,
     set(text) {
       if (text === shown) return;
       shown = text;
-      const leaving = current;
-      leaving.classList.add('after');
-      window.setTimeout(() => leaving.remove(), springSeconds(UI_SPRINGS.bouncy) * 1000);
+      if (leaving) {
+        window.clearTimeout(clearTimer);
+        leaving.remove();
+      }
+      const retiring = current;
+      leaving = retiring;
+      retiring.classList.add('after');
+      clearTimer = window.setTimeout(() => {
+        retiring.remove();
+        if (leaving === retiring) leaving = null;
+      }, springSeconds(UI_SPRINGS.bouncy) * 1000);
       const entering = document.createElement('span');
       entering.textContent = text;
       entering.classList.add('before');

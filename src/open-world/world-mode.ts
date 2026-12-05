@@ -22,7 +22,7 @@ export const WORLD_MODE = {
   garageEnterSpeed: 9,
   garageCooldownSeconds: 3,
   garagePromptMetres: 22,
-  garagePromptMaxSpeed: 18,
+  garagePromptMaxSpeed: 10,
   drownSeconds: 1.6,
   routeEverySeconds: 0.75,
   roadLabelEverySeconds: 0.1,

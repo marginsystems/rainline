@@ -127,11 +127,12 @@ html, body {
 
 .swap > span {
   grid-area: 1 / 1;
+  filter: blur(0px);
   transition: opacity var(--spring-snappy-ms) var(--spring-snappy), transform var(--spring-bouncy-ms) var(--spring-bouncy), filter var(--spring-snappy-ms) var(--spring-snappy);
 }
 
-.swap > span.before { opacity: 0; transform: translateY(0.55em) scale(0.92); filter: blur(4px); }
-.swap > span.after { opacity: 0; transform: translateY(-0.55em) scale(0.92); filter: blur(4px); }
+.swap > span.before { opacity: 0; transform: translateY(0.55em) scale(0.92); filter: blur(1.5px); }
+.swap > span.after { opacity: 0; transform: translateY(-0.55em) scale(0.92); filter: blur(1.5px); }
 
 .keys {
   display: grid;
@@ -585,13 +586,27 @@ html, body {
 .touch-cluster.menu .touch-button { min-width: 0; height: 38px; font-size: 12px; }
 .touch-button.down { transform: scale(0.92); background: rgba(255, 255, 255, 0.22); }
 
+@media (max-width: 760px), (pointer: coarse) {
+  .keys { display: none; }
+  .lobby { left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); }
+  .tracks { flex-wrap: wrap; }
+  .lap { top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); min-width: 0; padding: 8px 12px; }
+  .score { top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); min-width: 0; padding: 8px 12px; }
+  .lap .now, .score .total { font-size: 22px; }
+  .audio { right: max(14px, env(safe-area-inset-right)); bottom: auto; top: 102px; height: 38px; padding: 0 10px 0 6px; gap: 6px; }
+  .volume { width: 72px; }
+  .quality-panel { bottom: auto; top: 46px; max-height: calc(100vh - 184px); max-height: calc(100dvh - 184px); overflow-y: auto; transform-origin: right top; transform: translateY(-12px) scale(0.94); }
+  .radio { left: max(14px, env(safe-area-inset-left)); bottom: 26px; min-width: 0; max-width: 152px; box-sizing: border-box; padding: 8px 10px; gap: 8px; }
+  .radio-meta { min-width: 0; }
+  .radio-station { display: none; }
+  .radio-track { font-size: 13px; }
+  .perf { left: 14px; bottom: 6px; }
+  .drift { top: 26vh; }
+}
+
 @media (pointer: coarse) {
   .touch { display: block; }
-  .keys, .perf { display: none; }
-  .lap, .score { min-width: 0; }
-  .lap .now, .score .total { font-size: 22px; }
-  .audio { right: max(18px, env(safe-area-inset-right)); bottom: auto; top: 112px; }
-  .quality-panel { bottom: auto; top: 52px; max-height: calc(100vh - 184px); max-height: calc(100dvh - 184px); overflow-y: auto; transform-origin: right top; transform: translateY(-12px) scale(0.94); }
-  .radio { left: max(18px, env(safe-area-inset-left)); bottom: auto; top: 180px; min-width: 0; }
-  .drift { top: 24vh; }
+  .perf { display: none; }
+  .touch-cluster.menu { top: 150px; }
+  .radio { left: auto; right: max(14px, env(safe-area-inset-right)); top: auto; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 230px); }
 }

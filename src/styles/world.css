@@ -221,11 +221,12 @@
 .route-choice.active { background: rgba(98, 228, 255, 0.16); color: var(--ink); }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .wanted { top: 96px; min-width: 140px; padding: 6px 10px; }
+  .wanted { top: 150px; min-width: 148px; padding: 6px 12px; }
   .wanted .star { font-size: 17px; }
-  .arrest { top: 170px; width: 200px; padding: 8px 12px 10px; }
-  .minimap { top: auto; bottom: 150px; left: max(18px, env(safe-area-inset-left)); width: 132px; }
-  .minimap .map { width: 132px; height: 132px; }
-  .minimap .where, .minimap .online { display: none; }
+  .arrest { top: 212px; width: 200px; padding: 8px 12px 10px; }
+  .minimap { top: max(14px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); width: 108px; padding: 8px; }
+  .minimap .map { width: 108px; height: 108px; }
+  .minimap .where, .minimap .online, .minimap .gps-row { display: none; }
+  .garage-prompt { bottom: 204px; font-size: 13px; }
   .garage { top: auto; bottom: 24px; right: 50%; translate: 50% 0; min-width: 260px; }
 }
