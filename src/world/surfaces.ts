@@ -17,8 +17,32 @@ export const surfaceUrl = (name: SurfaceName, kind: 'diff' | 'nor_gl' | 'rough')
 
 const loader = new THREE.TextureLoader();
 
+interface SharedImage {
+  readonly first: THREE.Texture;
+  readonly others: THREE.Texture[];
+}
+
+const sharing = new Map<string, SharedImage>();
+
+function sharedImageTexture(url: string): THREE.Texture {
+  const shared = sharing.get(url);
+  if (shared === undefined) {
+    const others: THREE.Texture[] = [];
+    const first = loader.load(url, () => {
+      for (const texture of others) texture.needsUpdate = true;
+    });
+    sharing.set(url, { first, others });
+    return first;
+  }
+  const texture = new THREE.Texture();
+  texture.source = shared.first.source;
+  if (shared.first.version > 0) texture.needsUpdate = true;
+  shared.others.push(texture);
+  return texture;
+}
+
 export function tiledTexture(url: string, colour: boolean, repeatU: number, repeatV: number): THREE.Texture {
-  const texture = loader.load(url);
+  const texture = sharedImageTexture(url);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatU, repeatV);
