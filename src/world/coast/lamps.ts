@@ -97,12 +97,15 @@ export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profi
     }
   };
   updateProfiles(0);
+  let poolsDrawn = false, conesDrawn = false;
+  pools.onAfterRender = () => { poolsDrawn = true; };
+  cones.onAfterRender = () => { conesDrawn = true; };
   return {
     group, overlays: [pools, cones],
     setOutput(amount, seconds = 0) {
       const on = amount > 0.015;
-      pools.visible = on;
-      cones.visible = on;
+      pools.visible = on || !poolsDrawn;
+      cones.visible = on || !conesDrawn;
       if (profiles) {
         headMaterial.color.setScalar(Math.max(0.06, amount));
         if (on) updateProfiles(seconds);
@@ -110,9 +113,10 @@ export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profi
         const [r, g, b] = STREET_LAMP.colour;
         headMaterial.color.setRGB(r * amount + 0.042, g * amount + 0.042, b * amount + 0.042);
       }
-      pools.material.opacity = amount;
+      const shown = on ? amount : 0;
+      pools.material.opacity = shown;
       const material = cones.material;
-      if (material instanceof THREE.ShaderMaterial && material.uniforms.uStrength) material.uniforms.uStrength.value = STREET_LAMP.coneStrength * amount;
+      if (material instanceof THREE.ShaderMaterial && material.uniforms.uStrength) material.uniforms.uStrength.value = STREET_LAMP.coneStrength * shown;
     },
   };
 }
