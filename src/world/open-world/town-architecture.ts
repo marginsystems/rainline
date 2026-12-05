@@ -138,9 +138,8 @@ const COASTAL_ROOF = {
 
 export type CoastalHome = typeof COAST_HOMES[number];
 
-export function coastalHome(tone: number): CoastalHome {
-  const index = Math.min(COAST_HOMES.length - 1, Math.max(0, Math.floor(tone * COAST_HOMES.length)));
-  return COAST_HOMES[index] ?? COAST_HOMES[0];
+export function coastalHomeByForm(form: number): CoastalHome {
+  return COAST_HOMES[form] ?? COAST_HOMES[0];
 }
 
 export function roofGeometry(kind: Roof): THREE.BufferGeometry {

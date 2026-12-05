@@ -57,6 +57,7 @@ export interface TowerBox {
   readonly height: number;
   readonly yaw: number;
   readonly seed: number;
+  readonly facadeForm?: number;
   readonly crown: readonly [number, number, number];
 }
 
@@ -261,7 +262,7 @@ export function buildSkyline(plan: SkylinePlan): THREE.Group {
     seeds[i] = box.seed;
     crowns.set(box.crown, i * 3);
     street[i] = Number(i >= plan.boxes.length);
-    const style = towerFacadeStyle(box.x, box.z);
+    const style = box.facadeForm ?? towerFacadeStyle(box.x, box.z);
     const facade = TOWER_FACADES[style] ?? TOWER_FACADES[0];
     styles[i] = style;
     modules.set(facade.module, i * 2);

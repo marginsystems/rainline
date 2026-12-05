@@ -57,7 +57,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
     sky,
     road: highway.road,
     group,
-    overlays: [...highway.overlays, ...land.forest.foliage, ...lamps.overlays, wires.mesh, steel.mesh],
+    overlays: [...highway.overlays, ...land.forest.foliage, ...land.overlays, ...lamps.overlays, wires.mesh, steel.mesh],
     rainColour: COAST_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

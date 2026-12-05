@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coastalHome, coastalRoof, entrance, porch, roofGeometry, storefrontCanopy, type ArchitecturePart } from './town-architecture.ts';
+import { coastalHomeByForm, coastalRoof, entrance, porch, roofGeometry, storefrontCanopy, type ArchitecturePart } from './town-architecture.ts';
 
 test('the four home styles keep distinct profiles, trim, and palettes', () => {
-  const styles = [0.08, 0.28, 0.61, 0.95].map(coastalHome);
+  const styles = [0, 1, 2, 3].map(coastalHomeByForm);
   assert.equal(new Set(styles.map((style) => style.name)).size, 4);
   assert.equal(new Set(styles.map((style) => style.roof)).size, 3);
   assert.equal(new Set(styles.map((style) => style.rise)).size, 4);
@@ -46,7 +46,7 @@ test('ground level doors have a step, surround, glazed insert, and handle', () =
 test('a porch aligns its walkable entry with an off-centre door', () => {
   const entry = 2.4;
   const parts: ArchitecturePart[] = [];
-  porch((kind, x, y, z, size, tint) => parts.push({ kind, x, y, z, size, tint, yaw: 0 }), coastalHome(0.28), entry, 19.2, 3.3, 4.8);
+  porch((kind, x, y, z, size, tint) => parts.push({ kind, x, y, z, size, tint, yaw: 0 }), coastalHomeByForm(1), entry, 19.2, 3.3, 4.8);
   const [landing, step, roof, mat] = parts;
   assert.equal(landing?.x, entry);
   assert.equal(step?.x, entry);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
+import { oceanSurface, oceanWash } from '../ocean.ts';
 import { between, seededRandom } from '../random.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
@@ -15,10 +16,11 @@ export const LAND = {
   hillTint: 0x59624f,
   rockTint: 0x6f716d,
   vergeTint: 0x74767a,
-  seaColour: 0x232d34,
-  seaRoughness: 0.32,
   seaSize: 7000,
-  swellRate: 0.7,
+  shoreSandTint: 0xdeceb0,
+  shoreTileMetres: 5.8,
+  washLift: 0.016,
+  washArcTile: 8,
   treeEveryMetres: 2.6,
   treeNearest: 4.5,
   treeBandMetres: 150,
@@ -43,6 +45,7 @@ export interface CoastLand {
   readonly group: THREE.Group;
   readonly forest: Forest;
   readonly wires: LineSegment[];
+  readonly overlays: readonly THREE.Object3D[];
 }
 
 const profile = (wall: number, side: number, points: readonly (readonly [number, number])[], tileMetres: number): Edge[] => {
@@ -91,29 +94,6 @@ diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + bands), texture2D(uCliffMap, cl
   return material;
 }
 
-function coastalWater(): THREE.Mesh {
-  const material = new THREE.MeshStandardMaterial({ color: LAND.seaColour, roughness: LAND.seaRoughness });
-  const swell = { value: 0 };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms['uSwell'] = swell;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWater;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWater;\nuniform float uSwell;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-vec2 wind = vec2(0.41, 0.91);
-float swellA = dot(vWater, wind) * 0.72 + uSwell;
-float swellB = dot(vWater, vec2(-0.61, 0.79)) * 1.21 - uSwell * 1.34;
-float ripples = 1.0 - smoothstep(0.17, 1.04, length(fwidth(vWater)));
-vec2 wave = wind * (cos(swellA) * 0.11) + vec2(-0.61, 0.79) * (cos(swellB) * 0.05 * ripples);
-normal = normalize(normal + (viewMatrix * vec4(wave.x, 0.0, wave.y, 0.0)).xyz);`);
-  };
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(LAND.seaSize, LAND.seaSize).rotateX(-Math.PI / 2), material);
-  water.onBeforeRender = () => { swell.value = performance.now() * 0.001 * LAND.swellRate; };
-  return water;
-}
-
 export function buildCoastLand(track: Track, coast: Span): CoastLand {
   const group = new THREE.Group();
   const wall = track.wallOffset;
@@ -133,15 +113,21 @@ export function buildCoastLand(track: Track, coast: Span): CoastLand {
   hill.receiveShadow = true;
 
   const shore = new THREE.Mesh(
-    ribbon(track, coast, 8, profile(wall, -1, COAST.shore, LAND.rockTileMetres), 1 / LAND.rockTileMetres),
+    ribbon(track, coast, 8, profile(wall, -1, COAST.shore.filter(([at]) => at <= COAST.beachFrom), LAND.rockTileMetres), 1 / LAND.rockTileMetres),
     new THREE.MeshStandardMaterial({ ...surfaceMaps('rock'), color: LAND.rockTint, roughness: 1, side: THREE.DoubleSide }),
   );
-  shore.layers.set(UNREFLECTED_LAYER);
-
-  const sea = coastalWater();
-  sea.position.y = COAST.seaLevel;
-  sea.layers.set(UNREFLECTED_LAYER);
-  group.add(verge, hill, shore, sea);
+  const beach = new THREE.Mesh(
+    ribbon(track, coast, 8, profile(wall, -1, COAST.shore.filter(([at]) => at >= COAST.beachFrom), LAND.shoreTileMetres), 1 / LAND.shoreTileMetres),
+    new THREE.MeshStandardMaterial({ ...surfaceMaps('beach_sand'), color: LAND.shoreSandTint, roughness: 0.89, side: THREE.DoubleSide }),
+  );
+  for (const strip of [shore, beach]) strip.layers.set(UNREFLECTED_LAYER);
+  const waterline = wall + COAST.waterline, waterY = COAST.seaLevel + LAND.washLift;
+  const wash = oceanWash(ribbon(track, coast, 8, [
+    { lateral: -waterline, y: waterY, u: 0 },
+    { lateral: -(waterline + COAST.waveReach), y: waterY, u: 1 },
+  ], 1 / LAND.washArcTile));
+  const sea = oceanSurface(LAND.seaSize, COAST.seaLevel);
+  group.add(verge, hill, shore, beach, sea, wash);
 
   const spots: TreeSpot[] = [];
   for (const index of stations(track, coast, LAND.treeEveryMetres, 0)) {
@@ -191,5 +177,5 @@ export function buildCoastLand(track: Track, coast: Span): CoastLand {
       }
     }
   }
-  return { group, forest, wires };
+  return { group, forest, wires, overlays: [wash] };
 }

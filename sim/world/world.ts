@@ -3,6 +3,8 @@ import type { Track } from '../track.ts';
 import { hullReach, obbOverlap, type Footprint } from './vehicle-contact.ts';
 import { highwaySignSample, HIGHWAY_GUIDES, planTownLamps, TOWN_LAMPS, type LampRow, type TownLamp } from './town-fixtures.ts';
 import { TOWN, townBridge, townCrossings } from './town.ts';
+import { layoutHome, type HomeLayout } from './home-layout.ts';
+import { planFacades, roadsidePairs, type FacadeIdentity } from './street-variety.ts';
 import { planStorefronts, type Storefront } from './storefront.ts';
 import { planPavement, potholeDepth, type Pavement } from './town-pavement.ts';
 import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type WorldMap } from './malibu.ts';
@@ -46,6 +48,8 @@ export interface World {
   readonly loop: Road;
   readonly loopTrack: Track;
   readonly blocks: readonly Block[];
+  readonly facades: ReadonlyMap<Block, FacadeIdentity>;
+  readonly homes: ReadonlyMap<Block, HomeLayout>;
   readonly storefronts: ReadonlyMap<Block, Storefront>;
   readonly garages: readonly Garage[];
   readonly ramps: readonly RampSpec[];
@@ -103,7 +107,12 @@ function seeded(seed: number): () => number {
 const between = (random: () => number, range: readonly [number, number]): number => range[0] + (range[1] - range[0]) * random();
 
 export function shoreAt(map: WorldMap, x: number): number {
-  return map.shoreZ + map.shoreWave[0] * Math.sin(x / map.shoreWave[1]);
+  let z = map.shoreZ + map.shoreWave[0] * Math.sin(x / map.shoreWave[1]);
+  for (const [centre, reach, recession] of map.shoreBays ?? []) {
+    const distance = Math.abs(x - centre) / reach;
+    if (distance < 1) z -= recession * (0.5 + 0.5 * Math.cos(distance * Math.PI));
+  }
+  return z;
 }
 
 function roadById(roads: readonly Road[], id: string): Road {
@@ -286,7 +295,10 @@ export function buildWorld(map: WorldMap): World {
     ...HIGHWAY_GUIDES.positions.map(([at, direction]) => ({ road: loop, s: highwaySignSample(loop, at, direction).s })),
   ], TOWN.sidewalkWidth, index) : [];
   const lampPosts = lampRows.flatMap((row) => row.lamps);
-  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
+  const facades = planFacades(blocks, roadsidePairs(blocks, index));
+  const homes = new Map<Block, HomeLayout>();
+  for (const block of blocks) if (block.kind === 'house') homes.set(block, layoutHome(block, index, facades.get(block)?.form ?? 0));
+  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, facades, homes, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
 }
 
 export function sandStartAt(world: World, x: number): number {

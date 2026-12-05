@@ -46,6 +46,7 @@ export interface WorldMap {
   readonly roads: readonly RoadLayout[];
   readonly shoreZ: number;
   readonly shoreWave: readonly [number, number];
+  readonly shoreBays?: ReadonlyArray<readonly [centreX: number, halfSpan: number, recession: number]>;
   readonly bounds: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
   readonly garages: readonly GarageSpec[];
   readonly ramps: readonly RampSpec[];
@@ -139,6 +140,7 @@ export const MALIBU: WorldMap = {
   ],
   shoreZ: 640,
   shoreWave: [12, 160],
+  shoreBays: [[-380, 84, 41], [149, 173, 88], [475, 103, 67], [957, 171, 39]],
   bounds: { minX: -1480, maxX: 1500, minZ: -760, maxZ: 900 },
   garages: [
     { id: 'downtown', name: 'Main Street Garage', road: 'avenue-0', at: 300, side: 1 },
@@ -172,6 +174,14 @@ export const MALIBU: WorldMap = {
     { x: -1060, z: 365, rx: 125, rz: 108, height: 48 },
     { x: -835, z: 105, rx: 70, rz: 62, height: 32 },
     { x: -1155, z: 105, rx: 52, rz: 55, height: 26 },
+    { x: 62, z: 7, rx: 16, rz: 9, height: 1.42 },
+    { x: 139, z: 39, rx: 20, rz: 12, height: 1.84 },
+    { x: -341, z: 202, rx: 19, rz: 13, height: 1.72 },
+    { x: -269, z: 245, rx: 14, rz: 10, height: 1.19 },
+    { x: -364, z: 555, rx: 21, rz: 9, height: 0.94 },
+    { x: 128, z: 546, rx: 23, rz: 9, height: 1.06 },
+    { x: 210, z: 558, rx: 14, rz: 9, height: 1.22 },
+    { x: 463, z: 554, rx: 18, rz: 9, height: 0.87 },
   ],
   patrols: [
     { road: 'coast-loop', at: 900 },

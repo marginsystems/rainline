@@ -71,3 +71,10 @@ test('the bridge cable hangs from the tower tops, clears the deck mid-span and m
   assert.ok(Math.abs(cableHeight(COAST.tunnelBeyondX) - COAST.cableAnchor) < 1e-6);
   for (let x = -COAST.tunnelBeyondX; x <= COAST.tunnelBeyondX; x += 25) assert.ok(cableHeight(x) >= COAST.cableAnchor - 1e-6);
 });
+
+test('the highway shore has an exposed sand shelf above the waterline', () => {
+  assert.ok(COAST.waterline - COAST.beachFrom >= 20);
+  assert.ok(shoreHeight(COAST.waterline - 5) > COAST.seaLevel);
+  assert.equal(shoreHeight(COAST.waterline), COAST.seaLevel);
+  assert.ok(shoreHeight(COAST.waterline + COAST.waveReach) < COAST.seaLevel);
+});

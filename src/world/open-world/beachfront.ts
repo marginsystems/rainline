@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sandStartAt, shoreAt, type Block, type World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
+import { between, seededRandom } from '../random.ts';
 import type { BoxPlacement } from '../coast/ribbon.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { leafClusterTexture } from '../textures.ts';
@@ -37,6 +38,21 @@ const LOT = {
   shrubs: [0xa7af8a, 0xa1b396, 0xb1aa81],
   bins: [0x404d43, 0x485358, 0x625e51],
   shrubCutout: 0.38,
+  pathSlab: [1.31, 0.055, 0.79],
+  pathGap: 0.87,
+  entrySetback: 0.98,
+  mulchDepth: 0.045,
+  mulchWidth: 1.98,
+  mulchTints: [0x8e8069, 0x9b947c, 0x78855f],
+  frontBedShare: 0.31,
+  frontBedLength: [3.9, 5.2],
+  coastalPebble: [0.21, 0.62],
+  coastalTufts: [0.28, 0.73],
+  shoreDetailCount: 190,
+  shoreDetailMargin: 9,
+  shoreBuffer: 23,
+  duneScatter: 7,
+  duneMaxHeight: 1.3,
 } as const;
 
 const ACCESS = {
@@ -44,6 +60,8 @@ const ACCESS = {
   firstGap: 3,
   minimumGap: 8,
   width: 2.6,
+  coveOffset: 0.15,
+  coveSetback: 11,
   dryShoreBuffer: 8,
   vergeBuffer: 1.1,
   slabLength: 3.25,
@@ -164,6 +182,17 @@ export function publicBeachAccess(world: World, houses: readonly Block[] = beach
   });
 }
 
+export function coveBeachAccess(world: World): BeachAccess[] {
+  return (world.map.shoreBays ?? []).flatMap(([centre, reach]) => {
+    const x = centre + reach * ACCESS.coveOffset, edge = ACCESS.width / 2;
+    const from = Math.max(sandStartAt(world, x - edge), sandStartAt(world, x + edge)) + ACCESS.coveSetback;
+    const to = Math.min(shoreAt(world.map, x - edge), shoreAt(world.map, x + edge)) - ACCESS.dryShoreBuffer;
+    const overlaps = world.blocks.some((block) => x + edge > block.minX && x - edge < block.maxX && from < block.maxZ && to > block.minZ)
+      || world.mounds.some((mound) => Math.abs(mound.x - x) < mound.rx + edge && from < mound.z + mound.rz && to > mound.z - mound.rz);
+    return !overlaps && to - from > ACCESS.minimumGap ? [{ x, from, to, width: ACCESS.width }] : [];
+  });
+}
+
 function signFace(title: string, subtitle: string, background: string): THREE.MeshStandardMaterial {
   const board = document.createElement('canvas');
   board.width = 512;
@@ -226,7 +255,7 @@ function fence(pieces: BoxList, x: number, front: number, back: number, height: 
   }
 }
 
-function furnishLot(world: World, block: Block, index: number, pavers: BoxList, timber: BoxList, hardware: BoxList, plants: BoxList): void {
+function furnishLot(world: World, block: Block, index: number, pavers: BoxList, timber: BoxList, hardware: BoxList, plants: BoxList, yard: BoxList): void {
   const style = index % LOT.driveway.length;
   const drivewayWidth = LOT.driveway[style] ?? LOT.driveway[0];
   const deckDepth = LOT.rearDepth[style] ?? LOT.rearDepth[0];
@@ -239,6 +268,21 @@ function furnishLot(world: World, block: Block, index: number, pavers: BoxList, 
   if (driveFrom < block.minZ) {
     const length = block.minZ - driveFrom;
     item(pavers, laneX, 0.043, driveFrom + length / 2, [drivewayWidth, 0.086, length], LOT.concrete);
+  }
+  const home = world.homes.get(block);
+  if (home) {
+    const entryX = home.x + home.entry.x * Math.cos(home.yaw) + home.depth / 2 * Math.sin(home.yaw);
+    for (let z = block.minZ - LOT.entrySetback; z > driveFrom; z -= LOT.pathGap) {
+      item(pavers, entryX, LOT.pathSlab[1] / 2, z, LOT.pathSlab, LOT.concrete, (Math.round(z / LOT.pathGap) % 3 - 1) * 0.018);
+    }
+  }
+  const bedX = x - side * span * LOT.frontBedShare;
+  const bedLength = LOT.frontBedLength[style % LOT.frontBedLength.length] ?? LOT.frontBedLength[0];
+  const bedZ = block.minZ - bedLength / 2 - LOT.entrySetback;
+  item(yard, bedX, LOT.mulchDepth / 2, bedZ, [LOT.mulchWidth, LOT.mulchDepth, bedLength], LOT.mulchTints[style] ?? LOT.mulchTints[0], block.tone * 0.13);
+  for (const [i, spread] of ACCESS.grassesAt.entries()) {
+    const size = LOT.coastalTufts[0] + block.tone * (LOT.coastalTufts[1] - LOT.coastalTufts[0]);
+    item(plants, bedX + (i - 1) * 0.26, size * 0.41, bedZ + bedLength * (spread - 0.5), [size * 1.5, size, size], LOT.shrubs[i] ?? LOT.shrubs[0], 2.3 * i);
   }
   const planks = Math.round(deckDepth / LOT.plankEvery), plankWidth = deckDepth / planks;
   for (let p = 0; p < planks; p++) {
@@ -317,11 +361,38 @@ function furnishCafes(world: World, group: THREE.Group, timber: BoxList, hardwar
 export function buildBeachfront(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const group = new THREE.Group();
   group.name = 'Malibu beachfront parcels';
-  const pavers: BoxList = [], timber: BoxList = [], hardware: BoxList = [], plants: BoxList = [];
+  const pavers: BoxList = [], timber: BoxList = [], hardware: BoxList = [], plants: BoxList = [], yard: BoxList = [], stones: BoxList = [];
   const houses = beachHouseRow(world);
-  houses.forEach((block, index) => furnishLot(world, block, index, pavers, timber, hardware, plants));
-  buildAccessWays(group, publicBeachAccess(world, houses), pavers, hardware, plants);
+  houses.forEach((block, index) => furnishLot(world, block, index, pavers, timber, hardware, plants, yard));
+  const access = [...publicBeachAccess(world, houses), ...coveBeachAccess(world)];
+  buildAccessWays(group, access, pavers, hardware, plants);
+  const random = seededRandom(world.map.seed ^ 0x478b);
+  for (let i = 0; i < LOT.shoreDetailCount; i++) {
+    const x = between(random, world.map.bounds.minX, world.map.bounds.maxX);
+    const edge = shoreAt(world.map, x);
+    const z = edge - between(random, LOT.shoreDetailMargin, LOT.shoreBuffer);
+    if (access.some((route) => Math.abs(x - route.x) < route.width && z > route.from && z < route.to)) continue;
+    if (world.blocks.some((block) => x > block.minX && x < block.maxX && z > block.minZ && z < block.maxZ)) continue;
+    const shade = LOT.mulchTints[i % LOT.mulchTints.length] ?? LOT.mulchTints[0];
+    const size = between(random, ...LOT.coastalPebble);
+    item(stones, x, size * 0.12, z, [size * 1.92, size * 0.62, size], shade, random() * Math.PI);
+    if (i % 3 === 0) {
+      const tuft = between(random, ...LOT.coastalTufts);
+      item(plants, x + size, tuft * 0.28, z - size, [tuft * 2, tuft, tuft], LOT.shrubs[i % LOT.shrubs.length] ?? LOT.shrubs[0], random() * Math.PI);
+    }
+  }
   furnishCafes(world, group, timber, hardware, plants);
+  for (const dune of world.mounds) {
+    if (dune.height > LOT.duneMaxHeight || dune.z < sandStartAt(world, dune.x)) continue;
+    for (let i = 0; i < LOT.duneScatter; i++) {
+      const theta = i / LOT.duneScatter * Math.PI * 2;
+      const side = 0.82 + random() * 0.25;
+      const x = dune.x + Math.cos(theta) * dune.rx * side;
+      const z = dune.z + Math.sin(theta) * dune.rz * side;
+      const tuft = between(random, ...LOT.coastalTufts);
+      item(plants, x, tuft * 0.36, z, [tuft * 2.1, tuft, tuft * 1.22], LOT.shrubs[i % LOT.shrubs.length] ?? LOT.shrubs[0], theta);
+    }
+  }
   const ground = batch('Beachfront pavers and planters', pavers, new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete'), roughness: 0.91 }));
   const wood = batch('Weathered decks and privacy screens', timber, new THREE.MeshStandardMaterial({
     normalMap: tiledTexture(surfaceUrl('bark', 'nor_gl'), false, 2, 1),
@@ -329,6 +400,9 @@ export function buildBeachfront(world: World): { group: THREE.Group; overlays: T
   }));
   const fittings = batch('Beachfront utility fittings', hardware, new THREE.MeshStandardMaterial({ roughness: 0.76 }));
   const shrubs = shrubBatch(plants);
-  group.add(ground, wood, fittings, shrubs);
+  const yardBeds = batch('Coastal planting beds', yard, new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 1, 2), roughness: 0.94 }));
+  const cobbles = batch('Shingle above high water', stones, new THREE.MeshStandardMaterial({ ...surfaceMaps('rock'), roughness: 0.93 }),
+    new THREE.IcosahedronGeometry(0.5, 0));
+  group.add(ground, wood, fittings, shrubs, yardBeds, cobbles);
   return { group, overlays: [shrubs] };
 }

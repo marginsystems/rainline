@@ -13,6 +13,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
 import { buildStreetLamps, type StreetLamps } from '../coast/lamps.ts';
 import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
+import { oceanSurface, oceanWash } from '../ocean.ts';
 import { seededRandom } from '../random.ts';
 import { createRoadSurface, ROAD, roadPaint } from '../road-material.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
@@ -48,12 +49,13 @@ export const OPEN_WORLD_LOOK = {
   grassSize: 5200,
   grassTileMetres: 6,
   sandColour: 0xe2d5be,
-  sandTileMetres: 24,
+  sandTileMetres: 7.2,
   sandStepMetres: 8,
   sandBeyondShore: 70,
   sandDepth: 1.4,
-  seaColour: 0x1a2630,
-  seaRoughness: 0.28,
+  washReach: 21,
+  washLift: 0.016,
+  washArcTile: 9,
   seaLevel: -0.32,
   seaSize: 9000,
   pierTint: 0x7b634d,
@@ -78,6 +80,8 @@ export const OPEN_WORLD_LOOK = {
   railMarkerSize: 0.12,
   railMarkerColour: [2.4, 1.3, 0.3],
   treesPerMound: 38,
+  gardenMoundMaxHeight: 3,
+  treesPerGardenMound: 2,
   parkTrees: 26,
   lampCrossingClearance: TOWN_LAMPS.crossingClearance,
   rampTint: 0x9a9fa6,
@@ -246,9 +250,17 @@ float meadowNoise(vec2 p){
       .replace('#include <map_fragment>', `#include <map_fragment>
 float meadowPatch = meadowNoise(vMeadowWorld.xz * 0.018);
 float meadowFine = meadowNoise(vMeadowWorld.xz * 0.09 + 11.0);
-vec3 lushDeep = vec3(0.74, 0.9, 0.66);
+vec3 lushDeep = vec3(0.62, 0.85, 0.65);
 vec3 lushWarm = vec3(1.12, 1.1, 0.76);
-diffuseColor.rgb *= mix(lushDeep, lushWarm, meadowPatch * 0.72 + meadowFine * 0.28);
+float groundFootprint = length(fwidth(vMeadowWorld.xz));
+float scrubPatch = meadowFine;
+if (groundFootprint < 1.5) {
+  float closeGrain = meadowNoise(vMeadowWorld.xz * 0.27 + vec2(7.8, -4.9));
+  scrubPatch = mix(closeGrain, meadowFine, smoothstep(0.8, 1.5, groundFootprint));
+}
+float groundCover = smoothstep(0.44, 0.76, meadowFine * 0.66 + scrubPatch * 0.34);
+vec3 dryGrass = vec3(1.13, 0.98, 0.77);
+diffuseColor.rgb *= mix(mix(lushDeep, lushWarm, meadowPatch), dryGrass, groundCover * 0.55);
 ${hillside ? `float steepRock = 1.0 - smoothstep(0.62, 0.86, vMeadowNormal.y);
 vec3 coastalRock = vec3(0.28, 0.26, 0.23) * (0.82 + 0.35 * meadowFine);
 diffuseColor.rgb = mix(diffuseColor.rgb, coastalRock, steepRock * 0.68);
@@ -257,7 +269,7 @@ diffuseColor.rgb *= mix(0.92, 1.12, ridgeSun);` : ''}`);
   };
 }
 
-function buildGround(world: World): THREE.Group {
+function buildGround(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[] } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const { minX, maxX } = world.map.bounds;
@@ -268,19 +280,24 @@ function buildGround(world: World): THREE.Group {
     roughness: 0.96,
   });
   applyMeadowShading(grassMaterial, false);
-  const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(look.grassSize, look.grassSize).rotateX(-Math.PI / 2).translate(0, -0.03, world.map.shoreZ - look.grassSize / 2 - 60),
-    grassMaterial,
-  );
-  grass.receiveShadow = true;
-  grass.layers.set(UNREFLECTED_LAYER);
+  const field: number[] = [], fieldUvs: number[] = [], fieldIndices: number[] = [];
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [], sandDampness: number[] = [];
+  const washPositions: number[] = [], washUvs: number[] = [], washIndices: number[] = [];
   const reach = 600;
-  let columns = 0;
+  let columns = 0, nearestShore = Infinity;
   for (let x = minX - reach; x <= maxX + reach; x += look.sandStepMetres) {
     const from = Math.min(sandStartAt(world, Math.min(Math.max(x, minX), maxX)) - 4, shoreAt(world.map, x) - 12);
     const shore = shoreAt(world.map, x);
-    const rows: readonly (readonly [number, number, number])[] = [[from, -0.015, 0], [shore - 6, -0.04, 0.24], [shore + 8, -0.6, 1], [shore + look.sandBeyondShore, -look.sandDepth, 1]];
+    nearestShore = Math.min(nearestShore, shore);
+    const inland = -look.grassSize / 2;
+    field.push(x, -0.03, inland, x, -0.03, from + 2);
+    fieldUvs.push(x / look.grassSize, inland / look.grassSize, x / look.grassSize, (from + 2) / look.grassSize);
+    const rows: readonly (readonly [number, number, number])[] = [
+      [from, -0.015, 0], [shore - 6, -0.04, 0.27], [shore, look.seaLevel, 0.87], [shore + look.sandBeyondShore, -look.sandDepth, 1],
+    ];
+    const washY = look.seaLevel + look.washLift;
+    washPositions.push(x, washY, shore, x, washY, shore + look.washReach);
+    washUvs.push(0, x / look.washArcTile, 1, x / look.washArcTile);
     for (const [z, y, dampness] of rows) {
       positions.push(x, y, z);
       uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
@@ -289,11 +306,22 @@ function buildGround(world: World): THREE.Group {
     columns++;
   }
   for (let c = 0; c < columns - 1; c++) {
+    const i = c * 2;
+    washIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    fieldIndices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
     for (let r = 0; r < 3; r++) {
       const i = c * 4 + r;
       indices.push(i, i + 1, i + 4, i + 1, i + 5, i + 4);
     }
   }
+  const grassGeometry = new THREE.BufferGeometry();
+  grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute(field, 3));
+  grassGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(fieldUvs, 2));
+  grassGeometry.setIndex(fieldIndices);
+  grassGeometry.computeVertexNormals();
+  const grass = new THREE.Mesh(grassGeometry, grassMaterial);
+  grass.receiveShadow = true;
+  grass.layers.set(UNREFLECTED_LAYER);
   const sandGeometry = new THREE.BufferGeometry();
   sandGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   sandGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -304,22 +332,34 @@ function buildGround(world: World): THREE.Group {
     ...surfaceMaps('beach_sand'), color: look.sandColour, roughness: 1, normalScale: new THREE.Vector2(0.64, 0.64),
   });
   sandMaterial.customProgramCacheKey = () => 'malibu-damp-sand';
+  const backshore = tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1);
   sandMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.uBackshore = { value: backshore };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSandDampness;\nvarying float vSandDampness;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandDampness = aSandDampness;');
+      .replace('#include <common>', '#include <common>\nattribute float aSandDampness;\nvarying float vSandDampness;\nvarying vec2 vSandPoint;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandDampness = aSandDampness;\nvSandPoint = position.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.59, smoothstep(0.21, 0.77, vSandDampness));')
+      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;\nvarying vec2 vSandPoint;\nuniform sampler2D uBackshore;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float banks = sin(vSandPoint.x * 0.077 + cos(vSandPoint.y * 0.29) * 1.7) * sin(vSandPoint.y * 0.13 - vSandPoint.x * 0.05);
+float scrub = smoothstep(-0.22, 0.6, banks) * (1.0 - smoothstep(0.045, 0.21, vSandDampness));
+vec3 growth = texture2D(uBackshore, vSandPoint * 0.19).rgb * vec3(0.85, 0.95, 0.71);
+diffuseColor.rgb = mix(diffuseColor.rgb, growth, scrub * 0.68);
+diffuseColor.rgb *= mix(1.01, 0.61, smoothstep(0.21, 0.83, vSandDampness));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.67, vSandDampness);');
   };
   const sand = new THREE.Mesh(sandGeometry, sandMaterial);
   sand.receiveShadow = true;
   sand.layers.set(UNREFLECTED_LAYER);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(look.seaSize, look.seaSize).rotateX(-Math.PI / 2).translate(0, look.seaLevel, world.map.shoreZ + look.seaSize / 2 - 20), new THREE.MeshStandardMaterial({ color: look.seaColour, roughness: look.seaRoughness }));
-  sea.layers.set(UNREFLECTED_LAYER);
-  group.add(grass, sand, sea);
-  return group;
+  const washGeometry = new THREE.BufferGeometry();
+  washGeometry.setAttribute('position', new THREE.Float32BufferAttribute(washPositions, 3));
+  washGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(washUvs, 2));
+  washGeometry.setIndex(washIndices);
+  washGeometry.computeVertexNormals();
+  const wash = oceanWash(washGeometry);
+  const sea = oceanSurface(look.seaSize, look.seaLevel, nearestShore + look.seaSize / 2 - 20);
+  group.add(grass, sand, sea, wash);
+  return { group, overlays: [wash] };
 }
 
 interface Backdrop {
@@ -359,9 +399,13 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
   const look = OPEN_WORLD_LOOK;
   const random = seededRandom(world.map.seed + 3);
   const group = new THREE.Group();
-  const pieces: THREE.BufferGeometry[] = [];
+  const pieces: THREE.BufferGeometry[] = [], sandDunes: THREE.BufferGeometry[] = [];
   const spots: TreeSpot[] = [];
-  const mounds = [...world.mounds.map((mound) => ({ ...mound, trees: look.treesPerMound })), ...backdropHills(world)];
+  const foreground = world.mounds.map((mound) => {
+    const planted = mound.z < sandStartAt(world, mound.x) ? look.treesPerGardenMound : 0;
+    return { ...mound, trees: mound.height <= look.gardenMoundMaxHeight ? planted : look.treesPerMound };
+  });
+  const mounds = [...foreground, ...backdropHills(world)];
   for (const mound of mounds) {
     const dome = new THREE.SphereGeometry(1, look.moundSegments, look.moundSegments / 2, 0, Math.PI * 2, 0, Math.PI / 2);
     dome.scale(mound.rx, mound.height, mound.rz).translate(mound.x, -0.5, mound.z);
@@ -371,7 +415,8 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
       if (vy > -0.45) pos.setY(i, moundSurfaceHeight(mound, vx, vz));
     }
     dome.computeVertexNormals();
-    pieces.push(dome);
+    const onSand = mound.height <= look.gardenMoundMaxHeight && mound.z >= sandStartAt(world, mound.x);
+    (onSand ? sandDunes : pieces).push(dome);
     for (let i = 0; i < mound.trees; i++) {
       const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * 0.88;
       const u = Math.cos(angle) * r, v = Math.sin(angle) * r;
@@ -399,6 +444,14 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
   hills.castShadow = true;
   const forest = forestOf(spots, 61);
   group.add(hills, forest.group);
+  if (sandDunes.length) {
+    const sandRises = new THREE.Mesh(mergeGeometries(sandDunes), new THREE.MeshStandardMaterial({
+      ...surfaceMaps('beach_sand', 1.5, 1.5), color: look.sandColour, roughness: 0.91,
+    }));
+    sandRises.receiveShadow = true;
+    sandRises.layers.set(UNREFLECTED_LAYER);
+    group.add(sandRises);
+  }
   return { group, foliage: forest.foliage, update: forest.update };
 }
 
@@ -617,7 +670,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const lamps = buildLamps(world);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object));
   const group = new THREE.Group();
-  group.add(buildGround(world), roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  const ground = buildGround(world);
+  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
   const venue: Venue = {
@@ -626,7 +680,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
