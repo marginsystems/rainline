@@ -305,3 +305,18 @@ test('grounded off-road drifts charge nitro boost while ungrounded or water slid
   finishCarStep(inWater, IDLE_INPUT, true, drive, DT, false);
   assert.equal(inWater.boost, 0.2);
 });
+
+test('full throttle launch from rest raises rpm monotonically through first gear without dipping', () => {
+  const car = createCar(track);
+  let previousRpm = car.rpm;
+  let stepsInFirst = 0;
+  for (let i = 0; i < Math.round(1.5 / DT); i++) {
+    stepCar(car, { ...IDLE_INPUT, throttle: 1 }, track, DT);
+    if (car.gear > 0) break;
+    assert.ok(car.rpm >= previousRpm - 1e-9, `rpm dipped from ${previousRpm} to ${car.rpm} at speed ${car.speed}`);
+    previousRpm = car.rpm;
+    stepsInFirst++;
+  }
+  assert.ok(stepsInFirst > 60, `expected at least 0.5s in first gear, got ${stepsInFirst}`);
+  assert.ok(previousRpm > 0.75, `expected rpm to climb cleanly, got ${previousRpm}`);
+});

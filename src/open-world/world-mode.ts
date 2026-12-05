@@ -15,12 +15,13 @@ import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime
 import { CAR_PAINTS, paintById } from '../world/car-model.ts';
 import type { TownActivity } from '../world/open-world/town-activity.ts';
 import { decodeFleetFlags, loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
+import { createGarageExitState, stepGarageExit } from './garage-exit.ts';
 import { PURSUIT_AUDIO, pursuitIntensity } from './pursuit-audio.ts';
 
 export const WORLD_MODE = {
   storageKey: 'rainline.garage',
   garageEnterSpeed: 9,
-  garageCooldownSeconds: 3,
+  garageCooldownSeconds: 4.5,
   garagePromptMetres: 22,
   garagePromptMaxSpeed: 10,
   drownSeconds: 1.6,
@@ -99,7 +100,8 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let roadLabel = 'Malibu';
   let garage: Garage | null = null;
   let garageCooldown = 0;
-  let garageArmed = false;
+  let mustLeavePad = false;
+  const garageExit = createGarageExitState();
   let pendingAir = 0;
   let currentPaint = paint;
   let cops: FleetView | null = null;
@@ -190,10 +192,20 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     hooks.repair();
     if (police.heat.level > 0) clearHeat(police, world, car);
     livePursuit = 0;
-    garageArmed = false;
+    garageExit.armed = false;
     const choices: GarageChoice[] = places.filter((place) => !(place.kind === 'garage' && place.garage === at)).map((place) => ({ id: placeId(place), label: placeLabel(place) }));
     hud.openGarage(at.name, choices, destination ? placeId(destination) : '');
     hooks.play('ui-start', MIX.uiStart);
+  };
+
+  const exitGarage = (): void => {
+    garage = null;
+    garageExit.armed = false;
+    livePursuit = 0;
+    garageCooldown = WORLD_MODE.garageCooldownSeconds;
+    mustLeavePad = true;
+    hud.closeGarage();
+    roadLabelIn = 0;
   };
 
   hud.onDestination(chooseDestination);
@@ -255,6 +267,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     spawn(car) {
       const at = garage ?? lastGarage();
       garage = null;
+      garageExit.armed = false;
       livePursuit = 0;
       hud.closeGarage();
       putAtGarage(car, at);
@@ -308,7 +321,9 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         mode.respawn(car);
         respawned = true;
       }
-      const pad = garageCooldown <= 0 && !air.airborne && car.speed < WORLD_MODE.garageEnterSpeed ? garageAt(world, car.x, car.z) : null;
+      const onPad = garageAt(world, car.x, car.z);
+      if (!onPad) mustLeavePad = false;
+      const pad = !mustLeavePad && garageCooldown <= 0 && !air.airborne && car.speed < WORLD_MODE.garageEnterSpeed ? onPad : null;
       if (pad) enterGarage(car, pad);
       return respawned;
     },
@@ -343,10 +358,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       root.rotation.x = air.pitch;
     },
     frame(car, x, z, yaw, dt, seconds, camera, input) {
-      if (garage) {
-        if (input.throttle <= 0.5) garageArmed = true;
-        if (exitAsked || (garageArmed && input.throttle > 0.5 && garageCooldown <= 0)) mode.spawn(car);
-      }
+      if (garage && stepGarageExit(garageExit, input.throttle, input.brake, exitAsked, garageCooldown)) exitGarage();
       exitAsked = false;
       routeIn -= dt;
       if (routeIn <= 0) {

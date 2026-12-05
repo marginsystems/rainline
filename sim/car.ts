@@ -168,6 +168,8 @@ export const CAR = {
   damageFreeImpact: 3,
   damagePerImpactSpeed: 0.013,
   damagedPullLoss: 0.15,
+  launchRevSpeed: 4,
+  launchRevBoost: 0.48,
   nearZero: 1e-4,
 } as const;
 
@@ -469,7 +471,7 @@ export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, 
   const spinning = car.drifting && input.throttle > 0.2;
   let rpmTarget = rpmFor(car.forwardSpeed, car.gear);
   if (spinning) rpmTarget = Math.max(rpmTarget, 0.72 + 0.2 * input.throttle);
-  if (car.speed < 1 && input.throttle > 0) rpmTarget = Math.max(rpmTarget, 0.5);
+  if (input.throttle > 0) rpmTarget = Math.max(rpmTarget, input.throttle * CAR.launchRevBoost * smoothstep(0, CAR.launchRevSpeed, car.speed));
   car.rpm = damp(car.rpm, rpmTarget, 9, dt);
   car.wheelSpin = damp(car.wheelSpin, spinning ? 1 : 0, 6, dt);
 

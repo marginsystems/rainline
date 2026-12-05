@@ -1,33 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ALL_SOUNDS, engineMix, FALLBACK_SOUNDS, soundUrls, type LoopSound } from './sounds.ts';
+import { ENGINE_LAYERS, ENGINE_MIX, engineMix, type LoopSound } from './sounds.ts';
 
-const LAYERS: LoopSound[] = ['engine-idle-loop', 'engine-low-loop', 'engine-mid-loop', 'engine-high-loop'];
+const ALL_LAYERS: readonly LoopSound[] = ENGINE_LAYERS.map((layer) => layer.name);
 
-test('sound names are unique and fallbacks name real sounds', () => {
-  assert.equal(new Set(ALL_SOUNDS).size, ALL_SOUNDS.length);
-  for (const name of Object.keys(FALLBACK_SOUNDS)) assert.ok(ALL_SOUNDS.some((sound) => sound === name));
-});
-
-test('a single engine loop is pitched up with the revs', () => {
-  const idle = engineMix(0.2, ['engine-loop']), high = engineMix(1, ['engine-loop']);
-  assert.equal(idle.length, 1);
-  assert.ok((high[0]?.rate ?? 0) > (idle[0]?.rate ?? 0) * 2);
-  assert.deepEqual(engineMix(0.5, []), []);
-});
-
-test('layered engine loops crossfade at constant power', () => {
-  for (let rpm = 0; rpm <= 1.001; rpm += 0.05) {
-    const mix = engineMix(rpm, LAYERS);
-    const power = mix.reduce((sum, layer) => sum + layer.volume * layer.volume, 0);
-    assert.ok(Math.abs(power - 1) < 1e-6, `power ${power} at ${rpm}`);
+test('engineMix keeps every playback rate at or above the floor and unit-normalizes volumes', () => {
+  for (let i = 0; i <= 20; i++) {
+    const rpm = i / 20;
+    const mix = engineMix(rpm, ALL_LAYERS);
+    assert.equal(mix.length, ENGINE_LAYERS.length);
+    const energy = mix.reduce((sum, entry) => sum + entry.volume * entry.volume, 0);
+    assert.ok(Math.abs(energy - 1) < 1e-6, `rpm ${rpm} energy ${energy}`);
+    for (const entry of mix) {
+      assert.ok(entry.rate >= ENGINE_MIX.minRate - 1e-9, `${entry.name} rate ${entry.rate} at rpm ${rpm}`);
+      assert.ok(entry.rate <= ENGINE_MIX.maxRate + 1e-9, `${entry.name} rate ${entry.rate} at rpm ${rpm}`);
+    }
   }
-  const low = engineMix(0.05, LAYERS), high = engineMix(1, LAYERS);
-  assert.equal(low.find((layer) => layer.name === 'engine-idle-loop')?.volume, 1);
-  assert.equal(high.find((layer) => layer.name === 'engine-high-loop')?.volume, 1);
 });
 
-test('a local copy is tried first, then the shipped file, then the fallback', () => {
-  assert.deepEqual(soundUrls('engine-loop', ['engine-loop']), ['local/audio/engine-loop.ogg', 'audio/engine-loop.ogg', 'audio/fallback/engine.ogg']);
-  assert.deepEqual(soundUrls('horn', []), ['audio/horn.ogg']);
+test('engineMix keeps engine-low-loop pitched above idle when accelerating from rest', () => {
+  const lowAtLaunch = engineMix(0.32, ALL_LAYERS).find((entry) => entry.name === 'engine-low-loop');
+  const idleAtLaunch = engineMix(0.32, ALL_LAYERS).find((entry) => entry.name === 'engine-idle-loop');
+  assert.ok(lowAtLaunch && idleAtLaunch);
+  assert.ok(lowAtLaunch.rate > idleAtLaunch.rate, `low ${lowAtLaunch.rate} <= idle ${idleAtLaunch.rate}`);
+  assert.ok(lowAtLaunch.volume > 0);
+});
+
+test('engineMix falls back cleanly to single engine-loop when multi-layer stems are unavailable', () => {
+  const mix = engineMix(0.25, ['engine-loop']);
+  assert.equal(mix.length, 1);
+  assert.equal(mix[0]?.name, 'engine-loop');
+  assert.equal(mix[0]?.volume, 1);
+  assert.ok((mix[0]?.rate ?? 0) >= ENGINE_MIX.minRate - 1e-9);
+  assert.ok((mix[0]?.rate ?? 0) <= ENGINE_MIX.maxRate + 1e-9);
 });

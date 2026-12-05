@@ -40,11 +40,20 @@ export function soundUrls(name: SoundName, local: readonly string[]): string[] {
   return [...(local.includes(name) ? [localSoundUrl(name)] : []), soundUrl(name), ...(fallback ? [fallback] : [])];
 }
 
-export const ENGINE_LAYERS: readonly { readonly name: LoopSound; readonly centre: number }[] = [
-  { name: 'engine-idle-loop', centre: 0.2 },
-  { name: 'engine-low-loop', centre: 0.42 },
-  { name: 'engine-mid-loop', centre: 0.66 },
-  { name: 'engine-high-loop', centre: 0.9 },
+export const ENGINE_MIX = {
+  layerWidth: 0.3,
+  minRate: 0.88,
+  maxRate: 1.5,
+  rateSlope: 0.95,
+  singleMinRate: 0.82,
+  singleSpan: 1.15,
+} as const;
+
+export const ENGINE_LAYERS: readonly { readonly name: LoopSound; readonly centre: number; readonly baseRate: number }[] = [
+  { name: 'engine-idle-loop', centre: 0.2, baseRate: 1 },
+  { name: 'engine-low-loop', centre: 0.42, baseRate: 1.32 },
+  { name: 'engine-mid-loop', centre: 0.66, baseRate: 1 },
+  { name: 'engine-high-loop', centre: 0.9, baseRate: 1.04 },
 ];
 
 export const LOBBY_MUSIC: readonly MusicSound[] = ['lobby-music', 'music-loop'];
@@ -75,17 +84,19 @@ export interface EngineMix {
   readonly rate: number;
 }
 
-const LAYER_WIDTH = 0.3;
-
 export function engineMix(rpm: number, available: readonly LoopSound[]): EngineMix[] {
   const layers = ENGINE_LAYERS.filter((layer) => available.includes(layer.name));
-  if (layers.length < 2) return available.includes('engine-loop') ? [{ name: 'engine-loop', volume: 1, rate: 0.55 + rpm * 1.45 }] : [];
+  if (layers.length < 2) return available.includes('engine-loop') ? [{ name: 'engine-loop', volume: 1, rate: Math.min(ENGINE_MIX.maxRate, Math.max(ENGINE_MIX.minRate, ENGINE_MIX.singleMinRate + rpm * ENGINE_MIX.singleSpan)) }] : [];
   const lowest = layers[0], highest = layers[layers.length - 1];
   const weights = layers.map((layer) => {
     if (layer === lowest && rpm <= layer.centre) return 1;
     if (layer === highest && rpm >= layer.centre) return 1;
-    return Math.max(0, 1 - Math.abs(rpm - layer.centre) / LAYER_WIDTH);
+    return Math.max(0, 1 - Math.abs(rpm - layer.centre) / ENGINE_MIX.layerWidth);
   });
   const norm = Math.sqrt(weights.reduce((sum, weight) => sum + weight * weight, 0)) || 1;
-  return layers.map((layer, i) => ({ name: layer.name, volume: (weights[i] ?? 0) / norm, rate: Math.min(1.5, Math.max(0.7, 1 + (rpm - layer.centre) * 1.1)) }));
+  return layers.map((layer, i) => ({
+    name: layer.name,
+    volume: (weights[i] ?? 0) / norm,
+    rate: Math.min(ENGINE_MIX.maxRate, Math.max(ENGINE_MIX.minRate, layer.baseRate + (rpm - layer.centre) * ENGINE_MIX.rateSlope)),
+  }));
 }

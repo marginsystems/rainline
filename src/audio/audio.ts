@@ -27,8 +27,13 @@ export const MIX = {
   openRadioHz: 18000,
   tunnelResonanceHz: 260,
   tunnelResonanceDb: 5.5,
+  engineHighpassHz: 75,
+  engineHighpassQ: 0.707,
+  engineBaseShare: 0.42,
+  engineThrottleShare: 0.34,
+  engineRpmShare: 0.24,
   nitroPresenceDb: 3.2,
-  throttleGrowlDb: 1.8,
+  throttleGrowlDb: 0.9,
   nitroMusicDuck: 0.18,
   pursuitMusicDuck: 0.14,
   minMusicShare: 0.65,
@@ -282,12 +287,16 @@ export function createAudio(): GameAudio {
       sfx.connect(master);
 
       const engine = context.createGain();
+      const engineHighpass = context.createBiquadFilter();
+      engineHighpass.type = 'highpass';
+      engineHighpass.frequency.value = MIX.engineHighpassHz;
+      engineHighpass.Q.value = MIX.engineHighpassQ;
       const engineTone = context.createBiquadFilter();
       engineTone.type = 'peaking';
       engineTone.frequency.value = MIX.tunnelResonanceHz;
       engineTone.Q.value = 1.1;
       engineTone.gain.value = 0;
-      engine.connect(engineTone).connect(sfx);
+      engine.connect(engineHighpass).connect(engineTone).connect(sfx);
 
       const ambience = context.createGain();
       ambience.connect(master);
@@ -311,7 +320,9 @@ export function createAudio(): GameAudio {
       if (!rig || !loaded) return;
       const speed01 = clamp01(frame.speed / MIX.speedRef);
       const shelter = clamp01(frame.shelter ?? 0);
-      const engineVolume = frame.racing ? MIX.engine * (0.35 + 0.45 * frame.throttle + 0.2 * frame.rpm) : MIX.engine * MIX.lobbyEngine;
+      const engineVolume = frame.racing
+        ? MIX.engine * (MIX.engineBaseShare + MIX.engineThrottleShare * frame.throttle + MIX.engineRpmShare * frame.rpm)
+        : MIX.engine * MIX.lobbyEngine;
       const mix = engineMix(frame.racing ? frame.rpm : 0.2, availableLoops);
       for (const layer of ENGINE_LAYERS) {
         const part = mix.find((entry) => entry.name === layer);
