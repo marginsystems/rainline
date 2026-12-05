@@ -234,7 +234,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       lightsStale = true;
       await compiled;
     },
-    primeNextFrame() { primeNext = true; },
+    primeNextFrame() {
+      for (const program of renderer.info.programs ?? []) program.getUniforms();
+      primeNext = true;
+    },
     drawnSize() {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
