@@ -726,7 +726,16 @@ async function boot(): Promise<void> {
     const exhaust = effectsTier.trafficExhaustMetres > 0 ? nearbyExhaust.offer : undefined;
     if (traffic && active.trafficView) active.trafficView.update(traffic, active.track, alpha, seconds, exhaust);
     active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
-    active.openWorld?.activity.draw(x, z, effectsTier.treeDetailMetres, seconds, stage.camera, exhaust);
+    const openWorld = active.openWorld;
+    if (openWorld) {
+      const detail = effectsTier.treeDetailMetres;
+      openWorld.activity.draw(x, z, detail, seconds, stage.camera, exhaust, (offer) => openWorld.visitors(x, z, seconds, detail, offer));
+      if (mode === 'racing') {
+        const axes = stage.camera.matrixWorld.elements;
+        const gull = openWorld.gullCall(seconds, x, z, axes[0] ?? 1, axes[2] ?? 0);
+        if (gull) audio.play('coastal-gulls', gull.volume, gull.rate, gull.pan);
+      }
+    }
     nearbyExhaust.emit(dt, exposedRain);
     smoke.update(dt);
     hud.update({

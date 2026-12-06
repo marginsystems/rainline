@@ -16,6 +16,7 @@ const ROOM = {
   pleatCount: 5,
   roomLamp: 0xc89461,
   clay: 0x7a5344,
+  merchandise: [0xaba583, 0x785d51, 0xbcb5a6, 0x626e65, 0x9a7657, 0x72554c],
 } as const;
 
 interface RoomView {
@@ -64,16 +65,27 @@ export function windowRoom(add: AddPart, view: RoomView): void {
   add('metal', x, y + height * 0.32, paneDepth + 0.03, [width, frame * 0.63, 0.088], ROOM.casing);
   if (!retail) curtains(add, view, bottom);
   if (retail) {
-    const shelfWidth = width * 0.83;
-    for (const tier of [0.27, 0.46]) {
-      add('metal', x, bottom + height * tier, 0.41, [shelfWidth, 0.067, 0.38], shelf);
-      for (let item = 0; item < 4; item++) {
-        const depth = item % 2 === 0 ? 0.43 : 0.49;
-        const size = Math.min(width * 0.09, 0.32);
-        const tall = size * (1.1 + ((item + variant) % 3) / 3);
-        add('metal', x + (item - 1.5) * shelfWidth * 0.2, bottom + height * tier + tall / 2 + 0.04, depth,
-          [size, tall, size * 0.73], ROOM.pillows[(item + variant) % ROOM.pillows.length] ?? shelf);
+    const layout = variant % 3;
+    const shelfWidth = width * (layout === 2 ? 0.47 : layout === 1 ? 0.83 : 0.58);
+    const offset = layout === 2 ? width * 0.19 : layout === 0 ? -width * 0.1 : 0;
+    const tiers = layout === 1 ? [0.23, 0.49] : layout === 2 ? [0.19, 0.34, 0.56] : [0.21];
+    for (const [row, tier] of tiers.entries()) {
+      add('metal', x + offset, bottom + height * tier, 0.38, [shelfWidth, 0.067, layout === 0 ? 0.52 : 0.34], shelf);
+      const items = layout === 2 ? 3 : 4 + (variant + row) % 3;
+      for (let item = 0; item < items; item++) {
+        if ((variant + item * 3 + row) % 7 === 0) continue;
+        const mix = (variant + item + row * 3) % ROOM.merchandise.length;
+        const size = Math.min(shelfWidth / (items + 1) * (0.48 + mix * 0.08), 0.35);
+        const tall = size * (0.72 + mix * 0.29);
+        add('metal', x + offset + ((item + 0.5) / items - 0.5) * shelfWidth, bottom + height * tier + tall / 2 + 0.035,
+          0.39 + (mix % 3) * 0.053, [size, tall, size * (0.67 + mix * 0.059)], ROOM.merchandise[mix] ?? shelf);
       }
+    }
+    if (layout === 0) {
+      add('metal', x + offset, bottom + height * 0.1, 0.39, [shelfWidth * 0.9, height * 0.2, 0.47], shelf);
+      add('metal', x + width * 0.3, bottom + height * 0.44, 0.38, [width * 0.16, height * 0.83, 0.12], ROOM.casing);
+    } else if (layout === 2) {
+      plant(add, x - width * 0.29, bottom + 0.06, 0.48, Math.min(width * 0.26, height * 0.45), variant);
     }
     add(view.lit === false ? 'metal' : 'lit', x, y + height * 0.38, 0.48, [width * 0.29, 0.11, 0.11], view.lit === false ? ROOM.casing : ROOM.roomLamp);
   } else {
@@ -90,16 +102,20 @@ export function windowRoom(add: AddPart, view: RoomView): void {
   }
 }
 
-export function balconyProps(add: AddPart, x: number, deck: number, width: number, depth: number, variant: number): void {
+export function balconyProps(add: AddPart, x: number, deck: number, width: number, depth: number, variant: number, centreClear = false): void {
   const side = variant % 2 ? 1 : -1;
   const left = x + side * width * 0.29;
   plant(add, left, deck + 0.13, depth * 0.78, Math.min(0.58, width * 0.23), variant);
   if (width < 2.1) return;
-  const seat = x - side * width * 0.21;
+  if (variant % 4 === 1) {
+    plant(add, x - side * width * 0.3, deck + 0.13, depth * 0.71, Math.min(0.77, width * 0.27), variant + 1);
+    return;
+  }
+  const seat = x - side * width * (centreClear ? 0.29 : 0.21);
   add('metal', seat, deck + 0.56, depth * 0.59, [0.49, 0.12, 0.5], ROOM.shelf[1]);
   add('metal', seat, deck + 0.8, depth * 0.39, [0.49, 0.46, 0.094], ROOM.shelf[1]);
   for (const leg of [-1, 1]) add('metal', seat + leg * 0.18, deck + 0.31, depth * 0.59, [0.055, 0.39, 0.43], ROOM.metal);
-  if (variant % 3 === 0) {
+  if (!centreClear && variant % 3 === 0) {
     add('wall', x + side * width * 0.12, deck + 0.57, depth * 0.67, [0.52, 0.083, 0.47], ROOM.casing);
     add('metal', x + side * width * 0.12, deck + 0.33, depth * 0.67, [0.09, 0.41, 0.09], ROOM.metal);
   }

@@ -20,6 +20,8 @@ import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { bannerTexture, radialGlowTexture } from '../textures.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
+import { buildCoastalLife, type GullCall } from './coastal-life.ts';
+import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
@@ -668,6 +670,8 @@ export interface OpenWorldVenue {
   readonly world: World;
   readonly activity: TownActivity;
   weather(seconds: number, forcedRain: number | null): number;
+  visitors(x: number, z: number, seconds: number, detail: number, offer: CoastalVisitor): void;
+  gullCall(seconds: number, x: number, z: number, rightX: number, rightZ: number): GullCall | null;
 }
 
 export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActive = true): OpenWorldVenue {
@@ -686,10 +690,12 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const beachfront = buildBeachfront(world);
   const streets = buildTownStreets(crossings, townBridge(world), world.loop);
   const lamps = buildLamps(world);
-  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object));
+  const coastPeople = buildCoastalPeople(world, [...buildings.balconies, ...storefronts.balconies]);
+  const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels);
+  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors);
   const group = new THREE.Group();
   const ground = buildGround(world);
-  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group);
+  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
   const venue: Venue = {
@@ -698,7 +704,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -711,14 +717,22 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       const detailReach = view.townDetailMetres ?? 120;
       buildings.update(view.x, view.z, detailReach, atmosphere.day);
       storefronts.update(view.x, view.z, detailReach, elapsed);
+      coastLife.update(view.x, view.z, elapsed, view.treeDetailMetres, atmosphere.day, atmosphere.rain, view.viewportWidth, view.viewportHeight);
       return streets.shelter(view.x, view.z);
     },
     dispose() {
       grass.dispose();
+      coastLife.dispose();
     },
   };
   return {
     venue, world, activity,
+    visitors(x, z, seconds, detail, offer) {
+      coastPeople.visit(x, z, seconds, detail, atmosphere.day, atmosphere.rain, offer);
+    },
+    gullCall(seconds, x, z, rightX, rightZ) {
+      return coastLife.gullCall(seconds, x, z, rightX, rightZ, atmosphere.rain);
+    },
     weather(seconds, forcedRain) {
       elapsed = seconds;
       townWeather(seconds, atmosphere);

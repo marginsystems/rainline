@@ -9,6 +9,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { buildHomeInterior } from './home-interiors.ts';
 import { facadeWearTexture, type FacadeWear } from './town-facade-wear.ts';
+import type { BalconyDoor } from './coastal-people.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
 import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
@@ -21,7 +22,12 @@ const BUILDINGS = {
   maxBays: 10,
   maxFloors: 5,
   windowShare: 0.65,
-  balconyDepth: 1.65,
+  balconyDepths: [1.35, 1.76, 2.11],
+  balconySection: [0.12, 0.37, 0.68],
+  balconyPaint: [0x807c6d, 0x505762, 0x7d5d46],
+  balconyDoor: [0x323732, 0x444b49],
+  balconyDoorHeight: 2.08,
+  balconyShare: 0.26,
   railHeight: 1.04,
   recessDepth: 0.19,
   warehouseRoof: 2.5,
@@ -101,7 +107,7 @@ function facingRoad(world: World, x: number, z: number): number {
 }
 
 function facade(
-  out: Piece[], near: Piece[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
+  out: Piece[], near: Piece[], balconies: BalconyDoor[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
   span: number, depth: number, face: 'front' | 'rear' | 'side', tone: number, entryWidth: number, form: number, homeEntry: number | undefined,
 ): void {
   const front = face === 'front';
@@ -209,17 +215,21 @@ function facade(
         entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
         continue;
       }
+      const balcony = front && floor > 0 && (kind === 'house' || kind === 'shop' || (kind === 'tower' && floor <= 2))
+        && (column + Math.floor(tone * 7)) % 3 !== 0;
+      const resident = balcony && (kind === 'house' || kind === 'shop') && floor === 1 && w > 2.15
+        && occupancy < BUILDINGS.balconyShare;
       const warm = retail ? shopLit : occupancy < BUILDINGS.occupiedShare;
       const paneTint = warm ? BUILDINGS.litWindow[variant % BUILDINGS.litWindow.length] : BUILDINGS.darkGlass[variant % BUILDINGS.darkGlass.length];
-      add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], paneTint ?? BUILDINGS.windowDark);
+      if (!resident) add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], paneTint ?? BUILDINGS.windowDark);
       add('wall', u, y - h / 2, 0.22, [w + 0.26, 0.16, 0.47], stone);
-      if (front) {
+      if (front && !resident) {
         const trimPane = kind === 'office' ? addNear : add;
         if (retail || variant % 3 !== 0) trimPane('metal', u + (variant % 3 - 1) * w * 0.19, y, 0.15, [0.084, h, 0.12], rail);
         if (!retail && variant % 4 === 0) trimPane('metal', u, y + h * 0.26, 0.138, [w, 0.083, 0.08], rail);
         if (kind !== 'office') add('wall', u, y + h / 2, 0.15, [w + 0.26, 0.13, 0.34], fascia);
       }
-      if (front && home?.shutters && !retail && w > 1.65) for (const side of [-1, 1]) {
+      if (!resident && front && home?.shutters && !retail && w > 1.65) for (const side of [-1, 1]) {
         const shutter = u + side * (w / 2 + 0.24);
         add('metal', shutter, y, 0.13, [0.42, h, 0.103], home.door);
         for (let slat = -2; slat <= 2; slat++) add('metal', shutter, y + slat * h * 0.16, 0.196, [0.34, 0.067, 0.042], home.trim);
@@ -233,19 +243,39 @@ function facade(
         const [width, height] = BUILDINGS.crackSize;
         addNear('crack', u + w * dx, y + h * dy, outset, [w * width, h * height, 1], 0xffffff);
       }
-      const balcony = front && floor > 0 && (kind === 'house' || kind === 'shop' || (kind === 'tower' && floor <= 2))
-        && (column + Math.floor(tone * 7)) % 3 !== 0;
       if (balcony) {
-        const d = BUILDINGS.balconyDepth;
+        const style = (form + Math.floor(tone * 19)) % BUILDINGS.balconyDepths.length;
+        const d = BUILDINGS.balconyDepths[style] ?? BUILDINGS.balconyDepths[0];
+        const cap = BUILDINGS.balconyPaint[style] ?? rail;
         const deck = y - h / 2 - 0.13;
-        add('wall', u, deck, d / 2, [w + 0.55, 0.23, d], stone);
-        add('metal', u, deck + BUILDINGS.railHeight, d, [w + 0.42, 0.09, 0.11], rail);
-        for (const railU of [-0.48, -0.24, 0, 0.24, 0.48]) add('metal', u + railU * w, deck + BUILDINGS.railHeight / 2, d, [0.085, BUILDINGS.railHeight, 0.087], rail);
-        for (const side of [-1, 1]) {
-          add('metal', u + side * (w / 2 + 0.1), deck + BUILDINGS.railHeight, d / 2, [0.105, 0.09, d], rail);
-          add('metal', u + side * (w / 2 + 0.1), deck + BUILDINGS.railHeight * 0.55, d / 2, [0.086, 0.78, 0.078], rail);
+        const width = w + (style === 2 ? 0.94 : 0.44);
+        add('wall', u, deck, d / 2, [width, 0.23, d], style === 2 ? fascia : stone);
+        add('metal', u, deck + BUILDINGS.railHeight, d, [width - 0.09, style === 2 ? 0.16 : 0.08, 0.11], cap);
+        if (style === 1) {
+          add('window', u, deck + 0.54, d, [width - 0.19, 0.91, 0.035], 0x788e91);
+        } else if (style === 2) {
+          add('wall', u, deck + 0.37, d, [width - 0.11, 0.62, 0.19], stone);
+        } else {
+          for (const tier of BUILDINGS.balconySection) add('metal', u, deck + tier, d, [width - 0.11, 0.061, 0.085], cap);
         }
-        if (variant % 3 !== 0) balconyProps(addNear, u, deck, w, d, variant);
+        for (const side of [-1, 1]) {
+          const edge = u + side * (width / 2 - 0.13);
+          add('metal', edge, deck + BUILDINGS.railHeight, d / 2, [0.11, 0.09, d], cap);
+          add('metal', edge, deck + BUILDINGS.railHeight / 2, d, [0.086, BUILDINGS.railHeight, 0.088], cap);
+          if (style === 1) add('metal', u + side * width * 0.18, deck + 0.51, d, [0.075, 1.02, 0.081], cap);
+        }
+        if (variant % 3 !== 0) balconyProps(addNear, u, deck, width, d, variant, resident);
+        if (resident) {
+          const level = deck + 0.115, high = BUILDINGS.balconyDoorHeight;
+          add('metal', u, level + high / 2, 0.057, [w * 0.56, high, 0.09], BUILDINGS.balconyDoor[0]);
+          for (const side of [-1, 1]) {
+            add('metal', u + side * w * 0.285, level + high / 2, 0.102, [0.091, high, 0.12], cap);
+            add('glass', u + side * w * 0.39, level + high / 2, 0.062, [w * 0.2, high, 0.089], BUILDINGS.balconyDoor[1]);
+          }
+          add('metal', u, level + high, 0.12, [w * 0.59, 0.11, 0.19], cap);
+          balconies.push({ x: x + u * cosine + depth / 2 * sine, z: z - u * sine + depth / 2 * cosine,
+            y: level, yaw, depth: d, seed: variant });
+        }
       }
     }
   }
@@ -255,8 +285,8 @@ function facade(
   }
 }
 
-export function buildTownBuildings(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[]; update(x: number, z: number, reach: number, daylight: number): void } {
-  const group = new THREE.Group(), shell = empty(), detail: BuildingDetail[] = [];
+export function buildTownBuildings(world: World) {
+  const group = new THREE.Group(), shell = empty(), detail: BuildingDetail[] = [], balconies: BalconyDoor[] = [];
   const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
   const random = seededRandom(world.map.seed + 7);
   for (const block of world.blocks) {
@@ -318,7 +348,7 @@ export function buildTownBuildings(world: World): { group: THREE.Group; overlays
       const yaw = face + quarter * Math.PI / 2;
       const side = Math.abs(Math.sin(yaw)) > 0.5;
       const facadeFace = quarter === 0 ? 'front' : quarter === 2 ? 'rear' : 'side';
-      facade(pieces, near, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone, quarter === 0 ? storefront?.width ?? 0 : 0, form, homePlan?.entry.x);
+      facade(pieces, near, balconies, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone, quarter === 0 ? storefront?.width ?? 0 : 0, form, homePlan?.entry.x);
     }
     detail.push({ centreX: x, centreZ: z, radius: Math.hypot(w, d) / 2, pieces, near });
   }
@@ -510,8 +540,8 @@ diffuseColor.rgb *= groundAo * band;`);
   let lastX = Infinity, lastZ = Infinity, lastReach = -1;
   const close: { building: BuildingDetail; distance: number }[] = [];
   return {
-    group, overlays,
-    update(x, z, reach, daylight) {
+    group, overlays, balconies,
+    update(x: number, z: number, reach: number, daylight: number) {
       lit.emissiveIntensity = (1 - daylight) * BUILDINGS.litNightIntensity + daylight * BUILDINGS.litDayIntensity;
       if (towerMaterial) {
         const day = towerMaterial.uniforms.uDaylight;

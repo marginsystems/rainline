@@ -3,6 +3,7 @@ import { STOREFRONT, type GlassImpact, type Storefront } from '../../../sim/worl
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
 import { seededRandom } from '../random.ts';
+import type { BalconyDoor } from './coastal-people.ts';
 import { surfaceMaps } from '../surfaces.ts';
 
 const DETAIL = {
@@ -48,7 +49,7 @@ interface Shard {
   readonly size: number; readonly spin: number;
 }
 
-function mountStorefront(storefront: Storefront) {
+function mountStorefront(storefront: Storefront, index: number) {
   const { width } = storefront, half = width / 2, { height, depth } = STOREFRONT;
   const market = storefront.id === 'main-street-market', style = market ? 1 : 0;
   const group = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group();
@@ -71,7 +72,8 @@ function mountStorefront(storefront: Storefront) {
   const railGlass = new THREE.MeshStandardMaterial({ color: 0x829390, roughness: 0.27, metalness: 0.5, transparent: true, opacity: 0.46, depthWrite: false });
   const frameParts: BoxPlacement[] = [];
   const part = (x: number, y: number, z: number, w: number, h: number, d: number): BoxPlacement => ({ x, y, z, yaw: 0, size: [w, h, d] });
-  const { pierWidth, frameDepth, balconyY, balconyDepth, balconyOverhang, railHeight, glassBorder } = DETAIL;
+  const { pierWidth, frameDepth, balconyY, balconyOverhang, railHeight, glassBorder } = DETAIL;
+  const balconyDepth = market ? DETAIL.balconyDepth + 0.39 : DETAIL.balconyDepth;
   const widthOfDeck = width + balconyOverhang * 2;
   for (const side of [-1, 1]) {
     frameParts.push(part(side * (half + pierWidth / 2), height / 2, 0, pierWidth, height, frameDepth));
@@ -92,16 +94,26 @@ function mountStorefront(storefront: Storefront) {
   if (market) for (const tier of [0.31, 0.58, 0.83]) {
     frameParts.push(part(0, balconyY + railHeight * tier, balconyDepth, widthOfDeck, glassBorder, glassBorder));
   }
-  const balconyDoor = boxes([part(0, balconyY + 1.09, balconyDepth * 0.02, market ? 1.4 : 2.9, 2.18, glassBorder)], shade);
+  const doorWidth = market ? 1.33 : 2.4;
+  const balconyDoor = boxes([part(0, balconyY + 1.09, 0.052, doorWidth, 2.18, glassBorder)], shade);
+  for (const side of [-1, 1]) frameParts.push(part(side * doorWidth / 2, balconyY + 1.09, 0.087, glassBorder, 2.18, frameDepth));
+  const balcony: BalconyDoor = { x: storefront.x, y: balconyY + 0.03, z: storefront.z, yaw: storefront.yaw, depth: balconyDepth, seed: market ? 756 : 420 + index };
   const glassRails = railing.length ? boxes(railing, railGlass) : null;
   const deck = boxes([part(0, balconyY - 0.09, balconyDepth / 2, widthOfDeck, 0.24, balconyDepth + frameDepth)], lining);
   const facadeTrim = boxes([
     part(0, (height + balconyY) / 2, 0.13, market ? width * 1.07 : width * 0.68, 0.27, 0.29),
     part(0, balconyY + 2.29, 0.03, market ? 1.6 : 3.2, 0.14, 0.23),
   ], colouredMetal);
-  group.add(deck, facadeTrim);
-  near.add(boxes(frameParts, frame), balconyDoor);
-  if (glassRails) near.add(glassRails);
+  group.add(deck, facadeTrim, boxes(frameParts, frame), balconyDoor);
+  if (glassRails) group.add(glassRails);
+  near.add(boxes(market ? [
+    part(-widthOfDeck * 0.33, balconyY + 0.29, 0.93, 0.82, 0.58, 0.47),
+    part(widthOfDeck * 0.34, balconyY + 0.29, 0.93, 0.68, 0.58, 0.47),
+  ] : [
+    part(widthOfDeck * 0.27, balconyY + 0.48, 0.69, 1.17, 0.14, 0.52),
+    part(widthOfDeck * 0.27, balconyY + 0.24, 0.69, 0.89, 0.48, 0.44),
+    part(-widthOfDeck * 0.31, balconyY + 0.24, 0.87, 0.59, 0.48, 0.55),
+  ], wood));
   near.add(boxes([
     part(0, -0.027, -depth / 2, width, 0.088, depth),
     part(0, 0.019, 0.065, width, 0.044, 0.13),
@@ -183,7 +195,7 @@ function mountStorefront(storefront: Storefront) {
   let brokenAt = 0, impact: GlassImpact | null = null;
 
   return {
-    group,
+    group, balcony,
     overlays: glassRails ? [pane, glassRails, shards] : [pane, shards],
     update(x: number, z: number, reach: number, seconds: number) {
       const distance = Math.hypot(storefront.x - x, storefront.z - z);
@@ -220,7 +232,7 @@ export function buildStorefronts(storefronts: ReadonlyMap<unknown, Storefront>) 
   const shops = Array.from(storefronts.values(), mountStorefront);
   for (const shop of shops) group.add(shop.group);
   return {
-    group,
+    group, balconies: shops.map((shop) => shop.balcony),
     overlays: shops.flatMap((shop) => shop.overlays),
     update(x: number, z: number, reach: number, seconds: number) {
       for (const shop of shops) shop.update(x, z, reach, seconds);

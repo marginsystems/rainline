@@ -72,7 +72,7 @@ export interface AudioFrame {
 export interface GameAudio {
   unlock(): void;
   frame(frame: AudioFrame): void;
-  play(name: ShotSound, volume?: number, rate?: number): void;
+  play(name: ShotSound, volume?: number, rate?: number, pan?: number): void;
   music(mood: MusicMood): void;
   setRadioTrack(track: RadioTrack | null, loop: boolean, onEnded: () => void): void;
   setVolume(volume: number, muted: boolean): void;
@@ -351,7 +351,7 @@ export function createAudio(): GameAudio {
       rig.engineTone.gain.setTargetAtTime(targetEngineDb, now, MIX.filterSmoothing);
       rig.music.gain.setTargetAtTime(targetMusicGain, now, MIX.filterSmoothing);
     },
-    play(name, shotVolume = 1, rate = 1) {
+    play(name, shotVolume = 1, rate = 1, pan = 0) {
       const buffer = buffers.get(name);
       if (!rig || !buffer) return;
       const now = rig.context.currentTime;
@@ -362,7 +362,15 @@ export function createAudio(): GameAudio {
       source.playbackRate.value = rate;
       const gain = rig.context.createGain();
       gain.gain.value = shotVolume;
-      source.connect(gain).connect(name.startsWith('thunder') ? rig.ambience : rig.sfx);
+      const bus = name.startsWith('thunder') || name === 'coastal-gulls' ? rig.ambience : rig.sfx;
+      source.connect(gain);
+      if (pan === 0) gain.connect(bus);
+      else {
+        const panner = rig.context.createStereoPanner();
+        panner.pan.value = pan;
+        gain.connect(panner).connect(bus);
+        source.onended = () => { gain.disconnect(); panner.disconnect(); };
+      }
       source.start();
     },
     music(next) {
