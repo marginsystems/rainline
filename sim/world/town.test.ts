@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../car.ts';
 import { MALIBU } from './malibu.ts';
 import { onAnyRoad, type Road } from './roads.ts';
-import { bumpPedestrian, createPedestrian, createTownTraffic, crossingPoint, signalAt, SIGNAL_CYCLE, stepPedestrian, stepTownTraffic, TOWN, townBridge, townCrossings } from './town.ts';
+import { bumpPedestrian, createPedestrian, createTownTraffic, crossingPoint, signalAt, SIGNAL_CYCLE, STREET_CROSSING, stepPedestrian, stepTownTraffic, TOWN, townBridge, townCrossings } from './town.ts';
 import { buildWorld, pushOutOfBlocks } from './world.ts';
 
 const world = buildWorld(MALIBU);
@@ -48,6 +48,15 @@ test('crossing does not start on red or when walk is too short and a committed w
   for (let i = 0; i < 115; i++) stepPedestrian(walker, { phase: 'clear', remaining: 3.4 }, 0.1);
   assert.equal(walker.crossingStarted, false);
   assert.ok(walker.next >= 2);
+});
+
+test('a pedestrian approaching a town crossing lowers onto the shared curb landing', () => {
+  const crossing = crossings.find(({ road }) => road.kind === 'street');
+  assert.ok(crossing);
+  const walker = createPedestrian(crossing, 0);
+  assert.equal(walker.y, STREET_CROSSING.walkY);
+  for (let i = 0; i < 100; i++) stepPedestrian(walker, { phase: 'green', remaining: 5 }, 0.1);
+  assert.ok(Math.abs(walker.y - STREET_CROSSING.landingY) < 1e-6);
 });
 
 test('a moving car sweeps its contact shape, gives the pedestrian an impulse and respects height and recovery', () => {

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MALIBU } from '../../../sim/world/malibu.ts';
+import { roadIndexAt, roadSample } from '../../../sim/world/roads.ts';
+import { STREET_CROSSING, TOWN } from '../../../sim/world/town.ts';
+import { buildWorld } from '../../../sim/world/world.ts';
+import { garageApron, garageApronDistance, STREET_EDGE, streetEdgeProfile, streetPavement } from './town-curbs.ts';
+
+const world = buildWorld(MALIBU);
+
+test('curbs share a rolling edge with the sidewalk and start under the asphalt', () => {
+  const road = world.roads.find(({ id }) => id === 'avenue-0');
+  assert.ok(road);
+  const y = 0.004;
+  const { curb, walk } = streetEdgeProfile(road, 100, y, [], [], []);
+  assert.ok((curb[0]?.[1] ?? 0) < y);
+  assert.ok((curb[1]?.[1] ?? 0) > y);
+  assert.deepEqual(curb.at(-1)?.slice(0, 2), walk[0]?.slice(0, 2));
+  assert.equal(walk.at(-1)?.[1], STREET_EDGE.gradeY);
+  for (const side of [-1, 1]) {
+    const { curb: profile, walk: sidewalk } = streetPavement(road, side, y, [], [], []);
+    assert.ok(profile.getAttribute('normal').getY(2) > 0);
+    assert.ok(sidewalk.getAttribute('normal').getY(0) > 0.95);
+  }
+});
+
+test('driveway and crossing drops feather along the curb and meet their landing elevations', () => {
+  const road = world.roads.find(({ id }) => id === 'avenue-0');
+  assert.ok(road);
+  const at = 300, y = 0.004;
+  const drives = [[at, STREET_EDGE.driveHalfWidth]] as const;
+  const mouth = streetEdgeProfile(road, at, y, [], [], drives);
+  const taper = streetEdgeProfile(road, at + STREET_EDGE.driveHalfWidth + STREET_EDGE.driveTaper / 2, y, [], [], drives);
+  const raised = streetEdgeProfile(road, at + STREET_EDGE.driveHalfWidth + STREET_EDGE.driveTaper, y, [], [], drives);
+  assert.equal(mouth.walk.at(-1)?.[1], STREET_EDGE.apronY);
+  assert.equal(raised.curb.at(-1)?.[1], TOWN.curbHeight);
+  assert.ok((taper.curb.at(-1)?.[1] ?? 0) > y + STREET_EDGE.loweredLip && (taper.curb.at(-1)?.[1] ?? 1) < TOWN.curbHeight);
+  const crossing = streetEdgeProfile(road, 315, y, [], [[315, STREET_CROSSING.halfWidth]], []);
+  assert.ok(Math.abs((crossing.walk[1]?.[1] ?? 0) - STREET_CROSSING.landingY) < 1e-6);
+  assert.equal(crossing.walk[2]?.[1], STREET_CROSSING.walkY);
+});
+
+test('garage paving and grass clearing share the footprint and reach the correct sidewalk', () => {
+  for (const garage of world.garages) {
+    const spec = world.map.garages.find(({ id }) => id === garage.id);
+    const road = world.roads.find(({ id }) => id === spec?.road);
+    assert.ok(road && spec);
+    const at = roadSample(road, roadIndexAt(road, spec.at)).s;
+    const geometry = garageApron(garage, road, at, spec.side);
+    const position = geometry.getAttribute('position');
+    assert.ok(geometry.getAttribute('normal').getY(5) > 0.95);
+    assert.equal(garageApronDistance(garage, garage.x, garage.z), 0);
+    for (let i = 8; i < position.count; i++) assert.ok(Math.abs(position.getY(i) - STREET_EDGE.apronY) < 1e-6);
+    assert.ok(garageApronDistance(garage, garage.x + Math.cos(garage.yaw) * 12, garage.z - Math.sin(garage.yaw) * 12) > 6);
+  }
+});

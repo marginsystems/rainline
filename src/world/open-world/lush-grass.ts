@@ -3,9 +3,13 @@ import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { MoundSpec } from '../../../sim/world/malibu.ts';
 import { nearestRoad } from '../../../sim/world/roads.ts';
 import type { TownWeather } from '../../../sim/world/town-weather.ts';
-import { blocksNear, rampHeight, sandStartAt, shoreAt, WORLD, type World } from '../../../sim/world/world.ts';
+import { blocksNear, rampHeight, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
+import { surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { garageApronDistance } from './town-curbs.ts';
+
+export const MEADOW_GROUND = { tileMetres: 6, tint: 0x7ca658 } as const;
 
 export const LUSH_GRASS = {
   fieldWidth: 512,
@@ -13,11 +17,11 @@ export const LUSH_GRASS = {
   roadQueryReach: 20,
   streetClearance: 4.8,
   openRoadClearance: 3.8,
-  roadFeather: 3.6,
+  roadFeather: 6.2,
   blockMargin: 1.4,
   blockFeather: 2.8,
-  garagePadMargin: 3.5,
-  garageFeather: 4,
+  garagePadMargin: 1.4,
+  garageFeather: 4.5,
   rampMargin: 3,
   sandMargin: 1.5,
   sandFeather: 5,
@@ -27,24 +31,24 @@ export const LUSH_GRASS = {
   ridgeAmplitude: 0.22,
   nearCount: 64_000,
   nearTile: 36,
-  nearScale: 0.44,
-  nearWidth: 0.058,
+  nearScale: 0.27,
+  nearWidth: 0.077,
   nearSegments: 3,
   farCount: 54_000,
   farTile: 120,
   farInner: 14,
-  farScale: 0.56,
-  farWidth: 0.145,
+  farScale: 0.32,
+  farWidth: 0.13,
   farSegments: 2,
-  farSkyNormal: 0.2,
-  nearSkyNormal: 0.34,
+  farSkyNormal: 0.15,
+  nearSkyNormal: 0.25,
   carRadius: 2.8,
-  daySunStrength: 2.15,
-  stormSunStrength: 1.05,
-  nightMoonStrength: 0.46,
+  daySunStrength: 1.25,
+  stormSunStrength: 0.72,
+  nightMoonStrength: 0.19,
   daySkyStrength: 0.68,
-  nightSkyStrength: 0.15,
-  dayGroundStrength: 0.3,
+  nightSkyStrength: 0.10,
+  dayGroundStrength: 0.21,
   nightGroundStrength: 0.05,
   duskWarmth: 0.45,
 } as const;
@@ -65,7 +69,13 @@ export interface BakedGrassField {
   readonly halfData: Uint16Array;
 }
 
+export interface GrassCover {
+  readonly texture: THREE.DataTexture;
+  readonly bounds: THREE.Vector4;
+}
+
 export interface LushGrass {
+  readonly cover: GrassCover;
   readonly group: THREE.Group;
   readonly overlays: readonly THREE.Object3D[];
   update(x: number, z: number, seconds: number, density: number, weather: TownWeather): void;
@@ -114,8 +124,8 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
   }
 
   for (const garage of world.garages) {
-    const dist = Math.hypot(x - garage.x, z - garage.z);
-    const padEdge = WORLD.garagePadRadius + LUSH_GRASS.garagePadMargin;
+    const dist = garageApronDistance(garage, x, z);
+    const padEdge = LUSH_GRASS.garagePadMargin;
     if (dist < padEdge + LUSH_GRASS.garageFeather) {
       density *= smoothstep(padEdge, padEdge + LUSH_GRASS.garageFeather, dist);
       if (density <= 0) return { height, density: 0, hillShare };
@@ -205,6 +215,7 @@ const GRASS_VERT = `
   varying vec4 vParams;
   varying vec3 vN;
   varying vec3 vWorld;
+  varying vec2 vRootAt;
 
   void main() {
     vec2 local = rnd.xy * uTile;
@@ -216,11 +227,13 @@ const GRASS_VERT = `
     float dist = length(world - uCenter);
     float fade = 1.0 - smoothstep(uTile * 0.24, uTile * 0.49, dist);
     if (uInner > 0.0) fade *= smoothstep(uInner * 0.45, uInner, dist);
-    float keep = inBounds * step(0.34 + fract(rnd.w * 7.31) * 0.62, hd.g);
-    float clump = gNoise(world * 0.24) * 0.6 + gNoise(world * 1.4) * 0.4;
+    float clump = gNoise(world * 0.32) * 0.66 + gNoise(world * 1.55) * 0.34;
     float field = gNoise(world * 0.032 + 3.0);
-    float tall = (0.72 + 0.64 * clump) * (1.0 + 0.28 * hd.b);
-    float s = (0.75 + rnd.w * 0.5) * tall * fade * keep * uBaseScale * (0.4 + 0.6 * smoothstep(0.0, 0.85, hd.g));
+    float tuft = smoothstep(0.18, 0.78, clump);
+    float coverage = hd.g * mix(0.42, 1.0, tuft);
+    float keep = inBounds * step(0.08 + fract(rnd.w * 7.31) * 0.87, coverage);
+    float tall = (0.65 + 0.67 * tuft) * (1.0 + 0.35 * hd.b);
+    float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, smoothstep(0.12, 0.92, hd.g));
 
     float h = uv.y;
     float xSide = uv.x;
@@ -248,9 +261,11 @@ const GRASS_VERT = `
     vec3 n = mix(gRotY(0.9) * nFace, gRotY(-0.9) * nFace, xSide);
     vN = m * n;
 
-    vec3 wp = vec3(world.x + p.x, hd.r + p.y - 0.03, world.y + p.z);
+    float rootY = hd.r + (1.0 - step(0.014, hd.r)) * -0.03 - mix(0.016, 0.057, hd.b);
+    vec3 wp = vec3(world.x + p.x, rootY + p.y, world.y + p.z);
     vWorld = wp;
-    vParams = vec4(h, xSide, field, mix(0.38, 1.05, h) * (1.0 + 0.15 * gust * h));
+    vRootAt = world;
+    vParams = vec4(h, xSide, field, mix(0.78, 1.02, clamp(s / uBaseScale, 0.0, 1.0)));
 
     vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
     vec3 faceW = m * vec3(0.0, 0.0, 1.0);
@@ -270,24 +285,28 @@ const GRASS_FRAG = `
   uniform vec3 uSkyColour;
   uniform vec3 uGroundColour;
   uniform float uSkyNormal;
-  uniform vec3 uRoot;
-  uniform vec3 uRootB;
-  uniform vec3 uTipA;
-  uniform vec3 uTipB;
-  uniform vec3 uTipC;
+  uniform sampler2D uMeadowColour;
+  uniform float uMeadowTile;
+  uniform vec3 uMeadowTint;
+  uniform vec3 uStemGreen;
+  uniform vec3 uStemDry;
+  uniform float uWetness;
   varying vec4 vParams;
   varying vec3 vN;
   varying vec3 vWorld;
+  varying vec2 vRootAt;
 
   void main() {
     float h = clamp(vParams.x, 0.0, 1.0);
     float field = vParams.z;
-    vec3 tip = mix(uTipA, uTipB, smoothstep(0.54, 0.86, field));
-    tip = mix(tip, uTipC, 1.0 - smoothstep(0.14, 0.44, field));
-    vec3 root = mix(uRoot, uRootB, field);
-    vec3 albedo = mix(root, tip, smoothstep(0.0, 0.85, h));
-    albedo *= mix(1.0, 0.86, smoothstep(0.0, 0.45, abs(vParams.y - 0.5)));
-    albedo *= vParams.w;
+    vec3 meadow = textureLod(uMeadowColour, vRootAt / uMeadowTile, 3.0).rgb * uMeadowTint;
+    vec3 soilTint = mix(vec3(0.76, 0.92, 0.74), vec3(1.12, 1.02, 0.75), field);
+    vec3 root = meadow * soilTint;
+    vec3 tip = mix(uStemGreen, uStemDry, smoothstep(0.5, 0.87, field));
+    tip = mix(root * 1.28, tip, 0.55);
+    vec3 albedo = mix(root, tip, smoothstep(0.12, 1.0, h));
+    albedo *= mix(1.0, 0.91, smoothstep(0.0, 0.45, abs(vParams.y - 0.5)));
+    albedo *= vParams.w * mix(0.68, 1.03, smoothstep(0.0, 0.66, h));
 
     vec3 viewDir = normalize(cameraPosition - vWorld);
     vec3 n = vN;
@@ -299,12 +318,11 @@ const GRASS_FRAG = `
     vec3 amb = mix(uGroundColour, uSkyColour, n.y * 0.5 + 0.5);
     float back = clamp((dot(viewDir, -uSunDir) + 0.5) / 1.5, 0.0, 1.0);
     vec3 col = albedo * (amb + uSunColour * ndl);
-    col += albedo * uSunColour * back * back * 0.36;
+    col += albedo * uSunColour * back * back * 0.1 * h;
 
     vec3 hv = normalize(uSunDir + viewDir);
-    float specBroad = pow(max(dot(n, hv), 0.0), 22.0) * 0.05;
-    float dewGlint = pow(max(dot(n, hv), 0.0), 64.0) * 0.19 * smoothstep(0.45, 1.0, h);
-    col += uSunColour * (specBroad + dewGlint) * h;
+    float sheen = pow(max(dot(n, hv), 0.0), 15.0) * mix(0.012, 0.026, uWetness);
+    col += uSunColour * sheen * h * h;
 
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -337,11 +355,9 @@ function bladeGeometry(segments: number): THREE.BufferGeometry {
 const srgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 const GRASS_PALETTE = {
-  root: srgb(0.13, 0.32, 0.13),
-  rootB: srgb(0.21, 0.4, 0.15),
-  tipA: srgb(0.46, 0.7, 0.26),
-  tipB: srgb(0.66, 0.76, 0.31),
-  tipC: srgb(0.3, 0.6, 0.34),
+  stemGreen: srgb(0.37, 0.44, 0.22),
+  stemDry: srgb(0.53, 0.48, 0.27),
+  meadow: new THREE.Color(MEADOW_GROUND.tint),
   daySun: srgb(1.0, 0.95, 0.86),
   duskSun: srgb(1.0, 0.68, 0.38),
   nightMoon: srgb(0.68, 0.78, 0.95),
@@ -353,6 +369,8 @@ const GRASS_PALETTE = {
 
 interface SharedGrassUniforms {
   uTime: THREE.IUniform<number>;
+  uWetness: THREE.IUniform<number>;
+  uMeadowColour: THREE.IUniform<THREE.Texture>;
   uCenter: THREE.IUniform<THREE.Vector2>;
   uCar: THREE.IUniform<THREE.Vector3>;
   uSunDir: THREE.IUniform<THREE.Vector3>;
@@ -410,11 +428,10 @@ function buildGrassLayer(
         uBaseScale: { value: baseScale },
         uWidth: { value: width },
         uSkyNormal: { value: skyNormal },
-        uRoot: { value: GRASS_PALETTE.root },
-        uRootB: { value: GRASS_PALETTE.rootB },
-        uTipA: { value: GRASS_PALETTE.tipA },
-        uTipB: { value: GRASS_PALETTE.tipB },
-        uTipC: { value: GRASS_PALETTE.tipC },
+        uMeadowTile: { value: MEADOW_GROUND.tileMetres },
+        uMeadowTint: { value: GRASS_PALETTE.meadow },
+        uStemGreen: { value: GRASS_PALETTE.stemGreen },
+        uStemDry: { value: GRASS_PALETTE.stemDry },
       },
     ]),
   });
@@ -448,6 +465,8 @@ export function buildLushGrass(world: World): LushGrass {
   const bounds = new THREE.Vector4(baked.minX, baked.minZ, baked.spanX, baked.spanZ);
   const shared: SharedGrassUniforms = {
     uTime: { value: 0 },
+    uWetness: { value: 0 },
+    uMeadowColour: { value: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1) },
     uCenter: { value: new THREE.Vector2() },
     uCar: { value: new THREE.Vector3(0, -100, 0) },
     uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.35).normalize() },
@@ -474,6 +493,7 @@ export function buildLushGrass(world: World): LushGrass {
 
   return {
     group,
+    cover: { texture: fieldTexture, bounds },
     overlays: [near.mesh, far.mesh],
     update(x, z, seconds, density, weather) {
       const clamped = clamp(density, 0, 1);
@@ -488,6 +508,7 @@ export function buildLushGrass(world: World): LushGrass {
       if (clamped <= 0) return;
 
       shared.uTime.value = seconds;
+      shared.uWetness.value = weather.rain;
       shared.uCenter.value.set(x, z);
       shared.uCar.value.set(x, 0, z);
 
@@ -515,6 +536,7 @@ export function buildLushGrass(world: World): LushGrass {
     },
     dispose() {
       fieldTexture.dispose();
+      shared.uMeadowColour.value.dispose();
       for (const layer of layers) {
         layer.mesh.geometry.dispose();
         layer.mesh.material.dispose();

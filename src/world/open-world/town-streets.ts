@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Road } from '../../../sim/world/roads.ts';
-import { crossingPoint, signalAt, TOWN, type Crossing } from '../../../sim/world/town.ts';
+import { crossingPoint, signalAt, STREET_CROSSING, TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
 import { roadPaint } from '../road-material.ts';
@@ -31,6 +31,11 @@ const STREET = {
   bridgeGrey: 0x7f8079,
   lineHeight: 0.024,
   sidewalkPad: 25,
+  tactileFromRoad: 0.51,
+  tactileWidth: 0.54,
+  tactileThickness: 0.014,
+  tactileDotThickness: 0.012,
+  tactileDotBlock: [0.087, 0.012, 0.09],
   utilityCover: 0x565759,
   bridgeClearSign: 'CLEARANCE  17 FT  2 IN',
 } as const;
@@ -216,11 +221,14 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
     for (const side of [-1, 1]) {
       markings.push(part(point, -side * width / 2, -side * TOWN.stopOffset, STREET.lineHeight, [width - 0.15, 0.007, 0.39]));
       const curb = side * (width + TOWN.waitingInset);
-      if (point.road.kind !== 'street') concrete.push(part(point, curb + side * 0.45, 0, TOWN.curbHeight / 2, [2.1, TOWN.curbHeight, STREET.sidewalkPad]));
-      concrete.push(part(point, curb - side * 0.42, 0, 0.047, [0.64, 0.092, TOWN.crossWidth]));
-      tactile.push(part(point, curb - side * 0.31, 0, 0.101, [0.7, 0.018, TOWN.crossWidth * 0.84]));
-      for (let row = -4; row <= 4; row++) for (const lateral of [-0.2, 0, 0.2]) {
-        tactile.push(part(point, curb - side * 0.31 + lateral, row * 0.28, 0.122, [0.087, 0.022, 0.09]));
+      const street = point.road.kind === 'street';
+      if (!street) concrete.push(part(point, curb + side * 0.45, 0, TOWN.curbHeight / 2, [2.1, TOWN.curbHeight, STREET.sidewalkPad]));
+      const tactileLateral = side * (width + STREET.tactileFromRoad);
+      const padY = street ? STREET_CROSSING.landingY : TOWN.curbHeight;
+      tactile.push(part(point, tactileLateral, 0, padY + STREET.tactileThickness / 2, [STREET.tactileWidth, STREET.tactileThickness, TOWN.crossWidth * 0.84]));
+      for (let row = -4; row <= 4; row++) for (const lateral of [-0.16, 0, 0.16]) {
+        const dotY = padY + STREET.tactileThickness + STREET.tactileDotThickness / 2;
+        tactile.push(part(point, tactileLateral + lateral, row * 0.28, dotY, [...STREET.tactileDotBlock]));
       }
       utility.push(part(point, side * (width - 0.45), side * (TOWN.stopOffset + 2.15), STREET.lineHeight, [0.61, 0.026, 0.91]));
       for (let slot = -2; slot <= 2; slot++) drains.push(part(point, side * (width - 0.45), side * (TOWN.stopOffset + 2.15) + slot * 0.13, STREET.lineHeight + 0.016, [0.49, 0.009, 0.046]));

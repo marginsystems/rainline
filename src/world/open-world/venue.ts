@@ -4,7 +4,7 @@ import { FLAT_TERRAIN } from '../../../sim/body.ts';
 import type { Track } from '../../../sim/track.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad, ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
-import { townBridge, townCrossings, TOWN, type Crossing } from '../../../sim/world/town.ts';
+import { townBridge, townCrossings, STREET_CROSSING, TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { TOWN_LAMPS } from '../../../sim/world/town-fixtures.ts';
 import { townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
 import { beachHeightAt, buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
@@ -26,7 +26,8 @@ import { buildBeachfront } from './beachfront.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
 import { buildTownBuildings } from './town-buildings.ts';
-import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
+import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
+import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { buildTownStreets } from './town-streets.ts';
 
@@ -40,16 +41,10 @@ export const OPEN_WORLD_LOOK = {
   lineInset: 0.35,
   dashMetres: 6,
   sidewalkMetres: TOWN.sidewalkWidth,
-  sidewalkLift: TOWN.curbHeight,
-  curbTint: 0xcbc6ba,
   centreYellow: 0xe0b548,
   whiteLine: 0xdcded8,
   crossingGap: 3.1,
-  garageDriveGap: 6,
-  sidewalkTint: 0xb5b2a8,
-  grassTint: 0x7ca658,
   grassSize: 5200,
-  grassTileMetres: 6,
   sandColour: 0xe2d5be,
   sandTileMetres: 7.2,
   sandStepMetres: 6,
@@ -100,8 +95,8 @@ export const OPEN_WORLD_LOOK = {
   garageDoorMetalness: 0.6,
   garageDoorRoughness: 0.4,
   garagePadColour: [0.9, 0.62, 0.2],
-  garagePadStrength: 0.5,
-  garagePadMetres: 22,
+  garagePadStrength: 0.24,
+  garagePadMetres: 16,
   overlayLift: 0.01,
 } as const;
 
@@ -182,19 +177,19 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
     if (road.kind === 'highway') {
       for (const side of [-1, 1]) yellow.push(roadStrip(road, { lateral: side * 0.15, y: line, u: 0 }, { lateral: side * (0.15 + look.lineWidth), y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps)));
     } else paint.push(roadStrip(road, { lateral: -look.lineWidth / 2, y: line, u: 0 }, { lateral: look.lineWidth / 2, y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps) && Math.floor(s / look.dashMetres) % 3 === 0));
-    if (road.kind !== 'street') continue;
     const drives = world.garages.flatMap((garage) => {
       const spec = world.map.garages.find((candidate) => candidate.id === garage.id);
-      return spec?.road === road.id ? [[roadSample(road, roadIndexAt(road, spec.at)).s, look.garageDriveGap] as const] : [];
+      return spec?.road === road.id ? [{ garage, side: spec.side, at: roadSample(road, roadIndexAt(road, spec.at)).s }] : [];
     });
-    const curbGaps = [...paintGaps, ...drives];
-    const raised = (s: number): boolean => onSegment(s, curbGaps);
+    walks.push(...drives.map(({ garage, at, side }) => garageApron(garage, road, at, side)));
+    if (road.kind !== 'street') continue;
+    const curbCrossings = nearby.map(({ s }) => [s, STREET_CROSSING.halfWidth] as const);
     for (const side of [1, -1]) {
-      walks.push(roadStrip(road, { lateral: side * hw, y: look.sidewalkLift, u: 0 }, { lateral: side * (hw + look.sidewalkMetres), y: look.sidewalkLift, u: 2 }, 1 / 2.5, raised));
-      walks.push(roadStrip(road, { lateral: side * hw, y: 0.009, u: 0 }, { lateral: side * (hw + look.sidewalkMetres), y: 0.009, u: 2 }, 1 / 2.5, (s) => !raised(s) && onSegment(s, breaks)));
-      const base = { lateral: side * hw, y: y + 0.01, u: 0 }, lip = { lateral: side * hw, y: look.sidewalkLift, u: 0.1 };
-      curbs.push(roadStrip(road, side > 0 ? base : lip, side > 0 ? lip : base, 0.5, raised));
-      curbs.push(roadStrip(road, lip, { ...lip, lateral: side * (hw + TOWN.curbWidth), u: 0.25 }, 0.5, raised));
+      const myDrives = drives.filter((drive) => drive.side === side);
+      const driveCuts = myDrives.map(({ at }) => [at, STREET_EDGE.driveHalfWidth] as const);
+      const edge = streetPavement(road, side, y, breaks, curbCrossings, driveCuts);
+      walks.push(edge.walk);
+      curbs.push(edge.curb);
     }
   }
   const roads = new THREE.Mesh(mergeGeometries(asphalt), surface.material);
@@ -206,12 +201,14 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const yellowLines = new THREE.Mesh(mergeGeometries(yellow), roadPaint(look.centreYellow, 0.66));
   yellowLines.receiveShadow = true;
   overlays.push(yellowLines);
-  const sidewalks = new THREE.Mesh(mergeGeometries(walks), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.sidewalkTint, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  const sidewalks = new THREE.Mesh(mergeGeometries(walks), streetConcrete(false, surface.wetness));
+  sidewalks.name = 'Malibu sidewalks and garage aprons';
   sidewalks.receiveShadow = true;
   const wood = new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('bark', 'diff'), true, 1, 1), normalMap: tiledTexture(surfaceUrl('bark', 'nor_gl'), false, 1, 1), color: look.pierTint, roughness: 0.9 });
   const pierDeck = new THREE.Mesh(mergeGeometries(deck), wood);
   pierDeck.receiveShadow = true;
-  const curbFaces = new THREE.Mesh(mergeGeometries(curbs), new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), color: look.curbTint, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const curbFaces = new THREE.Mesh(mergeGeometries(curbs), streetConcrete(true, surface.wetness));
+  curbFaces.name = 'Malibu rolled concrete curbs';
   curbFaces.receiveShadow = true;
   group.add(roads, lines, yellowLines, sidewalks, curbFaces, pierDeck);
   const pier = world.roads.find((road) => road.kind === 'pier');
@@ -234,9 +231,13 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   return { group, overlays, road: surface };
 }
 
-function applyMeadowShading(material: THREE.MeshStandardMaterial, hillside: boolean): void {
+function applyMeadowShading(material: THREE.MeshStandardMaterial, hillside: boolean, cover?: GrassCover): void {
   material.customProgramCacheKey = () => hillside ? 'malibu-hillside-meadow' : 'malibu-ground-meadow';
   material.onBeforeCompile = (shader) => {
+    if (cover) {
+      shader.uniforms.uMeadowField = { value: cover.texture };
+      shader.uniforms.uMeadowBounds = { value: cover.bounds };
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorld;\nvarying vec3 vMeadowNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 meadowWorld = modelMatrix * vec4(transformed, 1.0);\nvMeadowWorld = meadowWorld.xyz;\nvMeadowNormal = normalize(mat3(modelMatrix) * objectNormal);');
@@ -244,6 +245,7 @@ function applyMeadowShading(material: THREE.MeshStandardMaterial, hillside: bool
       .replace('#include <common>', `#include <common>
 varying vec3 vMeadowWorld;
 varying vec3 vMeadowNormal;
+${cover ? 'uniform sampler2D uMeadowField;\nuniform vec4 uMeadowBounds;' : ''}
 float meadowHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float meadowNoise(vec2 p){
   vec2 cell = floor(p), f = fract(p);
@@ -258,12 +260,18 @@ vec3 lushWarm = vec3(1.12, 1.1, 0.76);
 float groundFootprint = length(fwidth(vMeadowWorld.xz));
 float scrubPatch = meadowFine;
 if (groundFootprint < 1.5) {
-  float closeGrain = meadowNoise(vMeadowWorld.xz * 0.27 + vec2(7.8, -4.9));
+  float closeGrain = meadowNoise(vMeadowWorld.xz * 0.32);
   scrubPatch = mix(closeGrain, meadowFine, smoothstep(0.8, 1.5, groundFootprint));
 }
 float groundCover = smoothstep(0.44, 0.76, meadowFine * 0.66 + scrubPatch * 0.34);
 vec3 dryGrass = vec3(1.13, 0.98, 0.77);
 diffuseColor.rgb *= mix(mix(lushDeep, lushWarm, meadowPatch), dryGrass, groundCover * 0.55);
+${cover ? `vec2 meadowUV = (vMeadowWorld.xz - uMeadowBounds.xy) / uMeadowBounds.zw;
+vec2 texels = vec2(textureSize(uMeadowField, 0));
+float coverShare = texture2D(uMeadowField, clamp((meadowUV * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0))).g;
+float moss = smoothstep(0.09, 0.9, coverShare * mix(0.54, 1.13, scrubPatch));
+vec3 verge = mix(vec3(1.1, 0.94, 0.8), vec3(1.03, 1.08, 0.99), moss);
+diffuseColor.rgb *= mix(vec3(1.0), verge, 0.78 - 0.28 * groundCover);` : ''}
 ${hillside ? `float steepRock = 1.0 - smoothstep(0.62, 0.86, vMeadowNormal.y);
 vec3 coastalRock = vec3(0.28, 0.26, 0.23) * (0.82 + 0.35 * meadowFine);
 diffuseColor.rgb = mix(diffuseColor.rgb, coastalRock, steepRock * 0.68);
@@ -272,17 +280,17 @@ diffuseColor.rgb *= mix(0.92, 1.12, ridgeSun);` : ''}`);
   };
 }
 
-function buildGround(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[] } {
+function buildGround(world: World, cover: GrassCover): { group: THREE.Group; overlays: readonly THREE.Object3D[] } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const { minX, maxX } = world.map.bounds;
   const grassMaterial = new THREE.MeshStandardMaterial({
-    map: tiledTexture(surfaceUrl('grass', 'diff'), true, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres),
-    normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, look.grassSize / look.grassTileMetres, look.grassSize / look.grassTileMetres),
-    color: look.grassTint,
+    map: tiledTexture(surfaceUrl('grass', 'diff'), true, look.grassSize / MEADOW_GROUND.tileMetres, look.grassSize / MEADOW_GROUND.tileMetres),
+    normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, look.grassSize / MEADOW_GROUND.tileMetres, look.grassSize / MEADOW_GROUND.tileMetres),
+    color: MEADOW_GROUND.tint,
     roughness: 0.96,
   });
-  applyMeadowShading(grassMaterial, false);
+  applyMeadowShading(grassMaterial, false, cover);
   const field: number[] = [], fieldUvs: number[] = [], fieldIndices: number[] = [];
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [], sandDampness: number[] = [];
   const washPositions: number[] = [], washUvs: number[] = [], washIndices: number[] = [];
@@ -625,7 +633,7 @@ function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Objec
   const doorMaterial = new THREE.MeshStandardMaterial({ color: look.garageDoorColour, metalness: look.garageDoorMetalness, roughness: look.garageDoorRoughness });
   for (const garage of world.garages) {
     const glow = new THREE.Mesh(padGeometry, padMaterial);
-    glow.position.set(garage.x, look.overlayLift, garage.z);
+    glow.position.set(garage.x, STREET_EDGE.apronY + look.overlayLift, garage.z);
     glow.layers.set(UNREFLECTED_LAYER);
     overlays.push(glow);
     const b = garage.building;
@@ -694,7 +702,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors);
   const group = new THREE.Group();
-  const ground = buildGround(world);
+  const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;

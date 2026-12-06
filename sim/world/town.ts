@@ -54,6 +54,15 @@ export const TOWN = {
   traffic: [['harbor', 188, 382, 610], ['avenue-0', 118, 414, 830], ['coast-loop', 580, 2860, 3810]],
 } as const;
 
+export const STREET_CROSSING = {
+  halfWidth: TOWN.crossWidth / 2 + 0.54,
+  taper: 1.55,
+  landingY: 0.023,
+  landingEnd: 0.82,
+  walkY: TOWN.curbHeight - 0.01,
+  roadY: 0.015,
+} as const;
+
 export type SignalPhase = 'green' | 'amber' | 'all-red' | 'walk' | 'clear';
 export interface SignalState { readonly phase: SignalPhase; readonly remaining: number }
 const PHASES: readonly (readonly [SignalPhase, number])[] = [
@@ -117,10 +126,13 @@ export function createPedestrian(crossing: Crossing, index: number): Pedestrian 
   const sign = index % 2 === 0 ? 1 : -1;
   const curb = crossing.road.halfWidth + TOWN.waitingInset;
   const offset = sign * TOWN.waitingInset;
-  const far = { ...crossingPoint(crossing, -sign * curb, offset), y: TOWN.curbHeight, needsWalk: true };
-  const near = { ...crossingPoint(crossing, sign * curb, offset), y: TOWN.curbHeight, needsWalk: false };
-  const start = { ...crossingPoint(crossing, sign * curb, offset + sign * TOWN.sidewalkLeg), y: TOWN.curbHeight, needsWalk: false };
-  const end = { ...crossingPoint(crossing, -sign * curb, offset - sign * TOWN.sidewalkLeg), y: TOWN.curbHeight, needsWalk: false };
+  const street = crossing.road.kind === 'street';
+  const landingY = street ? STREET_CROSSING.landingY : TOWN.curbHeight;
+  const walkY = street ? STREET_CROSSING.walkY : TOWN.curbHeight;
+  const far = { ...crossingPoint(crossing, -sign * curb, offset), y: landingY, needsWalk: true };
+  const near = { ...crossingPoint(crossing, sign * curb, offset), y: landingY, needsWalk: false };
+  const start = { ...crossingPoint(crossing, sign * curb, offset + sign * TOWN.sidewalkLeg), y: walkY, needsWalk: false };
+  const end = { ...crossingPoint(crossing, -sign * curb, offset - sign * TOWN.sidewalkLeg), y: walkY, needsWalk: false };
   return {
     crossing, route: [near, far, end, { ...far, needsWalk: false }, { ...near, needsWalk: true }, start],
     speed: TOWN.walkSpeed + (index % 2) * TOWN.paceVariation, ...start,
@@ -164,7 +176,10 @@ export function stepPedestrian(ped: Pedestrian, signal: SignalState, dt: number)
   }
   const c = ped.crossing;
   const lateral = Math.abs((ped.x - c.x) * c.nx + (ped.z - c.z) * c.nz);
-  ped.y = lerp(0.015, goal.y, smoothstep(c.road.halfWidth - TOWN.curbRampMetres / 2, c.road.halfWidth + TOWN.curbRampMetres / 2, lateral));
+  const along = Math.abs((ped.x - c.x) * c.tx + (ped.z - c.z) * c.tz);
+  const ramp = smoothstep(STREET_CROSSING.halfWidth, STREET_CROSSING.halfWidth + STREET_CROSSING.taper, along);
+  const walkY = c.road.kind === 'street' ? lerp(STREET_CROSSING.landingY, STREET_CROSSING.walkY, ramp) : goal.y;
+  ped.y = lerp(STREET_CROSSING.roadY, walkY, smoothstep(c.road.halfWidth - TOWN.curbRampMetres / 2, c.road.halfWidth + TOWN.curbRampMetres / 2, lateral));
   if (step === distance) {
     ped.next = (ped.next + 1) % ped.route.length;
     ped.crossingStarted = false;
