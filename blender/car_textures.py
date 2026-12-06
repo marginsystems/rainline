@@ -26,17 +26,42 @@ ATLAS: dict[str, Rect] = {
 }
 WORDMARK_WIDTH = 0.5
 MODEL_WIDTH = 0.32
-PLATE_SIZE = (0.56, 0.14)
-PLATE_PIXELS = (1024, 256)
+PLATE_SIZE = (0.3048, 0.1524)
+PLATE_PIXELS = (1024, 512)
 PLATE_TEXT = "FABLE 5"
+PLATE_MOUNT_X = 0.0889
+PLATE_MOUNT_Z = 0.061
+PLATE_NUMBER_AREA: Rect = (89, 185, 846, 239)
+PLATE_SCRIPT_ORIGIN = (230, 57)
+PLATE_SCRIPT_SCALE = 1.02
+PLATE_REFLECTIVE_WHITE = (0.92, 0.923, 0.902)
+PLATE_BLUE = (0.057, 0.106, 0.265)
+PLATE_RED = (0.63, 0.062, 0.119)
+PLATE_STATE_PATHS: tuple[tuple[float, tuple[Point, ...]], ...] = (
+    (6.9, ((102, 28), (118, 10), (88, -2), (63, 10), (30, 25), (13, 49), (18, 69), (25, 99), (80, 91), (107, 64))),
+    (5.2, ((135, 47), (119, 37), (103, 52), (105, 68), (109, 89), (128, 71), (138, 48), (133, 60), (124, 84), (142, 73), (151, 67), (163, 49), (174, 25))),
+    (5.1, ((162, 71), (167, 57), (190, 5), (181, 9), (168, 11), (150, 56), (155, 72), (159, 83), (175, 76), (189, 56))),
+    (5.2, ((189, 54), (185, 60), (178, 78), (188, 77), (200, 75), (206, 56), (220, 49))),
+    (4.6, ((193, 40), (194, 39), (195, 38), (196, 37))),
+    (5.4, ((216, 57), (233, 46), (247, 22), (241, 14), (234, 5), (219, 34), (215, 58), (210, 81), (205, 105), (194, 104), (182, 101), (204, 71), (245, 60))),
+    (4.2, ((203, 55), (215, 53), (229, 50), (240, 50))),
+    (5.2, ((266, 51), (253, 39), (237, 53), (239, 69), (242, 86), (260, 71), (266, 58), (269, 50), (263, 46), (263, 51), (265, 60), (282, 59), (293, 51))),
+    (5.2, ((282, 76), (286, 65), (291, 50), (298, 45), (305, 40), (295, 56), (302, 59), (307, 61), (313, 56), (320, 50))),
+    (5.3, ((314, 75), (318, 62), (322, 55), (326, 48), (322, 58), (319, 67), (317, 73), (331, 57), (344, 46), (349, 51), (352, 57), (334, 76), (344, 77), (356, 79), (362, 66), (371, 54))),
+    (5.0, ((371, 54), (368, 62), (360, 77), (370, 77), (379, 77), (387, 62), (396, 56))),
+    (4.6, ((375, 41), (376, 40), (377, 39), (378, 38))),
+    (5.5, ((417, 48), (399, 41), (385, 57), (388, 72), (395, 84), (413, 67), (421, 48), (417, 58), (407, 79), (420, 75), (435, 71), (447, 57), (457, 57))),
+    (3.0, ((97, 100), (191, 87), (326, 83), (429, 87))),
+)
 WORDMARK_BOLD = 0.13
 MODEL_BOLD = 0.09
-PLATE_BOLD = 0.05
+PLATE_BOLD = 0.049
 EMBLEM_PEAK_TOP = 0.4
 STROKE_KEEP = 0.97
 STROKE_SEARCH = 40
 TAIL_LENS_SIZE = (256, 64)
 TAIL_LENS_CELLS = 7
+TAIL_LENS_PRISMS = 28
 HEAD_LENS_SIZE = (384, 144)
 HEAD_LENS_FLUTES = 17
 HEAD_LENS_ROWS = 4
@@ -269,29 +294,73 @@ def atlas_texture() -> tuple[Pixels, dict[str, float]]:
     return img, strokes
 
 
-def plate_texture(text: str, yellow: bool) -> tuple[Pixels, float]:
+def state_script(x: Field, y: Field) -> Field:
+    ox, oy = PLATE_SCRIPT_ORIGIN
+    local_x, local_y = (x - ox) / PLATE_SCRIPT_SCALE, (y - oy) / PLATE_SCRIPT_SCALE
+    distance = np.full(x.shape, 1e3, dtype=np.float32)
+    for radius, path in PLATE_STATE_PATHS:
+        start = np.asarray(path[0])
+        for i in range(1, len(path), 3):
+            first, second, end = (np.asarray(point) for point in path[i:i + 3])
+            last = start
+            for step in range(1, 9):
+                t = step / 8.0
+                u = 1.0 - t
+                point = start * u ** 3 + 3 * first * u ** 2 * t + 3 * second * u * t ** 2 + end * t ** 3
+                join = sd_segment(local_x, local_y, (float(last[0]), float(last[1])), (float(point[0]), float(point[1])), radius)
+                distance = np.minimum(distance, join)
+                last = point
+            start = end
+    return coverage(distance * PLATE_SCRIPT_SCALE)
+
+
+def registration_tab(img: Pixels, x: Field, y: Field, left: int, label: str, paper: Color, ink: Color) -> None:
+    top, width, height = 83, 121, 74
+    cx, cy = left + width / 2, top + height / 2
+    backing = sd_box(x, y, cx - 2, cy + 3, width / 2, height / 2, 4)
+    paint(img, coverage(backing), (0.72, 0.72, 0.66))
+    paint(img, coverage(sd_box(x, y, cx, cy, width / 2, height / 2, 4)), paper)
+    paint(img, coverage(sd_box(x, y, cx, top + 9, width / 2 - 6, 1.5, 1)), ink, alpha=0.46)
+    area = img[top + 15:top + 65, left + 8:left + width - 8]
+    mask = text_mask(label, area.shape[1], area.shape[0], pad_y=7, bold=0.04, spacing=0.08)
+    paint(area, mask, ink)
+
+
+def plate_textures() -> tuple[Pixels, Pixels, Pixels, float]:
     width, height = PLATE_PIXELS
     img = blank(width, height)
     x, y = coords(width, height)
-    back = (1.0, 0.8, 0.04) if yellow else (0.95, 0.95, 0.93)
-    ink = (0.025, 0.025, 0.03)
-    paint(img, coverage(sd_box(x, y, width / 2, height / 2, width / 2, height / 2, 20)), back)
-    paint(img, coverage(sd_box(x, y, 82, height / 2, 58, height / 2 - 24, 6)), (0.04, 0.12, 0.32))
-    paint(img, coverage(sd_polygon(x, y, [(48, 176), (82, 96), (116, 176)])), (0.95, 0.95, 0.97))
-    letters = text_mask(text, 800, height, pad_x=0, pad_y=60, bold=PLATE_BOLD, spacing=0.12, fill=True)
-    shifted = np.zeros((height, width), dtype=np.float32)
-    shifted[:, 170:970] = letters
-    paint(img, shifted, ink)
-    return img, stroke_pixels(letters) * PLATE_SIZE[0] / width
+    rim = sd_box(x, y, width / 2, height / 2, width / 2 - 20, height / 2 - 20, 24)
+    enamel = 1.0 - 0.045 * smooth(height * 0.62, height, y) * (0.5 + 0.5 * np.sin(x * 0.012 + y * 0.02) ** 2)
+    paint(img, np.ones_like(x), enamel[..., None] * PLATE_REFLECTIVE_WHITE)
+    paint(img, coverage(np.abs(rim - 2) - 1.5), (0.67, 0.68, 0.66), alpha=0.43)
+    paint(img, state_script(x, y), PLATE_RED)
+    lx, ly, lw, lh = PLATE_NUMBER_AREA
+    letters = text_mask(PLATE_TEXT, lw, lh, pad_x=4, pad_y=12, bold=PLATE_BOLD, spacing=0.27, fill=True)
+    paint(img[ly:ly + lh, lx:lx + lw], letters, PLATE_BLUE)
+    relief = 1.8 * np.exp(-(rim / 6.0) ** 2)
+    relief[ly:ly + lh, lx:lx + lw] += 2.3 * letters
+    for side in (-1, 1):
+        cx = (0.5 + side * PLATE_MOUNT_X / PLATE_SIZE[0]) * width
+        for mount_height, half_width in ((PLATE_MOUNT_Z, 32.0), (-PLATE_MOUNT_Z, 20.0)):
+            cy = (0.5 - mount_height / PLATE_SIZE[1]) * height
+            well = sd_box(x, y, cx, cy, half_width, 7.5, 7.5)
+            paint(img, coverage(well), (0.31, 0.32, 0.33), alpha=0.66)
+            relief -= 1.9 * (1.0 - smooth(-3.5, 0.5, well))
+    rear = img.copy()
+    registration_tab(rear, x, y, 72, "DEC", (0.84, 0.846, 0.817), (0.11, 0.14, 0.2))
+    registration_tab(rear, x, y, 831, "27", (0.835, 0.446, 0.473), (0.18, 0.071, 0.13))
+    return img, rear, height_normal(relief), stroke_pixels(letters) * PLATE_SIZE[0] / width
 
 
 def tail_lens_texture() -> Pixels:
     width, height = TAIL_LENS_SIZE
     x, y = coords(width, height)
     cell = (x / width * TAIL_LENS_CELLS) % 1.0
-    flutes = np.sin(math.pi * cell) ** 2
+    chambers = smooth(0.03, 0.24, cell) * (1.0 - smooth(0.76, 0.97, cell))
     vertical = np.sin(math.pi * y / height)
-    gain = 0.48 + 0.27 * flutes * vertical + 0.19 * vertical
+    prisms = 0.035 * np.cos(math.tau * x / width * TAIL_LENS_PRISMS)
+    gain = (0.55 + 0.17 * chambers + prisms) * (0.88 + 0.12 * vertical)
     img = blank(width, height)
     paint(img, np.ones_like(gain), gain[..., None] * (1.0, 0.035, 0.012))
     return img
@@ -374,12 +443,11 @@ def rotor_textures() -> tuple[Pixels, Pixels]:
 def build_textures(directory: Path) -> tuple[dict[str, Path], dict[str, float]]:
     directory.mkdir(parents=True, exist_ok=True)
     atlas, strokes = atlas_texture()
-    front, plate_stroke = plate_texture(PLATE_TEXT, False)
-    rear, _ = plate_texture(PLATE_TEXT, True)
+    front, rear, plate_normal, plate_stroke = plate_textures()
     rubber, rubber_normal = tyre_textures()
     rotor, rotor_normal = rotor_textures()
     files = {
-        "emblem": emblem_texture(), "decals": atlas, "plate_front": front, "plate_rear": rear,
+        "emblem": emblem_texture(), "decals": atlas, "plate_front": front, "plate_rear": rear, "plate_normal": plate_normal,
         "tail_lens": tail_lens_texture(), "head_lens": head_lens_texture(), "tyre_rubber": rubber, "tyre_normal": rubber_normal,
         "rotor_steel": rotor, "rotor_normal": rotor_normal,
     }

@@ -47,13 +47,15 @@ class Mats:
     decal: bpy.types.Material
     plate_front: bpy.types.Material
     plate_rear: bpy.types.Material
+    plate_lamp: bpy.types.Material
+    rear_reflector: bpy.types.Material
     accent: bpy.types.Material
     marker: bpy.types.Material
 
 
 def image_node(mat: bpy.types.Material, path: Path) -> bpy.types.ShaderNodeTexImage:
     node = mat.node_tree.nodes.new("ShaderNodeTexImage")
-    node.image = bpy.data.images.load(str(path))
+    node.image = bpy.data.images.load(str(path), check_existing=True)
     node.image.alpha_mode = "STRAIGHT"
     node.extension = "EXTEND"
     return node
@@ -71,7 +73,7 @@ def textured(name: str, path: Path, metallic: float, roughness: float, alpha: bo
 
 
 def taillight_lens(path: Path) -> bpy.types.Material:
-    mat = material("Taillight", (0.14, 0.006, 0.003), 0.0, 0.24, emission=1.15, coat=0.6, coat_roughness=0.16)
+    mat = material("Taillight", (0.14, 0.006, 0.003), 0.0, 0.32, emission=1.15, coat=0.31, coat_roughness=0.30)
     bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     mat.node_tree.links.new(image_node(mat, path).outputs["Color"], bsdf.inputs["Emission Color"])
     return mat
@@ -116,8 +118,10 @@ def make_materials(files: dict[str, Path]) -> Mats:
         chrome=material("Chrome", (0.86, 0.88, 0.92), 1.0, 0.22),
         emblem=textured("Emblem", files["emblem"], 0.35, 0.22),
         decal=textured("Decal", files["decals"], 0.0, 0.36, alpha=True),
-        plate_front=textured("PlateFront", files["plate_front"], 0.0, 0.42),
-        plate_rear=textured("PlateRear", files["plate_rear"], 0.0, 0.42),
+        plate_front=mapped_surface("PlateFront", files["plate_front"], files["plate_normal"], 0.03, 0.41, 0.51),
+        plate_rear=mapped_surface("PlateRear", files["plate_rear"], files["plate_normal"], 0.03, 0.41, 0.51),
+        plate_lamp=material("PlateLamp", (0.73, 0.69, 0.58), 0.04, 0.38, emission=0.42),
+        rear_reflector=material("RearReflector", (0.19, 0.012, 0.008), 0.04, 0.33, coat=0.38, coat_roughness=0.23),
         accent=material("Accent", BRUSHED, 0.96, 0.22),
         marker=material("Marker", AMBER, 0.0, 0.24),
     )

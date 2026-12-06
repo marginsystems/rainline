@@ -140,6 +140,18 @@
     "minWidthMetres": 0.014
   },
   {
+    "name": "plateBoltHead",
+    "minWidthMetres": 0.017
+  },
+  {
+    "name": "plateLampHousing",
+    "minWidthMetres": 0.018
+  },
+  {
+    "name": "rearReflector",
+    "minWidthMetres": 0.032
+  },
+  {
     "name": "noseBadgePeak",
     "minWidthMetres": 0.01522
   },
@@ -181,6 +193,6 @@
   },
   {
     "name": "plateTextStroke",
-    "minWidthMetres": 0.01586
+    "minWidthMetres": 0.0128
   }
 ]

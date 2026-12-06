@@ -7,7 +7,7 @@ import car_textures
 from car_materials import Mats
 from car_parts import hull
 from car_shape import NOSE, TAIL, TOP, Vec3, at, lin
-from car_surface import Frame, Surface, decal, flat_quad, frame_on, prism, rounded_rect
+from car_surface import Frame, Surface, decal, frame_on, prism, revolve, rounded_rect
 
 FRONT: Vec3 = (0.0, 1.0, 0.0)
 BACK: Vec3 = (0.0, -1.0, 0.0)
@@ -40,8 +40,15 @@ TAIL_PANEL_INSET = 0.008
 LAMP_HEIGHT = 0.006
 THIRD_BRAKE = (0.34, 0.022)
 PLATE_BORDER = 0.014
+PLATE_CORNER = 0.007
+PLATE_FACE = 0.0105
+PLATE_BOLT_RADIUS = 0.0085
+PLATE_BOLT_PROFILE = ((PLATE_BOLT_RADIUS, 0.0), (PLATE_BOLT_RADIUS, 0.0010), (0.0074, 0.0024), (0.0054, 0.0034), (0.0028, 0.0034))
+PLATE_BOLT_SOCKET = ((0.0028, 0.0034), (0.0028, 0.0011), (0.0, 0.0011))
+PLATE_LAMP = (0.090, 0.613, 0.052, 0.018)
+REAR_REFLECTOR = (0.702, 0.338, 0.132, 0.032)
 FRONT_PLATE = (0.0, 0.385, car_textures.PLATE_SIZE[0], car_textures.PLATE_SIZE[1])
-REAR_PLATE = (0.0, 0.495, car_textures.PLATE_SIZE[0], car_textures.PLATE_SIZE[1])
+REAR_PLATE = (0.0, 0.509, car_textures.PLATE_SIZE[0], car_textures.PLATE_SIZE[1])
 NOSE_BADGE = (0.0, 2.09, 0.07)
 WORDMARK_Z = 0.72
 MODEL_BADGE_AT = (0.55, 0.579)
@@ -85,9 +92,15 @@ def licence_plate(s: Surface, m: Mats, spec: tuple[float, float, float, float], 
                 lift = max(lift, (hit[0] - base.o).dot(base.n))
     frame = Frame(base.o + base.n * (lift + 0.004), base.n, UP)
     back = -(lift + 0.004) - 0.02
-    slab = prism(frame, "PlateFrame", [m.trim], rounded_rect(width + 2.0 * PLATE_BORDER, height + 2.0 * PLATE_BORDER, 0.012), back, 0.007, 0, 0, inset=0.02)
-    face = flat_quad(frame, "Plate", [m.plate_front if front else m.plate_rear], width, height, 0.0074, (0.0, 0.0, 1.0, 1.0))
-    return [slab, face]
+    slab = prism(frame, "PlateFrame", [m.trim], rounded_rect(width + 2.0 * PLATE_BORDER, height + 2.0 * PLATE_BORDER, 0.015), back, 0.009, 0, 0, inset=0.04)
+    enamel = m.plate_front if front else m.plate_rear
+    face = prism(frame, "StampedPlate", [m.disc, enamel], rounded_rect(width, height, PLATE_CORNER), 0.0085, PLATE_FACE, 0, 1, uv_scale=(width / 2, height / 2))
+    parts = [slab, face]
+    for side in (-1, 1):
+        mount = Frame(frame.pt(side * car_textures.PLATE_MOUNT_X, car_textures.PLATE_MOUNT_Z, PLATE_FACE), frame.n, frame.b)
+        parts.append(revolve(mount, "PlateBolt", [m.accent], list(PLATE_BOLT_PROFILE), 16, 0))
+        parts.append(revolve(mount, "PlateBoltSocket", [m.trim], list(PLATE_BOLT_SOCKET), 6, 0, phase=side * 0.21))
+    return parts
 
 
 def popup_lamp(s: Surface, m: Mats, side: float) -> list[bpy.types.Object]:
@@ -181,6 +194,16 @@ def tail_details(s: Surface, m: Mats) -> list[bpy.types.Object]:
     parts += licence_plate(s, m, REAR_PLATE, BACK, False)
     for side in (-1.0, 1.0):
         parts += tail_lamp(s, m, side)
+        lx, lz, lw, lh = PLATE_LAMP
+        lamp = frame_on(s, at(side * lx, TAIL - 1.0, lz), BACK, UP)
+        if lamp is not None:
+            parts.append(prism(lamp, "PlateLampHousing", [m.trim], rounded_rect(lw, lh, 0.004), -0.006, 0.015, 0, 0, inset=0.14))
+            underside = Frame(lamp.pt(0.0, -lh * 0.46, 0.012), -lamp.b, lamp.n)
+            parts.append(prism(underside, "PlateLampLens", [m.plate_lamp], rounded_rect(lw * 0.7, lh * 0.64, 0.002), -0.006, 0.0015, 0, 0))
+        rx, rz, rw, rh = REAR_REFLECTOR
+        reflector = frame_on(s, at(side * rx, TAIL - 1.0, rz), BACK, UP)
+        if reflector is not None:
+            parts.append(prism(reflector, "BumperReflector", [m.trim, m.rear_reflector], rounded_rect(rw, rh, 0.008), -0.008, 0.007, 0, 1, inset=0.11))
     return parts
 
 
@@ -198,6 +221,9 @@ def light_features() -> list[tuple[str, float]]:
         ("thirdBrake", THIRD_BRAKE[1]),
         ("sideMarker", min(SIDE_MARKER[2:])),
         ("plateFrame", PLATE_BORDER),
+        ("plateBoltHead", PLATE_BOLT_RADIUS * 2.0),
+        ("plateLampHousing", PLATE_LAMP[3]),
+        ("rearReflector", REAR_REFLECTOR[3]),
         ("noseBadgePeak", badge_peak(NOSE_BADGE[2])),
     ]
 
