@@ -221,6 +221,10 @@
 .garage-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .garage-tabs .route-choice { text-align: center; }
 .garage-tabs .route-choice[aria-pressed='true'] { color: var(--ink); background: rgba(98, 228, 255, 0.14); }
+.garage-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: stretch; }
+.garage-actions .garage-hatch { height: auto; min-height: 36px; padding: 0 9px; text-align: center; }
+.garage-actions .drive-out { min-width: 0; margin: 0; padding-inline: 10px; }
+.garage-hatch[aria-pressed='true'] { color: var(--ink); background: rgba(98, 228, 255, 0.14); }
 .garage-balance { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 12px; }
 .garage-cash { color: var(--green); font-family: var(--display-face); font-size: 21px; font-weight: 800; }
 .upgrade-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; }

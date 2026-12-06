@@ -401,5 +401,4 @@ def trim(s: Surface, body: bpy.types.Object, m: Mats) -> list[bpy.types.Object]:
         + rear_diffuser(m)
         + exhausts(m)
         + fuel_flap(s, m)
-        + gt_wing(m)
     )

@@ -674,6 +674,7 @@ async function boot(): Promise<void> {
     const beside = sampleAt(active.track, car.trackIndex);
     const towardWall = Math.sin(yaw) * beside.nx + Math.cos(yaw) * beside.nz;
     const wallAhead = active.roam || Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (active.track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
+    active.carVisual.setHatchOpen?.(active.roam?.hatchOpen ?? false);
     active.carVisual.update(car, driving, wallAhead, dt, active.roam?.rideAt(active.carVisual.root, active.carVisual.wheels));
     active.carVisual.damage.update(dt);
     active.carVisual.root.updateMatrixWorld(true);

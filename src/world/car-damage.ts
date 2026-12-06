@@ -27,8 +27,8 @@ export class CarDamage {
   private dented = false;
   private repairing = false;
 
-  constructor(body: THREE.Object3D) {
-    body.traverse((child) => {
+  constructor(...parts: THREE.Object3D[]) {
+    for (const part of parts) part.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
       const attribute = child.geometry.getAttribute('position');
       if (!(attribute instanceof THREE.BufferAttribute)) return;

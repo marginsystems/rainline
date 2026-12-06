@@ -59,9 +59,11 @@ PLATE_BOLD = 0.049
 EMBLEM_PEAK_TOP = 0.4
 STROKE_KEEP = 0.97
 STROKE_SEARCH = 40
-TAIL_LENS_SIZE = (256, 64)
-TAIL_LENS_CELLS = 7
-TAIL_LENS_PRISMS = 28
+TAIL_LENS_SIZE = (384, 96)
+TAIL_LENS_CELLS = 3
+TAIL_LENS_FLUTES = 38
+TAIL_LENS_ROWS = 6
+CARGO_TEXTURE_SIZE = 256
 HEAD_LENS_SIZE = (384, 144)
 HEAD_LENS_FLUTES = 17
 HEAD_LENS_ROWS = 4
@@ -353,17 +355,33 @@ def plate_textures() -> tuple[Pixels, Pixels, Pixels, float]:
     return img, rear, height_normal(relief), stroke_pixels(letters) * PLATE_SIZE[0] / width
 
 
-def tail_lens_texture() -> Pixels:
+def tail_lens_textures() -> tuple[Pixels, Pixels, Pixels]:
     width, height = TAIL_LENS_SIZE
     x, y = coords(width, height)
-    cell = (x / width * TAIL_LENS_CELLS) % 1.0
-    chambers = smooth(0.03, 0.24, cell) * (1.0 - smooth(0.76, 0.97, cell))
-    vertical = np.sin(math.pi * y / height)
-    prisms = 0.035 * np.cos(math.tau * x / width * TAIL_LENS_PRISMS)
-    gain = (0.55 + 0.17 * chambers + prisms) * (0.88 + 0.12 * vertical)
-    img = blank(width, height)
-    paint(img, np.ones_like(gain), gain[..., None] * (1.0, 0.035, 0.012))
-    return img
+    u, v = x / width, y / height
+    chamber = (u * TAIL_LENS_CELLS) % 1.0
+    bulb = np.exp(-(((chamber - 0.49) / 0.25) ** 2 + ((v - 0.48) / 0.38) ** 2))
+    edge = smooth(0.004, 0.093, np.minimum(u * 1.8, (1.0 - u) * 1.8))
+    edge *= smooth(0.02, 0.24, np.minimum(v, 1.0 - v))
+    flutes = np.cos(math.tau * u * TAIL_LENS_FLUTES)
+    rows = np.cos(math.tau * v * TAIL_LENS_ROWS)
+    spreading = edge * (0.26 + 0.54 * bulb + 0.045 * flutes)
+    dye = 0.43 + edge * (0.36 + 0.07 * flutes + 0.035 * rows)
+    colour, glow = blank(width, height), blank(width, height)
+    paint(colour, np.ones_like(dye), dye[..., None] * (0.62, 0.074, 0.069))
+    paint(glow, np.ones_like(spreading), spreading[..., None] * (1.0, 0.13, 0.075))
+    relief = edge * (0.32 * flutes + 0.22 * rows)
+    return colour, glow, height_normal(relief)
+
+
+def cargo_carpet_texture() -> Pixels:
+    width = CARGO_TEXTURE_SIZE
+    x, y = coords(width, width)
+    weave = 0.026 * np.cos(math.tau * x / 4.0) * np.cos(math.tau * y / 4.0)
+    fibres = np.random.default_rng(24).random(x.shape, dtype=np.float32) * 0.06
+    carpet = blank(width, width)
+    paint(carpet, np.ones_like(x), (0.33 + weave + fibres)[..., None] * (1.02, 1.0, 0.97))
+    return carpet
 
 
 def head_lens_texture() -> Pixels:
@@ -444,11 +462,14 @@ def build_textures(directory: Path) -> tuple[dict[str, Path], dict[str, float]]:
     directory.mkdir(parents=True, exist_ok=True)
     atlas, strokes = atlas_texture()
     front, rear, plate_normal, plate_stroke = plate_textures()
+    tail_lens, tail_glow, tail_normal = tail_lens_textures()
     rubber, rubber_normal = tyre_textures()
     rotor, rotor_normal = rotor_textures()
     files = {
         "emblem": emblem_texture(), "decals": atlas, "plate_front": front, "plate_rear": rear, "plate_normal": plate_normal,
-        "tail_lens": tail_lens_texture(), "head_lens": head_lens_texture(), "tyre_rubber": rubber, "tyre_normal": rubber_normal,
+        "tail_lens": tail_lens, "tail_glow": tail_glow, "tail_normal": tail_normal,
+        "cargo_carpet": cargo_carpet_texture(),
+        "head_lens": head_lens_texture(), "tyre_rubber": rubber, "tyre_normal": rubber_normal,
         "rotor_steel": rotor, "rotor_normal": rotor_normal,
     }
     out: dict[str, Path] = {}

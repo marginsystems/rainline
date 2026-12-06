@@ -92,6 +92,8 @@ export interface WorldHud {
   onUpgrade(handler: (id: GarageUpgradeId) => void): void;
   closeGarage(): void;
   onDriveOut(handler: () => void): void;
+  onHatch(handler: () => void): void;
+  setHatchOpen(open: boolean): void;
   onDestination(handler: (id: string) => void): void;
   flash(text: string, tone: 'wanted' | 'clear' | 'busted' | 'ticket'): void;
 }
@@ -212,12 +214,20 @@ export function createWorldHud(world: World): WorldHud {
   garage.inert = true;
   const driveOut = make('button', 'start drive-out', 'Drive out');
   driveOut.type = 'button';
-  garage.append(garageHead, garageTitle.element, garageTabs, garageContent, driveOut);
+  const hatch = make('button', 'route-choice garage-hatch', 'Rear hatch');
+  hatch.type = 'button';
+  const garageActions = make('div', 'garage-actions');
+  garageActions.append(hatch, driveOut);
+  garage.append(garageHead, garageTitle.element, garageTabs, garageContent, garageActions);
   root.append(wanted, arrest, map, prompt.element, banner.element, garage);
 
   const atlas = drawAtlas(world);
   const context = canvas.getContext('2d');
   const driveHandlers: (() => void)[] = [];
+  const hatchHandlers: (() => void)[] = [];
+  hatch.addEventListener('click', () => {
+    for (const handler of hatchHandlers) handler();
+  });
   const destinationHandlers: ((id: string) => void)[] = [];
   driveOut.addEventListener('click', () => {
     driveOut.blur();
@@ -444,6 +454,7 @@ export function createWorldHud(world: World): WorldHud {
       shop.set(progress);
       showUpgrades(true);
       garage.inert = false;
+      hatch.setAttribute('aria-pressed', 'false');
       routeList.replaceChildren(...destinations.map((choice) => {
         const button = make('button', 'route-choice', choice.label);
         button.type = 'button';
@@ -465,6 +476,8 @@ export function createWorldHud(world: World): WorldHud {
       routeList.replaceChildren();
     },
     onDriveOut(handler) { driveHandlers.push(handler); },
+    onHatch(handler) { hatchHandlers.push(handler); },
+    setHatchOpen(open) { hatch.setAttribute('aria-pressed', String(open)); },
     onDestination(handler) { destinationHandlers.push(handler); },
     flash(text, tone) {
       banner.element.dataset['tone'] = tone;

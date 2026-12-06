@@ -6,6 +6,7 @@ import { clamp, damp } from '../../sim/math.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { CarDamage } from './car-damage.ts';
+import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
@@ -43,9 +44,10 @@ export const CAR_LOOK = {
   panelGapPaintShare: 0.25,
   panelGapBase: 0x18191b,
   headlightEmissive: 2.2,
-  tailBaseColour: 0x380202,
-  tailEmissive: 0.69,
-  brakeEmissive: 2.55,
+  tailEmissive: 0.57,
+  brakeEmissive: 2.35,
+  stopPedalThreshold: 0.05,
+  reverseLampSpeed: 0.4,
   tailColour: [0.82, 0.018, 0.008],
   reverseEmissive: 3.4,
   reverseColour: [0.95, 0.98, 1],
@@ -84,9 +86,11 @@ export const CAR_LOOK = {
   beamStartZ: 2.25,
   tailSplashSize: [2.45, 4.8],
   tailSplashZ: -4.33,
-  tailSplashIdleOpacity: 0.115,
+  tailSplashIdleOpacity: 0.082,
   tailSplashBrakeOpacity: 0.30,
-  brakeGlowIntensity: 1.35,
+  brakeGlowIntensity: 0.69,
+  brakeGlowColour: 0xff1408,
+  brakeGlowReach: 8,
   tailSplashOffRoadShare: 0.52,
   brakeGlowHeight: 0.46,
   brakeGlowBehind: 3.9,
@@ -135,6 +139,7 @@ export interface CarVisual {
   place(x: number, z: number, yaw: number): void;
   localToWorld(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3;
   setPaint?(id: string): void;
+  setHatchOpen?(open: boolean): void;
   setEnvironmentLight?(intensity: number): void;
   setReflectionProbe?(texture: THREE.Texture | null): void;
   setCoastFallback?(enabled: boolean): void;
@@ -176,6 +181,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const wheelPoints = wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front }));
   const suspension = createSuspension(wheelPoints);
   const wheelRadius = wheels[0]?.restY ?? CAR_LOOK.fallbackWheelRadius;
+  const hatch = createHatchMotion(chassis);
+  const body = chassis.getObjectByName('Body');
 
   const glass: THREE.Object3D[] = [];
   const materials = standardMaterials(root, glass);
@@ -194,9 +201,18 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   }
   const tails = named('Taillight');
   for (const material of tails) {
-    material.color.setHex(CAR_LOOK.tailBaseColour);
-    material.emissive.setRGB(...CAR_LOOK.tailColour);
+    material.emissive.setRGB(1, 1, 1);
     material.emissiveIntensity = CAR_LOOK.tailEmissive;
+  }
+  const stops = named('BrakeLens');
+  for (const material of stops) {
+    material.emissive.setRGB(1, 1, 1);
+    material.emissiveIntensity = 0;
+  }
+  const cargoLenses = named('CargoLampLens');
+  for (const material of cargoLenses) {
+    material.emissive.setHex(HATCH_MOTION.cargoLight.colour);
+    material.emissiveIntensity = 0;
   }
   const reverses = named('ReverseLight');
   for (const material of reverses) {
@@ -237,7 +253,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     chassis.add(cone);
     cones.push(cone);
   }
-  const brakeGlow = new THREE.PointLight(0xff1408, 0, 8, 2);
+  const brakeGlow = new THREE.PointLight(CAR_LOOK.brakeGlowColour, 0, CAR_LOOK.brakeGlowReach, 2);
   brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
   chassis.add(brakeGlow);
 
@@ -299,14 +315,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   root.add(contactShadow, glow, beam, tailSplash);
 
-  let brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0;
+  let brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0, lightInCargo = false;
   let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1;
   let lastGear = 0, lastThrottle = 0, shiftSquat = 0;
 
   return {
     root,
     overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...backfire.flames],
-    damage: new CarDamage(chassis.getObjectByName('Body') ?? chassis),
+    damage: new CarDamage(body ?? chassis, ...(body && hatch ? [hatch.pivot] : [])),
     wheels: wheelPoints,
     exhausts,
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
@@ -316,6 +332,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     },
     setPaint(id) {
       applyPaint(id);
+    },
+    setHatchOpen(open) {
+      hatch?.setOpen(open);
     },
     ...reflections,
     resetRide() {
@@ -357,6 +376,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       stepSuspension(suspension, car, dt, ride);
       chassis.rotation.set(suspension.pitch.x + shiftSquat, 0, suspension.roll.x);
       chassis.position.y = suspension.heave.x;
+      hatch?.update(dt);
       chassis.updateMatrix();
       exhausts.forEach((point, index) => {
         const outlet = outlets[index];
@@ -370,15 +390,29 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
       }
-      const braking = input.brake > 0.05 || input.handbrake ? 1 : 0;
+      const reversing = car.forwardSpeed < -CAR_LOOK.reverseLampSpeed;
+      const braking = input.brake > CAR_LOOK.stopPedalThreshold && !reversing ? 1 : 0;
       brakeLevel = damp(brakeLevel, braking, 18, dt);
-      for (const material of tails) material.emissiveIntensity = CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel;
-      brakeGlow.intensity = CAR_LOOK.brakeGlowIntensity * brakeLevel;
+      if (stops.length === 0) {
+        for (const material of tails) material.emissiveIntensity = CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel;
+      }
+      for (const material of stops) material.emissiveIntensity = CAR_LOOK.brakeEmissive * brakeLevel;
+      const cargoShare = (hatch?.pivot.rotation.x ?? 0) / HATCH_MOTION.openRadians;
+      const cargoLight = HATCH_MOTION.cargoLight;
+      for (const material of cargoLenses) material.emissiveIntensity = cargoLight.lensGlow * cargoShare;
+      const lightCargo = cargoShare > 0;
+      if (lightCargo !== lightInCargo) {
+        lightInCargo = lightCargo;
+        brakeGlow.color.setHex(lightCargo ? cargoLight.colour : CAR_LOOK.brakeGlowColour);
+        brakeGlow.distance = lightCargo ? cargoLight.reach : CAR_LOOK.brakeGlowReach;
+        if (lightCargo) brakeGlow.position.set(...cargoLight.position);
+        else brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
+      }
+      brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * brakeLevel;
       tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
         * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare);
 
-      const reversing = car.forwardSpeed < -0.4 || (input.brake > 0.2 && car.forwardSpeed <= 0.2) ? 1 : 0;
-      reverseLevel = damp(reverseLevel, reversing, 16, dt);
+      reverseLevel = damp(reverseLevel, reversing ? 1 : 0, 16, dt);
       for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;
 
       pulsePhase += dt * 38;

@@ -133,12 +133,20 @@ def flat_lamp(s: Surface, name: str, mat: bpy.types.Material, origin: Vec3, dire
     return [prism(frame, name, [mat], rounded_rect(width, height, radius, steps=2), -0.014, proud, 0, 0)]
 
 
-def red_lens(s: Surface, m: Mats, name: str, x: float, z: float, width: float, height: float) -> list[bpy.types.Object]:
+def tail_insert(s: Surface, m: Mats, name: str, x: float, z: float, width: float, height: float, finish: bpy.types.Material) -> list[bpy.types.Object]:
     frame = frame_on(s, at(x, TAIL - 1.0, z), BACK, UP)
     if frame is None:
         return []
     outline = rounded_rect(width, height, LENS_ROUNDNESS)
-    return [prism(frame, name, [m.trim, m.taillight], outline, -0.014, LAMP_HEIGHT * 2, 0, 1, inset=LENS_INSET, uv_scale=(width / 2, height / 2))]
+    lens = prism(frame, name, [m.trim, finish], outline, -0.014, LAMP_HEIGHT * 2, 0, 1, inset=LENS_INSET, uv_scale=(width / 2, height / 2))
+    for face in lens.data.polygons:
+        if face.material_index == 1:
+            face.use_smooth = False
+    return [lens]
+
+
+def red_lens(s: Surface, m: Mats, name: str, x: float, z: float, width: float, height: float, stop: bool = False) -> list[bpy.types.Object]:
+    return tail_insert(s, m, name, x, z, width, height, m.brake_lens if stop else m.taillight)
 
 
 def side_marker(s: Surface, m: Mats, side: float) -> list[bpy.types.Object]:
@@ -172,14 +180,16 @@ def tail_lamp(s: Surface, m: Mats, side: float) -> list[bpy.types.Object]:
     parts: list[bpy.types.Object] = []
     parts += flat_lamp(s, "TailHousing", m.trim, at(side * (x0 + x1) / 2.0, TAIL - 1.0, zc), BACK, x1 - x0, h, TAIL_LAMP_ROUND, proud=0.005)
     inner_x = x0 + TAIL_DIVIDER + TAIL_INNER_WIDTH / 2.0
-    parts += flat_lamp(s, "TailAmber", m.marker, at(side * inner_x, TAIL - 1.0, zc + h / 4.0 - TAIL_DIVIDER / 4.0), BACK, TAIL_INNER_WIDTH, h / 2.0 - TAIL_DIVIDER * 1.4, 0.006, proud=0.009)
-    parts += flat_lamp(s, "TailReverse", m.reverse_light, at(side * inner_x, TAIL - 1.0, zc - h / 4.0 + TAIL_DIVIDER / 4.0), BACK, TAIL_INNER_WIDTH, h / 2.0 - TAIL_DIVIDER * 1.4, 0.006, proud=0.009)
+    insert_h = h / 2.0 - TAIL_DIVIDER * 1.4
+    insert_offset = (h - TAIL_DIVIDER) / 4.0
+    parts += tail_insert(s, m, "TailAmber", side * inner_x, zc + insert_offset, TAIL_INNER_WIDTH, insert_h, m.rear_indicator)
+    parts += tail_insert(s, m, "TailReverse", side * inner_x, zc - insert_offset, TAIL_INNER_WIDTH, insert_h, m.reverse_light)
     red_x0 = x0 + 2.0 * TAIL_DIVIDER + TAIL_INNER_WIDTH
     red_w = x1 - TAIL_DIVIDER - red_x0
     rib = (h - TAIL_DIVIDER * (TAIL_RIB_COUNT + 1)) / TAIL_RIB_COUNT
     for k in range(TAIL_RIB_COUNT):
         rz = z0 + TAIL_DIVIDER + rib / 2.0 + k * (rib + TAIL_DIVIDER)
-        parts += red_lens(s, m, "TailLamp", side * (red_x0 + red_w / 2.0), rz, red_w, rib)
+        parts += red_lens(s, m, "StopLamp" if k == 0 else "TailLamp", side * (red_x0 + red_w / 2.0), rz, red_w, rib, stop=k == 0)
     return parts
 
 
@@ -190,7 +200,6 @@ def tail_details(s: Surface, m: Mats) -> list[bpy.types.Object]:
     parts += flat_lamp(s, "TailPanel", m.trim, at(0.0, TAIL - 1.0, (z0 + z1) / 2.0), BACK, panel_w, z1 - z0, 0.006, proud=0.005)
     parts += put_decal(s, "Wordmark", m, "wordmark", at(0.0, TAIL - 1.0, WORDMARK_Z), BACK, UP, car_textures.WORDMARK_WIDTH, nu=20, nv=2, offset=0.007)
     parts += put_decal(s, "ModelBadge", m, "model", at(MODEL_BADGE_AT[0], TAIL - 1.0, MODEL_BADGE_AT[1]), BACK, UP, car_textures.MODEL_WIDTH, nu=16, nv=4, offset=0.006)
-    parts += red_lens(s, m, "ThirdBrake", 0.0, z1 + 0.075, *THIRD_BRAKE)
     parts += licence_plate(s, m, REAR_PLATE, BACK, False)
     for side in (-1.0, 1.0):
         parts += tail_lamp(s, m, side)

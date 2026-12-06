@@ -186,9 +186,7 @@ def glass(s: Surface, body: bpy.types.Object, m: Mats) -> list[bpy.types.Object]
         for name, span in (("DoorGlass", DOOR_GLASS), ("QuarterGlass", QUARTER_GLASS)):
             parts += panel(s, body, m, cut, name, side_edges(span, side), (-side, 0.0, 0.0), SIDE_GLASS_ROWS, SIDE_CUT_DEPTH, SIDE_FRAME)
     windscreen = screen_edges(SCREEN_BASE, SCREEN_HEADER, lin(EDGE, SCREEN_BASE) - SCREEN_INSET, lin(EDGE, SCREEN_HEADER) - SCREEN_INSET)
-    hatch = screen_edges(HATCH_BOTTOM, HATCH_TOP, HATCH_HALF[1], HATCH_HALF[0])
     parts += panel(s, body, m, cut, "Windscreen", windscreen, (0.0, 0.0, -1.0), SCREEN_ROWS, SCREEN_CUT_DEPTH, (SCREEN_FRAME, SCREEN_FRAME))
-    parts += panel(s, body, m, cut, "Hatch", hatch, (0.0, 0.0, -1.0), SCREEN_ROWS, SCREEN_CUT_DEPTH, (HATCH_FRAME, HATCH_FRAME))
     remove_aperture_faces(body, cut)
     return parts
 

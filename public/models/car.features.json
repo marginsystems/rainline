@@ -184,6 +184,14 @@
     "minWidthMetres": 0.1
   },
   {
+    "name": "hatchOpeningSeal",
+    "minWidthMetres": 0.022
+  },
+  {
+    "name": "hatchPull",
+    "minWidthMetres": 0.024
+  },
+  {
     "name": "wordmarkStroke",
     "minWidthMetres": 0.01611
   },

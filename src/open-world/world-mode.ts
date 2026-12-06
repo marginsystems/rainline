@@ -64,6 +64,7 @@ export interface WorldModeHooks {
 export interface WorldMode {
   readonly air: Air;
   readonly inGarage: boolean;
+  readonly hatchOpen: boolean;
   readonly pursuit: number;
   readonly overlays: readonly THREE.Object3D[];
   spawn(car: CarState): void;
@@ -114,6 +115,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let roadLabelIn = 0;
   let roadLabel = 'Malibu';
   let garage: Garage | null = null;
+  let hatchOpen = false;
   let garageCooldown = 0;
   let mustLeavePad = false;
   const garageExit = createGarageExitState();
@@ -216,6 +218,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
 
   const enterGarage = (car: CarState, at: Garage): void => {
     garage = at;
+    hatchOpen = false;
     hooks.storage.write(WORLD_MODE.storageKey, at.id);
     car.vx = 0;
     car.vz = 0;
@@ -242,6 +245,12 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   };
 
   hud.onDestination(chooseDestination);
+  hud.onHatch(() => {
+    if (!garage) return;
+    hatchOpen = !hatchOpen;
+    hud.setHatchOpen(hatchOpen);
+    hooks.play('ui-click', MIX.uiClick);
+  });
   hud.onUpgrade((id) => {
     if (!garage) return;
     hud.updateGarage(ledger.select(id));
@@ -301,6 +310,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   const mode: WorldMode = {
     air,
     get inGarage() { return garage !== null; },
+    get hatchOpen() { return garage !== null && hatchOpen; },
     get pursuit() { return livePursuit; },
     overlays,
     bankDrift(points) {

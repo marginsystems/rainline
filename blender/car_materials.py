@@ -41,7 +41,11 @@ class Mats:
     caliper: bpy.types.Material
     headlight: bpy.types.Material
     taillight: bpy.types.Material
+    brake_lens: bpy.types.Material
+    rear_indicator: bpy.types.Material
     reverse_light: bpy.types.Material
+    cargo_carpet: bpy.types.Material
+    cargo_lamp: bpy.types.Material
     chrome: bpy.types.Material
     emblem: bpy.types.Material
     decal: bpy.types.Material
@@ -72,10 +76,14 @@ def textured(name: str, path: Path, metallic: float, roughness: float, alpha: bo
     return mat
 
 
-def taillight_lens(path: Path) -> bpy.types.Material:
-    mat = material("Taillight", (0.14, 0.006, 0.003), 0.0, 0.32, emission=1.15, coat=0.31, coat_roughness=0.30)
+def red_lamp(name: str, files: dict[str, Path], intensity: float) -> bpy.types.Material:
+    mat = mapped_surface(name, files["tail_lens"], files["tail_normal"], 0.0, 0.36, 0.72)
     bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    mat.node_tree.links.new(image_node(mat, path).outputs["Color"], bsdf.inputs["Emission Color"])
+    mask = image_node(mat, files["tail_glow"])
+    mat.node_tree.links.new(mask.outputs["Color"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = intensity
+    bsdf.inputs["Coat Weight"].default_value = 0.23
+    bsdf.inputs["Coat Roughness"].default_value = 0.32
     return mat
 
 
@@ -90,6 +98,11 @@ def headlight_lens(path: Path) -> bpy.types.Material:
 
 def mapped_surface(name: str, colour_path: Path, normal_path: Path, metallic: float, roughness: float, detail_strength: float) -> bpy.types.Material:
     mat = textured(name, colour_path, metallic, roughness)
+    surface_relief(mat, normal_path, detail_strength)
+    return mat
+
+
+def surface_relief(mat: bpy.types.Material, normal_path: Path, detail_strength: float) -> bpy.types.Material:
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
     image = image_node(mat, normal_path)
@@ -113,8 +126,12 @@ def make_materials(files: dict[str, Path]) -> Mats:
         disc=material("Disc", (0.28, 0.27, 0.26), 0.85, 0.44),
         caliper=material("Caliper", CALIPER_RED, 0.25, 0.34),
         headlight=headlight_lens(files["head_lens"]),
-        taillight=taillight_lens(files["tail_lens"]),
-        reverse_light=material("ReverseLight", REVERSE_WHITE, 0.1, 0.2),
+        taillight=red_lamp("Taillight", files, 0.68),
+        brake_lens=red_lamp("BrakeLens", files, 0.02),
+        rear_indicator=surface_relief(material("RearIndicator", (0.58, 0.203, 0.024), 0.04, 0.32, coat=0.32, coat_roughness=0.31), files["tail_normal"], 0.81),
+        reverse_light=surface_relief(material("ReverseLight", REVERSE_WHITE, 0.1, 0.33), files["tail_normal"], 0.85),
+        cargo_carpet=textured("CargoCarpet", files["cargo_carpet"], 0.0, 0.94),
+        cargo_lamp=material("CargoLampLens", (0.65, 0.56, 0.42), 0.0, 0.43),
         chrome=material("Chrome", (0.86, 0.88, 0.92), 1.0, 0.22),
         emblem=textured("Emblem", files["emblem"], 0.35, 0.22),
         decal=textured("Decal", files["decals"], 0.0, 0.36, alpha=True),

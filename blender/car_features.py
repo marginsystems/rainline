@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from car_glass import glass_features
+from car_hatch import hatch_features
 from car_lights import light_features
 from car_trim import trim_features
 from car_wheels import wheel_features
@@ -11,7 +12,7 @@ FEATURE_DECIMALS = 5
 
 
 def feature_list(strokes: dict[str, float]) -> list[dict[str, float | str]]:
-    entries = wheel_features() + trim_features() + light_features() + glass_features() + list(strokes.items())
+    entries = wheel_features() + trim_features() + light_features() + glass_features() + hatch_features() + list(strokes.items())
     return [{"name": name, "minWidthMetres": round(width, FEATURE_DECIMALS)} for name, width in entries]
 
 
