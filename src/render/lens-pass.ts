@@ -64,7 +64,7 @@ export function guardedHighPass(fragmentShader: string): string {
 
 export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600): LensShader {
   return {
-    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0.0015 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
+    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
       uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
@@ -138,19 +138,26 @@ void main(){
   float wet = drop.z * uDrops * mix(${LENS_DROPLETS.centreShare.toFixed(2)}, 1.0, smoothstep(0.12, 0.6, reach));
   vec2 fromCentre = vUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
   if(uHeatCount > 0) fromCentre += heatDisplacement(vUv);
-  vec3 colour = vec3(0.0);
-  float total = 0.0;
-  float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-  for (int i = 0; i < 8; i++) {
-    float t = (float(i) + jitter) / 8.0;
-    float weight = 1.0 - t * 0.5;
-    colour += lensTap(0.5 + fromCentre * (1.0 - uBlur * (1.0 - wet) * t * reach)) * weight;
-    total += weight;
+  vec3 colour;
+  if(uBlur > 0.0){
+    colour = vec3(0.0);
+    float total = 0.0;
+    float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    for(int i = 0; i < 8; i++){
+      float t = (float(i) + jitter) / 8.0;
+      float weight = 1.0 - t * 0.5;
+      colour += lensTap(0.5 + fromCentre * (1.0 - uBlur * (1.0 - wet) * t * reach)) * weight;
+      total += weight;
+    }
+    colour /= total;
+  }else{
+    colour = lensTap(0.5 + fromCentre);
   }
-  colour /= total;
-  vec2 shift = fromCentre * reach * uAberration;
-  colour.r = mix(colour.r, lensTap(0.5 + fromCentre + shift).r, 0.5);
-  colour.b = mix(colour.b, lensTap(0.5 + fromCentre - shift).b, 0.5);
+  if(uAberration > 0.0){
+    vec2 shift = fromCentre * reach * uAberration;
+    colour.r = mix(colour.r, lensTap(0.5 + fromCentre + shift).r, 0.5);
+    colour.b = mix(colour.b, lensTap(0.5 + fromCentre - shift).b, 0.5);
+  }
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));
   colour += ${LENS_DROPLETS.highlight.toFixed(2)} * wet * (1.0 - smoothstep(0.0, 0.35, length(drop.xy - vec2(-0.3, 0.35))));
   colour *= mix(1.0, 1.0 - smoothstep(0.3, 0.95, reach), uVignette);

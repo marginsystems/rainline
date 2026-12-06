@@ -14,8 +14,8 @@ export class PlanarReflection {
   private readonly rotation = new THREE.Matrix4();
   private readonly ahead = new THREE.Vector3();
 
-  constructor() {
-    this.target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: REFLECTION_MSAA_SAMPLES });
+  constructor(samples = REFLECTION_MSAA_SAMPLES) {
+    this.target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples });
     this.mirrored.layers.set(REFLECTED_LAYER);
   }
 

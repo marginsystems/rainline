@@ -75,8 +75,7 @@ const FX = {
   wreckAlpha: 0.4,
   rushBlur: 0.075,
   boostBlur: 0.035,
-  aberration: 0.0015,
-  rushAberration: 0.0025,
+  rushAberration: 0.004,
   boostAberration: 0.0015,
   impactSoundFrom: 1.5,
   heavyImpact: 12,
@@ -711,7 +710,7 @@ async function boot(): Promise<void> {
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
-    stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), FX.aberration + rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0), lensSpeed);
+    stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0), lensSpeed);
 
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
     wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;

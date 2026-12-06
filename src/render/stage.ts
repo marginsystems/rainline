@@ -6,11 +6,12 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
+import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
-import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, UNREFLECTED_LAYER } from './reflection.ts';
+import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, UNREFLECTED_LAYER } from './reflection.ts';
 
 export const RENDER = {
   exposure: 1.15,
@@ -144,9 +145,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   scene.add(camera);
 
   let tier = tierAt(START_LEVEL);
-  const reflection = new PlanarReflection();
+  const gl = renderer.getContext();
+  const sampleCounts = 'getInternalformatParameter' in gl ? hdrSampleCounts(gl) : [];
+  const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
-  const scenePass = new MultisampledScenePass(scene, camera, tier.msaaSamples);
+  const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(tier.msaaSamples, sampleCounts));
   composer.addPass(scenePass);
   const ao = new SceneAoPass(scene, camera, 2, 2);
   ao.blendIntensity = RENDER.aoIntensity;
@@ -161,6 +164,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far)));
   composer.addPass(lens);
   composer.addPass(new OutputPass());
+  const edgeAntialias = createEdgeAntialias();
+  composer.addPass(edgeAntialias);
 
   let pixelRatio = 1;
   let viewWidth = 1;
@@ -194,9 +199,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   function applyTier(next: QualityTier): void {
     tier = next;
-    scenePass.setSamples(next.msaaSamples);
+    const samples = supportedSamples(next.msaaSamples, sampleCounts);
+    scenePass.setSamples(samples);
     ao.enabled = next.ambientOcclusion;
     bloom.enabled = next.bloom;
+    edgeAntialias.enabled = samples === 0 || ao.enabled;
     reflection.strength.value = next.reflectionScale > 0 ? 1 : 0;
     resize();
   }
