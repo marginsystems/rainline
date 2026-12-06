@@ -2,7 +2,7 @@
 
 .world-hud { position: absolute; inset: 0; pointer-events: none; }
 
-.name-tags { position: absolute; inset: 0; overflow: hidden; }
+.name-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 
 .name-tag {
   position: absolute;

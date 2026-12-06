@@ -34,6 +34,8 @@ import './styles/hud.css';
 import './styles/dashboard.css';
 import { installSpringVariables } from './ui-spring.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
+import { createGhostRace } from './ghost-race.ts';
+import { element, readStorage, writeStorage } from './page.ts';
 import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
@@ -84,15 +86,6 @@ const FX = {
   debrisSpeedShare: 0.5,
   impactContactHeight: 0.5,
 } as const;
-
-const readStorage = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
-const writeStorage = (key: string, value: string): boolean => { try { window.localStorage.setItem(key, value); return true; } catch { return false; } };
-
-function element<T extends HTMLElement>(selector: string, type: new () => T): T {
-  const found = document.querySelector(selector);
-  if (!(found instanceof type)) throw new Error(`missing ${selector}`);
-  return found;
-}
 
 async function boot(): Promise<void> {
   installSpringVariables(document.documentElement.style);
@@ -150,6 +143,7 @@ async function boot(): Promise<void> {
       void next.vehicleProbe?.compile().catch((error: unknown) => console.error(error));
       if (!booted) return;
       active = next;
+      ghostRace.setVenue(next.info.id);
       rainTarget = next.openWorld ? null : 1;
       rainStrength = next.openWorld ? 0 : 1;
       wrongWaySeconds = 0;
@@ -170,6 +164,7 @@ async function boot(): Promise<void> {
   if (!mounted) return;
   let active: ActiveVenue = mounted;
   activeVenue = mounted;
+  const ghostRace = createGhostRace({ scene: stage.scene, hudRoot, hideFromAo: (object) => stage.hideFromAo(object), root: capture ? null : window, storage: { read: readStorage, write: (key, value) => void writeStorage(key, value) }, toast: (text) => hud.toast(text, 'good'), venue: mounted.info.id });
 
   camera.confine = (position) => {
     if (active.roam) return active.roam.confine(position);
@@ -488,6 +483,7 @@ async function boot(): Promise<void> {
     }
 
     const raceEvent = active.roam ? null : stepRace(race, car.distance, active.track.length, STEP);
+    ghostRace.step(raceEvent, race.running ? race.lapSeconds : null, car.x, car.z, car.yaw, input.brake, car.boosting);
     if (raceEvent?.kind === 'lap') {
       const kicked = traffic ? traffic.kicked : 0;
       active.arcade.lap(raceEvent.seconds, kicked - lapKicksFrom);
@@ -733,6 +729,7 @@ async function boot(): Promise<void> {
     const exhaust = effectsTier.trafficExhaustMetres > 0 ? nearbyExhaust.offer : undefined;
     if (traffic && active.trafficView) active.trafficView.update(traffic, active.track, alpha, seconds, exhaust);
     active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
+    ghostRace.update(mode === 'countdown' || mode === 'racing' ? (race.running ? Math.max(0, race.lapSeconds - STEP + accumulator) : 0) : null, stage.camera, dt);
     const openWorld = active.openWorld;
     if (openWorld) {
       const detail = effectsTier.treeDetailMetres;

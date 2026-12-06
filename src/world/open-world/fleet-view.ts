@@ -101,6 +101,7 @@ export interface FleetCar {
 
 export interface FleetViewOptions {
   readonly lightbar?: boolean;
+  readonly opacity?: number;
   readonly prepare?: (group: THREE.Object3D) => Promise<void>;
 }
 
@@ -131,6 +132,8 @@ interface LightbarRig {
 
 export async function loadFleetView(url: string, capacity: number, options?: FleetViewOptions): Promise<FleetView> {
   const hasLightbar = options?.lightbar ?? true;
+  const opacity = Math.min(1, Math.max(0, options?.opacity ?? 1));
+  const seeThrough = opacity < 1;
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.updateMatrixWorld(true);
   const pieces = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -167,10 +170,14 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
       material.roughness = Math.max(material.roughness, FLEET_LOOK.roughnessFloor);
       if (painted) material.color.set(0xffffff);
     }
+    if (seeThrough) {
+      material.transparent = true;
+      material.opacity = opacity;
+    }
     const isGlass = material.name === FLEET_LOOK.glassMaterial;
     if (isGlass) glass.push(mesh);
-    mesh.castShadow = !isGlass;
-    mesh.receiveShadow = !isGlass;
+    mesh.castShadow = !isGlass && !seeThrough;
+    mesh.receiveShadow = !isGlass && !seeThrough;
     mesh.frustumCulled = false;
     mesh.count = 0;
     if (painted) mesh.setColorAt(0, UNTINTED);
@@ -233,7 +240,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
   const heads = glow(capacity * 2), tails = glow(capacity * 2), boosts = glow(capacity * 2);
   const shadows = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: FLEET_LOOK.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: FLEET_LOOK.shadowOpacity * opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     capacity,
   );
   shadows.frustumCulled = false;
