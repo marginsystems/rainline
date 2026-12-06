@@ -68,18 +68,23 @@ function stripedTowel(): THREE.BufferGeometry {
   return mesh;
 }
 
+export function coastalBatch(name: string, geometry: THREE.BufferGeometry, count: number, finish: THREE.Material, coloured: boolean): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geometry, finish, count);
+  mesh.name = name;
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  if (coloured) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.layers.set(UNREFLECTED_LAYER);
+  return mesh;
+}
+
 export function buildCoastalLife(world: World, sea: number, towels: readonly BeachTowel[]) {
   const group = new THREE.Group();
   group.name = 'Malibu coastal activity';
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.79, side: THREE.DoubleSide });
-  const make = (name: string, geometry: THREE.BufferGeometry, count: number, finish: THREE.Material = material): THREE.InstancedMesh => {
-    const mesh = new THREE.InstancedMesh(geometry, finish, count);
-    mesh.name = name;
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.layers.set(UNREFLECTED_LAYER);
+  const make = (name: string, geometry: THREE.BufferGeometry, count: number, finish: THREE.Material = material, coloured = false): THREE.InstancedMesh => {
+    const mesh = coastalBatch(name, geometry, count, finish, coloured);
     group.add(mesh);
     return mesh;
   };
@@ -90,9 +95,9 @@ export function buildCoastalLife(world: World, sea: number, towels: readonly Bea
       height: lerp(...LIFE.gullHeight, random()), period: lerp(...LIFE.circuit, random()), phase: random() * Math.PI * 2,
       span: 18 + random() * 33, depth: 11 + random() * 15, size: 0.87 + random() * 0.25, juvenile: index > 0 && random() < 0.27,
     })));
-  const bodies = make('Western gulls', gullBody(), gulls.length);
+  const bodies = make('Western gulls', gullBody(), gulls.length, material, true);
   const right = make('Gull right wings', gullWing(1), gulls.length), left = make('Gull left wings', gullWing(-1), gulls.length);
-  const boats = [make('Offshore cabin boats', boatModel(false), LIFE.fleet.length), make('Offshore sailing boats', boatModel(true), LIFE.fleet.length)];
+  const boats = [make('Offshore cabin boats', boatModel(false), LIFE.fleet.length, material, true), make('Offshore sailing boats', boatModel(true), LIFE.fleet.length, material, true)];
   const wakeMaterial = new THREE.MeshBasicMaterial({ color: LIFE.wakeTint, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide });
   wakeMaterial.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -121,7 +126,7 @@ float hems = smoothstep(0.42, 0.46, abs(vTowel.y - 0.5));
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.58 + 0.26, min(0.83, hems + endBand * 0.08));
 diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0);`);
   };
-  const towelsMesh = make('Striped beach towels', stripedTowel(), towels.length, cloth);
+  const towelsMesh = make('Striped beach towels', stripedTowel(), towels.length, cloth, true);
   const plane = new THREE.Group();
   const planeModel = new THREE.Mesh(propPlane(), material);
   const banner = bannerMesh();
