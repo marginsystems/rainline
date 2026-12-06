@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
+import { createLodFade, type LodSide } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { CoastalPose } from './coastal-people.ts';
 import { pedestrianMaterial } from './pedestrian-material.ts';
@@ -12,6 +13,8 @@ const PEOPLE = {
   nearMetres: 34,
   nearLowMetres: 22,
   shadowMetres: 43,
+  lodFadeMetres: 8,
+  shadowFadeMetres: 6,
   cullRadius: 1.08,
   uprightHip: GAIT.hipHeight,
   seatedHip: 0.27,
@@ -62,8 +65,25 @@ function contactTexture(): THREE.DataTexture {
   return texture;
 }
 
+export function pedestrianSides(distance: number, detail: number): { readonly near: boolean; readonly far: boolean } {
+  const end = pedestrianDetailEnd(detail);
+  return { near: distance < end, far: distance >= end - PEOPLE.lodFadeMetres };
+}
+
+export function pedestrianDetailEnd(detail: number): number {
+  return (detail >= 70 ? PEOPLE.nearMetres : PEOPLE.nearLowMetres) + PEOPLE.lodFadeMetres / 2;
+}
+
+export function pedestrianContactEnd(): number {
+  return PEOPLE.shadowMetres + PEOPLE.shadowFadeMetres / 2;
+}
+
 export function buildPedestrianView(capacity: number) {
-  const material = pedestrianMaterial();
+  const bodyFade = createLodFade(PEOPLE.lodFadeMetres, pedestrianDetailEnd(0));
+  const contactFade = createLodFade(PEOPLE.shadowFadeMetres, pedestrianContactEnd());
+  const materials: Record<LodSide, THREE.MeshStandardMaterial> = { near: pedestrianMaterial(), far: pedestrianMaterial() };
+  bodyFade.apply(materials.near, 'near');
+  bodyFade.apply(materials.far, 'far');
   const make = (detailed: boolean, name: string): Batch => {
     const geometry = buildPedestrianGeometry(detailed);
     const attribute = (key: string, size: number): THREE.InstancedBufferAttribute => {
@@ -73,7 +93,7 @@ export function buildPedestrianView(capacity: number) {
     };
     const legs = attribute('aLegs', 4), arms = attribute('aArms', 4), look = attribute('aLook', 4);
     const top = attribute('aTopTint', 3), bottom = attribute('aBottomTint', 3), skin = attribute('aSkinTint', 3);
-    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    const mesh = new THREE.InstancedMesh(geometry, materials[detailed ? 'near' : 'far'], capacity);
     mesh.name = name;
     mesh.receiveShadow = true;
     mesh.count = 0;
@@ -89,6 +109,7 @@ export function buildPedestrianView(capacity: number) {
     map: texture, transparent: true, opacity: PEOPLE.contact.opacity, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
+  contactFade.apply(shadowMaterial, 'near');
   const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMaterial, capacity);
   shadow.name = 'Malibu pedestrian ground contact';
   shadow.count = 0;
@@ -116,7 +137,9 @@ export function buildPedestrianView(capacity: number) {
 
   return {
     objects,
-    begin(camera: THREE.Camera) {
+    begin(camera: THREE.Camera, x: number, z: number) {
+      bodyFade.follow(x, z);
+      contactFade.follow(x, z);
       frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const object of objects) object.count = 0;
     },
@@ -134,32 +157,38 @@ export function buildPedestrianView(capacity: number) {
       const elevation = ped.y + (hip * (1 - fallen) + PEOPLE.downHip * fallen) * stature;
       point.set(ped.x, elevation, ped.z);
       if (!frustum.intersectsSphere(body)) return;
-      const reach = detail >= 70 ? PEOPLE.nearMetres : PEOPLE.nearLowMetres;
-      const batch = distanceSquared < reach ** 2 ? near : far;
-      const index = batch.mesh.count++;
+      bodyFade.setEnds(pedestrianDetailEnd(detail));
+      const distance = Math.sqrt(distanceSquared);
+      const sides = pedestrianSides(distance, detail);
       turn.setFromAxisAngle(yAxis, ped.yaw);
       turn.multiply(fall.setFromAxisAngle(xAxis, -fallen * PEOPLE.fall));
-      batch.mesh.setMatrixAt(index, actor.compose(point.set(ped.x, elevation, ped.z), turn, scale.set(shoulders * stature, stature, depth * stature)));
+      actor.compose(point.set(ped.x, elevation, ped.z), turn, scale.set(shoulders * stature, stature, depth * stature));
       walkingFoot(ped.stride, -1, pace, bob, left);
       walkingFoot(ped.stride, 1, pace, bob, right);
       if (seated) {
         left.kneeY = 0.092; left.kneeZ = 0.417; left.y = -0.206; left.z = 0.71;
         right.kneeY = 0.025; right.kneeZ = 0.426; right.y = -0.212; right.z = 0.772;
       }
-      batch.legs.setXYZW(index, Math.atan2(-left.kneeZ, -left.kneeY), Math.atan2(left.kneeZ - left.z, left.kneeY - left.y),
-        Math.atan2(-right.kneeZ, -right.kneeY), Math.atan2(right.kneeZ - right.z, right.kneeY - right.y));
-      const armSwing = Math.sin(spin) * pace * PEOPLE.shoulderSwing;
-      const idle = ped.waiting ? Math.sin(time * 1.46 + seed) * 0.07 : 0;
-      const leftArm = seated ? -0.63 : armSwing + fallen * 0.47 + idle;
-      const rightArm = seated ? -0.45 : -armSwing + fallen * 0.61 - idle;
-      batch.arms.setXYZW(index, leftArm, leftArm - (seated ? 0.67 : PEOPLE.restingElbow),
-        rightArm, rightArm - (seated ? 0.76 : PEOPLE.restingElbow));
-      const gaze = ped.waiting ? Math.sin(time * 1.45 + (packed & 63)) * PEOPLE.waitLook : armSwing * 0.14;
-      batch.look.setXYZW(index, gaze, beach ? 1 : 0, (packed & 255) / 255, (packed >>> 23) / 511);
-      paint(batch.top, index, tintAt(beach ? PEOPLE.beach : PEOPLE.jackets, packed >>> 8));
-      paint(batch.bottom, index, tintAt(beach ? PEOPLE.shorts : PEOPLE.trousers, packed >>> 17));
-      paint(batch.skin, index, tintAt(PEOPLE.skin, packed >>> 5));
-      if (distanceSquared < PEOPLE.shadowMetres ** 2) {
+      const write = (batch: Batch): void => {
+        const index = batch.mesh.count++;
+        batch.mesh.setMatrixAt(index, actor);
+        batch.legs.setXYZW(index, Math.atan2(-left.kneeZ, -left.kneeY), Math.atan2(left.kneeZ - left.z, left.kneeY - left.y),
+          Math.atan2(-right.kneeZ, -right.kneeY), Math.atan2(right.kneeZ - right.z, right.kneeY - right.y));
+        const armSwing = Math.sin(spin) * pace * PEOPLE.shoulderSwing;
+        const idle = ped.waiting ? Math.sin(time * 1.46 + seed) * 0.07 : 0;
+        const leftArm = seated ? -0.63 : armSwing + fallen * 0.47 + idle;
+        const rightArm = seated ? -0.45 : -armSwing + fallen * 0.61 - idle;
+        batch.arms.setXYZW(index, leftArm, leftArm - (seated ? 0.67 : PEOPLE.restingElbow),
+          rightArm, rightArm - (seated ? 0.76 : PEOPLE.restingElbow));
+        const gaze = ped.waiting ? Math.sin(time * 1.45 + (packed & 63)) * PEOPLE.waitLook : armSwing * 0.14;
+        batch.look.setXYZW(index, gaze, beach ? 1 : 0, (packed & 255) / 255, (packed >>> 23) / 511);
+        paint(batch.top, index, tintAt(beach ? PEOPLE.beach : PEOPLE.jackets, packed >>> 8));
+        paint(batch.bottom, index, tintAt(beach ? PEOPLE.shorts : PEOPLE.trousers, packed >>> 17));
+        paint(batch.skin, index, tintAt(PEOPLE.skin, packed >>> 5));
+      };
+      if (sides.near) write(near);
+      if (sides.far) write(far);
+      if (distance < pedestrianContactEnd()) {
         const { width, depth: length, lift } = PEOPLE.contact;
         turn.setFromAxisAngle(yAxis, ped.yaw);
         scale.set(width * stature, 1, (length + 0.49 * fallen) * stature);
@@ -180,7 +209,8 @@ export function buildPedestrianView(capacity: number) {
         object.geometry.dispose();
         object.dispose();
       }
-      material.dispose();
+      materials.near.dispose();
+      materials.far.dispose();
       shadowMaterial.dispose();
       texture.dispose();
     },
