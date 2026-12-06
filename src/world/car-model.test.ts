@@ -5,6 +5,7 @@ import { DoubleSide, Mesh, Raycaster, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CAR_LOOK, shouldTriggerBackfire } from './car-model.ts';
 import { HATCH_MOTION } from './car-hatch.ts';
+import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 
 const glb = readFileSync(new URL('../../public/models/car.glb', import.meta.url));
@@ -12,7 +13,7 @@ const { nodes, scenes, meshes, materials }: {
   nodes: { name: string; children?: number[]; mesh?: number }[];
   scenes: { nodes: number[] }[];
   meshes: { primitives: { material: number }[] }[];
-  materials: { name: string; emissiveTexture?: object; normalTexture?: object }[];
+  materials: { name: string; emissiveTexture?: object; normalTexture?: object; pbrMetallicRoughness?: { baseColorTexture?: object } }[];
 } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
 
 test('the shipped coupe provides both exhaust outlet markers', () => {
@@ -52,6 +53,31 @@ test('the open hatch exposes the recessed carpeted cargo floor', async () => {
     assert.equal(first.object.material.name, 'CargoCarpet');
     assert.ok(Math.abs(first.point.y - 0.535) < 0.01);
   }
+});
+
+test('the spoiler swaps finish inside the hinge and the two rear inserts have distinct optics', async () => {
+  const amber = materials.find(({ name }) => name === 'RearIndicator');
+  const reverse = materials.find(({ name }) => name === 'ReverseLight');
+  assert.ok(amber?.pbrMetallicRoughness?.baseColorTexture && reverse?.pbrMetallicRoughness?.baseColorTexture);
+  assert.ok(amber.normalTexture && reverse.normalTexture && reverse.emissiveTexture);
+  assert.notDeepEqual(amber.normalTexture, reverse.normalTexture);
+
+  const loader = new GLTFLoader().register(() => ({ name: 'GeometryTest', loadTexture: async () => new Texture() }));
+  const { scene } = await loader.parseAsync(Uint8Array.from(glb).buffer, '');
+  const hatch = scene.getObjectByName(HATCH_MOTION.name);
+  const blade = hatch?.getObjectsByProperty('type', 'Mesh').find((node) => node instanceof Mesh && node.material.name === CARBON_SPOILER_MATERIAL);
+  assert.ok(hatch && blade instanceof Mesh && !Array.isArray(blade.material));
+  assert.ok(blade.geometry.getAttribute('uv'));
+  const carbon = blade.material;
+  const painted = scene.getObjectsByProperty('type', 'Mesh').find((node) => node instanceof Mesh && node.material.name === 'Paint');
+  assert.ok(painted instanceof Mesh && !Array.isArray(painted.material));
+
+  const setFinish = carbonSpoilerFinish(hatch, painted.material);
+  assert.equal(blade.material, painted.material);
+  setFinish(true);
+  assert.equal(blade.material, carbon);
+  setFinish(false);
+  assert.equal(blade.material, painted.material);
 });
 
 test('shouldTriggerBackfire fires on high-speed throttle upshifts and high-RPM throttle lifts only', () => {

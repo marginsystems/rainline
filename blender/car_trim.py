@@ -73,6 +73,7 @@ WING_U_FRONT = TAIL + 0.26
 WING_CHORD = 0.235
 WING_LIFT = 0.13
 WING_THICK = 0.026
+CARBON_TILE_METRES = 0.056
 WING_STRUT_THICK = 0.062
 WING_STRUT_RADIUS = 0.012
 WING_PROFILE = ((0.0, 0.32), (0.08, 0.03), (0.34, 0.0), (0.91, 0.42), (1.0, 0.62), (0.89, 0.87), (0.37, 1.0), (0.09, 0.77))
@@ -353,7 +354,12 @@ def gt_wing(m: Mats) -> list[bpy.types.Object]:
         for span, start, scale, lift in ((-1.0, 0.22, 0.63, 0.26), (-0.88, 0.035, 0.95, 0.12), (0.0, 0.0, 1.0, 0.0), (0.88, 0.035, 0.95, 0.12), (1.0, 0.22, 0.63, 0.26))
         for u, z in WING_PROFILE
     ]
-    parts = [hull("WingBlade", blade_pts, m.paint, angle=math.radians(50))]
+    blade = hull("WingBlade", blade_pts, m.carbon_spoiler, angle=math.radians(50))
+    uv = blade.data.uv_layers.new(name="UVMap")
+    for loop in blade.data.loops:
+        point = blade.data.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (point.x / CARBON_TILE_METRES, point.y / CARBON_TILE_METRES)
+    parts = [blade]
     half_s = WING_STRUT_THICK / 2.0
     for side in (-1.0, 1.0):
         sx = side * WING_STRUT_X

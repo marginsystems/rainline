@@ -18,6 +18,16 @@ test('banked drift points buy a part once and a purchased part can be refitted f
   assert.deepEqual(parseGarageProgress(serializeGarageProgress(bought)), bought);
 });
 
+test('the carbon-fiber spoiler is a saved appearance upgrade and retains the stock tune', () => {
+  const saved = parseGarageProgress('{"version":1,"cash":220,"owned":["dampers"],"fitted":["dampers"]}');
+  const fitted = selectGarageUpgrade(saved, 'carbon-spoiler');
+  assert.deepEqual(fitted, { cash: 0, owned: ['dampers', 'carbon-spoiler'], fitted: ['dampers', 'carbon-spoiler'] });
+  assert.deepEqual(parseGarageProgress(serializeGarageProgress(fitted)), fitted);
+  const painted = selectGarageUpgrade(fitted, 'carbon-spoiler');
+  assert.deepEqual(painted, { cash: 0, owned: ['dampers', 'carbon-spoiler'], fitted: ['dampers'] });
+  assert.equal(garageTune(CAR_TUNES.street, fitted), CAR_TUNES.street);
+});
+
 test('invalid storage never installs an unowned part or keeps invalid cash', () => {
   assert.deepEqual(parseGarageProgress('not json'), emptyGarageProgress());
   assert.deepEqual(parseGarageProgress('{"version":4,"cash":15}'), emptyGarageProgress());

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Track } from '../sim/track.ts';
+import { GARAGE_ECONOMY, parseGarageProgress } from '../sim/world/garage-upgrades.ts';
 import type { Controls } from './input.ts';
 import type { Debris } from './fx/debris.ts';
 import type { Particles } from './fx/particles.ts';
@@ -54,7 +55,7 @@ export interface VenueSessionOptions {
   readonly captureActive: boolean;
   readonly getPaint: () => string;
   readonly writeStorage: (key: string, value: string) => boolean;
-  readonly worldHooks: WorldModeHooks;
+  readonly worldHooks: Omit<WorldModeHooks, 'setCarbonSpoiler'>;
   readonly onMounted: (active: ActiveVenue) => void;
 }
 
@@ -84,6 +85,14 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
   let carCache: Promise<CarVisual> | null = null;
   let loadedCar: CarVisual | null = null;
+  let carbonSpoiler = parseGarageProgress(worldHooks.storage.read(GARAGE_ECONOMY.storageKey)).fitted.includes('carbon-spoiler');
+  const garageHooks: WorldModeHooks = {
+    ...worldHooks,
+    setCarbonSpoiler(fitted) {
+      carbonSpoiler = fitted;
+      loadedCar?.setCarbonSpoiler?.(fitted);
+    },
+  };
   let riderCache: Promise<Rider> | null = null;
   let loadedRider: Rider | null = null;
   const trafficCache = new Map<'coast' | 'night', Promise<TrafficView | null>>();
@@ -187,13 +196,14 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       carVisual.damage.repair();
       carVisual.setCoastFallback?.(usesCoastReflections(id));
       carVisual.setPaint?.(paint);
+      carVisual.setCarbonSpoiler?.(carbonSpoiler);
       carVisual.root.position.set(0, 0, 0);
       carVisual.root.rotation.set(0, 0, 0);
 
       let roam: WorldMode | null = null;
       if (openWorld) {
         if (!backdrop.roam) {
-          backdrop.roam = createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), (object) => stage.compile(object), paint, worldHooks, openWorld.activity);
+          backdrop.roam = createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), (object) => stage.compile(object), paint, garageHooks, openWorld.activity);
         } else {
           backdrop.roam.setActive(true);
           backdrop.roam.setPaint(paint);

@@ -4,6 +4,7 @@ export const GARAGE_UPGRADES = [
   { id: 'dampers', name: 'Sport dampers', description: 'Less body roll and quicker rebound', price: 120 },
   { id: 'tyres', name: 'Road tyres', description: 'More grip, especially in the rain', price: 180 },
   { id: 'ecu', name: 'ECU tune', description: 'Stronger pull under throttle', price: 260 },
+  { id: 'carbon-spoiler', name: 'Carbon-fiber spoiler', description: 'Clear-coated carbon weave', price: 220 },
 ] as const;
 
 export type GarageUpgradeId = (typeof GARAGE_UPGRADES)[number]['id'];

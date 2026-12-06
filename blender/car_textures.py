@@ -63,6 +63,17 @@ TAIL_LENS_SIZE = (384, 96)
 TAIL_LENS_CELLS = 3
 TAIL_LENS_FLUTES = 38
 TAIL_LENS_ROWS = 6
+REAR_INSERT_SIZE = (192, 128)
+AMBER_FLUTES = 14
+AMBER_ROWS = 7
+REVERSE_COLUMNS = 12
+REVERSE_ROWS = 8
+REVERSE_FRESNEL_RINGS = 8
+AMBER_POLYCARBONATE = (0.95, 0.47, 0.105)
+CLEAR_POLYCARBONATE = (0.88, 0.91, 0.94)
+CARBON_TEXTURE_SIZE = 192
+CARBON_TOWS = 12
+CARBON_COOL_TINT = (0.96, 0.98, 1.0)
 CARGO_TEXTURE_SIZE = 256
 HEAD_LENS_SIZE = (384, 144)
 HEAD_LENS_FLUTES = 17
@@ -374,6 +385,50 @@ def tail_lens_textures() -> tuple[Pixels, Pixels, Pixels]:
     return colour, glow, height_normal(relief)
 
 
+def rear_insert_textures() -> dict[str, Pixels]:
+    width, height = REAR_INSERT_SIZE
+    x, y = coords(width, height)
+    u, v = x / width, y / height
+    edge = smooth(0.01, 0.18, np.minimum(u, 1.0 - u)) * smooth(0.01, 0.21, np.minimum(v, 1.0 - v))
+    amber_flute = np.cos(math.tau * u * AMBER_FLUTES)
+    amber_step = np.cos(math.tau * v * AMBER_ROWS)
+    amber_relief = 0.62 * amber_flute + 0.21 * amber_step
+    amber_dye = 0.43 + edge * (0.30 + 0.115 * amber_flute + 0.065 * amber_step)
+    clear_x = np.cos(math.tau * u * REVERSE_COLUMNS)
+    clear_y = np.cos(math.tau * v * REVERSE_ROWS)
+    radius = np.hypot((u - 0.5) * 1.15, (v - 0.51) * 0.8)
+    fresnel = np.cos(math.tau * radius * REVERSE_FRESNEL_RINGS)
+    clear_relief = 0.38 * (clear_x + clear_y) + 0.19 * fresnel
+    silver = 0.47 + edge * (0.28 + 0.075 * clear_relief + 0.032 * fresnel)
+    spread = edge * (0.64 + 0.26 * np.exp(-8.5 * radius * radius) + 0.065 * clear_relief)
+    amber, reverse, reverse_glow = (blank(width, height) for _ in range(3))
+    opaque = np.ones_like(edge)
+    paint(amber, opaque, amber_dye[..., None] * AMBER_POLYCARBONATE)
+    paint(reverse, opaque, silver[..., None] * CLEAR_POLYCARBONATE)
+    paint(reverse_glow, opaque, np.repeat(spread[..., None], 3, axis=-1))
+    return {
+        "rear_amber": amber, "rear_amber_normal": height_normal(edge * amber_relief),
+        "rear_reverse": reverse, "rear_reverse_normal": height_normal(edge * clear_relief), "rear_reverse_glow": reverse_glow,
+    }
+
+
+def carbon_textures() -> tuple[Pixels, Pixels]:
+    size = CARBON_TEXTURE_SIZE
+    x, y = coords(size, size)
+    u, v = x / size * CARBON_TOWS, y / size * CARBON_TOWS
+    warp = ((np.floor(u) - np.floor(v)) % 4.0) < 2.0
+    across = np.where(warp, u, v)
+    along = np.where(warp, v, u)
+    crest = np.sin(math.pi * (across % 1.0))
+    fibres = np.cos(math.tau * across * 4.0)
+    interlace = np.cos(math.pi * along)
+    height = crest * (0.34 + 0.075 * interlace) + 0.023 * fibres
+    tone = 0.13 + 0.066 * crest + 0.013 * fibres + 0.028 * warp
+    colour = blank(size, size)
+    paint(colour, np.ones_like(tone), tone[..., None] * CARBON_COOL_TINT)
+    return colour, height_normal(height)
+
+
 def cargo_carpet_texture() -> Pixels:
     width = CARGO_TEXTURE_SIZE
     x, y = coords(width, width)
@@ -463,12 +518,14 @@ def build_textures(directory: Path) -> tuple[dict[str, Path], dict[str, float]]:
     atlas, strokes = atlas_texture()
     front, rear, plate_normal, plate_stroke = plate_textures()
     tail_lens, tail_glow, tail_normal = tail_lens_textures()
+    carbon, carbon_normal = carbon_textures()
     rubber, rubber_normal = tyre_textures()
     rotor, rotor_normal = rotor_textures()
     files = {
         "emblem": emblem_texture(), "decals": atlas, "plate_front": front, "plate_rear": rear, "plate_normal": plate_normal,
         "tail_lens": tail_lens, "tail_glow": tail_glow, "tail_normal": tail_normal,
-        "cargo_carpet": cargo_carpet_texture(),
+        "cargo_carpet": cargo_carpet_texture(), "carbon": carbon, "carbon_normal": carbon_normal,
+        **rear_insert_textures(),
         "head_lens": head_lens_texture(), "tyre_rubber": rubber, "tyre_normal": rubber_normal,
         "rotor_steel": rotor, "rotor_normal": rotor_normal,
     }

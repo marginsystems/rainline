@@ -59,6 +59,7 @@ export interface WorldModeHooks {
   fine(amount: number): number;
   storage: GarageStorage;
   repair(): void;
+  setCarbonSpoiler(fitted: boolean): void;
 }
 
 export interface WorldMode {
@@ -229,7 +230,9 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     livePursuit = 0;
     garageExit.armed = false;
     const choices: GarageChoice[] = places.filter((place) => !(place.kind === 'garage' && place.garage === at)).map((place) => ({ id: placeId(place), label: placeLabel(place) }));
-    hud.openGarage(at.name, choices, destination ? placeId(destination) : '', ledger.garage());
+    const progress = ledger.garage();
+    hooks.setCarbonSpoiler(progress.fitted.includes('carbon-spoiler'));
+    hud.openGarage(at.name, choices, destination ? placeId(destination) : '', progress);
     landingSpeed = 0;
     hooks.play('ui-start', MIX.uiStart);
   };
@@ -253,7 +256,9 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   });
   hud.onUpgrade((id) => {
     if (!garage) return;
-    hud.updateGarage(ledger.select(id));
+    const progress = ledger.select(id);
+    hud.updateGarage(progress);
+    if (id === 'carbon-spoiler') hooks.setCarbonSpoiler(progress.fitted.includes(id));
     hooks.play('ui-click', MIX.uiClick);
   });
 

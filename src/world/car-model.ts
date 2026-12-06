@@ -7,6 +7,7 @@ import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-refl
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { CarDamage } from './car-damage.ts';
 import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
+import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
@@ -140,6 +141,7 @@ export interface CarVisual {
   localToWorld(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3;
   setPaint?(id: string): void;
   setHatchOpen?(open: boolean): void;
+  setCarbonSpoiler?(fitted: boolean): void;
   setEnvironmentLight?(intensity: number): void;
   setReflectionProbe?(texture: THREE.Texture | null): void;
   setCoastFallback?(enabled: boolean): void;
@@ -191,7 +193,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material.roughness = Math.max(material.roughness, material.name === 'Glass' ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
     if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
   }
-  const reflectiveFinishes = ['Paint', 'Glass', 'Chrome', 'Accent', 'Rim'].flatMap(named).map((material) => ({
+  const reflectiveFinishes = ['Paint', 'Glass', 'Chrome', 'Accent', 'Rim', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
     material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
@@ -220,6 +222,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material.emissiveIntensity = 0;
   }
   const paintMaterials = named('Paint');
+  const setCarbonSpoiler = carbonSpoilerFinish(hatch?.pivot, paintMaterials[0]);
   const panelGaps = named('PanelGap');
   const debrisPaint = new THREE.Color(CAR_LOOK.fallbackPaint);
   const applyPaint = (id: string | null): void => {
@@ -336,6 +339,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     setHatchOpen(open) {
       hatch?.setOpen(open);
     },
+    setCarbonSpoiler,
     ...reflections,
     resetRide() {
       resetSuspension(suspension);
