@@ -101,6 +101,20 @@ void main(){
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
+let nightPhoto: Promise<THREE.DataTexture | null> | undefined;
+
+export function loadNightPhoto(): Promise<THREE.DataTexture | null> {
+  nightPhoto ??= new HDRLoader().loadAsync(NIGHT.environmentUrl).then((photo) => {
+    photo.mapping = THREE.EquirectangularReflectionMapping;
+    return photo;
+  }).catch((error: unknown) => {
+    console.warn('Could not load the night photo.', error);
+    nightPhoto = undefined;
+    return null;
+  });
+  return nightPhoto;
+}
+
 export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true): NightSky {
   const direction = new THREE.Vector3(...NIGHT.moonDirection).normalize();
   const uniforms = {
@@ -154,7 +168,8 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   };
   applyActive(initiallyActive);
 
-  new HDRLoader().load(NIGHT.environmentUrl, (photo) => {
+  void loadNightPhoto().then((photo) => {
+    if (!photo) return;
     if (disposed) {
       photo.dispose();
       if (!pmremDisposed) {
@@ -163,7 +178,6 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       }
       return;
     }
-    photo.mapping = THREE.EquirectangularReflectionMapping;
     const previous = activeEnv;
     activeEnv = pmrem.fromEquirectangular(photo).texture;
     envIntensity = NIGHT.photoEnvironmentIntensity;
