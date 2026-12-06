@@ -64,7 +64,7 @@ test('crowns crossfade around the old switch distance and both looks are drawn w
   assert.equal(lodNearWeight(detail, range), 0.5);
   for (let distance = 0; distance < 400; distance += 0.5) {
     for (let moved = 0; moved <= TREES.detailRefreshMetres; moved += TREES.detailRefreshMetres / 2) {
-      const sides = foliageSides(distance, detail);
+      const sides = foliageSides(distance, end);
       const later = distance + moved, earlier = Math.max(0, distance - moved);
       for (const seen of [later, earlier]) {
         const weight = lodNearWeight(seen, range);
@@ -73,10 +73,22 @@ test('crowns crossfade around the old switch distance and both looks are drawn w
       }
     }
   }
-  assert.deepEqual(foliageSides(30, detail), { near: true, far: false });
-  assert.deepEqual(foliageSides(300, detail), { near: false, far: true });
+  assert.deepEqual(foliageSides(30, end), { near: true, far: false });
+  assert.deepEqual(foliageSides(300, end), { near: false, far: true });
+});
+
+test('while the fade end glides between tiers both looks are uploaded across the whole glide', () => {
+  const low = foliageEnd(92), high = foliageEnd(112);
+  for (let distance = 0; distance < 300; distance += 0.5) {
+    const sides = foliageSides(distance, low, high);
+    for (let end = low; end <= high; end += 1) {
+      const weight = lodNearWeight(distance, { start: end - TREES.detailFadeMetres, end });
+      if (weight > 0) assert.ok(sides.near, `near missing at ${distance} m with the end at ${end} m`);
+      if (weight < 1) assert.ok(sides.far, `far missing at ${distance} m with the end at ${end} m`);
+    }
+  }
 });
 
 test('with no detail range every crown stays distant', () => {
-  for (const distance of [0, 5, 50]) assert.deepEqual(foliageSides(distance, 0), { near: false, far: true });
+  for (const distance of [0, 5, 50]) assert.deepEqual(foliageSides(distance, foliageEnd(0)), { near: false, far: true });
 });

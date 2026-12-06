@@ -14,7 +14,7 @@ test('pedestrians use one instance per body, lower mesh detail at range, and cul
   try {
     view.begin(camera, 0, 0);
     view.add(pose, 1, 0, 1, 0, 'street', 36, 112);
-    view.add({ ...pose, z: 28 }, 2, 0, 1, 0, 'beach', 784, 42);
+    view.add({ ...pose, z: 40 }, 2, 0, 1, 0, 'beach', 1600, 112);
     view.add({ ...pose, z: -8 }, 3, 0, 0, 0, 'seated', 64, 112);
     view.finish();
     assert.deepEqual(view.objects.map((mesh) => mesh.count), [1, 1, 2]);
@@ -38,13 +38,13 @@ test('walkers crossfade between the detailed and simple bodies and both are draw
     assert.equal(lodNearWeight(end - width, range), 0.5);
     for (let distance = 0; distance < 120; distance += 0.25) {
       const weight = lodNearWeight(distance, range);
-      const sides = pedestrianSides(distance, detail);
+      const sides = pedestrianSides(distance, end);
       if (weight > 0) assert.ok(sides.near, `near missing at ${distance} m`);
       if (weight < 1) assert.ok(sides.far, `far missing at ${distance} m`);
     }
   }
-  assert.deepEqual(pedestrianSides(5, 112), { near: true, far: false });
-  assert.deepEqual(pedestrianSides(80, 112), { near: false, far: true });
+  assert.deepEqual(pedestrianSides(5, pedestrianDetailEnd(112)), { near: true, far: false });
+  assert.deepEqual(pedestrianSides(80, pedestrianDetailEnd(112)), { near: false, far: true });
 });
 
 test('a walker inside the fade band is drawn by both bodies', () => {

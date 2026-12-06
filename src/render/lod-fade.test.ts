@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createLodFade, lodKeeps, lodNearWeight, lodNeeds, lodNoise, patchLodShader, type LodShader } from './lod-fade.ts';
+import { createLodFade, LOD_FADE, lodGlide, lodKeeps, lodNearWeight, lodNeeds, lodNoise, patchLodShader, type LodShader } from './lod-fade.ts';
 
 const RANGE = { start: 100, end: 130 };
 
@@ -90,6 +90,52 @@ test('near and far share one program so warming either side warms both', () => {
   fade.setEnds(60, 40);
   assert.deepEqual(fade.centre.value.toArray(), [3, 4]);
   assert.deepEqual(fade.ends.value.toArray(), [60, 40]);
-  fade.setEnds(80);
-  assert.deepEqual(fade.ends.value.toArray(), [80, 80]);
+});
+
+test('the first ends are placed at once and later tier changes glide at a steady speed', () => {
+  let seconds = 0;
+  const fade = createLodFade(30, 0, () => seconds);
+  fade.setEnds(205, 93);
+  assert.deepEqual(fade.ends.value.toArray(), [205, 93]);
+  assert.deepEqual([fade.extent.low.toArray(), fade.extent.high.toArray()], [[205, 93], [205, 93]]);
+  seconds = 0.0625;
+  fade.setEnds(180, 93);
+  assert.deepEqual(fade.ends.value.toArray(), [203.75, 93]);
+  assert.deepEqual([fade.extent.low.toArray(), fade.extent.high.toArray()], [[180, 93], [203.75, 93]]);
+  seconds = 0.125;
+  fade.setEnds(180, 93);
+  assert.equal(fade.ends.value.x, 202.5);
+  assert.deepEqual(fade.extent.high.toArray(), [202.5, 93]);
+  seconds = 5;
+  fade.setEnds(180, 93);
+  assert.equal(fade.ends.value.x, 202.5 - LOD_FADE.maxGlideSeconds * LOD_FADE.glideMetresPerSecond);
+  for (let frame = 0; frame < 100; frame += 1) {
+    seconds += 0.0625;
+    fade.setEnds(180, 93);
+  }
+  assert.deepEqual(fade.ends.value.toArray(), [180, 93]);
+  assert.deepEqual([fade.extent.low.toArray(), fade.extent.high.toArray()], [[180, 93], [180, 93]]);
+});
+
+test('a tier change during a glide turns it around from where it stands', () => {
+  let seconds = 0;
+  const fade = createLodFade(20, 0, () => seconds);
+  fade.setEnds(122);
+  seconds = 0.0625;
+  fade.setEnds(102);
+  assert.equal(fade.ends.value.x, 120.75);
+  seconds = 0.125;
+  fade.setEnds(102);
+  assert.equal(fade.ends.value.x, 119.5);
+  seconds = 0.1875;
+  fade.setEnds(122);
+  assert.equal(fade.ends.value.x, 120.75);
+  assert.deepEqual([fade.extent.low.x, fade.extent.high.x], [120.75, 122]);
+});
+
+test('a glide moves no farther than the target', () => {
+  assert.equal(lodGlide(100, 110, 4), 104);
+  assert.equal(lodGlide(100, 110, 40), 110);
+  assert.equal(lodGlide(110, 100, 40), 100);
+  assert.equal(lodGlide(100, 100, 4), 100);
 });

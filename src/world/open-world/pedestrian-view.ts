@@ -65,9 +65,8 @@ function contactTexture(): THREE.DataTexture {
   return texture;
 }
 
-export function pedestrianSides(distance: number, detail: number): { readonly near: boolean; readonly far: boolean } {
-  const end = pedestrianDetailEnd(detail);
-  return { near: distance < end, far: distance >= end - PEOPLE.lodFadeMetres };
+export function pedestrianSides(distance: number, low: number, high = low): { readonly near: boolean; readonly far: boolean } {
+  return { near: distance < high, far: distance >= low - PEOPLE.lodFadeMetres };
 }
 
 export function pedestrianDetailEnd(detail: number): number {
@@ -159,7 +158,7 @@ export function buildPedestrianView(capacity: number) {
       if (!frustum.intersectsSphere(body)) return;
       bodyFade.setEnds(pedestrianDetailEnd(detail));
       const distance = Math.sqrt(distanceSquared);
-      const sides = pedestrianSides(distance, detail);
+      const sides = pedestrianSides(distance, bodyFade.extent.low.x, bodyFade.extent.high.x);
       turn.setFromAxisAngle(yAxis, ped.yaw);
       turn.multiply(fall.setFromAxisAngle(xAxis, -fallen * PEOPLE.fall));
       actor.compose(point.set(ped.x, elevation, ped.z), turn, scale.set(shoulders * stature, stature, depth * stature));

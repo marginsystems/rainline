@@ -554,7 +554,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   const towerMaterial = skylineFacade instanceof THREE.InstancedMesh && skylineFacade.material instanceof THREE.ShaderMaterial ? skylineFacade.material : null;
   const litDetail = detailMats.get('lit');
   const litMaterials = [lit, ...(litDetail instanceof THREE.MeshStandardMaterial ? [litDetail] : [])];
-  let lastX = Infinity, lastZ = Infinity, lastReach = -1;
+  let lastX = Infinity, lastZ = Infinity, lastFacade = -1, lastRooms = -1;
   const close: { building: BuildingDetail; distance: number }[] = [];
   return {
     group, overlays, balconies,
@@ -568,12 +568,13 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
         const day = towerMaterial.uniforms.uDaylight;
         if (day) day.value = daylight;
       }
-      if (reach === lastReach && (x - lastX) ** 2 + (z - lastZ) ** 2 < BUILDINGS.refreshMetres ** 2) return;
-      lastX = x; lastZ = z; lastReach = reach;
+      const uploaded = fade.extent.high;
+      if (uploaded.x === lastFacade && uploaded.y === lastRooms && (x - lastX) ** 2 + (z - lastZ) ** 2 < BUILDINGS.refreshMetres ** 2) return;
+      lastX = x; lastZ = z; lastFacade = uploaded.x; lastRooms = uploaded.y;
       close.length = 0;
       for (const building of detail) {
         const distance = Math.hypot(building.centreX - x, building.centreZ - z) - building.radius;
-        if (detailUploaded(distance, ends.facade)) close.push({ building, distance });
+        if (detailUploaded(distance, uploaded.x)) close.push({ building, distance });
       }
       close.sort((a, b) => a.distance - b.distance);
       for (const mesh of batches.values()) mesh.count = 0;
@@ -588,7 +589,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
       let windows = 0;
       for (const { building, distance } of close.slice(0, BUILDINGS.maxDetailedBlocks)) {
         upload(building.pieces, 0);
-        if (windows < BUILDINGS.maxWindowBlocks && building.near.length && detailUploaded(distance, ends.rooms)) {
+        if (windows < BUILDINGS.maxWindowBlocks && building.near.length && detailUploaded(distance, uploaded.y)) {
           upload(building.near, 1);
           windows++;
         }

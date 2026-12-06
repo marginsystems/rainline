@@ -242,11 +242,10 @@ export function foliageEnd(detailMetres: number): number {
   return detailMetres > 0 ? detailMetres + TREES.detailFadeMetres / 2 : 0;
 }
 
-export function foliageSides(distance: number, detailMetres: number): { readonly near: boolean; readonly far: boolean } {
-  const end = foliageEnd(detailMetres);
+export function foliageSides(distance: number, low: number, high = low): { readonly near: boolean; readonly far: boolean } {
   return {
-    near: end > 0 && distance < end + TREES.detailRefreshMetres,
-    far: distance >= Math.max(0, end - TREES.detailFadeMetres - TREES.detailRefreshMetres),
+    near: high > 0 && distance < high + TREES.detailRefreshMetres,
+    far: distance >= Math.max(0, low - TREES.detailFadeMetres - TREES.detailRefreshMetres),
   };
 }
 
@@ -324,7 +323,7 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
     foliage.push(near, far);
     return { placements, near, far };
   });
-  let previousX = Infinity, previousZ = Infinity, previousDetail = -1;
+  let previousX = Infinity, previousZ = Infinity, previousLow = -1, previousHigh = -1;
   const syncMesh = (mesh: THREE.InstancedMesh): void => {
     mesh.visible = mesh.count > 0;
     if (mesh.count === 0) return;
@@ -335,10 +334,12 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
     fade.follow(x, z);
     fade.setEnds(foliageEnd(detailMetres));
     const moved = (x - previousX) ** 2 + (z - previousZ) ** 2;
-    if (detailMetres === previousDetail && moved < TREES.detailRefreshMetres ** 2) return;
+    const { low, high } = fade.extent;
+    if (low.x === previousLow && high.x === previousHigh && moved < TREES.detailRefreshMetres ** 2) return;
     previousX = x;
     previousZ = z;
-    previousDetail = detailMetres;
+    previousLow = low.x;
+    previousHigh = high.x;
     const place = (mesh: THREE.InstancedMesh, tree: TreePlacement): void => {
       mesh.setMatrixAt(mesh.count, tree.matrix);
       mesh.setColorAt(mesh.count, tree.colour);
@@ -348,7 +349,7 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
       near.count = 0;
       far.count = 0;
       for (const tree of placements) {
-        const sides = foliageSides(Math.hypot(tree.spot.x - x, tree.spot.z - z), detailMetres);
+        const sides = foliageSides(Math.hypot(tree.spot.x - x, tree.spot.z - z), low.x, high.x);
         if (sides.near) place(near, tree);
         if (sides.far) place(far, tree);
       }

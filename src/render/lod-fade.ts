@@ -4,6 +4,8 @@ export const LOD_FADE = {
   noiseScale: 52.9829189,
   noiseStep: [0.06711056, 0.00583715],
   minWidth: 1e-3,
+  glideMetresPerSecond: 20,
+  maxGlideSeconds: 0.1,
 } as const;
 
 export const LOD_CLASS_ATTRIBUTE = 'lodClass';
@@ -27,7 +29,15 @@ export interface LodUniforms {
   readonly width: THREE.IUniform<number>;
 }
 
+export interface LodExtent {
+  readonly low: THREE.Vector2;
+  readonly high: THREE.Vector2;
+}
+
+export type LodClock = () => number;
+
 export interface LodFade extends LodUniforms {
+  readonly extent: LodExtent;
   follow(x: number, z: number): void;
   setEnds(primary: number, secondary?: number): void;
   apply(material: THREE.Material, side: LodSide, classified?: boolean): THREE.Material;
@@ -97,19 +107,43 @@ export function patchLodShader(shader: LodShader, side: LodSide, uniforms: LodUn
     .replace('#include <clipping_planes_fragment>', FRAGMENT_DISCARD);
 }
 
-export function createLodFade(width: number, end: number): LodFade {
+export function lodGlide(current: number, target: number, step: number): number {
+  return current < target ? Math.min(target, current + step) : Math.max(target, current - step);
+}
+
+const systemClock: LodClock = () => performance.now() / 1000;
+
+export function createLodFade(width: number, end: number, clock: LodClock = systemClock): LodFade {
   const uniforms: LodUniforms = {
     centre: { value: new THREE.Vector2() },
     ends: { value: new THREE.Vector2(end, end) },
     width: { value: width },
   };
+  const extent: LodExtent = { low: new THREE.Vector2(end, end), high: new THREE.Vector2(end, end) };
+  const target = new THREE.Vector2(end, end);
+  let placed = false;
+  let lastSeconds = clock();
   return {
     ...uniforms,
+    extent,
     follow(x, z) {
       uniforms.centre.value.set(x, z);
     },
     setEnds(primary, secondary = primary) {
-      uniforms.ends.value.set(primary, secondary);
+      const seconds = clock();
+      const elapsed = Math.min(LOD_FADE.maxGlideSeconds, Math.max(0, seconds - lastSeconds));
+      const step = elapsed * LOD_FADE.glideMetresPerSecond;
+      lastSeconds = seconds;
+      const ends = uniforms.ends.value;
+      if (!placed) {
+        placed = true;
+        ends.set(primary, secondary);
+      } else {
+        ends.set(lodGlide(ends.x, primary, step), lodGlide(ends.y, secondary, step));
+      }
+      target.set(primary, secondary);
+      extent.low.copy(ends).min(target);
+      extent.high.copy(ends).max(target);
     },
     apply(material, side, classified = false) {
       const previous = material.onBeforeCompile.bind(material);
