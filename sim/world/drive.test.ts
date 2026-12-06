@@ -206,12 +206,16 @@ test('an angled bumper corner clears a wall and a fast coupe cannot pass through
   assert.ok(reach > 1.9);
   collideCar(car, world, 0);
   assert.ok(car.x + reach <= wall.minX + 1e-6);
+  assert.equal(car.wallNx, 1);
+  assert.equal(Math.abs(car.wallNz), 0);
 
   const row = world.lampRows.find(({ road }) => road.id === 'avenue-200');
   const post = row?.lamps[2];
   assert.ok(post);
   const fx = Math.sin(post.yaw), fz = Math.cos(post.yaw);
   placeCar(car, air, post.x - fx * 6, post.z - fz * 6, post.yaw);
+  assert.equal(car.wallNx, 0);
+  assert.equal(car.wallNz, 0);
   car.vx = fx * 36; car.vz = fz * 36;
   for (let i = 0; i < 36; i++) stepFreeCar(car, air, IDLE_INPUT, world, STEP);
   assert.ok(car.damage > 0);
