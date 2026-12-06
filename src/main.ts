@@ -449,12 +449,7 @@ async function boot(): Promise<void> {
     if (input.throttle > 0.7) throttleHeld += STEP;
     if (lastThrottle > 0.7 && input.throttle < 0.2 && throttleHeld >= SFX_PACE.blowoffMinHold && car.rpm > 0.65 && car.speed > 20) {
       playVaried('blowoff', TURBO_BLOWOFFS, SFX_PACE.blowoffCooldown, 0.38);
-      if (Math.random() < SFX_PACE.backfireChance && playVaried('backfire', BACKFIRES, SFX_PACE.backfireCooldown, 0.42)) {
-        for (const exhaust of active.carVisual.exhausts) {
-          active.carVisual.localToWorld(exhaust.x, exhaust.y, exhaust.z, point);
-          burst(sparks, point.x, point.y, point.z, 5, 2.5, [3.5, 1.4, 0.3]);
-        }
-      }
+      if (Math.random() < SFX_PACE.backfireChance) playVaried('backfire', BACKFIRES, SFX_PACE.backfireCooldown, 0.42);
     }
     if (input.throttle <= 0.7) throttleHeld = 0;
     lastThrottle = input.throttle;
