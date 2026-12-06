@@ -109,6 +109,8 @@ test('the walls contain the car', () => {
   drive(car, { ...IDLE_INPUT, throttle: 1, steer: 0.35 }, 8, (c) => {
     hardest = Math.max(hardest, c.impact);
     const sample = sampleAt(track, c.trackIndex);
+    if (c.wallContact) assert.ok(Math.sign(c.lateral) * (c.wallNx * sample.nx + c.wallNz * sample.nz) > 0.99);
+    else assert.equal(Math.hypot(c.wallNx, c.wallNz), 0);
     assert.ok(Math.abs(c.lateral) <= track.wallOffset - carWallReach(c.yaw, sample.nx, sample.nz, sample.curvature) + 1e-6);
   });
   assert.ok(hardest > 2, 'the car never reached a wall');

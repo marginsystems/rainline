@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
-import { BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING } from './lens-pass.ts';
+import { QUALITY_TIERS } from './quality.ts';
+import { BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -30,4 +31,15 @@ test('every tap of the lens pass goes through the finite guard', () => {
   const reads = fragment.split('texture2D(tDiffuse').length - 1;
   assert.equal(reads, 1);
   assert.ok(fragment.includes(finiteRgb('tap')));
+});
+
+test('speed lines fade in only at high forward speed and respect the quality budget', () => {
+  assert.equal(createLensShader().uniforms[LENS_SPEED_LINES]?.value, 0);
+  for (const speed of [-50, 0, SPEED_LINES.startSpeed]) assert.equal(speedLineStrength(speed, 1), 0);
+  const midway = (SPEED_LINES.startSpeed + SPEED_LINES.fullSpeed) / 2;
+  assert.equal(speedLineStrength(midway, 1), SPEED_LINES.brightness / 2);
+  for (const tier of QUALITY_TIERS) {
+    assert.equal(speedLineStrength(SPEED_LINES.fullSpeed + 50, tier.speedLines), tier.speedLines * SPEED_LINES.brightness);
+    if (tier.name === 'Low' || tier.name === 'Minimum') assert.equal(tier.speedLines, 0);
+  }
 });

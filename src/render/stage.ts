@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
-import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE } from './lens-pass.ts';
+import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
 import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, UNREFLECTED_LAYER } from './reflection.ts';
 
@@ -116,7 +116,7 @@ export interface Stage {
   readonly reflection: PlanarReflection;
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
-  setLens(blur: number, aberration: number): void;
+  setLens(blur: number, aberration: number, forwardSpeed: number): void;
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setExposure(exposure: number): void;
@@ -211,7 +211,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     reflection,
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
-    setLens(blur, aberration) {
+    setLens(blur, aberration, forwardSpeed) {
+      setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, tier.speedLines));
       setLensUniform(LENS_BLUR, blur);
       setLensUniform(LENS_ABERRATION, aberration);
       const rush = Math.min(1, Math.max(0, blur / RENDER.vignetteBlurRef));

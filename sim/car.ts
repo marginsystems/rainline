@@ -75,6 +75,8 @@ export interface CarState {
   distance: number;
   onRoad: boolean;
   wallContact: boolean;
+  wallNx: number;
+  wallNz: number;
   impact: number;
   impactNx: number;
   impactNz: number;
@@ -225,6 +227,8 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
   car.progress = sample.s;
   car.impact = 0;
   car.wallContact = false;
+  car.wallNx = 0;
+  car.wallNz = 0;
   car.onRoad = true;
   car.longAccel = 0;
   car.latAccel = 0;
@@ -234,7 +238,7 @@ export function createCar(track: Track): CarState {
   const car: CarState = {
     x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, wheelAngle: 0, kick: 0, powerOverHold: 0, grip: CAR.gripFull, drifting: false, slip: 0, speed: 0, forwardSpeed: 0,
     boost: 0.5, boosting: false, boostCooldown: 0, boostRechargeTime: 0, gear: 0, rpm: 0.2, wheelSpin: 0, trackIndex: 0, lateral: 0, progress: 0, distance: 0,
-    onRoad: true, wallContact: false, impact: 0, impactNx: 0, impactNz: 0, damage: 0, longAccel: 0, latAccel: 0,
+    onRoad: true, wallContact: false, wallNx: 0, wallNz: 0, impact: 0, impactNx: 0, impactNz: 0, damage: 0, longAccel: 0, latAccel: 0,
   };
   const gridSamples = Math.round(CAR.gridMetresBeforeLine / track.spacing);
   placeOnTrack(car, track, track.samples.length - gridSamples);
@@ -313,10 +317,14 @@ function collideWithWalls(car: CarState, track: Track, dt: number): void {
   const sample = sampleAt(track, car.trackIndex);
   car.impact = 0;
   car.wallContact = false;
+  car.wallNx = 0;
+  car.wallNz = 0;
   if (clampCarToWall(car, sample, track.wallOffset) <= 0) return;
   const side = Math.sign(car.lateral) || 1;
   const ox = sample.nx * side, oz = sample.nz * side;
   car.wallContact = true;
+  car.wallNx = ox;
+  car.wallNz = oz;
 
   const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
   const lx = fz, lz = -fx;

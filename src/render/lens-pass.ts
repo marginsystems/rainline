@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { smoothstep } from '../../sim/math.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 
 export interface LensShader {
@@ -7,6 +8,23 @@ export interface LensShader {
   readonly fragmentShader: string;
 }
 
+export const SPEED_LINES = {
+  startSpeed: 38,
+  fullSpeed: 60,
+  brightness: 0.075,
+  sideStart: 0.28,
+  sideFull: 0.49,
+  raysPerSlope: 32,
+  rayHalfWidth: 0.035,
+  pulsesPerScreen: 4,
+  cyclesPerSecond: 2,
+} as const;
+
+export function speedLineStrength(forwardSpeed: number, tierScale: number): number {
+  return tierScale * SPEED_LINES.brightness * smoothstep(SPEED_LINES.startSpeed, SPEED_LINES.fullSpeed, forwardSpeed);
+}
+
+export const LENS_SPEED_LINES = 'uSpeedLines';
 export const LENS_BLUR = 'uBlur';
 export const LENS_ABERRATION = 'uAberration';
 export const LENS_VIGNETTE = 'uVignette';
@@ -46,14 +64,14 @@ export function guardedHighPass(fragmentShader: string): string {
 
 export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600): LensShader {
   return {
-    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_ABERRATION]: { value: 0.0015 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
+    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0.0015 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
       uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `#include <packing>
-uniform sampler2D tDiffuse; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
+uniform sampler2D tDiffuse; uniform float uSpeedLines; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
 uniform sampler2D uHeatDepth; uniform vec2 uHeatClip; uniform int uHeatCount; uniform float uHeatStrength;
 uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.plumes}], uHeatShapes[${EXHAUST_HEAT.plumes}];
 vec2 heatDisplacement(vec2 uv){
@@ -82,6 +100,19 @@ vec2 heatDisplacement(vec2 uv){
   return offset * vec2(1.0 / max(uAspect, 0.01), 1.0) * uHeatStrength;
 }
 float dropHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float speedLine(vec2 uv){
+  vec2 offset = uv - 0.5;
+  float edge = abs(offset.x);
+  float slope = offset.y / (max(edge, ${SPEED_LINES.sideStart}) * max(uAspect, 0.01));
+  float ray = slope * ${SPEED_LINES.raysPerSlope.toFixed(1)};
+  float footprint = max(fwidth(ray), 0.0001);
+  float seed = dropHash(vec2(floor(ray), sign(offset.x)));
+  float width = ${SPEED_LINES.rayHalfWidth};
+  float crossSection = 1.0 - smoothstep(0.0, max(width, footprint), abs(fract(ray) - 0.5));
+  float phase = fract(edge * ${SPEED_LINES.pulsesPerScreen.toFixed(1)} - uTime * ${SPEED_LINES.cyclesPerSecond.toFixed(1)} + seed);
+  float pulse = smoothstep(0.1, 0.28, phase) * (1.0 - smoothstep(0.28, 0.58, phase));
+  return smoothstep(${SPEED_LINES.sideStart}, ${SPEED_LINES.sideFull}, edge) * crossSection * min(1.0, width / footprint) * pulse * seed;
+}
 vec3 dropLayer(vec2 uv, float cells, float seed){
   vec2 grid = vec2(uv.x * uAspect, uv.y) * cells;
   vec2 cell = floor(grid);
@@ -123,6 +154,7 @@ void main(){
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));
   colour += ${LENS_DROPLETS.highlight.toFixed(2)} * wet * (1.0 - smoothstep(0.0, 0.35, length(drop.xy - vec2(-0.3, 0.35))));
   colour *= mix(1.0, 1.0 - smoothstep(0.3, 0.95, reach), uVignette);
+  if(uSpeedLines > 0.0) colour += vec3(uSpeedLines * speedLine(vUv));
   float luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
   colour = max(mix(vec3(luma), colour, uSaturation), 0.0);
   float grain = fract(sin(dot(gl_FragCoord.xy + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
