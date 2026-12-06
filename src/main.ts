@@ -15,7 +15,7 @@ import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, MEME_AIRHORNS, MEME_B
 import { CAPTURE, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
-import { Particles } from './fx/particles.ts';
+import { burst, Particles } from './fx/particles.ts';
 import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { createNearExhaust } from './fx/near-exhaust.ts';
 import { createPlayerExhaust, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
@@ -327,13 +327,6 @@ async function boot(): Promise<void> {
     const startMetres = captureStartMetres(window.location.search);
     if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); traffic = freshTraffic(); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
     camera.setMode('chase', car);
-  }
-
-  function burst(pool: Particles, x: number, y: number, z: number, count: number, speed: number, colour: readonly [number, number, number]): void {
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2, lift = Math.random();
-      pool.spawn({ x, y, z, vx: Math.cos(angle) * speed * Math.random(), vy: lift * speed * 0.7, vz: Math.sin(angle) * speed * Math.random(), life: 0.25 + Math.random() * 0.45, startSize: 0.22, endSize: 0.04, colour, alpha: 1 });
-    }
   }
 
   function crash(): void {

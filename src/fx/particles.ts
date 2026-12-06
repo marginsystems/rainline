@@ -33,6 +33,11 @@ export const PARTICLE = {
   bounceFriction: 0.72,
   fadeInRate: 12,
   spinRate: 0.8,
+  burstLift: 0.7,
+  burstLifeMin: 0.25,
+  burstLifeRange: 0.45,
+  burstStartSize: 0.22,
+  burstEndSize: 0.04,
 } as const;
 
 export class Particles {
@@ -179,5 +184,12 @@ void main(){
     this.centres.needsUpdate = true;
     this.colours.needsUpdate = true;
     this.shapes.needsUpdate = true;
+  }
+}
+
+export function burst(pool: Particles, x: number, y: number, z: number, count: number, speed: number, colour: readonly [number, number, number]): void {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2, lift = Math.random();
+    pool.spawn({ x, y, z, vx: Math.cos(angle) * speed * Math.random(), vy: lift * speed * PARTICLE.burstLift, vz: Math.sin(angle) * speed * Math.random(), life: PARTICLE.burstLifeMin + Math.random() * PARTICLE.burstLifeRange, startSize: PARTICLE.burstStartSize, endSize: PARTICLE.burstEndSize, colour, alpha: 1 });
   }
 }
