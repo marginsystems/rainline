@@ -16,6 +16,10 @@ The game hosted at https://rainline.openwebarcade.com plays sounds licensed from
 | CC BY 4.0 | [licenses/CC-BY-4.0.txt](licenses/CC-BY-4.0.txt) |
 | MIT (the code, and the files made for this project) | [LICENSE](LICENSE) |
 
+## Pedestrian mesh
+
+The two heads in `src/world/open-world/pedestrian-head-data.ts` use the realistic male mesh from [Blender Studio and community contributors, Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/), CC0 1.0. `blender/build_pedestrian_head.py` crops, decimates, and quantizes the geometry. Run it in background mode with the bundle's `human_base_meshes_bundle.blend` loaded. The clothing mesh, skinning, and shader are authored for Rainline.
+
 ## Fonts
 
 | File | Source | Changes | Licence |

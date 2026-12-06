@@ -9,6 +9,8 @@ const VISITORS = {
   vergeBuffer: 9,
   tideBuffer: 9,
   surfaceLift: 0.023,
+  towelGradeSample: 0.47,
+  seatedOffset: 0.36,
   walkRange: [12, 24],
   walkers: [3, 7, 15, 22, 29],
   speed: [0.73, 1.23],
@@ -38,6 +40,7 @@ export interface BalconyDoor {
 export interface BeachTowel {
   readonly x: number; readonly y: number; readonly z: number; readonly yaw: number;
   readonly tint: number; readonly seed: number;
+  readonly gradeX: number; readonly gradeZ: number;
 }
 
 interface Walker {
@@ -89,7 +92,10 @@ export function buildCoastalPeople(world: World, balconies: readonly BalconyDoor
       const x = site + i * VISITORS.pairOffset;
       const at = z + (random() - 0.5) * 1.7;
       if (!clear(x, at)) continue;
-      towels.push({ x, y: beachHeightAt(world, x, at) - VISITORS.surfaceLift, z: at, yaw: (random() - 0.5) * 1.65,
+      const reach = VISITORS.towelGradeSample;
+      const gradeX = (beachHeightAt(world, x + reach, at) - beachHeightAt(world, x - reach, at)) / (reach * 2);
+      const gradeZ = (beachHeightAt(world, x, at + reach) - beachHeightAt(world, x, at - reach)) / (reach * 2);
+      towels.push({ x, y: beachHeightAt(world, x, at) - VISITORS.surfaceLift, z: at, yaw: (random() - 0.5) * 1.65, gradeX, gradeZ,
         tint: VISITORS.colour[(index + 2 * i) % VISITORS.colour.length] ?? VISITORS.colour[0],
         seed: 100 + index * 2 + i });
     }
@@ -115,9 +121,10 @@ export function buildCoastalPeople(world: World, balconies: readonly BalconyDoor
       const towelKey = balconies.length, walkerKey = towelKey + towels.length;
       if (rain <= VISITORS.maxTowelRain) for (const [index, towel] of towels.entries()) {
         if ((towel.x - x) ** 2 + (towel.z - z) ** 2 >= beachLimit) continue;
-        pose.x = towel.x - Math.sin(towel.yaw) * 0.36;
-        pose.y = towel.y + 0.035;
-        pose.z = towel.z - Math.cos(towel.yaw) * 0.36;
+        const offset = VISITORS.seatedOffset;
+        pose.x = towel.x - Math.sin(towel.yaw) * offset;
+        pose.z = towel.z - Math.cos(towel.yaw) * offset;
+        pose.y = towel.y + (pose.x - towel.x) * towel.gradeX + (pose.z - towel.z) * towel.gradeZ + 0.035;
         pose.yaw = towel.yaw;
         pose.stride = 0;
         pose.walking = false;

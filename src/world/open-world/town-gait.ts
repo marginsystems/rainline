@@ -5,11 +5,11 @@ export const GAIT = {
   stanceShare: 0.61,
   ankleMetres: 0.066,
   stepLift: 0.12,
-  halfTravel: 0.34,
+  halfTravel: 0.269,
   hipHeight: 0.875,
-  femur: 0.455,
-  shin: 0.435,
-  bounce: 0.023,
+  femur: 0.427,
+  shin: 0.418,
+  bounce: 0.019,
   stopDamping: 12,
 } as const;
 

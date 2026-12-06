@@ -140,6 +140,7 @@ diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0)
     x, water, style, speed, phase: random() * Math.PI * 2, span: lerp(...LIFE.boatDrift, random()), tint: index % 2 === 0 ? 0xffffff : 0xeee0d0,
   }));
   const scratch = new THREE.Object3D(), wing = new THREE.Matrix4(), body = new THREE.Matrix4(), tint = new THREE.Color();
+  const up = new THREE.Vector3(0, 1, 0), towelNormal = new THREE.Vector3(), towelYaw = new THREE.Quaternion();
   const batches = [bodies, left, right, ...boats, towelsMesh, wakes];
   let callX = 0, callZ = 0, nextCall = 0, distance = Number.POSITIVE_INFINITY;
   const updateCounts = (): void => {
@@ -207,8 +208,9 @@ diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0)
       }
       if (day >= LIFE.towelDay && rain <= LIFE.towelRain) for (const towel of towels) {
         if ((towel.x - px) ** 2 + (towel.z - pz) ** 2 >= LIFE.towelReach[tier] ** 2) continue;
-        scratch.position.set(towel.x, towel.y + 0.029, towel.z);
-        scratch.rotation.set(0, towel.yaw, 0);
+        scratch.position.set(towel.x, towel.y + 0.041, towel.z);
+        towelNormal.set(-towel.gradeX, 1, -towel.gradeZ).normalize();
+        scratch.quaternion.setFromUnitVectors(up, towelNormal).multiply(towelYaw.setFromAxisAngle(up, towel.yaw));
         scratch.scale.setScalar(1);
         scratch.updateMatrix();
         towelsMesh.setMatrixAt(towelsMesh.count, scratch.matrix);
