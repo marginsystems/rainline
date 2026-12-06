@@ -77,7 +77,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
       const limit = detail >= 70 ? LIFE.pedestrianReach : LIFE.pedestrianLowReach;
       const dt = Math.max(0, Math.min(0.1, seconds - (previousDraw ?? seconds)));
       previousDraw = seconds;
-      walkers.begin(camera);
+      walkers.begin(camera, x, z);
       people.forEach((ped, index) => {
         const distance = (ped.x - x) ** 2 + (ped.z - z) ** 2;
         if (distance >= limit ** 2) return;
