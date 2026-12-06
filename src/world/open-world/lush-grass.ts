@@ -140,7 +140,7 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
     }
   }
 
-  const nearby = blocksNear(world, x, z);
+  const nearby = blocksNear(world, x, z, LUSH_GRASS.blockMargin + LUSH_GRASS.blockFeather);
   for (const index of nearby) {
     const block = world.blocks[index];
     if (!block) continue;

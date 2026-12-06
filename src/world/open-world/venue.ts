@@ -17,7 +17,6 @@ import { OCEAN, oceanSurface, oceanWash } from '../ocean.ts';
 import { seededRandom } from '../random.ts';
 import { createRoadSurface, ROAD, roadPaint } from '../road-material.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
-import { bannerTexture, radialGlowTexture } from '../textures.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
@@ -25,9 +24,11 @@ import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
+import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
+import { buildTownPlanting } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { buildTownStreets } from './town-streets.ts';
 
@@ -87,17 +88,6 @@ export const OPEN_WORLD_LOOK = {
   rampGuideLipWidth: 0.42,
   rampGuideLift: 0.03,
   rampGuideColour: [2.6, 1.45, 0.35],
-  garageSignSize: [12, 3],
-  garageSignGain: 2.2,
-  garageSignColour: [1, 0.72, 0.32],
-  garageDoorSize: [9, 4.4],
-  garageDoorColour: 0x2a2d31,
-  garageDoorMetalness: 0.6,
-  garageDoorRoughness: 0.4,
-  garagePadColour: [0.9, 0.62, 0.2],
-  garagePadStrength: 0.24,
-  garagePadMetres: 16,
-  overlayLift: 0.01,
 } as const;
 
 interface Strip {
@@ -423,7 +413,7 @@ export function backdropHills(world: World): Backdrop[] {
   return hills;
 }
 
-function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D[]; update: Forest['update'] } {
+function buildHills(world: World, townTrees: readonly TreeSpot[]): { group: THREE.Group; foliage: THREE.Object3D[]; update: Forest['update'] } {
   const look = OPEN_WORLD_LOOK;
   const random = seededRandom(world.map.seed + 3);
   const group = new THREE.Group();
@@ -470,7 +460,7 @@ function buildHills(world: World): { group: THREE.Group; foliage: THREE.Object3D
   const hills = new THREE.Mesh(mergeGeometries(pieces), hillMaterial);
   hills.receiveShadow = true;
   hills.castShadow = true;
-  const forest = forestOf(spots, 61);
+  const forest = forestOf([...spots, ...townTrees], 61);
   group.add(hills, forest.group);
   if (sandDunes.length) {
     const sandRises = new THREE.Mesh(mergeGeometries(sandDunes), new THREE.MeshStandardMaterial({
@@ -621,37 +611,6 @@ function buildRamps(world: World): { group: THREE.Group; overlays: THREE.Object3
   return { group, overlays };
 }
 
-function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
-  const look = OPEN_WORLD_LOOK;
-  const group = new THREE.Group();
-  const overlays: THREE.Object3D[] = [];
-  const padGeometry = new THREE.PlaneGeometry(look.garagePadMetres, look.garagePadMetres).rotateX(-Math.PI / 2);
-  const padMaterial = new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: new THREE.Color().setRGB(look.garagePadColour[0] * look.garagePadStrength, look.garagePadColour[1] * look.garagePadStrength, look.garagePadColour[2] * look.garagePadStrength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const signGeometry = new THREE.PlaneGeometry(...look.garageSignSize);
-  const signMaterial = new THREE.MeshBasicMaterial({ map: bannerTexture('GARAGE'), color: new THREE.Color().setRGB(look.garageSignColour[0] * look.garageSignGain, look.garageSignColour[1] * look.garageSignGain, look.garageSignColour[2] * look.garageSignGain) });
-  const doorGeometry = new THREE.PlaneGeometry(...look.garageDoorSize);
-  const doorMaterial = new THREE.MeshStandardMaterial({ color: look.garageDoorColour, metalness: look.garageDoorMetalness, roughness: look.garageDoorRoughness });
-  for (const garage of world.garages) {
-    const glow = new THREE.Mesh(padGeometry, padMaterial);
-    glow.position.set(garage.x, STREET_EDGE.apronY + look.overlayLift, garage.z);
-    glow.layers.set(UNREFLECTED_LAYER);
-    overlays.push(glow);
-    const b = garage.building;
-    const facing = garage.yaw;
-    const front = { x: Math.sin(facing), z: Math.cos(facing) };
-    const halfDepth = Math.abs(front.x) * (b.maxX - b.minX) / 2 + Math.abs(front.z) * (b.maxZ - b.minZ) / 2;
-    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const sign = new THREE.Mesh(signGeometry, signMaterial);
-    sign.position.set(cx + front.x * (halfDepth + 0.2), b.height - 1.2, cz + front.z * (halfDepth + 0.2));
-    sign.rotation.y = facing;
-    const door = new THREE.Mesh(doorGeometry, doorMaterial);
-    door.position.set(cx + front.x * (halfDepth + 0.05), look.garageDoorSize[1] / 2, cz + front.z * (halfDepth + 0.05));
-    door.rotation.y = facing;
-    group.add(glow, sign, door);
-  }
-  return { group, overlays };
-}
-
 export { lampClearsCrossings } from '../../../sim/world/town-fixtures.ts';
 
 function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
@@ -688,7 +647,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const sky = createNightSky(stage.scene, stage.renderer, initiallyActive);
   const roads = buildRoads(world, stage, crossings);
   const wear = buildPavementWear(world.pavement, roads.road.wetness);
-  const hills = buildHills(world);
+  const planting = buildTownPlanting(world, crossings);
+  const hills = buildHills(world, planting.trees);
   const grass = buildLushGrass(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
@@ -703,7 +663,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors);
   const group = new THREE.Group();
   const ground = buildGround(world, grass.cover);
-  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
+  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
   const venue: Venue = {
@@ -712,7 +672,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -724,6 +684,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
       const detailReach = view.townDetailMetres ?? 120;
       buildings.update(view.x, view.z, detailReach, atmosphere.day);
+      planting.update(view.x, view.z, detailReach);
       storefronts.update(view.x, view.z, detailReach, elapsed);
       coastLife.update(view.x, view.z, elapsed, view.treeDetailMetres, atmosphere.day, atmosphere.rain, view.viewportWidth, view.viewportHeight);
       return streets.shelter(view.x, view.z);

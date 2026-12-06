@@ -45,6 +45,8 @@ function frontageGap(a: RoadFront, b: RoadFront): number {
   return along - a.halfFront - b.halfFront;
 }
 
+const isOffice = (kind: Block['kind']): boolean => kind === 'office' || kind === 'tower';
+
 export function roadsidePairs(blocks: readonly Block[], index: RoadIndex): RoadPair[] {
   const rows = new Map<Road, RoadFront[]>();
   for (const block of blocks) {
@@ -62,7 +64,7 @@ export function roadsidePairs(blocks: readonly Block[], index: RoadIndex): RoadP
         const gap = frontageGap(a, b);
         if (a.side !== b.side && gap < FACADES.facingGap) {
           pairs.push({ road, a: a.block, b: b.block, relation: 'opposite' });
-        } else if (a.side === b.side && a.block.kind === 'house' && b.block.kind === 'house' && gap < FACADES.nextDoorGap) {
+        } else if (a.side === b.side && gap < FACADES.nextDoorGap && ((a.block.kind === 'house' && b.block.kind === 'house') || (isOffice(a.block.kind) && isOffice(b.block.kind)))) {
           pairs.push({ road, a: a.block, b: b.block, relation: 'adjacent' });
         }
       }
@@ -72,7 +74,7 @@ export function roadsidePairs(blocks: readonly Block[], index: RoadIndex): RoadP
 }
 
 export function resembles(a: Block, aLook: FacadeIdentity, b: Block, bLook: FacadeIdentity): boolean {
-  const sameUse = a.kind === b.kind || ([a.kind, b.kind].every((kind) => kind === 'office' || kind === 'tower'));
+  const sameUse = a.kind === b.kind || (isOffice(a.kind) && isOffice(b.kind));
   return sameUse && aLook.form === bLook.form && aLook.finish === bLook.finish;
 }
 

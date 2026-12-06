@@ -62,10 +62,10 @@ export interface TowerBox {
 }
 
 export const TOWER_FACADES = [
-  { module: [2.8, 3.6], opening: [0.23, 0.27, 0.79, 0], podiumBay: 4.5, podiumWidth: 0.49, podiumHeight: 0.48 },
-  { module: [3.7, 3.1], opening: [0.046, 0.35, 0.76, 0.42], podiumBay: 7.15, podiumWidth: 0.9, podiumHeight: 0.37 },
-  { module: [2, 4.14], opening: [0.21, 0.15, 0.94, 0], podiumBay: 3.75, podiumWidth: 0.47, podiumHeight: 0.71 },
-  { module: [4.45, 3.78], opening: [0.08, 0.11, 0.92, 0.92], podiumBay: 6.25, podiumWidth: 0.81, podiumHeight: 0.74 },
+  { module: [2.8, 3.6], opening: [0.23, 0.27, 0.79, 0], podiumBay: 4.5, podiumWidth: 0.49, podiumHeight: 0.48, upperFootprint: 0.91, setbackOffset: 0 },
+  { module: [3.7, 3.1], opening: [0.046, 0.35, 0.76, 0.42], podiumBay: 7.15, podiumWidth: 0.9, podiumHeight: 0.37, upperFootprint: 0.97, setbackOffset: -0.14 },
+  { module: [2, 4.14], opening: [0.21, 0.15, 0.94, 0], podiumBay: 3.75, podiumWidth: 0.47, podiumHeight: 0.71, upperFootprint: 0.85, setbackOffset: 0.28 },
+  { module: [4.45, 3.78], opening: [0.08, 0.11, 0.92, 0.92], podiumBay: 6.25, podiumWidth: 0.81, podiumHeight: 0.74, upperFootprint: 0.89, setbackOffset: -0.31 },
 ] as const;
 
 export function towerFacadeStyle(x: number, z: number): number {
@@ -121,42 +121,68 @@ void main(){
   float office = max(officeMix * 0.65, step(0.24, vOpening.w));
   float floorSeed = towerHash(vec2(cell.y * 3.1, vSeed * 13.0));
   float floorOn = step(uDarkFloors, floorSeed);
-  float share = uLit * mix(1.0, uOfficeBoost, office * step(0.62, floorSeed));
-  float utility = (1.0 - step(0.5, mod(cell.y + floor(vSeed * 7.0), 7.0))) * step(5.0, cell.y);
-  float lit = step(1.0 - share, towerHash(cell + vSeed * 31.0)) * floorOn * (1.0 - utility);
+  float share = uLit * mix(1.0, uOfficeBoost, office * step(0.48, floorSeed));
+  float wingWidth = mix(2.0, 4.0, step(1.5, vFacadeStyle));
+  float wing = floor((cell.x + floor(vSeed * 7.0)) / wingWidth);
+  float wingSeed = towerHash(vec2(wing + vSeed * 31.0, cell.y * 1.37));
+  float roomSeed = towerHash(cell + vSeed * 31.0);
+  float occupancy = mix(roomSeed, 0.85 * wingSeed + 0.15 * roomSeed, office);
+  float utilityFloor = (1.0 - step(0.5, mod(cell.y + floor(vSeed * 7.0), 7.0))) * step(5.0, cell.y);
+  float serviceBay = 1.0 - step(0.5, mod(cell.x + floor(vSeed * 12.0), mix(7.0, 5.0, step(1.5, vFacadeStyle))));
+  float utility = max(utilityFloor, serviceBay * mix(0.4, 1.0, office));
+  float lit = step(1.0 - share, occupancy) * floorOn * (1.0 - utility);
   float jamb = vOpening.x;
   float sill = vOpening.y;
   float head = vOpening.z;
   float across = smoothstep(jamb - soft.x, jamb + soft.x, f.x) * (1.0 - smoothstep(1.0 - jamb - soft.x, 1.0 - jamb + soft.x, f.x));
   float up = smoothstep(sill - soft.y, sill + soft.y, f.y) * (1.0 - smoothstep(head - soft.y, head + soft.y, f.y));
-  float pane = across * up;
-  vec3 warm = mix(${WARM_DIM}, ${WARM_BRIGHT}, towerHash(cell.yx + vSeed * 7.0));
-  vec3 tint = mix(warm, ${COOL_OFFICE}, office * 0.85);
-  float level = 0.12 + 1.1 * pow(max(towerHash(cell * 1.7 + 3.0), 0.0), 2.0);
-  float blindHeight = mix(0.35, 0.78, towerHash(cell.yx * 2.3 + vSeed));
-  float blind = mix(1.0, 0.32, step(0.36, towerHash(cell * 2.3 + vSeed)) * smoothstep(blindHeight - soft.y, blindHeight + soft.y, f.y));
+  float inset = mix(0.085, 0.037, step(2.5, vFacadeStyle));
+  float sideReveal = min(f.x, 1.0 - f.x) - jamb;
+  float sillReveal = f.y - sill;
+  float headReveal = head - f.y;
+  float glassEdge = smoothstep(inset - soft.x, inset + soft.x, sideReveal)
+    * smoothstep(inset * 0.58 - soft.y, inset * 0.58 + soft.y, min(sillReveal, headReveal));
+  float pane = across * up * (1.0 - utility);
+  float glaze = pane * glassEdge;
+  vec3 warm = mix(${WARM_DIM}, ${WARM_BRIGHT}, mix(roomSeed, wingSeed, office));
+  vec3 tint = mix(warm, ${COOL_OFFICE}, office * mix(0.40, 0.92, floorSeed));
+  float level = 0.21 + 0.92 * occupancy;
+  float blindHeight = mix(0.28, 0.93, roomSeed);
+  float blind = step(0.31, roomSeed) * smoothstep(blindHeight - soft.y, blindHeight + soft.y, f.y);
+  float blade = 0.9 + cos(f.y * 90.0) * 0.1 * (1.0 - smoothstep(0.012, 0.048, soft.y));
   float mullion = 1.0 - (1.0 - smoothstep(0.021, 0.043 + soft.x, abs(f.x - 0.5))) * vOpening.w;
-  vec3 panes = tint * lit * pane * level * blind * mullion * mix(0.73, 1.0, f.y);
-  vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.85) * share * (1.0 - uDarkFloors) * 0.3;
-  float detail = 1.0 - smoothstep(0.3, 0.8, max(soft.x, soft.y));
-  float curtainWall = step(1.5, vFacadeStyle);
-  vec3 skin = mix(vec3(1.25, 1.11, 0.91), vec3(0.76, 1.03, 1.38), curtainWall);
+  vec3 panes = tint * lit * glaze * level * mix(1.0, 0.36 * blade, blind) * mullion * mix(0.73, 1.0, f.y);
+  vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.78) * share * (1.0 - uDarkFloors) * 0.3;
+  float detail = 1.0 - smoothstep(0.22, 0.64, max(soft.x, soft.y));
+  float facade = detail * (1.0 - vRoof);
+  vec3 skin = vec3(1.26, 1.12, 0.91);
+  if (vFacadeStyle > 0.5) skin = vec3(0.99, 1.08, 1.12);
+  if (vFacadeStyle > 1.5) skin = vec3(1.12, 1.10, 1.03);
+  if (vFacadeStyle > 2.5) skin = vec3(0.82, 0.99, 1.14);
   vec3 wall = uWall * skin * (1.0 + uWallSpread * (towerHash(vec2(vSeed * 17.0, 9.0)) - 0.5)) * (1.25 - 0.5 * vRise);
   vec3 cladding = texture2D(uCladding, vCladding).rgb;
   wall *= mix(vec3(1.0), 0.48 + cladding * 1.23, mix(0.44, 0.86, vStreet)) * vFaceLight * mix(1.0, 1.8, vStreet);
   wall += uStreetGlow * exp(-max(vAboveBase, 0.0) / uStreetGlowMetres) * (1.0 - vRoof);
-  float facadeBay = towerHash(vec2(floor(cell.x / 3.0), vSeed * 67.0));
-  wall *= mix(1.0, (0.83 + 0.24 * facadeBay) * mix(0.86, 1.04, 1.0 - up), detail * (1.0 - vRoof));
-  vec3 glass = uGlass * skin * (0.5 + vRise + 0.13 * floorSeed) * pane * (1.0 - lit) * detail * (1.0 - vRoof) * mullion;
-  vec3 colour = wall + glass + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
+  float spandrel = 1.0 - smoothstep(sill - soft.y, sill + soft.y, f.y);
+  float metalPanel = max(serviceBay * 0.7, utilityFloor);
+  float wallTone = mix(1.04, 0.56, max(spandrel * mix(0.35, 0.8, step(0.5, vFacadeStyle)), metalPanel));
+  wall *= mix(1.0, wallTone, facade);
+  vec3 glass = uGlass * skin * (0.45 + vRise + 0.17 * floorSeed) * (1.0 - lit * 0.65) * mullion;
+  glass *= mix(1.0, 0.55, blind);
+  vec3 colour = mix(wall, glass, glaze * facade) + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
   float crown = (1.0 - smoothstep(uCrownMetres - 0.2, uCrownMetres + 0.2, vBelowTop)) * (1.0 - vRoof);
   colour += vCrown * uCrownGain * crown;
   if(uDaylight > 0.0) {
-    vec3 stoneTint = mix(vec3(0.24, 0.25, 0.26), vec3(0.32, 0.30, 0.27), towerHash(vec2(vSeed * 19.0, 5.0)));
+    vec3 stoneTint = mix(vec3(0.21, 0.23, 0.24), vec3(0.34, 0.31, 0.27), towerHash(vec2(vSeed * 19.0, 5.0)));
     vec3 dayWall = (stoneTint + cladding * 0.3) * skin * vFaceLight * mix(0.84, 1.06, vRise);
-    vec3 reflectedSky = mix(vec3(0.10, 0.15, 0.19), vec3(0.33, 0.46, 0.56), vRise) * skin
-      * (0.69 + 0.31 * mullion) * (0.77 + 0.23 * blind) * (1.0 - utility * 0.37);
-    colour = mix(colour, mix(dayWall, reflectedSky, pane * detail * (1.0 - vRoof)), uDaylight);
+    dayWall *= mix(1.0, wallTone, facade);
+    vec3 revealTint = dayWall * mix(0.31, 0.83, smoothstep(0.0, inset, sillReveal));
+    vec3 reflectedSky = mix(vec3(0.095, 0.14, 0.16), vec3(0.28, 0.39, 0.47), vRise);
+    reflectedSky *= skin * (0.79 + 0.21 * mullion) * (0.88 + 0.25 * roomSeed);
+    vec3 blindTint = mix(vec3(0.28, 0.29, 0.27), vec3(0.37, 0.34, 0.28), floorSeed);
+    reflectedSky = mix(reflectedSky, blindTint * blade * vFaceLight, blind * 0.74);
+    vec3 dayFacade = mix(mix(dayWall, revealTint, pane * facade), reflectedSky, glaze * facade);
+    colour = mix(colour, dayFacade, uDaylight);
   }
   gl_FragColor = vec4(colour, 1.0);
   #include <fog_fragment>

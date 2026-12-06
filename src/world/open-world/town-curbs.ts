@@ -16,10 +16,10 @@ export const STREET_EDGE = {
   grassShoulder: 0.36,
   landingMetres: 1.26,
   driveHalfWidth: 5.6,
-  driveTaper: 1.8,
+  driveTaper: 2.8,
   drivewayLanding: 0.025,
   apronY: 0.024,
-  apronShoulders: 0.19,
+  apronShoulders: 0.32,
   apronDoorWidth: 5.05,
   apronWallOverlap: 0.08,
   tileMetres: 2.4,
@@ -125,6 +125,41 @@ export function streetPavement(road: Road, side: number, y: number, junctions: r
   };
 }
 
+export function garageWall(garage: Garage): { x: number; z: number; yaw: number; span: number; depth: number } {
+  const { minX, maxX, minZ, maxZ } = garage.building;
+  const sx = Math.sin(garage.yaw), cz = Math.cos(garage.yaw);
+  const crosswise = Math.abs(sx) > Math.abs(cz);
+  const yaw = crosswise ? Math.sign(sx) * Math.PI / 2 : cz < 0 ? Math.PI : 0;
+  return {
+    x: crosswise ? (sx > 0 ? maxX : minX) : (minX + maxX) / 2,
+    z: crosswise ? (minZ + maxZ) / 2 : cz > 0 ? maxZ : minZ,
+    yaw,
+    span: crosswise ? maxZ - minZ : maxX - minX,
+    depth: crosswise ? maxX - minX : maxZ - minZ,
+  };
+}
+
+interface ApronFrame { readonly sine: number; readonly cosine: number; readonly back: number; readonly shear: number }
+const apronFrames = new WeakMap<Garage, ApronFrame>();
+
+function apronFrame(garage: Garage): ApronFrame {
+  const cached = apronFrames.get(garage);
+  if (cached) return cached;
+  const wall = garageWall(garage);
+  const normalX = Math.sin(wall.yaw), normalZ = Math.cos(wall.yaw);
+  const turn = garage.yaw - wall.yaw;
+  const cosine = Math.cos(turn);
+  const normalGap = (wall.x - garage.x) * normalX + (wall.z - garage.z) * normalZ;
+  const frame = {
+    sine: Math.sin(garage.yaw),
+    cosine: Math.cos(garage.yaw),
+    back: (normalGap - STREET_EDGE.apronWallOverlap) / cosine,
+    shear: Math.sin(turn) / cosine,
+  };
+  apronFrames.set(garage, frame);
+  return frame;
+}
+
 const APRON_FRONT = WORLD.garagePadRadius - TOWN.sidewalkWidth;
 const APRON_BACK = -WORLD.garageBack - STREET_EDGE.apronWallOverlap;
 
@@ -133,16 +168,16 @@ function apronHalfWidth(along: number): number {
 }
 
 export function garageApronDistance(garage: Garage, x: number, z: number): number {
-  const sx = Math.sin(garage.yaw), cz = Math.cos(garage.yaw);
+  const { sine, cosine, back, shear } = apronFrame(garage);
   const dx = x - garage.x, dz = z - garage.z;
-  const along = dx * sx + dz * cz;
-  const across = Math.abs(dx * cz - dz * sx);
-  return Math.hypot(Math.max(0, across - apronHalfWidth(along)), Math.max(0, along - APRON_FRONT, APRON_BACK - along));
+  const along = dx * sine + dz * cosine;
+  const across = dx * cosine - dz * sine;
+  return Math.hypot(Math.max(0, Math.abs(across) - apronHalfWidth(along)), Math.max(0, along - APRON_FRONT, back + across * shear - along));
 }
 
 export function garageApron(garage: Garage, road: Road, at: number, side: number): THREE.BufferGeometry {
   const positions: number[] = [], uvs: number[] = [], shades: number[] = [], indices: number[] = [];
-  const forward = Math.sin(garage.yaw), depth = Math.cos(garage.yaw);
+  const { sine: forward, cosine: depth, back, shear } = apronFrame(garage);
   const sidewalk = road.kind === 'street' ? TOWN.sidewalkWidth : 0;
   const mouthAlong = WORLD.garagePadRadius - sidewalk;
   for (const along of [APRON_BACK, 0, mouthAlong]) {
@@ -155,7 +190,10 @@ export function garageApron(garage: Garage, road: Road, at: number, side: number
         const mouth = roadPointAt(road, at + side * across);
         const setback = side * (road.halfWidth + sidewalk);
         positions.push(mouth.x + mouth.nx * setback, STREET_EDGE.apronY, mouth.z + mouth.nz * setback);
-      } else positions.push(garage.x + forward * along + depth * across, y, garage.z + depth * along - forward * across);
+      } else {
+        const reach = along === APRON_BACK ? back + across * shear : along;
+        positions.push(garage.x + forward * reach + depth * across, y, garage.z + depth * reach - forward * across);
+      }
       uvs.push(across / STREET_EDGE.tileMetres, along / STREET_EDGE.tileMetres);
       const shade = edge ? 0.76 : 1;
       shades.push(shade, shade, shade);

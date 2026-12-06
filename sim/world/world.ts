@@ -343,8 +343,17 @@ export function groundHeight(world: World, x: number, z: number): number {
   return sandHeight > 0 && !onAnyRoad(world.index, x, z) ? sandHeight : 0;
 }
 
-export function blocksNear(world: World, x: number, z: number): readonly number[] {
-  return world.blockCells.get(blockCellKey(Math.floor(x / WORLD.cellMetres), Math.floor(z / WORLD.cellMetres))) ?? [];
+export function blocksNear(world: World, x: number, z: number, radius = 0): readonly number[] {
+  const minCx = Math.floor((x - radius) / WORLD.cellMetres), maxCx = Math.floor((x + radius) / WORLD.cellMetres);
+  const minCz = Math.floor((z - radius) / WORLD.cellMetres), maxCz = Math.floor((z + radius) / WORLD.cellMetres);
+  if (minCx === maxCx && minCz === maxCz) return world.blockCells.get(blockCellKey(minCx, minCz)) ?? [];
+  const found = new Set<number>();
+  for (let cx = minCx; cx <= maxCx; cx++) {
+    for (let cz = minCz; cz <= maxCz; cz++) {
+      for (const i of world.blockCells.get(blockCellKey(cx, cz)) ?? []) found.add(i);
+    }
+  }
+  return [...found];
 }
 
 export interface Push {

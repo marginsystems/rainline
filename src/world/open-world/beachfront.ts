@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { duneScrubPosition } from '../../../sim/world/beach-profile.ts';
 import { beachHeightAt, sandStartAt, shoreAt, type Block, type World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import type { BoxPlacement } from '../coast/ribbon.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
-import { leafClusterTexture } from '../textures.ts';
+import { shrubGeometry, shrubMaterial } from '../shrubs.ts';
 
 const LOT = {
   driveway: [3.1, 4.05, 4.7],
@@ -160,14 +159,7 @@ function batch(name: string, placements: readonly TintedBox[], material: THREE.M
 }
 
 function shrubBatch(plants: readonly TintedBox[]): THREE.InstancedMesh {
-  const planes = [0, Math.PI / 3, 2 * Math.PI / 3].map((yaw) => new THREE.PlaneGeometry().rotateY(yaw));
-  const geometry = mergeGeometries(planes);
-  for (const plane of planes) plane.dispose();
-  const material = new THREE.MeshStandardMaterial({
-    map: leafClusterTexture(), alphaTest: LOT.shrubCutout, alphaToCoverage: true,
-    roughness: 0.86, side: THREE.DoubleSide,
-  });
-  const mesh = batch('Beachfront shrubs', plants, material, geometry);
+  const mesh = batch('Beachfront shrubs', plants, shrubMaterial(LOT.shrubCutout), shrubGeometry());
   mesh.layers.set(UNREFLECTED_LAYER);
   return mesh;
 }

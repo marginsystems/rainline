@@ -4,7 +4,7 @@ import { MALIBU } from '../../../sim/world/malibu.ts';
 import { roadIndexAt, roadSample } from '../../../sim/world/roads.ts';
 import { STREET_CROSSING, TOWN } from '../../../sim/world/town.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
-import { garageApron, garageApronDistance, STREET_EDGE, streetEdgeProfile, streetPavement } from './town-curbs.ts';
+import { garageApron, garageApronDistance, garageWall, STREET_EDGE, streetEdgeProfile, streetPavement } from './town-curbs.ts';
 
 const world = buildWorld(MALIBU);
 
@@ -50,6 +50,12 @@ test('garage paving and grass clearing share the footprint and reach the correct
     const position = geometry.getAttribute('position');
     assert.ok(geometry.getAttribute('normal').getY(5) > 0.95);
     assert.equal(garageApronDistance(garage, garage.x, garage.z), 0);
+    const face = garageWall(garage);
+    for (let i = 0; i < 4; i++) {
+      const gap = (position.getX(i) - face.x) * Math.sin(face.yaw) + (position.getZ(i) - face.z) * Math.cos(face.yaw);
+      assert.ok(Math.abs(gap + STREET_EDGE.apronWallOverlap) < 0.001, garage.id);
+    }
+    for (const i of [1, 2]) assert.ok(Math.abs(position.getY(i) - STREET_EDGE.apronY) < 1e-6, garage.id);
     for (let i = 8; i < position.count; i++) assert.ok(Math.abs(position.getY(i) - STREET_EDGE.apronY) < 1e-6);
     assert.ok(garageApronDistance(garage, garage.x + Math.cos(garage.yaw) * 12, garage.z - Math.sin(garage.yaw) * 12) > 6);
   }

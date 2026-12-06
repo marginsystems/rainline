@@ -19,11 +19,12 @@ test('opposing copies are redesigned even when their footprint and tone match', 
   assert.notEqual(left.form, right.form);
 });
 
-test('Malibu has visible-plan variety on opposite frontages and between coastal neighbors', () => {
+test('Malibu has visible-plan variety on opposite frontages and between coastal and office neighbors', () => {
   const world = buildWorld(MALIBU);
   const pairs = roadsidePairs(world.blocks, world.index);
   assert.ok(pairs.some((pair) => pair.relation === 'opposite'));
   assert.ok(pairs.some((pair) => pair.road === world.loop && pair.relation === 'adjacent'));
+  assert.ok(pairs.some(({ relation, a, b }) => relation === 'adjacent' && [a, b].every(({ kind }) => kind === 'office' || kind === 'tower')));
   for (const { road, a, b } of pairs) {
     const left = world.facades.get(a), right = world.facades.get(b);
     assert.ok(left && right);

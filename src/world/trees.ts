@@ -207,6 +207,7 @@ export interface TreeSpot {
   readonly y: number;
   readonly z: number;
   readonly size: number;
+  readonly kind?: 'broadleaf' | 'broadleaf-compact';
 }
 
 interface TreePlacement {
@@ -266,7 +267,10 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
   };
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), lean = new THREE.Euler(), tint = new THREE.Color();
   const batches = kinds.map((kind, kindIndex): TreeBatch => {
-    const mine = spots.filter((_spot, i) => i % kinds.length === kindIndex);
+    const mine = spots.filter((spot, i) => {
+      if (spot.kind) return kindIndex === PINES.length + Number(spot.kind === 'broadleaf-compact');
+      return i % kinds.length === kindIndex;
+    });
     const trunks = new THREE.InstancedMesh(kind.trunk, bark, mine.length);
     const near = new THREE.InstancedMesh(kind.foliage, materials[kind.foliageKind], mine.length);
     const far = new THREE.InstancedMesh(kind.distantFoliage, materials[kind.foliageKind], mine.length);
