@@ -14,6 +14,12 @@ Open source under the MIT licence. Every asset in this repository is CC0, CC BY 
 
 Pick the track in the lobby, or open `/?track=coast`, `/?track=city` or `/?track=beaver`.
 
+### Coast lighting trial
+
+Open `/?track=coast&capture=cruise&at=2000&view=hood&bake=1` to drive toward the east tunnel. The trial covers roughly 300 metres. Set `bake=0` for the same arch, terrain and firs under the live lighting, or `bake=fixed` for baked sunlight visibility. Add `sun=sweep` to `bake=1` to rotate the directional light. Cars, traffic shadows, headlights and wet reflections remain live in all three modes.
+
+The companion Blender scene stores a second UV set and the original triangle indices for each receiver. To rebake after a lighting adjustment, run `blender -b "Coast tunnel lighting.blend" --python blender/bake_coast.py -- public/lighting` from the project root. Geometry topology and the exported triangle order must match the game meshes.
+
 ![Beaver Run](docs/beaver.png)
 
 ![The lobby](docs/lobby.png)

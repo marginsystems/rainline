@@ -1,3 +1,4 @@
+import { coastLightingMode } from './coast/lighting-mode.ts';
 import type * as THREE from 'three';
 import type { Terrain } from '../../sim/body.ts';
 import { COAST_HIGHWAY, DUSK_CIRCUIT, type Track, type TrackLayout } from '../../sim/track.ts';
@@ -57,8 +58,10 @@ export interface Venue {
 const isVenueId = (value: string | null): value is VenueId => VENUES.some((venue) => venue.id === value);
 
 export function chooseVenue(search: string, stored: string | null, fallback: VenueId = DEFAULT_VENUE): VenueId {
-  const asked = new URLSearchParams(search).get(VENUE_QUERY);
+  const params = new URLSearchParams(search);
+  const asked = params.get(VENUE_QUERY);
   if (isVenueId(asked)) return asked;
+  if (coastLightingMode(params)) return 'coast';
   return isVenueId(stored) ? stored : fallback;
 }
 

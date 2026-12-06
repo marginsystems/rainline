@@ -133,6 +133,10 @@ export class ChaseCamera {
     this.lookingBack = held;
   }
 
+  setView(view: ChaseView): void {
+    this.view = view;
+  }
+
   cycleView(): ChaseView {
     const next = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase';
     this.view = next;

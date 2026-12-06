@@ -123,6 +123,8 @@ export function buildCoastLand(track: Track, coast: Span): CoastLand {
     ribbon(track, coast, 8, profile(wall, 1, COAST.hill, LAND.groundTileMetres), 1 / LAND.groundTileMetres),
     hillsideMaterial(),
   );
+  hill.name = 'Hillside';
+  verge.name = 'Verge';
   hill.receiveShadow = true;
 
   const shore = new THREE.Mesh(

@@ -15,6 +15,12 @@ test('a saved track is used, and the address bar wins over it', () => {
   assert.equal(chooseVenue('?track=moon', 'city'), 'city');
 });
 
+test('lighting trials select the coast while preserving an explicit track', () => {
+  for (const value of ['0', '1', 'fixed']) assert.equal(chooseVenue(`?bake=${value}`, 'city'), 'coast');
+  assert.equal(chooseVenue('?bake=unknown', 'city'), 'city');
+  assert.equal(chooseVenue('?track=city&bake=1', null), 'city');
+});
+
 test('a build can open on another track when nothing is saved', () => {
   assert.equal(chooseVenue('', null, 'coast'), 'coast');
   assert.equal(chooseVenue('', 'city', 'coast'), 'city');

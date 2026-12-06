@@ -5,7 +5,7 @@ export const SURFACES = {
   directory: 'textures',
 } as const;
 
-export type SurfaceName = 'asphalt' | 'beach_sand' | 'concrete' | 'gravel' | 'grass' | 'bark' | 'tiles' | 'rock' | 'guardrail' | 'facade';
+export type SurfaceName = 'asphalt' | 'beach_sand' | 'concrete' | 'gravel' | 'grass' | 'bark' | 'tiles' | 'rock' | 'guardrail' | 'facade' | 'cut-rock' | 'cut-ledge';
 
 export interface SurfaceMaps {
   readonly map: THREE.Texture;

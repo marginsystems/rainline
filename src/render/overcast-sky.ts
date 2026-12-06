@@ -8,6 +8,7 @@ export const OVERCAST = {
   zenith: [0.22, 0.25, 0.29],
   cloudContrast: 0.22,
   sunGlow: 0.1,
+  trialSunRadiansPerSecond: 0.65,
   sunColour: 0xdfe6ee,
   sunIntensity: 0.85,
   skyFillColour: 0xb9c6d4,
@@ -52,7 +53,7 @@ void main(){
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
-export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true): Sky {
+export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true, sweepSun = false): Sky {
   const uniforms = {
     uSun: { value: new THREE.Vector3(...OVERCAST.sunDirection).normalize() },
     uTime: { value: 0 },
@@ -104,6 +105,12 @@ export function createOvercastSky(scene: THREE.Scene, renderer: THREE.WebGLRende
     exposure: OVERCAST.exposure as number,
     follow: sun.follow,
     update(camera: THREE.Camera, seconds: number): void {
+      if (sweepSun) {
+        const angle = seconds * OVERCAST.trialSunRadiansPerSecond;
+        const [x, y, z] = OVERCAST.sunDirection;
+        sun.direction.set(x * Math.cos(angle) - z * Math.sin(angle), y, x * Math.sin(angle) + z * Math.cos(angle)).normalize();
+        uniforms.uSun.value.copy(sun.direction);
+      }
       dome.position.setFromMatrixPosition(camera.matrixWorld);
       uniforms.uTime.value = seconds;
     },

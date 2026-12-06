@@ -23,6 +23,7 @@ export const TUNNEL = {
   lightAt: 6.2,
   lightWidth: 0.42,
   lightColour: [2.3, 2.35, 2.4],
+  liningLength: 72,
   portalLeft: 130,
   portalRight: 85,
   portalBase: 13,
@@ -42,6 +43,7 @@ export const TUNNEL = {
 
 export interface Tunnels {
   readonly group: THREE.Group;
+  readonly originalMouth: THREE.Group;
   readonly lights: THREE.Object3D[];
   follow(x: number, z: number, yaw: number, shelter: number): void;
 }
@@ -72,25 +74,32 @@ function portal(track: Track, index: number, wall: number): THREE.BufferGeometry
   return geometry;
 }
 
-export function buildTunnels(track: Track, tunnels: readonly Span[]): Tunnels {
+export function buildTunnels(track: Track, tunnels: readonly Span[], trial = false): Tunnels {
   const group = new THREE.Group();
   const kerb = track.wallOffset - 0.05, wall = kerb + TUNNEL.wallBeyondKerb;
   const tiles: THREE.BufferGeometry[] = [], skirts: THREE.BufferGeometry[] = [], ceilings: THREE.BufferGeometry[] = [], kerbs: THREE.BufferGeometry[] = [], stripes: THREE.BufferGeometry[] = [], lamps: THREE.BufferGeometry[] = [], portals: THREE.BufferGeometry[] = [];
+  const originalMouth = new THREE.Group();
+  const frontRoof: THREE.BufferGeometry[] = [], frontLamps: THREE.BufferGeometry[] = [], frontRock: THREE.BufferGeometry[] = [];
   for (const span of tunnels) {
+    const entry = sampleAt(track, span.from);
+    const replace = trial && entry.x > 0 && entry.z < COAST.bridgeBeyondZ;
+    const split = span.from + Math.round(TUNNEL.liningLength / track.spacing);
+    const spans = replace ? [{ span: { ...span, to: split }, roof: frontRoof, bulbs: frontLamps }, { span: { ...span, from: split }, roof: ceilings, bulbs: lamps }] : [{ span, roof: ceilings, bulbs: lamps }];
     for (const side of [-1, 1]) {
       const face = side * wall;
       kerbs.push(ribbon(track, span, 3, flat(side * kerb, 0, side * kerb, TUNNEL.kerbHeight, 2), 1 / 2), ribbon(track, span, 3, flat(side * kerb, TUNNEL.kerbHeight, face, TUNNEL.kerbHeight, 2), 1 / 2));
       skirts.push(ribbon(track, span, 3, flat(face, 0, face, TUNNEL.skirtHeight, 2), 1 / 2));
       tiles.push(ribbon(track, span, 3, flat(face, TUNNEL.skirtHeight, face, TUNNEL.tileTop, TUNNEL.tileMetres), 1 / TUNNEL.tileMetres));
-      ceilings.push(ribbon(track, span, 3, flat(face, TUNNEL.tileTop, face, TUNNEL.ceiling, 2), 1 / 2));
+      for (const piece of spans) piece.roof.push(ribbon(track, piece.span, 3, flat(face, TUNNEL.tileTop, face, TUNNEL.ceiling, 2), 1 / 2));
       stripes.push(ribbon(track, span, 3, flat(side * (wall - TUNNEL.stripeInset), TUNNEL.stripeLow, side * (wall - TUNNEL.stripeInset), TUNNEL.stripeHigh, 1), 1));
       const lightFace = side * (wall - 0.03);
-      lamps.push(ribbon(track, span, 3, flat(lightFace, TUNNEL.lightAt, lightFace, TUNNEL.lightAt + TUNNEL.lightWidth, 1), 1));
+      for (const piece of spans) piece.bulbs.push(ribbon(track, piece.span, 3, flat(lightFace, TUNNEL.lightAt, lightFace, TUNNEL.lightAt + TUNNEL.lightWidth, 1), 1));
     }
-    ceilings.push(ribbon(track, span, 3, flat(-wall, TUNNEL.ceiling, wall, TUNNEL.ceiling, 2), 1 / 2));
-    portals.push(portal(track, span.from, wall), portal(track, span.to, wall));
+    for (const piece of spans) piece.roof.push(ribbon(track, piece.span, 3, flat(-wall, TUNNEL.ceiling, wall, TUNNEL.ceiling, 2), 1 / 2));
+    (replace ? frontRock : portals).push(portal(track, span.from, wall));
+    portals.push(portal(track, span.to, wall));
   }
-  const shell = (geometries: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh => {
+  const shell = (geometries: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh<THREE.BufferGeometry, THREE.Material> => {
     const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
@@ -110,7 +119,17 @@ export function buildTunnels(track: Track, tunnels: readonly Span[]): Tunnels {
     normalMap: tiledTexture(surfaceUrl('rock', 'nor_gl'), false, rockRepeat, rockRepeat),
     color: TUNNEL.portalTint, roughness: 1, side: THREE.DoubleSide,
   }));
+  tiled.name = 'Tile';
+  skirt.name = 'Skirt';
+  roof.name = 'Roof';
+  walkway.name = 'Walk';
+  stripe.name = 'Stripe';
+  headland.name = 'Headland';
   group.add(tiled, skirt, roof, walkway, stripe, strip, headland);
+  if (frontRoof.length) {
+    originalMouth.add(shell(frontRoof, roof.material), new THREE.Mesh(mergeGeometries(frontLamps), strip.material), new THREE.Mesh(mergeGeometries(frontRock), headland.material));
+    group.add(originalMouth);
+  }
 
   const ahead = new THREE.PointLight(TUNNEL.carLightColour, 0, TUNNEL.carLightReach, 1.6);
   const behind = new THREE.PointLight(TUNNEL.carLightColour, 0, TUNNEL.carLightReach, 1.6);
@@ -119,6 +138,7 @@ export function buildTunnels(track: Track, tunnels: readonly Span[]): Tunnels {
 
   return {
     group,
+    originalMouth,
     lights: [strip],
     follow(x, z, yaw, shelter) {
       const sin = Math.sin(yaw), cos = Math.cos(yaw);

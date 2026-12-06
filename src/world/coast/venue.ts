@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { createOvercastSky } from '../../render/overcast-sky.ts';
+import { createOvercastSky, OVERCAST } from '../../render/overcast-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
+import { coastLightingMode } from './lighting-mode.ts';
 import { BRIDGE, buildBridge } from './bridge.ts';
 import { coastTerrain } from './ground.ts';
 import { buildCoastLand, LAND } from './land.ts';
@@ -28,11 +29,14 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
   const coast = spans.find((span) => span.section === 'coast');
   const bridge = spans.find((span) => span.section === 'bridge');
   if (!coast || !bridge) throw new Error('the coast highway needs a coast and a bridge');
-  const sky = createOvercastSky(stage.scene, stage.renderer, initiallyActive);
+  const params = new URLSearchParams(window.location.search);
+  const mode = coastLightingMode(params);
+  const sweep = mode === 'sky' && params.get('sun') === 'sweep';
+  const sky = createOvercastSky(stage.scene, stage.renderer, initiallyActive, sweep);
   const highway = buildHighwayRoad(track, stage.reflection);
   const land = buildCoastLand(track, coast);
   const rocks = buildCoastRocks(track, coast);
-  const tunnels = buildTunnels(track, spans.filter((span) => span.section === 'tunnel'));
+  const tunnels = buildTunnels(track, spans.filter((span) => span.section === 'tunnel'), mode !== null);
   const span = buildBridge(track, bridge);
 
   const lampSpots: LampSpot[] = [];
@@ -51,6 +55,19 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
   const group = new THREE.Group();
   group.add(highway.group, buildGuardrails(track, [coast]), land.group, rocks.group, buildShoulderMarkers(track, coast), tunnels.group, span.group, lamps.group, wires.mesh, steel.mesh);
 
+  const bakeSky = { value: 1 };
+  if (mode) {
+    void import('./tunnel-cut.ts').then(({ loadTunnelCut }) => loadTunnelCut()).then(async (cut) => {
+      group.add(cut);
+      tunnels.originalMouth.visible = false;
+      for (const part of cut.children) if (part.layers.isEnabled(UNREFLECTED_LAYER)) stage.hideFromAo(part);
+      if (mode !== 'live') {
+        const { applyCoastBake } = await import('./baked-lighting.ts');
+        await applyCoastBake(group, mode, bakeSky);
+      }
+    }).catch((error: unknown) => console.error('Could not load coast lighting trial.', error));
+  }
+
   return {
     info,
     track,
@@ -65,6 +82,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
     update(view) {
       const shelter = shelterAt(track, spans, view.trackIndex);
       sky.setShelter(shelter);
+      bakeSky.value = 1 - (1 - OVERCAST.shelteredLight) * shelter;
       const sample = sampleAt(track, view.trackIndex);
       tunnels.follow(sample.x, sample.z, view.yaw, shelter);
       land.forest.update(view.x, view.z, view.treeDetailMetres);

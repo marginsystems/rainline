@@ -326,6 +326,7 @@ async function boot(): Promise<void> {
     hud.setMode('racing');
     const startMetres = captureStartMetres(window.location.search);
     if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); traffic = freshTraffic(); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
+    if (new URLSearchParams(window.location.search).get('view') === 'hood') camera.setView('hood');
     camera.setMode('chase', car);
   }
 

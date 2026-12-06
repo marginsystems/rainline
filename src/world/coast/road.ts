@@ -72,6 +72,7 @@ export function buildHighwayRoad(track: Track, reflection: PlanarReflection): Hi
   const paved = track.wallOffset + HIGHWAY.pavedBeyondWall;
   const road = createRoadSurface(reflection, HIGHWAY.laneLineAt, track.halfWidth, HIGHWAY.mirrorGain);
   const surface = new THREE.Mesh(ribbon(track, lap, 2, [{ lateral: -paved, y: 0, u: -paved / ROAD.tileMetres }, { lateral: paved, y: 0, u: paved / ROAD.tileMetres }], 1 / ROAD.tileMetres), road.material);
+  surface.name = 'Asphalt';
   surface.receiveShadow = true;
   surface.layers.set(UNREFLECTED_LAYER);
   group.add(surface);
@@ -85,6 +86,8 @@ export function buildHighwayRoad(track: Track, reflection: PlanarReflection): Hi
   }
   const white = new THREE.Mesh(mergeGeometries([line(track, lap, edge), line(track, lap, -edge), ...dashes]), roadPaint(HIGHWAY.white, HIGHWAY.paintRoughness));
   const yellow = new THREE.Mesh(mergeGeometries([line(track, lap, HIGHWAY.centreGap), line(track, lap, -HIGHWAY.centreGap)]), roadPaint(HIGHWAY.yellow, HIGHWAY.paintRoughness));
+  white.name = 'WhitePaint';
+  yellow.name = 'YellowPaint';
   for (const marking of [white, yellow]) {
     marking.receiveShadow = true;
     group.add(marking);
@@ -118,6 +121,7 @@ export function buildGuardrails(track: Track, spans: readonly Span[]): THREE.Gro
     }
   }
   const rail = new THREE.Mesh(mergeGeometries(rails), metal);
+  rail.name = 'Guardrail';
   rail.castShadow = true;
   rail.receiveShadow = true;
   const uprights = boxes(posts, metal);
