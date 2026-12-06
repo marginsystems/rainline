@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { locate, sampleAt, type Track } from '../../sim/track.ts';
+import { createLodFade, type LodSide } from '../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { between, seededRandom, type Random } from './random.ts';
 import { surfaceUrl, tiledTexture } from './surfaces.ts';
@@ -32,6 +33,7 @@ export const TREES = {
   foliageTint: 0xdfe8d6,
   tierSpacingVariation: 0.3,
   detailRefreshMetres: 6,
+  detailFadeMetres: 20,
   foliageAnisotropy: 8,
 } as const;
 
@@ -236,6 +238,18 @@ export function circuitTreeSpots(track: Track): TreeSpot[] {
   return spots;
 }
 
+export function foliageEnd(detailMetres: number): number {
+  return detailMetres > 0 ? detailMetres + TREES.detailFadeMetres / 2 : 0;
+}
+
+export function foliageSides(distance: number, detailMetres: number): { readonly near: boolean; readonly far: boolean } {
+  const end = foliageEnd(detailMetres);
+  return {
+    near: end > 0 && distance < end + TREES.detailRefreshMetres,
+    far: distance >= Math.max(0, end - TREES.detailFadeMetres - TREES.detailRefreshMetres),
+  };
+}
+
 export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
   const random = seededRandom(seed);
   const group = new THREE.Group();
@@ -250,20 +264,30 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
   const leaves = (map: THREE.Texture): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({
     map, color: TREES.foliageTint, vertexColors: true, roughness: TREES.foliageRoughness, side: THREE.DoubleSide, alphaTest: TREES.foliageAlphaTest, alphaToCoverage: true,
   });
+  const fade = createLodFade(TREES.detailFadeMetres, 0);
+  type FoliagePair = Record<LodSide, THREE.MeshStandardMaterial>;
+  const pair = (map: THREE.Texture): FoliagePair => {
+    const near = leaves(map), far = leaves(map);
+    fade.apply(near, 'near');
+    fade.apply(far, 'far');
+    return { near, far };
+  };
   const fallback = pineFrondTexture();
   const loader = new THREE.TextureLoader();
-  const fir = (path: string): THREE.MeshStandardMaterial => {
-    const material = leaves(fallback);
+  const fir = (path: string): FoliagePair => {
+    const materials = pair(fallback);
     loader.load(path, (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = TREES.foliageAnisotropy;
-      material.map = texture;
-      material.needsUpdate = true;
+      for (const material of [materials.near, materials.far]) {
+        material.map = texture;
+        material.needsUpdate = true;
+      }
     }, undefined, () => {});
-    return material;
+    return materials;
   };
-  const materials: Record<FoliageKind, THREE.MeshStandardMaterial> = {
-    firBough: fir('textures/fir-bough.webp'), firTip: fir('textures/fir-tip.webp'), leaf: leaves(leafClusterTexture()),
+  const materials: Record<FoliageKind, FoliagePair> = {
+    firBough: fir('textures/fir-bough.webp'), firTip: fir('textures/fir-tip.webp'), leaf: pair(leafClusterTexture()),
   };
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), lean = new THREE.Euler(), tint = new THREE.Color();
   const batches = kinds.map((kind, kindIndex): TreeBatch => {
@@ -272,8 +296,8 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
       return i % kinds.length === kindIndex;
     });
     const trunks = new THREE.InstancedMesh(kind.trunk, bark, mine.length);
-    const near = new THREE.InstancedMesh(kind.foliage, materials[kind.foliageKind], mine.length);
-    const far = new THREE.InstancedMesh(kind.distantFoliage, materials[kind.foliageKind], mine.length);
+    const near = new THREE.InstancedMesh(kind.foliage, materials[kind.foliageKind].near, mine.length);
+    const far = new THREE.InstancedMesh(kind.distantFoliage, materials[kind.foliageKind].far, mine.length);
     const placements = mine.map((spot, i): TreePlacement => {
       rotation.setFromEuler(lean.set(between(random, -TREES.maxLean, TREES.maxLean), random() * Math.PI * 2, between(random, -TREES.maxLean, TREES.maxLean)));
       matrix.compose(position.set(spot.x, spot.y, spot.z), rotation, scale.set(spot.size * between(random, 0.85, 1.2), spot.size * between(random, 0.85, 1.3), spot.size * between(random, 0.85, 1.2)));
@@ -308,21 +332,25 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   };
   function update(x: number, z: number, detailMetres: number): void {
+    fade.follow(x, z);
+    fade.setEnds(foliageEnd(detailMetres));
     const moved = (x - previousX) ** 2 + (z - previousZ) ** 2;
     if (detailMetres === previousDetail && moved < TREES.detailRefreshMetres ** 2) return;
     previousX = x;
     previousZ = z;
     previousDetail = detailMetres;
-    const rangeSquared = detailMetres ** 2;
+    const place = (mesh: THREE.InstancedMesh, tree: TreePlacement): void => {
+      mesh.setMatrixAt(mesh.count, tree.matrix);
+      mesh.setColorAt(mesh.count, tree.colour);
+      mesh.count++;
+    };
     for (const { placements, near, far } of batches) {
       near.count = 0;
       far.count = 0;
       for (const tree of placements) {
-        const distanceSquared = (tree.spot.x - x) ** 2 + (tree.spot.z - z) ** 2;
-        const mesh = distanceSquared < rangeSquared ? near : far;
-        mesh.setMatrixAt(mesh.count, tree.matrix);
-        mesh.setColorAt(mesh.count, tree.colour);
-        mesh.count++;
+        const sides = foliageSides(Math.hypot(tree.spot.x - x, tree.spot.z - z), detailMetres);
+        if (sides.near) place(near, tree);
+        if (sides.far) place(far, tree);
       }
       syncMesh(near);
       syncMesh(far);
