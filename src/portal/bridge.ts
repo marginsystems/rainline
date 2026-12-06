@@ -9,7 +9,7 @@ export type InterstitialState = 'loading' | 'opened' | 'closed' | 'failed';
 const INTERSTITIAL_STATES: readonly InterstitialState[] = ['loading', 'opened', 'closed', 'failed'];
 
 export interface Bridge {
-  sendMessage(message: string): void;
+  sendMessage(message: string): Promise<void>;
   showInterstitial(): void;
   onPause(listener: (paused: boolean) => void): void;
   onInterstitial(listener: (state: InterstitialState) => void): void;
@@ -50,7 +50,9 @@ export function readBridge(root: unknown): Bridge | null {
   const names = part(root, 'EVENT_NAME');
   if (!callable(platform, 'sendMessage') || !callable(advertisement, 'showInterstitial')) return null;
   return {
-    sendMessage: (message) => void invoke(platform, 'sendMessage', [message]),
+    async sendMessage(message) {
+      await invoke(platform, 'sendMessage', [message]);
+    },
     showInterstitial: () => void invoke(advertisement, 'showInterstitial', []),
     onPause(listener) {
       listen(platform, eventName(names, BRIDGE.events.pause), (paused) => {

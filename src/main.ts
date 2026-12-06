@@ -19,7 +19,7 @@ import { Particles } from './fx/particles.ts';
 import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { createNearExhaust } from './fx/near-exhaust.ts';
 import { createPlayerExhaust, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
-import { finishBoot } from './hud/boot-flow.ts';
+import { finishBoot, openMenu, sceneRevealer } from './hud/boot-flow.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
 import { trafficCountFor, trafficDensityLabel, type TrafficDensity } from './hud/traffic-control.ts';
@@ -97,7 +97,8 @@ function element<T extends HTMLElement>(selector: string, type: new () => T): T 
 async function boot(): Promise<void> {
   installSpringVariables(document.documentElement.style);
   let portal: PortalSdk = NO_PORTAL;
-  const portalStarted = startPortal().then((started) => {
+  const portalStarted = startPortal();
+  void portalStarted.then((started) => {
     portal = started;
   });
   const initialInfo = venueInfo(chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY), startVenueOf(import.meta.env.MODE)));
@@ -126,6 +127,9 @@ async function boot(): Promise<void> {
   let drift = createDriftScore();
   let activeVenue: ActiveVenue | null = null;
   let booted = false;
+
+  const revealScene = sceneRevealer(document.body, (show) => void requestAnimationFrame(show));
+  await openMenu(hud, portalStarted, (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)));
 
   const session = createVenueSession({
     stage, hud, hudRoot, controls, smoke, sparks, debris,
@@ -321,7 +325,6 @@ async function boot(): Promise<void> {
   resetVenueState();
   finishBoot(window, hud, audio, enterLobby, capture !== null);
   session.prewarm();
-  void portalStarted.then(() => portal.ready());
   if (capture) {
     mode = 'racing';
     hud.setMode('racing');
@@ -783,6 +786,7 @@ async function boot(): Promise<void> {
       hud.perf(governor.fps, `${governor.auto ? 'Auto ' : ''}${tierAt(governor.level).name}`, drawn.width, drawn.height);
     }
     stage.render(dt);
+    revealScene();
     requestAnimationFrame(frame);
   }
 

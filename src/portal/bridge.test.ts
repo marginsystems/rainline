@@ -33,7 +33,7 @@ test('the Bridge starts, sends messages and shows interstitials', async () => {
   const bridge = await startBridge(fake.root);
   assert.ok(fake.started());
   assert.ok(bridge);
-  bridge.sendMessage(BRIDGE.ready);
+  await bridge.sendMessage(BRIDGE.ready);
   bridge.showInterstitial();
   assert.deepEqual(fake.sent, ['game_ready']);
   assert.equal(fake.ads(), 1);

@@ -1,6 +1,42 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { finishBoot, isEmbeddedFrame, type BootWindow } from './boot-flow.ts';
+import { BOOT, finishBoot, isEmbeddedFrame, openMenu, sceneRevealer, type BootWindow, type ReadyPortal } from './boot-flow.ts';
+
+test('the scene is shown one frame after the first render, and only once', () => {
+  const host = { dataset: {} };
+  const scheduled: (() => void)[] = [];
+  const rendered = sceneRevealer(host, (show) => { scheduled.push(show); });
+  assert.equal(Reflect.get(host.dataset, 'scene'), undefined);
+  rendered();
+  rendered();
+  assert.equal(scheduled.length, 1);
+  assert.equal(Reflect.get(host.dataset, 'scene'), undefined);
+  for (const show of scheduled) show();
+  assert.equal(Reflect.get(host.dataset, 'scene'), 'shown');
+});
+
+test('openMenu shows the menu at once and holds the world until the portal has delivered ready', async () => {
+  const calls: string[] = [];
+  let startPortal: (portal: ReadyPortal) => void = () => undefined;
+  let deliver: () => void = () => undefined;
+  const portal = new Promise<ReadyPortal>((resolve) => { startPortal = resolve; });
+  let held = false;
+  const opened = openMenu({ showMenu: () => { calls.push('menu'); } }, portal, () => new Promise(() => undefined)).then(() => { held = true; });
+  assert.deepEqual(calls, ['menu']);
+  startPortal({ ready: () => { calls.push('ready'); return new Promise<void>((resolve) => { deliver = resolve; }); } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, ['menu', 'ready']);
+  assert.equal(held, false);
+  deliver();
+  await opened;
+  assert.equal(held, true);
+});
+
+test('openMenu stops holding the world after the hold time even if ready is never delivered', async () => {
+  const waited: number[] = [];
+  await openMenu({ showMenu: () => undefined }, new Promise<ReadyPortal>(() => undefined), (ms) => { waited.push(ms); return Promise.resolve(); });
+  assert.deepEqual(waited, [BOOT.readyHoldMs]);
+});
 
 test('finishBoot keeps standalone windows on boot screen and skips straight to lobby with first-input unlock when framed', () => {
   const listeners = new Map<string, () => void>();

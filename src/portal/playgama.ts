@@ -18,7 +18,7 @@ function quietly(work: () => void): void {
 export function playgamaSdk(bridge: Bridge, hidden: () => boolean): PortalSdk {
   let platformPaused = false;
   let adOpen = false;
-  let readySent = false;
+  let readySent: Promise<void> | null = null;
   bridge.onPause((paused) => {
     platformPaused = paused;
   });
@@ -28,9 +28,8 @@ export function playgamaSdk(bridge: Bridge, hidden: () => boolean): PortalSdk {
   return {
     paused: () => platformPaused || adOpen,
     ready() {
-      if (readySent) return;
-      readySent = true;
-      quietly(() => bridge.sendMessage(BRIDGE.ready));
+      readySent ??= Promise.resolve().then(() => bridge.sendMessage(BRIDGE.ready)).catch((): void => undefined);
+      return readySent;
     },
     raceEnded() {
       if (hidden() || adOpen || platformPaused) return;

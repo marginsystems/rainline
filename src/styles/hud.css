@@ -48,6 +48,11 @@ html, body {
   width: 100vw;
   height: 100vh;
   display: block;
+  transition: opacity var(--spring-smooth-ms) var(--spring-smooth);
+}
+
+body:not([data-scene='shown']) #game {
+  opacity: 0;
 }
 
 .hud {
@@ -123,8 +128,14 @@ html, body {
   pointer-events: none;
 }
 
-.hud[data-loading='on'] .perf, .hud[data-loading='on'] .audio {
+.hud[data-loading='on'] .perf, .hud[data-loading='on'] .audio,
+.hud[data-loading='world'] .perf, .hud[data-loading='world'] .audio {
   opacity: 0;
+  pointer-events: none;
+}
+
+.hud[data-loading='world'] .tracks, .hud[data-loading='world'] .paints {
+  opacity: 0.45;
   pointer-events: none;
 }
 
@@ -246,6 +257,7 @@ html, body {
   border-radius: 4px;
   background: rgba(11, 16, 24, 0.7);
   pointer-events: auto;
+  transition: opacity var(--spring-smooth-ms) var(--spring-smooth);
 }
 
 .mute {
@@ -397,6 +409,7 @@ html, body {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--dim);
+  transition: opacity var(--spring-smooth-ms) var(--spring-smooth);
 }
 
 .drift {
@@ -448,6 +461,7 @@ html, body {
   display: flex;
   gap: 8px;
   margin: 0 0 6px 4px;
+  transition: opacity var(--spring-smooth-ms) var(--spring-smooth);
 }
 
 .paints {
@@ -455,6 +469,7 @@ html, body {
   align-items: center;
   gap: 8px;
   margin: 0 0 4px 6px;
+  transition: opacity var(--spring-smooth-ms) var(--spring-smooth);
 }
 
 .paints[hidden] { display: none; }

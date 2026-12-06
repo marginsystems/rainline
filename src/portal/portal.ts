@@ -1,11 +1,11 @@
 export interface PortalSdk {
-  ready(): void;
+  ready(): Promise<void>;
   raceEnded(): void;
   paused(): boolean;
 }
 
 export const NO_PORTAL: PortalSdk = {
-  ready: () => undefined,
+  ready: () => Promise.resolve(),
   raceEnded: () => undefined,
   paused: () => false,
 };

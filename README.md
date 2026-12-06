@@ -130,10 +130,12 @@ npm run build:playgama
 The portal build plus Playgama's Bridge SDK, in `dist-playgama/` and `rainline-playgama.zip`. Only this mode (`PORTAL_BUILDS` in `src/portal/builds.ts`) adds these:
 
 - The Bridge script from `bridge.playgama.com` is the first script in `<head>`, and `playgama-bridge-config.json` sits beside `index.html`. It is the only outside address `tools/portal-check.ts` lets through in this build.
-- `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` once the lobby can be used and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
+- `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` as soon as the lobby menu is on screen, before the world has finished loading, and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
 - The world and the sound stop while an ad is open or the Bridge reports a pause.
 - P opens the lobby as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
-- A first visit opens on the Coast Highway instead of the Malibu open world (`startVenue` in `PORTAL_BUILDS`). Malibu takes about a minute to load without a GPU, longer than Playgama's automatic archive check waits for `game_ready`. A `?track=` address or a track the player picked before still wins.
+- A first visit opens on the Coast Highway instead of the Malibu open world (`startVenue` in `PORTAL_BUILDS`). A `?track=` address or a track the player picked before still wins.
+
+In every build the lobby appears while the world loads: the title, track picker and paints show at once, the picker and paints stay dimmed and inert, and the start button reads Loading until the venue is mounted. Before building the world, the game waits up to 4 seconds (`BOOT.readyHoldMs`) for the portal to deliver `game_ready`; builds without a portal do not wait. Building the world compiles every shader and blocks the page, for over half a minute on a machine without a GPU, and the Bridge needs about a second of free page time to deliver a message. Playgama's automatic archive check runs on such a machine and waits a limited time for `game_ready`.
 
 ## Deploy
 

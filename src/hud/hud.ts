@@ -63,6 +63,7 @@ export interface HudVenueUpdate {
 
 export interface Hud {
   setMode(mode: GameMode): void;
+  showMenu(): void;
   setReady(): void;
   setVenue(venue: HudVenueUpdate): void;
   onStart(handler: () => void): void;
@@ -315,9 +316,17 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       if (next === 'lobby') startLabel.set('Drive');
       if (next !== 'boot' && next !== 'lobby') accountMenu?.close();
     },
+    showMenu() {
+      if (readyShown) return;
+      root.dataset['loading'] = 'world';
+      picker.element.inert = true;
+      paintRow.inert = true;
+    },
     setReady() {
       readyShown = true;
       delete root.dataset['loading'];
+      picker.element.inert = false;
+      paintRow.inert = false;
       start.disabled = false;
       startLabel.set('Enter');
     },

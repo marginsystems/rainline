@@ -1,3 +1,7 @@
+export const BOOT = {
+  readyHoldMs: 4000,
+} as const;
+
 export interface BootWindow {
   readonly parent: unknown;
   addEventListener(type: string, listener: () => void, options?: { once?: boolean; passive?: boolean }): void;
@@ -5,6 +9,37 @@ export interface BootWindow {
 
 export interface BootHud {
   setReady(): void;
+}
+
+export interface MenuHud {
+  showMenu(): void;
+}
+
+export interface ReadyPortal {
+  ready(): Promise<void>;
+}
+
+export type Wait = (ms: number) => Promise<void>;
+
+export async function openMenu(hud: MenuHud, portal: Promise<ReadyPortal>, wait: Wait): Promise<void> {
+  hud.showMenu();
+  const delivered = portal.then((started) => started.ready(), () => undefined);
+  await Promise.race([delivered, wait(BOOT.readyHoldMs)]);
+}
+
+export interface SceneHost {
+  readonly dataset: DOMStringMap;
+}
+
+export function sceneRevealer(host: SceneHost, nextFrame: (show: () => void) => void): () => void {
+  let asked = false;
+  return () => {
+    if (asked) return;
+    asked = true;
+    nextFrame(() => {
+      host.dataset['scene'] = 'shown';
+    });
+  };
 }
 
 export interface BootAudio {

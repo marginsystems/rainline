@@ -10,7 +10,9 @@ function fakeBridge() {
   let pause: (paused: boolean) => void = () => undefined;
   let interstitial: (state: InterstitialState) => void = () => undefined;
   const bridge: Bridge = {
-    sendMessage: (message) => void sent.push(message),
+    sendMessage: async (message) => {
+      sent.push(message);
+    },
     showInterstitial: () => void ads++,
     onPause: (listener) => void (pause = listener),
     onInterstitial: (listener) => void (interstitial = listener),
@@ -18,12 +20,19 @@ function fakeBridge() {
   return { bridge, sent, ads: () => ads, pause: (paused: boolean) => pause(paused), interstitial: (state: InterstitialState) => interstitial(state) };
 }
 
-test('game_ready is sent once', () => {
+test('game_ready is sent once, and every call waits for that one delivery', async () => {
   const fake = fakeBridge();
   const sdk = playgamaSdk(fake.bridge, () => false);
-  sdk.ready();
-  sdk.ready();
+  const first = sdk.ready();
+  assert.equal(sdk.ready(), first);
+  await first;
   assert.deepEqual(fake.sent, ['game_ready']);
+});
+
+test('a failed game_ready delivery does not reject', async () => {
+  const fake = fakeBridge();
+  const sdk = playgamaSdk({ ...fake.bridge, sendMessage: () => Promise.reject(new Error('no platform')) }, () => false);
+  await sdk.ready();
 });
 
 test('the end of a race asks for an interstitial unless hidden, paused or one is open', () => {
