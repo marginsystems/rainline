@@ -58,6 +58,7 @@ export interface TowerBox {
   readonly yaw: number;
   readonly seed: number;
   readonly facadeForm?: number;
+  readonly punched?: boolean;
   readonly crown: readonly [number, number, number];
 }
 
@@ -68,6 +69,8 @@ export const TOWER_FACADES = [
   { module: [4.45, 3.78], opening: [0.08, 0.11, 0.92, 0.92], podiumBay: 6.25, podiumWidth: 0.81, podiumHeight: 0.74, upperFootprint: 0.89, setbackOffset: -0.31 },
 ] as const;
 
+export const PUNCHED_FACADE = { module: [3.4, 3.25], opening: [0.27, 0.3, 0.8, 0], pierEvery: 3, dropout: 0.12, sideDropout: 0.3 } as const;
+
 export function towerFacadeStyle(x: number, z: number): number {
   let hash = Math.imul(Math.round(x * 12), 0x27d4eb2d) ^ Math.imul(Math.round(z * 12), 0x165667b1);
   hash = Math.imul(hash ^ (hash >>> 15), 0x85ebca6b);
@@ -76,15 +79,18 @@ export function towerFacadeStyle(x: number, z: number): number {
 
 const TOWER_VERTEX = `#include <common>
 #include <fog_pars_vertex>
-attribute float aSeed; attribute vec3 aCrown; attribute float aStreet; attribute float aStyle; attribute vec2 aWindowModule; attribute vec4 aOpening;
+attribute float aSeed; attribute vec3 aCrown; attribute float aStreet; attribute float aStyle; attribute vec2 aWindowModule; attribute vec4 aOpening; attribute float aPunched;
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
 varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 varying vec4 vOpening; varying float vFacadeStyle;
+varying float vPunched; varying float vSide;
 void main(){
   vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vec2 face = abs(normal.x) > 0.5 ? size.zy : size.xy;
   vWindow = uv * max(vec2(1.0), floor(0.5 + face / aWindowModule));
   vOpening = aOpening;
+  vPunched = aPunched;
+  vSide = step(0.5, abs(normal.x));
   vFacadeStyle = aStyle;
   vCladding = uv * face / ${SKYLINE.facadeTileMetres.toFixed(2)};
   vStreet = aStreet;
@@ -113,6 +119,7 @@ uniform sampler2D uCladding; uniform float uDaylight;
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
 varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 varying vec4 vOpening; varying float vFacadeStyle;
+varying float vPunched; varying float vSide;
 float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void main(){
   vec2 cell = floor(vWindow), f = fract(vWindow);
@@ -129,8 +136,13 @@ void main(){
   float occupancy = mix(roomSeed, 0.85 * wingSeed + 0.15 * roomSeed, office);
   float utilityFloor = (1.0 - step(0.5, mod(cell.y + floor(vSeed * 7.0), 7.0))) * step(5.0, cell.y);
   float serviceBay = 1.0 - step(0.5, mod(cell.x + floor(vSeed * 12.0), mix(7.0, 5.0, step(1.5, vFacadeStyle))));
-  float utility = max(utilityFloor, serviceBay * mix(0.4, 1.0, office));
-  float lit = step(1.0 - share, occupancy) * floorOn * (1.0 - utility);
+  float utility = max(utilityFloor, serviceBay * mix(0.4, 1.0, office)) * (1.0 - vPunched);
+  float pierOffset = floor(vSeed * 5.0);
+  float pier = step(${(PUNCHED_FACADE.pierEvery - 1).toFixed(1)} - 0.5, mod(cell.x + pierOffset, ${PUNCHED_FACADE.pierEvery.toFixed(1)}));
+  float sideGap = vSide * step(0.5, mod(cell.x + pierOffset, 2.0));
+  float dropped = step(1.0 - mix(${PUNCHED_FACADE.dropout}, ${PUNCHED_FACADE.sideDropout}, vSide), towerHash(cell * 1.7 + vSeed * 53.0));
+  float blank = vPunched * max(max(mix(pier, 0.0, vSide), sideGap), dropped);
+  float lit = step(1.0 - share, occupancy) * floorOn * (1.0 - utility) * (1.0 - blank);
   float jamb = vOpening.x;
   float sill = vOpening.y;
   float head = vOpening.z;
@@ -142,7 +154,7 @@ void main(){
   float headReveal = head - f.y;
   float glassEdge = smoothstep(inset - soft.x, inset + soft.x, sideReveal)
     * smoothstep(inset * 0.58 - soft.y, inset * 0.58 + soft.y, min(sillReveal, headReveal));
-  float pane = across * up * (1.0 - utility);
+  float pane = across * up * (1.0 - utility) * (1.0 - blank);
   float glaze = pane * glassEdge;
   vec3 warm = mix(${WARM_DIM}, ${WARM_BRIGHT}, mix(roomSeed, wingSeed, office));
   vec3 tint = mix(warm, ${COOL_OFFICE}, office * mix(0.40, 0.92, floorSeed));
@@ -163,7 +175,7 @@ void main(){
   vec3 cladding = texture2D(uCladding, vCladding).rgb;
   wall *= mix(vec3(1.0), 0.48 + cladding * 1.23, mix(0.44, 0.86, vStreet)) * vFaceLight * mix(1.0, 1.8, vStreet);
   wall += uStreetGlow * exp(-max(vAboveBase, 0.0) / uStreetGlowMetres) * (1.0 - vRoof);
-  float spandrel = 1.0 - smoothstep(sill - soft.y, sill + soft.y, f.y);
+  float spandrel = (1.0 - smoothstep(sill - soft.y, sill + soft.y, f.y)) * (1.0 - vPunched);
   float metalPanel = max(serviceBay * 0.7, utilityFloor);
   float wallTone = mix(1.04, 0.56, max(spandrel * mix(0.35, 0.8, step(0.5, vFacadeStyle)), metalPanel));
   wall *= mix(1.0, wallTone, facade);
@@ -279,6 +291,7 @@ export function buildSkyline(plan: SkylinePlan): THREE.Group {
   const buildings = [...plan.boxes, ...plan.streetBlocks];
   const seeds = new Float32Array(buildings.length), crowns = new Float32Array(buildings.length * 3), street = new Float32Array(buildings.length);
   const styles = new Float32Array(buildings.length), modules = new Float32Array(buildings.length * 2), openings = new Float32Array(buildings.length * 4);
+  const punched = new Float32Array(buildings.length);
   const towers = new THREE.InstancedMesh(geometry, material, buildings.length);
   towers.name = 'Skyline facades';
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -291,8 +304,9 @@ export function buildSkyline(plan: SkylinePlan): THREE.Group {
     const style = box.facadeForm ?? towerFacadeStyle(box.x, box.z);
     const facade = TOWER_FACADES[style] ?? TOWER_FACADES[0];
     styles[i] = style;
-    modules.set(facade.module, i * 2);
-    openings.set(facade.opening, i * 4);
+    modules.set(box.punched ? PUNCHED_FACADE.module : facade.module, i * 2);
+    openings.set(box.punched ? PUNCHED_FACADE.opening : facade.opening, i * 4);
+    punched[i] = Number(box.punched === true);
   });
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
   geometry.setAttribute('aCrown', new THREE.InstancedBufferAttribute(crowns, 3));
@@ -300,6 +314,7 @@ export function buildSkyline(plan: SkylinePlan): THREE.Group {
   geometry.setAttribute('aStyle', new THREE.InstancedBufferAttribute(styles, 1));
   geometry.setAttribute('aWindowModule', new THREE.InstancedBufferAttribute(modules, 2));
   geometry.setAttribute('aOpening', new THREE.InstancedBufferAttribute(openings, 4));
+  geometry.setAttribute('aPunched', new THREE.InstancedBufferAttribute(punched, 1));
   towers.instanceMatrix.needsUpdate = true;
   towers.frustumCulled = false;
 
