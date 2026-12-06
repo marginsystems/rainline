@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeFleetFlags, FLEET_LOOK, lightbarPhase } from './fleet-view.ts';
+import * as THREE from 'three';
+import { decodeFleetFlags, FLEET_LOOK, lightbarPhase, showFilledBatches } from './fleet-view.ts';
 
 const sample = (offset: number): number[] => Array.from({ length: 1000 }, (_, k) => lightbarPhase(k / 1000, offset));
 
@@ -32,4 +33,21 @@ test('fleet flag decoder unpacks brake and boost bits cleanly', () => {
   assert.deepEqual(decodeFleetFlags(3), { braking: true, boosting: true });
   assert.deepEqual(decodeFleetFlags(Number.NaN), { braking: false, boosting: false });
   assert.deepEqual(decodeFleetFlags(Number.POSITIVE_INFINITY), { braking: false, boosting: false });
+});
+
+test('empty fleet batches are hidden so the renderer skips them, and shown again once they hold cars', () => {
+  const batch = (count: number): THREE.InstancedMesh => {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 4);
+    mesh.count = count;
+    return mesh;
+  };
+  const empty = batch(0), full = batch(3);
+  showFilledBatches([empty, full]);
+  assert.equal(empty.visible, false);
+  assert.equal(full.visible, true);
+  empty.count = 1;
+  full.count = 0;
+  showFilledBatches([empty, full]);
+  assert.equal(empty.visible, true);
+  assert.equal(full.visible, false);
 });

@@ -39,6 +39,7 @@ export interface GhostRaceOptions {
   readonly scene: THREE.Scene;
   readonly hudRoot: HTMLElement;
   readonly hideFromAo: (object: THREE.Object3D) => void;
+  readonly prepare: (object: THREE.Object3D) => Promise<void>;
   readonly root: unknown;
   readonly storage: GhostStorage;
   readonly toast: (text: string) => void;
@@ -93,7 +94,7 @@ export function ghostClock(run: GhostRun, lapSeconds: number): number {
 }
 
 export function createGhostRace(options: GhostRaceOptions): GhostRace {
-  const { scene, hudRoot, hideFromAo, root, storage, toast } = options;
+  const { scene, hudRoot, hideFromAo, prepare, root, storage, toast } = options;
   const enabled = root !== null;
   const service = enabled ? readGhostService(root) : null;
   const tags = createNameTags();
@@ -109,7 +110,7 @@ export function createGhostRace(options: GhostRaceOptions): GhostRace {
   const views: NameTagView[] = [];
   const shown = (): Ghost[] => [rival, own].filter((ghost): ghost is Ghost => ghost !== null);
 
-  void loadFleetView(GHOST_RACE.model, GHOST_RACE.capacity, { lightbar: false, opacity: GHOST_RACE.opacity }).then((loaded) => {
+  void loadFleetView(GHOST_RACE.model, GHOST_RACE.capacity, { lightbar: false, opacity: GHOST_RACE.opacity, prepare }).then((loaded) => {
     if (disposed) {
       loaded.dispose();
       return;

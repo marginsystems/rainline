@@ -130,6 +130,10 @@ interface LightbarRig {
   readonly lensSlots: number;
 }
 
+export function showFilledBatches(batches: readonly THREE.InstancedMesh[]): void {
+  for (const mesh of batches) mesh.visible = mesh.count > 0;
+}
+
 export async function loadFleetView(url: string, capacity: number, options?: FleetViewOptions): Promise<FleetView> {
   const hasLightbar = options?.lightbar ?? true;
   const opacity = Math.min(1, Math.max(0, options?.opacity ?? 1));
@@ -261,6 +265,8 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
   const lampMeshes: readonly THREE.InstancedMesh[] = [heads, tails];
   const overlays: THREE.Object3D[] = lightbarRig ? [lightbarRig.lenses, lightbarRig.strobes, lightbarRig.halos, heads, tails, boosts, shadows] : [heads, tails, boosts, shadows];
   let previousShown = 0, previousBoosts = 0, previousStrobes = 0, previousHalos = 0;
+  const batches = group.children.filter((child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh);
+  const showFilled = (): void => showFilledBatches(batches);
 
   const light = (mesh: THREE.InstancedMesh, at: number, size: number, tint: THREE.Color, heightShare = 1): void => {
     mesh.setMatrixAt(at, matrix.compose(local, faceCamera, scale.set(size, size * heightShare, 1)));
@@ -277,7 +283,10 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
     glass,
     update(cars, seconds, camera, exhaust) {
       const shown = Math.min(cars.length, capacity);
-      if (shown === 0 && previousShown === 0) return;
+      if (shown === 0 && previousShown === 0) {
+        showFilled();
+        return;
+      }
       faceCamera.copy(camera.quaternion);
       let strobeCount = 0, haloCount = 0, boostCount = 0;
       for (let i = 0; i < shown; i++) {
@@ -372,6 +381,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
       shadows.count = shown;
       shadows.instanceMatrix.needsUpdate = true;
       previousShown = shown;
+      showFilled();
     },
     dispose() {
       group.traverse((child) => {

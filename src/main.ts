@@ -163,7 +163,7 @@ async function boot(): Promise<void> {
   if (!mounted) return;
   let active: ActiveVenue = mounted;
   activeVenue = mounted;
-  const ghostRace = createGhostRace({ scene: stage.scene, hudRoot, hideFromAo: (object) => stage.hideFromAo(object), root: capture ? null : window, storage: { read: readStorage, write: (key, value) => void writeStorage(key, value) }, toast: (text) => hud.toast(text, 'good'), venue: mounted.info.id });
+  const ghostRace = createGhostRace({ scene: stage.scene, hudRoot, hideFromAo: (object) => stage.hideFromAo(object), prepare: (object) => stage.compile(object), root: capture ? null : window, storage: { read: readStorage, write: (key, value) => void writeStorage(key, value) }, toast: (text) => hud.toast(text, 'good'), venue: mounted.info.id });
 
   camera.confine = (position) => {
     if (active.roam) return active.roam.confine(position);
