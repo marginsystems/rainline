@@ -444,7 +444,7 @@ async function boot(): Promise<void> {
       playerExhaust.shift();
     }
     if (car.boosting && !wasBoosting) {
-      if (playVaried('boost-start', BOOST_STARTS, SFX_PACE.boostStartCooldown, 0.65)) camera.shake(0.22);
+      playVaried('boost-start', BOOST_STARTS, SFX_PACE.boostStartCooldown, 0.65);
       boostHeld = 0;
     }
     if (car.boosting) boostHeld += STEP;

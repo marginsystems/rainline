@@ -140,3 +140,16 @@ test('switching directly to chase before the first update snaps behind the car i
   assert.ok(Math.abs(offset - expected) < 0.25, `expected immediate chase offset ${expected}, got ${offset}`);
   assert.ok(camera.position.y > CHASE.height, `expected elevated chase camera, got y=${camera.position.y}`);
 });
+
+test('nitro ignition shakes once per press, including a quick second press', () => {
+  const car = createCar(track);
+  const { rig, camera } = settledCamera(car);
+  const pulses: number[] = [];
+  const shake = rig.shake.bind(rig);
+  rig.shake = (amount) => { pulses.push(amount); shake(amount); };
+  for (const boosting of [false, true, true, true, false, true]) {
+    car.boosting = boosting;
+    rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  }
+  assert.deepEqual(pulses, [CHASE.boostShake, CHASE.boostShake]);
+});
