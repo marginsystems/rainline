@@ -34,7 +34,7 @@ import './styles/hud.css';
 import './styles/dashboard.css';
 import { installSpringVariables } from './ui-spring.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
-import { CarDamage } from './world/car-damage.ts';
+import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
 import { between } from './world/random.ts';
@@ -230,6 +230,7 @@ async function boot(): Promise<void> {
     audio.play(shot.sound, shot.volume, shot.rate);
     return true;
   };
+  const wallScrape = new WallScrape();
   let smokeDebt = 0;
   let sprayDebt = 0;
   let flameDebt = 0;
@@ -342,10 +343,8 @@ async function boot(): Promise<void> {
     const loudness = MIX.impact * clamp(impact / 16, 0.3, 1);
     audio.play(impact > FX.heavyImpact ? 'impact-heavy' : impact > FX.mediumImpact ? 'impact' : 'impact-light', loudness, 0.9 + Math.random() * 0.2);
     camera.shake(clamp(impact / 16, 0.15, 1));
-    const leftX = Math.cos(car.yaw), leftZ = -Math.sin(car.yaw), aheadX = Math.sin(car.yaw), aheadZ = Math.cos(car.yaw);
-    const sideways = car.impactNx * leftX + car.impactNz * leftZ, forwards = car.impactNx * aheadX + car.impactNz * aheadZ;
-    const contact = CarDamage.contact(sideways, forwards);
-    point.set(car.x + contact.x * leftX + contact.z * aheadX, FX.impactContactHeight, car.z + contact.x * leftZ + contact.z * aheadZ);
+    const { x, z, sideways, forwards } = bodyContact(car, car.impactNx, car.impactNz);
+    point.set(x, (active.roam?.air.y ?? 0) + FX.impactContactHeight, z);
     burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, [3.2, 1.6, 0.4]);
     if (impact <= CAR.damageFreeImpact) return;
     active.carVisual.damage.hit(sideways, forwards, impact);
@@ -438,6 +437,10 @@ async function boot(): Promise<void> {
     } else stepCar(car, input, active.track, STEP, { draft: draftLevel, tune: carTuneFor(hud.tune) });
     simulateTraffic();
 
+    if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
+      const contact = bodyContact(car, car.wallNx, car.wallNz);
+      burst(sparks, contact.x, (active.roam?.air.y ?? 0) + FX.impactContactHeight, contact.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour);
+    }
     if (car.impact > FX.impactSoundFrom) crash();
     if (car.gear > gearBefore) {
       playVaried('gear', GEAR_SHIFTS, SFX_PACE.gearShiftCooldown, 0.36);

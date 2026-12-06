@@ -89,6 +89,8 @@ export function placeCar(car: CarState, air: Air, x: number, z: number, yaw: num
   car.boostRechargeTime = 0;
   car.impact = 0;
   car.wallContact = false;
+  car.wallNx = 0;
+  car.wallNz = 0;
   car.longAccel = 0;
   car.latAccel = 0;
   air.y = 0;
@@ -121,6 +123,8 @@ export function collideCar(car: CarState, world: World, bottom: number): void {
   for (let pass = 0; pass < DRIVE.contactPasses; pass++) {
     const push = pushOutOfBlocks(world, car.x, car.z, reach, bottom, body.height, body);
     if (!push) break;
+    car.wallNx = -push.nx;
+    car.wallNz = -push.nz;
     bounce(car, push);
   }
 }
@@ -166,6 +170,8 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
   const groundBefore = groundHeight(world, x0, z0);
   car.impact = 0;
   car.wallContact = false;
+  car.wallNx = 0;
+  car.wallNz = 0;
   air.surface = surfaceAt(world, car.x, car.z);
   const offRoad = air.surface !== 'road';
   let drive: CarDrive = COASTING;
