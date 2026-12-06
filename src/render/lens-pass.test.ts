@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -42,4 +42,15 @@ test('speed lines fade in only at high forward speed and respect the quality bud
     assert.equal(speedLineStrength(SPEED_LINES.fullSpeed + 50, tier.speedLines), tier.speedLines * SPEED_LINES.brightness);
     if (tier.name === 'Low' || tier.name === 'Minimum') assert.equal(tier.speedLines, 0);
   }
+});
+
+test('the lens computes its droplet layers only while drops show', () => {
+  const fragment = createLensShader().fragmentShader;
+  const main = fragment.slice(fragment.indexOf('void main(){'));
+  const guard = main.indexOf(`if(${LENS_DROPS} > 0.0){`);
+  const close = main.indexOf('}', guard);
+  const calls = [...main.matchAll(/dropLayer\(vUv/g)].map((match) => match.index ?? -1);
+  assert.ok(guard > 0 && main.indexOf('vec3 drop = vec3(0.0);') < guard);
+  assert.equal(calls.length, 2);
+  for (const at of calls) assert.ok(at > guard && at < close);
 });

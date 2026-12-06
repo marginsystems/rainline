@@ -132,9 +132,12 @@ vec3 lensTap(vec2 uv){
 }
 void main(){
   float reach = length(vUv - 0.5);
-  vec3 largeDrop = dropLayer(vUv, ${LENS_DROPLETS.largeCells.toFixed(1)}, 0.0);
-  vec3 smallDrop = dropLayer(vUv, ${LENS_DROPLETS.smallCells.toFixed(1)}, 31.0);
-  vec3 drop = largeDrop.z > smallDrop.z ? largeDrop : smallDrop;
+  vec3 drop = vec3(0.0);
+  if(uDrops > 0.0){
+    vec3 largeDrop = dropLayer(vUv, ${LENS_DROPLETS.largeCells.toFixed(1)}, 0.0);
+    vec3 smallDrop = dropLayer(vUv, ${LENS_DROPLETS.smallCells.toFixed(1)}, 31.0);
+    drop = largeDrop.z > smallDrop.z ? largeDrop : smallDrop;
+  }
   float wet = drop.z * uDrops * mix(${LENS_DROPLETS.centreShare.toFixed(2)}, 1.0, smoothstep(0.12, 0.6, reach));
   vec2 fromCentre = vUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
   if(uHeatCount > 0) fromCentre += heatDisplacement(vUv);
