@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarInput, CarState } from '../../sim/car.ts';
+import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { clamp, damp } from '../../sim/math.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
@@ -35,10 +36,6 @@ export const paintById = (id: string | null): CarPaint => CAR_PAINTS.find((paint
 export const CAR_LOOK = {
   url: 'models/car.glb',
   steerAngle: 0.52,
-  rollPerLateralAccel: 0.0036,
-  maxRoll: 0.08,
-  pitchPerAccel: 0.0026,
-  maxPitch: 0.055,
   wheelspinSpeed: 15,
   environmentScale: 0.83,
   glassReflection: 0.91,
@@ -106,7 +103,6 @@ export const CAR_LOOK = {
   backfireDecayRate: 18,
   shiftSquatPitch: 0.016,
   shiftSquatRate: 10,
-  pitchHeaveShare: 0.35,
   underglow: [0.08, 1.1, 1.9],
   underglowSize: [3.6, 6],
   underglowOpacity: 0,
@@ -126,13 +122,10 @@ interface Wheel {
   readonly pivot: THREE.Object3D;
   readonly spin: THREE.Object3D;
   readonly front: boolean;
+  readonly restY: number;
 }
 
-export interface WheelPoint {
-  readonly x: number;
-  readonly z: number;
-  readonly rear: boolean;
-}
+export type WheelPoint = WheelFootprint;
 
 export interface CarVisual {
   readonly root: THREE.Group;
@@ -141,7 +134,8 @@ export interface CarVisual {
   readonly wheels: readonly WheelPoint[];
   readonly exhausts: readonly THREE.Vector3[];
   readonly debrisColours: readonly THREE.Color[];
-  update(car: CarState, input: CarInput, wallAheadMetres: number, dt: number): void;
+  update(car: CarState, input: CarInput, wallAheadMetres: number, dt: number, ride?: RideSample): void;
+  resetRide?(): void;
   place(x: number, z: number, yaw: number): void;
   localToWorld(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3;
   setPaint?(id: string): void;
@@ -175,13 +169,16 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   for (const node of [...gltf.scene.children]) {
     if (node.name.startsWith('Wheel')) {
       const spin = node.children.find((child) => child.name.endsWith('_Spin')) ?? node;
-      wheels.push({ pivot: node, spin, front: node.position.z > 0 });
+      wheels.push({ pivot: node, spin, front: node.position.z > 0, restY: node.position.y });
       root.add(node);
     } else if (node.name.startsWith('Exhaust')) exhausts.push(node.position.clone());
     else chassis.add(node);
   }
   if (exhausts.length === 0) for (const point of CAR_LOOK.fallbackExhausts) exhausts.push(new THREE.Vector3(...point));
-  const wheelRadius = wheels[0]?.pivot.position.y ?? CAR_LOOK.fallbackWheelRadius;
+  const exhaustMounts = exhausts.map((point) => point.clone());
+  const wheelPoints = wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front }));
+  const suspension = createSuspension(wheelPoints);
+  const wheelRadius = wheels[0]?.restY ?? CAR_LOOK.fallbackWheelRadius;
 
   const glass: THREE.Object3D[] = [];
   const materials = standardMaterials(root, glass);
@@ -234,13 +231,13 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     const lamp = new THREE.SpotLight(0xfff2dc, CAR_LOOK.headlampIntensity, CAR_LOOK.headlampReach, CAR_LOOK.headlampAngle, CAR_LOOK.headlampPenumbra, CAR_LOOK.headlampDecay);
     lamp.position.set(side * CAR_LOOK.headlampX, CAR_LOOK.headlampY, CAR_LOOK.headlampZ);
     lamp.target.position.set(side * CAR_LOOK.headlampAim[0], CAR_LOOK.headlampAim[1], CAR_LOOK.headlampAim[2]);
-    root.add(lamp, lamp.target);
+    chassis.add(lamp, lamp.target);
     lamps.push(lamp);
     const cone = new THREE.Mesh(coneGeometry, coneMaterial);
     cone.position.set(side * CAR_LOOK.headlampX, CAR_LOOK.headlampY, CAR_LOOK.headlampZ - 0.3);
     cone.rotation.x = 0.03;
     cone.layers.set(UNREFLECTED_LAYER);
-    root.add(cone);
+    chassis.add(cone);
     cones.push(cone);
   }
   const brakeGlow = new THREE.PointLight(0xff1408, 0, 8, 2);
@@ -307,7 +304,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   root.add(contactShadow, glow, beam, tailSplash);
 
-  let roll = 0, pitch = 0, brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0;
+  let brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0;
   let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1;
   let lastGear = 0, lastThrottle = 0, backfireLevel = 0, shiftSquat = 0;
 
@@ -315,7 +312,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     root,
     overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass],
     damage: new CarDamage(chassis.getObjectByName('Body') ?? chassis),
-    wheels: wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front })),
+    wheels: wheelPoints,
     exhausts,
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
     place(x, z, yaw) {
@@ -326,7 +323,11 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       applyPaint(id);
     },
     ...reflections,
-    update(car, input, wallAheadMetres, dt) {
+    resetRide() {
+      resetSuspension(suspension);
+      shiftSquat = 0;
+    },
+    update(car, input, wallAheadMetres, dt, ride) {
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
       const lampSurface = car.wallContact ? CAR_LOOK.wallContactLampShare : car.onRoad ? 1 : CAR_LOOK.offRoadLampShare;
       const beamSurface = car.wallContact ? CAR_LOOK.wallContactBeamShare : car.onRoad ? 1 : CAR_LOOK.offRoadBeamShare;
@@ -361,14 +362,18 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
       backfireLevel = damp(backfireLevel, 0, CAR_LOOK.backfireDecayRate, dt);
       backfireGlow.intensity = CAR_LOOK.backfireGlowIntensity * backfireLevel;
-      roll = damp(roll, clamp(car.latAccel * CAR_LOOK.rollPerLateralAccel, -CAR_LOOK.maxRoll, CAR_LOOK.maxRoll), 7, dt);
-      pitch = damp(pitch, clamp(-car.longAccel * CAR_LOOK.pitchPerAccel, -CAR_LOOK.maxPitch, CAR_LOOK.maxPitch), 7, dt);
-      const totalPitch = pitch + shiftSquat;
-      chassis.rotation.set(totalPitch, 0, roll);
-      chassis.position.y = Math.abs(roll) * 0.25 - Math.abs(totalPitch) * CAR_LOOK.pitchHeaveShare;
+      stepSuspension(suspension, car, dt, ride);
+      chassis.rotation.set(suspension.pitch.x + shiftSquat, 0, suspension.roll.x);
+      chassis.position.y = suspension.heave.x;
+      chassis.updateMatrix();
+      exhausts.forEach((point, index) => {
+        const mount = exhaustMounts[index];
+        if (mount) point.copy(mount).applyMatrix4(chassis.matrix);
+      });
       const rolling = car.forwardSpeed / wheelRadius;
       const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
-      for (const wheel of wheels) {
+      for (const [i, wheel] of wheels.entries()) {
+        wheel.pivot.position.y = wheel.restY + (suspension.travel[i]?.x ?? 0);
         if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;

@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { IDLE_INPUT, type CarInput, type CarState } from '../../sim/car.ts';
 import { lerp, wrapAngle } from '../../sim/math.ts';
 import { collideCar, createAir, placeCar, stepFreeCar, type Air } from '../../sim/world/drive.ts';
+import { wheelRoadOffset, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import type { CarTune } from '../../sim/tuning.ts';
 import { buildGraph, findRoute, spotNear, type Route } from '../../sim/world/gps.ts';
 import { bustShare, clearHeat, copWitnesses, createPolice, evadeShare, POLICE, pullOverShare, reportCrime, stepPolice, type PoliceEvent } from '../../sim/world/police.ts';
 import { roadSample } from '../../sim/world/roads.ts';
 import { STOREFRONT } from '../../sim/world/storefront.ts';
-import { garageAt, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
+import { garageAt, groundHeight, nearestGarage, nearestRoadTo, pushOutOfBlocks, type Garage, type World } from '../../sim/world/world.ts';
 import { MIX } from '../audio/audio.ts';
 import { POLICE_RADIOS, type ShotSound } from '../audio/sounds.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
@@ -17,12 +18,14 @@ import { connectRealtime, findSession, type RealtimeLink } from '../net/realtime
 import { CAR_PAINTS, paintById } from '../world/car-model.ts';
 import type { TownActivity } from '../world/open-world/town-activity.ts';
 import { decodeFleetFlags, loadFleetView, type FleetCar, type FleetView } from '../world/open-world/fleet-view.ts';
+import { createGarageLedger, type GarageStorage } from './garage-progress.ts';
 import { createGarageExitState, stepGarageExit } from './garage-exit.ts';
 import { PURSUIT_AUDIO, pursuitIntensity } from './pursuit-audio.ts';
 
 export const WORLD_MODE = {
   storageKey: 'rainline.garage',
   garageEnterSpeed: 9,
+  wheelCount: 4,
   garageCooldownSeconds: 4.5,
   garagePromptMetres: 22,
   garagePromptMaxSpeed: 10,
@@ -54,7 +57,7 @@ export interface WorldModeHooks {
   shake(amount: number): void;
   points(points: number): void;
   fine(amount: number): number;
-  storage: { read(key: string): string | null; write(key: string, value: string): void };
+  storage: GarageStorage;
   repair(): void;
 }
 
@@ -64,6 +67,8 @@ export interface WorldMode {
   readonly pursuit: number;
   readonly overlays: readonly THREE.Object3D[];
   spawn(car: CarState): void;
+  bankDrift(points: number): number;
+  rideAt(root: THREE.Object3D, wheels: readonly WheelFootprint[]): RideSample;
   step(car: CarState, input: CarInput, dt: number, tune: CarTune, wetness: number): boolean;
   respawn(car: CarState): void;
   trafficHit(car: CarState, impact: number): void;
@@ -85,6 +90,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   const police = createPolice(world);
   const graph = buildGraph(world);
   const hud = createWorldHud(world);
+  const ledger = createGarageLedger(hooks.storage);
   hudRoot.dataset['world'] = 'on';
   hudRoot.append(hud.element);
   const nameTags = createNameTags();
@@ -112,6 +118,8 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   let mustLeavePad = false;
   const garageExit = createGarageExitState();
   let pendingAir = 0;
+  let landingSpeed = 0;
+  const ride = { grounded: true, landingSpeed: 0, sport: false, offsets: new Float32Array(WORLD_MODE.wheelCount) };
   let currentPaint = paint;
   let cops: FleetView | null = null;
   let friends: FleetView | null = null;
@@ -218,7 +226,8 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     livePursuit = 0;
     garageExit.armed = false;
     const choices: GarageChoice[] = places.filter((place) => !(place.kind === 'garage' && place.garage === at)).map((place) => ({ id: placeId(place), label: placeLabel(place) }));
-    hud.openGarage(at.name, choices, destination ? placeId(destination) : '');
+    hud.openGarage(at.name, choices, destination ? placeId(destination) : '', ledger.garage());
+    landingSpeed = 0;
     hooks.play('ui-start', MIX.uiStart);
   };
 
@@ -233,6 +242,11 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
   };
 
   hud.onDestination(chooseDestination);
+  hud.onUpgrade((id) => {
+    if (!garage) return;
+    hud.updateGarage(ledger.select(id));
+    hooks.play('ui-click', MIX.uiClick);
+  });
 
   const handle = (event: PoliceEvent): void => {
     switch (event.kind) {
@@ -289,6 +303,25 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
     get inGarage() { return garage !== null; },
     get pursuit() { return livePursuit; },
     overlays,
+    bankDrift(points) {
+      const reward = ledger.bank(points);
+      if (garage) hud.updateGarage(ledger.garage());
+      return reward;
+    },
+    rideAt(root, wheels) {
+      ride.grounded = !air.airborne && air.surface !== 'water';
+      ride.landingSpeed = landingSpeed;
+      ride.sport = ledger.sport();
+      landingSpeed = 0;
+      if (!ride.grounded) return ride;
+      const { x, y, z } = root.position, pitch = root.rotation.x, yaw = root.rotation.y;
+      const sine = Math.sin(yaw), cosine = Math.cos(yaw);
+      for (const [i, wheel] of wheels.entries()) {
+        const ground = groundHeight(world, x + wheel.x * cosine + wheel.z * sine, z - wheel.x * sine + wheel.z * cosine);
+        ride.offsets[i] = wheelRoadOffset(wheel.z, y, pitch, ground);
+      }
+      return ride;
+    },
     spawn(car) {
       const at = garage ?? lastGarage();
       garage = null;
@@ -297,7 +330,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       hud.closeGarage();
       putAtGarage(car, at);
       previousY = 0;
-      pendingAir = 0;
+      pendingAir = landingSpeed = 0;
       roadLabelIn = 0;
     },
     step(car, input, dt, tune, wetness) {
@@ -308,14 +341,15 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         livePursuit = 0;
         car.vx = 0;
         car.vz = 0;
-        stepFreeCar(car, air, IDLE_INPUT, world, dt, tune, wetness);
+        stepFreeCar(car, air, IDLE_INPUT, world, dt, ledger.tune(tune), wetness);
         return false;
       }
       const wasAirborne = air.airborne, fromX = car.x, fromZ = car.z;
-      if (stepFreeCar(car, air, input, world, dt, tune, wetness)) {
+      if (stepFreeCar(car, air, input, world, dt, ledger.tune(tune), wetness)) {
         hooks.play('impact-light', WORLD_MODE.glassImpactSound);
         hooks.shake(WORLD_MODE.glassImpactShake);
       }
+      landingSpeed = Math.max(landingSpeed, air.landed);
       const contact = activity.bump(car, fromX, fromZ, air.y);
       if (contact.pedestrian) {
         hooks.play('impact', WORLD_MODE.pedestrianBumpSound);
@@ -364,7 +398,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       const lane = -hit.road.halfWidth * 0.45;
       placeCar(car, air, sample.x + sample.nx * lane, sample.z + sample.nz * lane, Math.atan2(sample.tx, sample.tz));
       car.lateral = 1e6;
-      pendingAir = 0;
+      pendingAir = landingSpeed = 0;
       previousY = air.y;
       roadLabelIn = 0;
     },

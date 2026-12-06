@@ -135,8 +135,8 @@ async function boot(): Promise<void> {
       shake: (amount) => camera.shake(amount),
       points: (points) => { drift.total += points; hud.driftBanked(); },
       fine: (amount) => { const paid = Math.min(drift.total, amount); drift.total = Math.max(0, drift.total - paid); if (paid > 0) hud.driftFailed(); return paid; },
-      storage: { read: readStorage, write: (key, value) => void writeStorage(key, value) },
-      repair: () => { activeVenue?.carVisual.damage.repair(); debris.clear(); },
+      storage: { read: readStorage, write: writeStorage },
+      repair: () => { activeVenue?.carVisual.damage.repair(); activeVenue?.carVisual.resetRide?.(); debris.clear(); },
     },
     onMounted: (next) => {
       activeVenue = next;
@@ -256,6 +256,7 @@ async function boot(): Promise<void> {
   function mend(): void {
     repairCar(car);
     active.carVisual.damage.repair();
+    active.carVisual.resetRide?.();
     debris.clear();
     nearbyExhaust.clear();
   }
@@ -423,9 +424,10 @@ async function boot(): Promise<void> {
     const gearBefore = car.gear;
     const rawDraft = traffic && !active.rider && !active.roam ? measureDraft(traffic.vehicles, car.distance, car.lateral, car.forwardSpeed) : 0;
     draftLevel = damp(draftLevel, rawDraft, rawDraft > draftLevel ? DRAFT.riseRate : DRAFT.decayRate, STEP);
+    const tune = carTuneFor(hud.tune);
     if (active.roam) {
-      if (active.roam.step(car, input, STEP, carTuneFor(hud.tune), rainStrength)) previous = { x: car.x, z: car.z, yaw: car.yaw };
-    } else stepCar(car, input, active.track, STEP, { draft: draftLevel, tune: carTuneFor(hud.tune) });
+      if (active.roam.step(car, input, STEP, tune, rainStrength)) previous = { x: car.x, z: car.z, yaw: car.yaw };
+    } else stepCar(car, input, active.track, STEP, { draft: draftLevel, tune });
     simulateTraffic();
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
@@ -466,7 +468,8 @@ async function boot(): Promise<void> {
     if (driftEvent?.kind === 'bank' && driftEvent.points > 0) {
       audio.play('score-bank', 0.7);
       hud.driftBanked();
-      hud.toast(`${driftEvent.best ? 'Best drift  ' : ''}+${driftEvent.points.toLocaleString('en-US')}`, driftEvent.best ? 'best' : 'good');
+      const cash = !capture ? active.roam?.bankDrift(driftEvent.points) : 0;
+      hud.toast((driftEvent.best ? 'Best drift  +' : '+') + driftEvent.points.toLocaleString('en-US') + (cash ? '  ·  +$' + cash.toLocaleString('en-US') : ''), driftEvent.best ? 'best' : 'good');
       if (driftEvent.best) active.arcade.drift(driftEvent.points);
     }
     if (driftEvent?.kind === 'fail' && driftEvent.lost > 0) {
@@ -635,6 +638,7 @@ async function boot(): Promise<void> {
     if (controls.consume('KeyR') && mode === 'racing') {
       if (active.roam) active.roam.respawn(car);
       else resetToTrack(car, active.track);
+      active.carVisual.resetRide?.();
       wrongWaySeconds = 0;
       previous = { x: car.x, z: car.z, yaw: car.yaw };
     }
@@ -676,7 +680,7 @@ async function boot(): Promise<void> {
     const beside = sampleAt(active.track, car.trackIndex);
     const towardWall = Math.sin(yaw) * beside.nx + Math.cos(yaw) * beside.nz;
     const wallAhead = active.roam || Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (active.track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
-    active.carVisual.update(car, driving, wallAhead, dt);
+    active.carVisual.update(car, driving, wallAhead, dt, active.roam?.rideAt(active.carVisual.root, active.carVisual.wheels));
     active.carVisual.damage.update(dt);
     active.carVisual.root.updateMatrixWorld(true);
     rainStrength = damp(rainStrength, active.openWorld?.weather(seconds, rainTarget) ?? rainTarget ?? 1, 0.6, dt);

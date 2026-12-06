@@ -1,7 +1,9 @@
 import type { Road } from '../../sim/world/roads.ts';
+import type { GarageProgress, GarageUpgradeId } from '../../sim/world/garage-upgrades.ts';
 import type { World } from '../../sim/world/world.ts';
 import { clamp, lerp } from '../../sim/math.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
+import { createGarageShop } from './garage-shop.ts';
 import { createHudIcon } from './icons.ts';
 import { createSwapText } from './swap-text.ts';
 import { arrestVisual, starVisual } from './world-hud-visuals.ts';
@@ -85,7 +87,9 @@ export interface GarageChoice {
 export interface WorldHud {
   readonly element: HTMLElement;
   update(view: WorldHudView, dt: number): void;
-  openGarage(name: string, destinations: readonly GarageChoice[], current: string): void;
+  openGarage(name: string, destinations: readonly GarageChoice[], current: string, progress: GarageProgress): void;
+  updateGarage(progress: GarageProgress): void;
+  onUpgrade(handler: (id: GarageUpgradeId) => void): void;
   closeGarage(): void;
   onDriveOut(handler: () => void): void;
   onDestination(handler: (id: string) => void): void;
@@ -189,9 +193,26 @@ export function createWorldHud(world: World): WorldHud {
   garageHead.append(createHudIcon('garage', 'hud-icon garage-icon'), make('div', 'label', 'Garage'));
   const garageTitle = createSwapText('garage-title', '');
   const routeList = make('div', 'garage-routes');
+  const shop = createGarageShop();
+  const garageContent = make('div', 'garage-content');
+  garageContent.append(shop.element, routeList);
+  const garageTabs = make('div', 'garage-tabs');
+  const upgradesTab = make('button', 'route-choice', 'Upgrades');
+  const gpsTab = make('button', 'route-choice', 'GPS');
+  const showUpgrades = (show: boolean): void => {
+    shop.element.hidden = !show;
+    routeList.hidden = show;
+    upgradesTab.setAttribute('aria-pressed', String(show));
+    gpsTab.setAttribute('aria-pressed', String(!show));
+  };
+  upgradesTab.type = gpsTab.type = 'button';
+  upgradesTab.addEventListener('click', () => showUpgrades(true));
+  gpsTab.addEventListener('click', () => showUpgrades(false));
+  garageTabs.append(upgradesTab, gpsTab);
+  garage.inert = true;
   const driveOut = make('button', 'start drive-out', 'Drive out');
   driveOut.type = 'button';
-  garage.append(garageHead, garageTitle.element, make('div', 'label', 'GPS'), routeList, driveOut);
+  garage.append(garageHead, garageTitle.element, garageTabs, garageContent, driveOut);
   root.append(wanted, arrest, map, prompt.element, banner.element, garage);
 
   const atlas = drawAtlas(world);
@@ -418,8 +439,11 @@ export function createWorldHud(world: World): WorldHud {
       prompt.set(view.garagePrompt ?? '');
       draw(view);
     },
-    openGarage(name, destinations, current) {
+    openGarage(name, destinations, current, progress) {
       garageTitle.set(name);
+      shop.set(progress);
+      showUpgrades(true);
+      garage.inert = false;
       routeList.replaceChildren(...destinations.map((choice) => {
         const button = make('button', 'route-choice', choice.label);
         button.type = 'button';
@@ -433,7 +457,10 @@ export function createWorldHud(world: World): WorldHud {
       }));
       root.dataset['garage'] = 'open';
     },
+    updateGarage(progress) { shop.set(progress); },
+    onUpgrade(handler) { shop.onSelect(handler); },
     closeGarage() {
+      garage.inert = true;
       delete root.dataset['garage'];
       routeList.replaceChildren();
     },

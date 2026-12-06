@@ -21,6 +21,7 @@ export const DRIVE = {
   earthGravity: 9.81,
   airDensity: 1.225,
   wetGrip: 0.81,
+  garageTyreGain: [1.06, 1.12],
   surfaceGrip: { road: 1, grass: 0.69, sand: 0.66, water: 0.39 },
   rollingSurface: { road: 1, grass: 2.4, sand: 3.2, water: 4 },
   stepUp: 0.7,
@@ -46,10 +47,11 @@ export const DRIVE = {
   maxPitch: 0.45,
 } as const;
 
-export function cityGrip(surface: Surface, wetness: number): VehicleGrip {
+export function cityGrip(surface: Surface, wetness: number, garageTyres = false): VehicleGrip {
   const { friction, rolling, wheelbase, steerAngle, dragArea, mass } = VEHICLES.coupe;
   return {
-    tyreAcceleration: friction * DRIVE.earthGravity * DRIVE.surfaceGrip[surface] * lerp(1, DRIVE.wetGrip, clamp(wetness, 0, 1)),
+    tyreAcceleration: friction * DRIVE.earthGravity * DRIVE.surfaceGrip[surface] * lerp(1, DRIVE.wetGrip, clamp(wetness, 0, 1))
+      * (garageTyres && surface === 'road' ? lerp(...DRIVE.garageTyreGain, clamp(wetness, 0, 1)) : 1),
     rollingAcceleration: rolling * DRIVE.earthGravity * DRIVE.rollingSurface[surface],
     dragFactor: DRIVE.airDensity * dragArea / (2 * mass),
     wheelbase, steerAngle,
@@ -99,6 +101,7 @@ export function placeCar(car: CarState, air: Air, x: number, z: number, yaw: num
   air.airSeconds = 0;
   air.waterSeconds = 0;
   air.pitch = 0;
+  air.landed = 0;
 }
 
 function bounce(car: CarState, push: Push): void {
@@ -181,7 +184,7 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
     air.airSeconds += dt;
   } else {
     drive = driveCar(car, input, offRoad, dt, {
-      tune, handling: CITY_HANDLING, vehicleGrip: cityGrip(air.surface, wetness),
+      tune, handling: CITY_HANDLING, vehicleGrip: cityGrip(air.surface, wetness, tune.roadTyres),
       roughDrag: air.surface === 'sand' ? DRIVE.sandDrag : DRIVE.grassDrag,
     });
     if (air.surface === 'water') {

@@ -8,6 +8,7 @@ export interface CarTune {
   readonly slideGripScale: number;
   readonly lateralLimitScale: number;
   readonly driftYawScale: number;
+  readonly roadTyres?: boolean;
 }
 
 export const TUNE_STORAGE_KEY = 'rainline.tune';
