@@ -5,6 +5,7 @@ import { nearestRoad, roadSample } from '../../../sim/world/roads.ts';
 import type { Block, BlockKind, World } from '../../../sim/world/world.ts';
 import { seededRandom } from '../random.ts';
 import { buildSkyline, stack, towerFacadeStyle, TOWER_FACADES, type SkylinePlan } from '../skyline.ts';
+import { createLodFade, LOD_CLASS_ATTRIBUTE } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { buildHomeInterior } from './home-interiors.ts';
@@ -14,7 +15,7 @@ import type { BalconyDoor } from './coastal-people.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
 import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
-const BUILDINGS = {
+export const BUILDINGS = {
   studioHeight: 3.25,
   podium: 14,
   broadReach: 180,
@@ -38,6 +39,8 @@ const BUILDINGS = {
   maxDetailedBlocks: 42,
   maxWindowBlocks: 14,
   windowReach: 78,
+  windowReachShare: 0.82,
+  detailFadeMetres: 30,
   walls: {
     house: [0xead9c3, 0xc3d3ca, 0xf2e4cc],
     shop: [0xd9b8a0, 0xe4dcc8, 0xb2c9bf],
@@ -296,6 +299,15 @@ function facade(
   }
 }
 
+export function detailEnds(reach: number): { readonly facade: number; readonly rooms: number } {
+  const middle = BUILDINGS.detailFadeMetres / 2;
+  return { facade: reach + middle, rooms: Math.min(BUILDINGS.windowReach, reach * BUILDINGS.windowReachShare) + middle };
+}
+
+export function detailUploaded(edgeDistance: number, end: number): boolean {
+  return edgeDistance < end + BUILDINGS.refreshMetres;
+}
+
 export function buildTownBuildings(world: World) {
   const group = new THREE.Group(), shell = empty(), detail: BuildingDetail[] = [], balconies: BalconyDoor[] = [];
   const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
@@ -486,10 +498,25 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
   const mat = new THREE.Matrix4(), point = new THREE.Vector3(), scale = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion(), tint = new THREE.Color();
+  const fade = createLodFade(BUILDINGS.detailFadeMetres, 0);
+  const fading = (source: THREE.Material): THREE.Material => {
+    const material = source.clone();
+    material.onBeforeCompile = source.onBeforeCompile;
+    material.customProgramCacheKey = source.customProgramCacheKey;
+    return fade.apply(material, 'near', true);
+  };
+  const detailMats = new Map<MaterialKey, THREE.Material>();
   const make = (kind: MaterialKey, count: number, distant: boolean): THREE.InstancedMesh => {
     const isDecal = kind === 'crack' || kind === 'mark';
-    const geometry = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : isDecal ? decal : box;
-    const mesh = new THREE.InstancedMesh(geometry, mats[kind], count);
+    const shared = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : isDecal ? decal : box;
+    const geometry = distant ? shared : shared.clone();
+    let material = mats[kind];
+    if (!distant) {
+      material = detailMats.get(kind) ?? fading(material);
+      detailMats.set(kind, material);
+      geometry.setAttribute(LOD_CLASS_ATTRIBUTE, new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage));
+    }
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.name = `Town ${distant ? 'shell' : 'detail'} ${kind}`;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -525,12 +552,18 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   }
   const skylineFacade = skyline?.getObjectByName('Skyline facades');
   const towerMaterial = skylineFacade instanceof THREE.InstancedMesh && skylineFacade.material instanceof THREE.ShaderMaterial ? skylineFacade.material : null;
+  const litDetail = detailMats.get('lit');
+  const litMaterials = [lit, ...(litDetail instanceof THREE.MeshStandardMaterial ? [litDetail] : [])];
   let lastX = Infinity, lastZ = Infinity, lastReach = -1;
   const close: { building: BuildingDetail; distance: number }[] = [];
   return {
     group, overlays, balconies,
     update(x: number, z: number, reach: number, daylight: number) {
-      lit.emissiveIntensity = (1 - daylight) * BUILDINGS.litNightIntensity + daylight * BUILDINGS.litDayIntensity;
+      const glow = (1 - daylight) * BUILDINGS.litNightIntensity + daylight * BUILDINGS.litDayIntensity;
+      for (const material of litMaterials) material.emissiveIntensity = glow;
+      const ends = detailEnds(reach);
+      fade.follow(x, z);
+      fade.setEnds(ends.facade, ends.rooms);
       if (towerMaterial) {
         const day = towerMaterial.uniforms.uDaylight;
         if (day) day.value = daylight;
@@ -540,21 +573,23 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
       close.length = 0;
       for (const building of detail) {
         const distance = Math.hypot(building.centreX - x, building.centreZ - z) - building.radius;
-        if (distance < reach) close.push({ building, distance });
+        if (detailUploaded(distance, ends.facade)) close.push({ building, distance });
       }
       close.sort((a, b) => a.distance - b.distance);
       for (const mesh of batches.values()) mesh.count = 0;
-      const upload = (parts: readonly Piece[]): void => {
+      const upload = (parts: readonly Piece[], lodClass: number): void => {
         for (const piece of parts) {
           const mesh = batches.get(piece.kind);
-          if (mesh) set(mesh, mesh.count++, piece);
+          if (!mesh) continue;
+          mesh.geometry.getAttribute(LOD_CLASS_ATTRIBUTE).setX(mesh.count, lodClass);
+          set(mesh, mesh.count++, piece);
         }
       };
       let windows = 0;
       for (const { building, distance } of close.slice(0, BUILDINGS.maxDetailedBlocks)) {
-        upload(building.pieces);
-        if (windows < BUILDINGS.maxWindowBlocks && building.near.length && distance < Math.min(BUILDINGS.windowReach, reach * 0.82)) {
-          upload(building.near);
+        upload(building.pieces, 0);
+        if (windows < BUILDINGS.maxWindowBlocks && building.near.length && detailUploaded(distance, ends.rooms)) {
+          upload(building.near, 1);
           windows++;
         }
       }
@@ -564,6 +599,12 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
         mesh.instanceMatrix.clearUpdateRanges();
         mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
         mesh.instanceMatrix.needsUpdate = true;
+        const lodClass = mesh.geometry.getAttribute(LOD_CLASS_ATTRIBUTE);
+        if (lodClass instanceof THREE.InstancedBufferAttribute) {
+          lodClass.clearUpdateRanges();
+          lodClass.addUpdateRange(0, mesh.count);
+          lodClass.needsUpdate = true;
+        }
         if (mesh.instanceColor) {
           mesh.instanceColor.clearUpdateRanges();
           mesh.instanceColor.addUpdateRange(0, mesh.count * 3);
