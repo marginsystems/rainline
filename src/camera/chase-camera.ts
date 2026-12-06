@@ -58,6 +58,7 @@ export const CHASE = {
   shiftKickDecay: 9.5,
   shiftShake: 0.055,
   shiftShakeMinAccel: 2,
+  boostShake: 0.22,
   boostKickDistance: 0.48,
   boostKickFov: 3.4,
   boostKickDecay: 4.8,
@@ -205,7 +206,10 @@ export class ChaseCamera {
       if (car.longAccel > CHASE.shiftShakeMinAccel) this.shake(CHASE.shiftShake);
     }
     this.lastGear = car.gear;
-    if (car.boosting && !this.wasBoosting) this.boostKick = 1;
+    if (car.boosting && !this.wasBoosting) {
+      this.boostKick = 1;
+      this.shake(CHASE.boostShake);
+    }
     this.wasBoosting = car.boosting;
     this.shiftKick = damp(this.shiftKick, 0, CHASE.shiftKickDecay, dt);
     this.boostKick = damp(this.boostKick, 0, CHASE.boostKickDecay, dt);
