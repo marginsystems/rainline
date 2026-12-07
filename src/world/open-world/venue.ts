@@ -23,6 +23,7 @@ import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { BEACH_SAND_COMMON, TRAMPLED_NORMAL_FRAGMENT, trampledSandUniforms } from './beach-sand.ts';
+import { buildKelpWrack } from './kelp-wrack.ts';
 import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
 import { buildRoadMarkers, planRoadMarkers, type RoadMarker } from './road-markers.ts';
 import { buildRoadShoulders } from './road-shoulders.ts';
@@ -343,8 +344,9 @@ diffuseColor.rgb *= mix(1.02, 0.56, smoothstep(0.24, 0.83, vSandDampness));`)
   washGeometry.computeVertexNormals();
   const wash = oceanWash(washGeometry);
   const sea = oceanSurface(look.seaSize, look.seaLevel, nearestShore + look.seaSize / 2 - 20);
-  group.add(grass, sand, sea, wash);
-  return { group, overlays: [wash] };
+  const kelp = buildKelpWrack(world);
+  group.add(grass, sand, sea, wash, kelp);
+  return { group, overlays: [wash, kelp] };
 }
 
 interface Backdrop {

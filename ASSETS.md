@@ -91,6 +91,7 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/beach_sand_rough.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K roughness map | CC0 1.0 |
 | `public/textures/trampled_sand_diff.jpg` | [Aerial Sand](https://polyhaven.com/a/aerial_sand) by Rob Tuytel, Poly Haven | 1K diffuse map | CC0 1.0 |
 | `public/textures/trampled_sand_nor_gl.jpg` | [Aerial Sand](https://polyhaven.com/a/aerial_sand) by Rob Tuytel, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
+| `public/textures/kelp-wrack.webp` | Procedural giant-kelp and eelgrass wrack clumps modelled and rendered top-down with Cycles in `blender/bake_kelp.py` (this project) | 1024×512 RGBA atlas of four clumps with baked contact shadow | CC0 1.0 |
 | `public/textures/sidewalk_diff.jpg` | [Concrete Floor 03](https://polyhaven.com/a/concrete_floor_03), Matterfield and Rob Tuytel for Poly Haven | 1024 px sRGB albedo, neutral colour balance, resampled and JPEG compressed | CC0 1.0 |
 | `public/textures/sidewalk_nor_gl.jpg` | [Concrete Floor 03](https://polyhaven.com/a/concrete_floor_03), Matterfield and Rob Tuytel for Poly Haven | 512 px OpenGL tangent normal, resampled and JPEG compressed | CC0 1.0 |
 | `public/textures/sidewalk_rough.jpg` | [Concrete Floor 03](https://polyhaven.com/a/concrete_floor_03), Matterfield and Rob Tuytel for Poly Haven | 512 px linear roughness, resampled and JPEG compressed | CC0 1.0 |
