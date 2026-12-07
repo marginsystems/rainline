@@ -485,16 +485,17 @@ float roomSeed = paneHash(vPaneCentre);
 float roomStyle = paneHash(vPaneCentre + vec3(2.7, 8.2, 1.5));
 vec2 edgeDistance = min(vPaneUv, 1.0 - vPaneUv);
 float frameFade = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
+vec2 paneFootprint = fwidth(vPaneUv);
 float interiorShade = mix(0.57, 1.16, smoothstep(0.05, 0.93, vPaneUv.y));
 if (roomStyle < 0.36) {
   float hem = mix(0.17, 0.83, roomSeed);
-  float band = 0.87 + 0.13 * cos(vPaneUv.y * 46.0);
+  float band = 0.87 + 0.13 * cos(vPaneUv.y * 46.0) * (1.0 - smoothstep(1.5, 3.14, paneFootprint.y * 46.0));
   interiorShade *= mix(1.0, band * 0.46, smoothstep(hem - 0.02, hem + 0.02, vPaneUv.y));
 } else if (roomStyle < 0.72) {
   float gapFrom = mix(0.02, 0.39, roomSeed);
   float gapTo = mix(0.53, 0.98, roomSeed);
   float fabric = 1.0 - smoothstep(gapFrom - 0.02, gapFrom + 0.02, vPaneUv.x) * (1.0 - smoothstep(gapTo - 0.02, gapTo + 0.02, vPaneUv.x));
-  float folds = 0.79 + 0.21 * cos(vPaneUv.x * 63.0);
+  float folds = 0.79 + 0.21 * cos(vPaneUv.x * 63.0) * (1.0 - smoothstep(1.5, 3.14, paneFootprint.x * 63.0));
   interiorShade *= mix(1.0, folds * 0.42, fabric);
 } else {
   float hotspot = 1.0 - smoothstep(0.08, 0.86, distance(vPaneUv, vec2(mix(0.2, 0.79, roomSeed), 0.77)));
@@ -536,6 +537,7 @@ vGlassNormal = normalize(mat3(modelMatrix) * glassNorm);`);
 vec3 glassView = normalize(cameraPosition - vGlassWorld);
 float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
 vec2 edgeDistance = min(vGlassUv, 1.0 - vGlassUv);
+vec2 glassFootprint = fwidth(vGlassUv);
 float frameEdge = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
 vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.1, 0.95, vGlassUv.y));
 vec3 paneTone = mix(diffuseColor.rgb * 0.7, skyTint, 0.2 + 0.52 * fresnel);
@@ -546,7 +548,7 @@ if (reveal > 0.0 && abs(vGlassNormal.y) < 0.5) {
   vec3 paneRight = normalize(cross(vec3(0.0, 1.0, 0.0), vGlassNormal));
   vec2 acrossPane = vec2(dot(glassView, paneRight), glassView.y);
   vec2 rearUv = vGlassUv - acrossPane * (mix(0.65, 1.35, treatment) / max(dot(glassView, vGlassNormal), 0.15)) / max(vPaneMetres, vec2(0.1));
-  vec2 feather = max(fwidth(vGlassUv) * 1.5, vec2(0.009));
+  vec2 feather = max(glassFootprint * 1.5, vec2(0.009));
   vec2 backWall = smoothstep(-feather, feather, rearUv) * (1.0 - smoothstep(1.0-feather, 1.0+feather, rearUv));
   vec3 jamb = mix(vec3(0.13, 0.112, 0.09), vec3(0.24, 0.23, 0.20), smoothstep(0.08, 0.88, rearUv.y));
   vec3 inside = mix(jamb, vec3(0.105, 0.122, 0.13) * mix(0.8, 1.3, treatment), backWall.x * backWall.y);
@@ -554,8 +556,9 @@ if (reveal > 0.0 && abs(vGlassNormal.y) < 0.5) {
 }
 if (shadeStyle < 0.36) {
   float bottomBar = mix(0.22, 0.83, treatment);
-  float shade = smoothstep(bottomBar - 0.025, bottomBar + 0.025, vGlassUv.y);
-  float slats = 0.88 + 0.12 * cos(vGlassUv.y * 43.0);
+  float hem = max(0.025, 0.5 * glassFootprint.y);
+  float shade = smoothstep(bottomBar - hem, bottomBar + hem, vGlassUv.y);
+  float slats = 0.88 + 0.12 * cos(vGlassUv.y * 43.0) * (1.0 - smoothstep(1.5, 3.14, glassFootprint.y * 43.0));
   paneTone = mix(paneTone, vec3(0.19, 0.185, 0.16) * slats, shade * (0.67 - fresnel * 0.37));
 } else if (shadeStyle < 0.58) {
   float curtain = 1.0 - smoothstep(0.03, 0.07, min(abs(vGlassUv.x - treatment * 0.34), abs(1.0 - vGlassUv.x)));

@@ -1,3 +1,4 @@
+import { PIXEL_STRIPE } from '../../render/pixel-stripe.ts';
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../../../sim/math.ts';
 import { roadPointAt, roadSample, type Road } from '../../../sim/world/roads.ts';
@@ -281,7 +282,7 @@ export function streetConcrete(curb: boolean, wetness: THREE.IUniform<number>): 
     shader.uniforms.uPavementWet = wetness;
     shader.uniforms.uPavementTint = { value: wetTint };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uPavementWet;\nuniform vec3 uPavementTint;')
+      .replace('#include <common>', `#include <common>\nuniform float uPavementWet;\nuniform vec3 uPavementTint;\n${PIXEL_STRIPE}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 ${curb ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * ${STREET_EDGE.curbAggregateFloor.toFixed(3)}, 0.24);` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -289,7 +290,8 @@ ${curb ? 'float recess = 0.0;' : `float along = vMapUv.y * ${STREET_EDGE.tileMet
 float period = ${STREET_EDGE.walkJointMetres.toFixed(3)};
 float joint = abs(mod(along + period * 0.5, period) - period * 0.5);
 float pixel = max(fwidth(along), 0.001);
-float recess = (1.0 - smoothstep(0.0, ${STREET_EDGE.jointWidth.toFixed(3)} + pixel, joint)) * (1.0 - smoothstep(0.06, 0.28, pixel));`}
+float width = ${STREET_EDGE.jointWidth.toFixed(3)};
+float recess = stripeCoverage(joint, width, pixel) * (1.0 - smoothstep(0.06, 0.28, pixel));`}
 diffuseColor.rgb *= mix(vec3(1.0), uPavementTint, uPavementWet) * (1.0 - recess * 0.37);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uPavementWet * 0.24;');
   };

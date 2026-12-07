@@ -55,7 +55,7 @@ export const LENS_DROPLETS = {
 } as const;
 export const GRADE = {
   saturation: 0.94,
-  grain: 0.07,
+  grain: 0.023,
   grainSeedWrapSeconds: 97,
 } as const;
 export const HDR_CEILING = 16;

@@ -1,3 +1,4 @@
+import { PIXEL_STRIPE } from '../render/pixel-stripe.ts';
 import * as THREE from 'three';
 import { locate, sampleAt, type Track } from '../../sim/track.ts';
 import { boxes, type BoxPlacement } from './coast/ribbon.ts';
@@ -122,6 +123,7 @@ varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vR
 varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 varying vec4 vOpening; varying float vFacadeStyle;
 varying float vPunched; varying float vSide; varying vec3 vToCamera; varying vec3 vNormalWorld;
+${PIXEL_STRIPE}
 float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void main(){
   vec2 cell = floor(vWindow), f = fract(vWindow);
@@ -164,7 +166,7 @@ void main(){
   float blindHeight = mix(0.28, 0.93, roomSeed);
   float blind = step(0.31, roomSeed) * smoothstep(blindHeight - soft.y, blindHeight + soft.y, f.y);
   float blade = 0.9 + cos(f.y * 90.0) * 0.1 * (1.0 - smoothstep(0.012, 0.048, soft.y));
-  float mullion = 1.0 - (1.0 - smoothstep(0.021, 0.043 + soft.x, abs(f.x - 0.5))) * vOpening.w;
+  float mullion = 1.0 - stripeCoverage(abs(f.x - 0.5), 0.032, soft.x) * vOpening.w;
   vec3 panes = tint * lit * glaze * level * mix(1.0, 0.36 * blade, blind) * mullion * mix(0.73, 1.0, f.y);
   vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.78) * share * (1.0 - uDarkFloors) * 0.3;
   float detail = 1.0 - smoothstep(0.22, 0.64, max(soft.x, soft.y));
