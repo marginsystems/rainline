@@ -4,6 +4,7 @@ import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
 import { TOWN, townCrossings } from '../../../sim/world/town.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
+import { hillsHeightAt } from './lush-grass.ts';
 import { garageApronDistance, STREET_EDGE } from './town-curbs.ts';
 import { planTownPlanting } from './town-planting.ts';
 
@@ -25,5 +26,26 @@ test('garage yards leave the paved approach clear and keep landscaping on the lo
     assert.equal(onAnyRoad(world.index, spot.x, spot.z, TOWN.sidewalkWidth), null);
     assert.ok(world.garages.every((garage) => garageApronDistance(garage, spot.x, spot.z) > 1));
   }
-  for (const tree of yard.trees) assert.ok(tree.y <= STREET_EDGE.gradeY + 0.01);
+  for (const tree of yard.trees) {
+    const hill = hillsHeightAt(world.mounds, tree.x, tree.z);
+    const ground = hill > 0 ? hill : STREET_EDGE.gradeY;
+    assert.ok(tree.y <= ground && ground - tree.y < 0.1);
+  }
+});
+
+test('each park has reproducible groves with clearance for crowns and ramp traffic', () => {
+  const world = buildWorld(MALIBU);
+  const crossings = townCrossings(world);
+  const parkTrees = planTownPlanting(world, crossings).trees.filter(tree => tree.canopyRadius !== undefined);
+  const reversed = { ...world, map: { ...world.map, parks: [...world.map.parks].reverse() } };
+  assert.deepEqual(parkTrees.sort((a, b) => a.x - b.x), planTownPlanting(reversed, crossings).trees.filter(tree => tree.canopyRadius !== undefined).sort((a, b) => a.x - b.x));
+  for (const [x, z] of world.map.parks) assert.ok(parkTrees.filter(tree => Math.hypot(tree.x - x, tree.z - z) <= 75).length >= 5);
+  for (const tree of parkTrees) {
+    for (const other of parkTrees) if (tree !== other) assert.ok(Math.hypot(tree.x - other.x, tree.z - other.z) >= (tree.canopyRadius ?? 0) + (other.canopyRadius ?? 0));
+    for (const ramp of world.ramps) {
+      const dx = tree.x - ramp.x, dz = tree.z - ramp.z;
+      assert.ok(Math.abs(dx * Math.sin(ramp.yaw) + dz * Math.cos(ramp.yaw)) > ramp.length / 2 + 25
+        || Math.abs(dx * Math.cos(ramp.yaw) - dz * Math.sin(ramp.yaw)) > ramp.width / 2 + 6);
+    }
+  }
 });

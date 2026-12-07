@@ -63,6 +63,16 @@ const PLANTING = {
   minimumRange: 48,
   farExtra: 18,
   seedSalt: 69,
+  groveSeeds: [73856093, 19349663],
+  groveCentres: 7,
+  groveOffset: [29, 62],
+  groveCandidates: 7,
+  groveSpread: [4, 15],
+  groveSize: [0.66, 1.03],
+  groveCanopy: 3.9,
+  groveSpacing: 7.8,
+  parkHalfWidth: 75,
+  rampRunout: 29,
 } as const;
 
 interface GroundPoint { readonly x: number; readonly z: number }
@@ -130,6 +140,19 @@ function grade(world: World, x: number, z: number): number {
   return height > 0 ? height : STREET_EDGE.gradeY;
 }
 
+export function inPark(world: World, x: number, z: number, margin = 0): boolean {
+  return world.map.parks.some(([cx, cz]) => Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= PLANTING.parkHalfWidth - margin);
+}
+
+function inRampApproach(world: World, x: number, z: number): boolean {
+  return world.ramps.some((ramp) => {
+    const dx = x - ramp.x, dz = z - ramp.z;
+    const sine = Math.sin(ramp.yaw), cosine = Math.cos(ramp.yaw);
+    return Math.abs(dx * sine + dz * cosine) <= ramp.length / 2 + PLANTING.rampRunout
+      && Math.abs(dx * cosine - dz * sine) <= ramp.width / 2 + PLANTING.groveSpacing;
+  });
+}
+
 export function planTownPlanting(world: World, crossings: readonly Crossing[]): Yard {
   const trees: TreeSpot[] = [], beds: Bed[] = [], bins: Bin[] = [];
   const random = seededRandom(world.map.seed + PLANTING.seedSalt);
@@ -186,6 +209,26 @@ export function planTownPlanting(world: World, crossings: readonly Crossing[]): 
     if (random() < PLANTING.binShare) {
       const nearEntry = Math.max(PLANTING.walkingStrip, (world.storefronts.get(block)?.width ?? PLANTING.commercialEntrance) / 2 + PLANTING.walkingStrip);
       bin(along(face, side * nearEntry, PLANTING.garageBinSetback));
+    }
+  }
+  for (const [px, pz] of world.map.parks) {
+    const grove = seededRandom(world.map.seed ^ Math.imul(px, PLANTING.groveSeeds[0]) ^ Math.imul(pz, PLANTING.groveSeeds[1]));
+    const phase = grove() * Math.PI * 2;
+    for (let cluster = 0; cluster < PLANTING.groveCentres; cluster++) {
+      const bearing = phase + (cluster + grove() * 0.5) * Math.PI * 2 / PLANTING.groveCentres;
+      const offset = between(grove, ...PLANTING.groveOffset);
+      const cx = px + Math.sin(bearing) * offset, cz = pz + Math.cos(bearing) * offset;
+      for (let i = 0; i < PLANTING.groveCandidates; i++) {
+        const angle = grove() * Math.PI * 2, radius = between(grove, ...PLANTING.groveSpread);
+        const x = cx + Math.sin(angle) * radius, z = cz + Math.cos(angle) * radius;
+        if (!inPark(world, x, z, PLANTING.groveCanopy) || inRampApproach(world, x, z)) continue;
+        if (!clearSite(world, crossings, { x, z }, PLANTING.groveCanopy, PLANTING.treeHeight)) continue;
+        if (trees.some((other) => Math.hypot(other.x - x, other.z - z) < PLANTING.groveSpacing)) continue;
+        trees.push({
+          x, y: grade(world, x, z) - PLANTING.groundSink, z, size: between(grove, ...PLANTING.groveSize),
+          kind: grove() < 0.5 ? 'broadleaf' : 'broadleaf-compact', canopyRadius: PLANTING.groveCanopy,
+        });
+      }
     }
   }
   return { trees, beds, bins };

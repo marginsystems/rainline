@@ -29,7 +29,7 @@ import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
 import { buildTownTrees, type TownTreeAssets } from './town-trees.ts';
-import { buildTownPlanting } from './town-planting.ts';
+import { buildTownPlanting, inPark } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { buildTownStreets } from './town-streets.ts';
 
@@ -82,7 +82,6 @@ export const OPEN_WORLD_LOOK = {
   treesPerMound: 38,
   gardenMoundMaxHeight: 3,
   treesPerGardenMound: 2,
-  parkTrees: 26,
   lampCrossingClearance: TOWN_LAMPS.crossingClearance,
   rampTint: 0x9a9fa6,
   rampGuideWidth: 0.24,
@@ -441,14 +440,8 @@ function buildHills(world: World, townTrees: readonly TreeSpot[]): { group: THRE
       const u = Math.cos(angle) * r, v = Math.sin(angle) * r;
       const tx = mound.x + u * mound.rx, tz = mound.z + v * mound.rz;
       const height = moundSurfaceHeight(mound, tx, tz);
-      spots.push({ x: tx, y: height - 0.35, z: tz, size: 0.8 + random() * 0.7 });
-    }
-  }
-  for (const [px, pz] of world.map.parks) {
-    for (let i = 0; i < look.parkTrees; i++) {
-      const x = px + (random() - 0.5) * 150, z = pz + (random() - 0.5) * 150;
-      if (world.ramps.some((ramp) => Math.hypot(ramp.x - x, ramp.z - z) < ramp.length * 1.4)) continue;
-      spots.push({ x, y: -0.3, z, size: 0.7 + random() * 0.5 });
+      const size = 0.8 + random() * 0.7;
+      if (!inPark(world, tx, tz)) spots.push({ x: tx, y: height - 0.35, z: tz, size });
     }
   }
   const hillMaterial = new THREE.MeshStandardMaterial({

@@ -133,7 +133,7 @@ export function buildTownTrees(spots: readonly TreeSpot[], assets: TownTreeAsset
     const placements = spots.flatMap((spot): Placement[] => {
       if (Number(spot.kind === 'broadleaf-compact') !== index) return [];
       const tall = spot.size * STREET_TREES.sizeToHeight;
-      const across = Math.min(tall, STREET_TREES.maxCanopyRadius / asset.radius);
+      const across = Math.min(tall, (spot.canopyRadius ?? STREET_TREES.maxCanopyRadius) / asset.radius);
       const rotation = new THREE.Quaternion().setFromAxisAngle(axis, random() * Math.PI * 2);
       const position = new THREE.Vector3(spot.x, spot.y, spot.z);
       const transform = new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(across, tall, across));
