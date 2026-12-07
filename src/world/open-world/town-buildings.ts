@@ -230,12 +230,13 @@ function facade(
       add('wall', u, pier.baseHeight / 2, pier.plinthReach / 2, [pier.plinthWidth, pier.baseHeight, pier.plinthReach], fascia);
     }
   }
-  let signBottom = Infinity;
+  let signBottom = Infinity, signReach = 0;
   if (front && kind === 'shop') {
     const sign = BUILDINGS.shopSign, width = Math.min(span * sign.spanShare, sign.width);
     const frameHeight = sign.height + sign.frame;
     const level = Math.min(floorHeight + sign.lift, appliedHeight - sign.parapet - frameHeight / 2);
     signBottom = level - frameHeight / 2;
+    signReach = (width + sign.frame) / 2;
     add('metal', 0, level, sign.depth / 2, [width + sign.frame, frameHeight, sign.depth], sign.housing);
     add('sign', 0, level, sign.depth + sign.frame / 2, [width, sign.height, 1], 0xffffff);
   }
@@ -268,7 +269,8 @@ function facade(
       }
       if (!retail && !glazed(floor, column)) continue;
       const balcony = front && floor > 0 && (kind === 'house' || kind === 'shop' || (kind === 'tower' && floor <= 2))
-        && (column + Math.floor(tone * 7)) % 3 !== 0;
+        && (column + Math.floor(tone * 7)) % 3 !== 0
+        && !(kind === 'shop' && floor === 1 && Math.abs(u) < signReach + (w + 0.94) / 2);
       const resident = balcony && (kind === 'house' || kind === 'shop') && floor === 1 && w > 2.15
         && occupancy < BUILDINGS.balconyShare;
       if (serviceBay) {
