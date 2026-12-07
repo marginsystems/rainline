@@ -91,7 +91,7 @@ export function planBeachProps(world: World, keepOut: BeachKeepOut): BeachProp[]
       if (roll > rule.chance) continue;
       const shore = shoreAt(world.map, x), verge = sandStartAt(world, x);
       const z = shore - back;
-      if (z < verge + BEACH_DRESSING.minDryMetres || blocked(world, x, z, keepOut)) continue;
+      if (x > maxX || z < verge + BEACH_DRESSING.minDryMetres || blocked(world, x, z, keepOut)) continue;
       props.push({ model, x, z, yaw: shoreYaw(world, x) + BEACH_DRESSING.alongShore[model] + turn, scale });
     }
   }
