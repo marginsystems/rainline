@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { coastGradedOutput } from './coast-grade.ts';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
@@ -171,7 +172,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const shutter = new CameraShutter();
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, shutter, air)));
   composer.addPass(lens);
-  composer.addPass(coastGradedOutput());
+  const output = coastGradedOutput();
+  composer.addPass(output);
+  let morphology: SMAAPass | undefined;
   const edgeAntialias = createEdgeAntialias();
   composer.addPass(edgeAntialias);
 
@@ -199,6 +202,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     renderer.setSize(width, height, false);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
+    if (!tier.morphologicalAA) morphology?.setSize(1, 1);
     reflection.setSize(width * pixelRatio * Math.max(tier.reflectionScale, 0.05), height * pixelRatio * Math.max(tier.reflectionScale, 0.05));
     setLensUniform(LENS_ASPECT, width / height);
     renderer.getDrawingBufferSize(shutter.screenSize);
@@ -213,7 +217,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     scenePass.setSamples(samples);
     ao.enabled = next.ambientOcclusion;
     bloom.enabled = next.bloom;
-    edgeAntialias.enabled = samples === 0 || ao.enabled;
+    if (next.morphologicalAA && !morphology) {
+      morphology = new SMAAPass();
+      composer.insertPass(morphology, composer.passes.indexOf(output));
+    }
+    if (morphology) morphology.enabled = next.morphologicalAA;
+    edgeAntialias.enabled = !next.morphologicalAA && (samples === 0 || ao.enabled);
     reflection.strength.value = next.reflectionScale > 0 ? 1 : 0;
     resize();
   }

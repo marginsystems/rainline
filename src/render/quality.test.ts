@@ -83,3 +83,7 @@ test('a manual level turns the governor off', () => {
   setManualLevel(governor, null);
   assert.ok(run(governor, (level) => gpuBound(level) + 10, 10) > 0);
 });
+
+test('only Ultra budgets the extra edge and weight buffers for morphological antialiasing', () => {
+  assert.deepEqual(QUALITY_TIERS.filter(tier => tier.morphologicalAA).map(tier => tier.name), ['Ultra']);
+});
