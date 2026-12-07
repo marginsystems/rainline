@@ -60,3 +60,20 @@ test('garage paving and grass clearing share the footprint and reach the correct
     assert.ok(garageApronDistance(garage, garage.x + Math.cos(garage.yaw) * 12, garage.z - Math.sin(garage.yaw) * 12) > 6);
   }
 });
+
+test('precast curb sections form separate beveled ends and retain the shared sidewalk height', () => {
+  const road = world.roads.find(item => item.id === 'avenue-0');
+  assert.ok(road);
+  const { curb } = streetPavement(road, 1, 0.004, [], [], [[30, STREET_EDGE.driveHalfWidth]]);
+  const positions = curb.getAttribute('position'), uvs = curb.getAttribute('uv'), colors = curb.getAttribute('color');
+  const stride = streetEdgeProfile(road, 0, 0.004, [], [], []).curb.length;
+  let joints = 0;
+  for (let i = stride; i < positions.count - stride; i += stride) {
+    if (uvs.getY(i) !== uvs.getY(i - stride)) continue;
+    joints++;
+    assert.ok(positions.getY(i + 3) < positions.getY(i + stride + 3));
+    assert.ok(Math.abs(positions.getY(i + stride - 1) - positions.getY(i - 1)) < 1e-6);
+    assert.ok(colors.getX(i + 2) < colors.getX(i + stride + 2));
+  }
+  assert.ok(joints > 100);
+});

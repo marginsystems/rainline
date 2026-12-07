@@ -3,6 +3,7 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { roadPointAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { STREET_CROSSING, TOWN } from '../../../sim/world/town.ts';
 import { WORLD, type Garage } from '../../../sim/world/world.ts';
+import { between, seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 
 export const STREET_EDGE = {
@@ -20,6 +21,7 @@ export const STREET_EDGE = {
   drivewayLanding: 0.025,
   apronY: 0.024,
   apronShoulders: 0.32,
+  apronMouthShade: 0.94,
   apronDoorWidth: 5.05,
   apronWallOverlap: 0.08,
   tileMetres: 2.4,
@@ -27,7 +29,13 @@ export const STREET_EDGE = {
   sidewalkTint: 0xc0b8a8,
   sidewalkTintWet: 0x88877c,
   curbTintWet: 0xa8a195,
-  curbJointMetres: 4.4,
+  curbSectionSamples: [3, 6],
+  curbShade: [0.85, 1.04],
+  sectionBevel: 0.027,
+  jointRecess: 0.014,
+  jointShade: 0.74,
+  straightError: 0.00015,
+  profileError: 0.00008,
   walkJointMetres: 3.2,
   jointWidth: 0.013,
   curbNormal: 0.45,
@@ -88,25 +96,78 @@ function edgeGeometry(positions: number[], uvs: number[], shades: number[], indi
   return geometry;
 }
 
-function streetRibbon(road: Road, side: number, rows: readonly (readonly EdgePoint[])[], junctions: readonly StreetGap[]): THREE.BufferGeometry {
+interface ConcreteRow {
+  readonly distance: number;
+  readonly profile: readonly EdgePoint[];
+  readonly shade: number;
+  readonly start: boolean;
+}
+
+function needsCurbRow(road: Road, rows: readonly (readonly EdgePoint[])[], i: number, junctions: readonly StreetGap[]): boolean {
+  const before = roadSample(road, i - 1), at = roadSample(road, i), after = roadSample(road, i + 1);
+  if (Math.hypot(at.x - (before.x + after.x) / 2, at.z - (before.z + after.z) / 2) > STREET_EDGE.straightError) return true;
+  if (Math.abs(before.tx - after.tx) + Math.abs(before.tz - after.tz) > STREET_EDGE.straightError) return true;
+  if (junctions.some(([s, half]) => Math.abs(arcDistance(road, at.s, s) - half) <= road.spacing)) return true;
+  const left = rows[i - 1], mid = rows[i], right = rows[i + 1];
+  return mid?.some((point, k) => {
+    const a = left?.[k], b = right?.[k];
+    return !a || !b || Math.abs(point[1] - (a[1] + b[1]) / 2) > STREET_EDGE.profileError;
+  }) ?? true;
+}
+
+function curbSections(road: Road, side: number, rows: readonly (readonly EdgePoint[])[], junctions: readonly StreetGap[]): ConcreteRow[] {
+  const first = roadSample(road, 0);
+  const random = seededRandom(Math.imul(Math.round(first.x), 67) ^ Math.imul(Math.round(first.z), 293) ^ side);
+  const sections: ConcreteRow[] = [];
+  for (let from = 0; from < rows.length - 1;) {
+    const span = Math.floor(between(random, STREET_EDGE.curbSectionSamples[0], STREET_EDGE.curbSectionSamples[1] + 1));
+    const to = Math.min(rows.length - 1, from + span);
+    const shade = between(random, ...STREET_EDGE.curbShade);
+    for (let i = from; i <= to; i++) {
+      const profile = rows[i];
+      if (!profile) continue;
+      const distance = i * road.spacing;
+      const end = i === from || i === to;
+      if (end) {
+        const lip = profile.map(([out, y, tone], k): EdgePoint => {
+          const exposed = k > 0 && k < profile.length - 1;
+          return [out, y - (exposed ? STREET_EDGE.jointRecess : 0), tone * (exposed ? STREET_EDGE.jointShade : 1)];
+        });
+        const adjacent = rows[i === from ? i + 1 : i - 1] ?? profile;
+        const ratio = STREET_EDGE.sectionBevel / road.spacing;
+        const bevel = profile.map(([out, y, tone], k): EdgePoint => [out, lerp(y, adjacent[k]?.[1] ?? y, ratio), tone]);
+        const joint = { distance, profile: lip, shade, start: i === from };
+        const crown = { distance: distance + (i === from ? STREET_EDGE.sectionBevel : -STREET_EDGE.sectionBevel), profile: bevel, shade, start: false };
+        if (i === from) sections.push(joint, crown);
+        else sections.push(crown, joint);
+      } else if (needsCurbRow(road, rows, i, junctions)) sections.push({ distance, profile, shade, start: false });
+    }
+    from = to;
+  }
+  return sections;
+}
+
+function streetRibbon(road: Road, side: number, rows: readonly ConcreteRow[], junctions: readonly StreetGap[]): THREE.BufferGeometry {
   const positions: number[] = [], uvs: number[] = [], shades: number[] = [], indices: number[] = [];
-  const stride = rows[0]?.length ?? 0;
+  const stride = rows[0]?.profile.length ?? 0;
   for (const [i, row] of rows.entries()) {
-    const sample = roadSample(road, i);
-    const s = i * road.spacing;
+    const s = row.distance;
+    const sample = roadPointAt(road, s);
     let across = 0;
     let previous: EdgePoint | undefined;
-    for (const point of row) {
+    for (const point of row.profile) {
       const [out, height, shade] = point;
       across += previous ? Math.hypot(out - previous[0], height - previous[1]) : out;
       previous = point;
       const lateral = side * (road.halfWidth + out);
       positions.push(sample.x + sample.nx * lateral, height, sample.z + sample.nz * lateral);
       uvs.push(across / STREET_EDGE.tileMetres, s / STREET_EDGE.tileMetres);
-      shades.push(shade, shade, shade);
+      shades.push(shade * row.shade, shade * row.shade, shade * row.shade);
     }
-    const mid = s + road.spacing / 2;
-    if (i + 1 >= rows.length || junctions.some(([at, half]) => arcDistance(road, at, mid) < half)) continue;
+    const next = rows[i + 1];
+    if (!next || next.start) continue;
+    const mid = (s + next.distance) / 2;
+    if (junctions.some(([at, half]) => arcDistance(road, at, mid) < half)) continue;
     for (let col = 0; col + 1 < stride; col++) {
       const a = i * stride + col, b = a + 1, c = a + stride, d = c + 1;
       if (side > 0) indices.push(a, c, b, b, c, d);
@@ -120,8 +181,8 @@ export function streetPavement(road: Road, side: number, y: number, junctions: r
   const count = road.samples.length + (road.closed ? 1 : 0);
   const rows = Array.from({ length: count }, (_, i) => streetEdgeProfile(road, i * road.spacing, y, junctions, crossings, drives));
   return {
-    curb: streetRibbon(road, side, rows.map(({ curb }) => curb), junctions),
-    walk: streetRibbon(road, side, rows.map(({ walk }) => walk), junctions),
+    curb: streetRibbon(road, side, curbSections(road, side, rows.map(({ curb }) => curb), junctions), junctions),
+    walk: streetRibbon(road, side, rows.map(({ walk }, i) => ({ distance: i * road.spacing, profile: walk, shade: 1, start: false })), junctions),
   };
 }
 
@@ -195,7 +256,7 @@ export function garageApron(garage: Garage, road: Road, at: number, side: number
         positions.push(garage.x + forward * reach + depth * across, y, garage.z + depth * reach - forward * across);
       }
       uvs.push(across / STREET_EDGE.tileMetres, along / STREET_EDGE.tileMetres);
-      const shade = edge ? 0.76 : 1;
+      const shade = (edge ? 0.76 : 1) * (along === mouthAlong ? STREET_EDGE.apronMouthShade : 1);
       shades.push(shade, shade, shade);
     }
   }
@@ -215,7 +276,6 @@ export function streetConcrete(curb: boolean, wetness: THREE.IUniform<number>): 
   const dry = material.color;
   const damp = new THREE.Color(curb ? STREET_EDGE.curbTintWet : STREET_EDGE.sidewalkTintWet);
   const wetTint = new THREE.Color(damp.r / dry.r, damp.g / dry.g, damp.b / dry.b);
-  const metres = curb ? STREET_EDGE.curbJointMetres : STREET_EDGE.walkJointMetres;
   material.customProgramCacheKey = () => curb ? 'malibu-concrete-curb' : 'malibu-concrete-walk';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uPavementWet = wetness;
@@ -225,11 +285,11 @@ export function streetConcrete(curb: boolean, wetness: THREE.IUniform<number>): 
       .replace('#include <map_fragment>', `#include <map_fragment>
 ${curb ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * ${STREET_EDGE.curbAggregateFloor.toFixed(3)}, 0.24);` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float along = vMapUv.y * ${STREET_EDGE.tileMetres.toFixed(3)};
-float period = ${metres.toFixed(3)};
+${curb ? 'float recess = 0.0;' : `float along = vMapUv.y * ${STREET_EDGE.tileMetres.toFixed(3)};
+float period = ${STREET_EDGE.walkJointMetres.toFixed(3)};
 float joint = abs(mod(along + period * 0.5, period) - period * 0.5);
 float pixel = max(fwidth(along), 0.001);
-float recess = (1.0 - smoothstep(0.0, ${STREET_EDGE.jointWidth.toFixed(3)} + pixel, joint)) * (1.0 - smoothstep(0.06, 0.28, pixel));
+float recess = (1.0 - smoothstep(0.0, ${STREET_EDGE.jointWidth.toFixed(3)} + pixel, joint)) * (1.0 - smoothstep(0.06, 0.28, pixel));`}
 diffuseColor.rgb *= mix(vec3(1.0), uPavementTint, uPavementWet) * (1.0 - recess * 0.37);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uPavementWet * 0.24;');
   };
