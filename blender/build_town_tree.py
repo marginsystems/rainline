@@ -1,4 +1,5 @@
 from collections import defaultdict
+from math import radians
 from pathlib import Path
 from random import Random
 import sys
@@ -26,7 +27,10 @@ TOWN_TREE = {
     'bake_fill': 1.05,
     'bake_colour': [0.72, 0.79, 0.82, 1.0],
     'bake_key': 10,
-    'bake_frame': 1.09,
+    'bake_frame': 1.04,
+    'shoots': [(0.0, 0, 0, 1.0), (0.04, -38, 14, 0.94), (0.12, 42, -13, 0.92),
+               (0.23, -58, -21, 0.76), (0.32, 54, 20, 0.73),
+               (0.40, -31, 27, 0.74), (0.51, 27, -24, 0.62)],
     'card_size': [0.145, 0.28],
     'max_triangles': 900,
 }
@@ -113,13 +117,25 @@ def bake_atlas(asset: str, leaf: bpy.types.Material, branch: bpy.types.Material)
     key.data.energy = TOWN_TREE['bake_key']
     with TemporaryDirectory(prefix='rainline-canopy-') as directory:
         for index in range(grid * grid):
-            subject = samples[index % len(samples)].copy()
-            subject.data = subject.data.copy()
-            subject.matrix_world = Matrix.Identity(4)
-            scene.collection.objects.link(subject)
-            for slot in subject.material_slots:
-                slot.material = leaf if slot.material and 'leaves' in slot.material.name else branch
-            points = np.array([vertex.co for vertex in subject.data.vertices])
+            subjects: list[bpy.types.Object] = []
+            branches: list[Vector] = []
+            lead = samples[index % len(samples)]
+            length = max(vertex.co.y for vertex in lead.data.vertices)
+            for shoot, (offset, yaw, pitch, scale) in enumerate(TOWN_TREE['shoots']):
+                subject = samples[(index + shoot) % len(samples)].copy()
+                subject.data = subject.data.copy()
+                scene.collection.objects.link(subject)
+                for slot in subject.material_slots:
+                    slot.material = leaf if slot.material and 'leaves' in slot.material.name else branch
+                relative_length = length / max(vertex.co.y for vertex in subject.data.vertices)
+                transform = (Matrix.Translation((0, length * offset, 0))
+                             @ Matrix.Rotation(radians(yaw), 4, 'Z')
+                             @ Matrix.Rotation(radians(pitch), 4, 'X')
+                             @ Matrix.Scale(scale * relative_length, 4))
+                subject.matrix_world = transform
+                branches.extend(transform @ vertex.co for vertex in subject.data.vertices)
+                subjects.append(subject)
+            points = np.array(branches)
             spans = np.ptp(points, axis=0)
             centre = Vector((points.min(axis=0) + points.max(axis=0)) * 0.5)
             direction = Vector((0.14, -0.24, 0.23))
@@ -145,7 +161,10 @@ def bake_atlas(asset: str, leaf: bpy.types.Material, branch: bpy.types.Material)
             x, y = (index % grid) * tile, (index // grid) * tile
             atlas[y:y + tile, x:x + tile] = pixels.reshape(tile, tile, 4)
             bpy.data.images.remove(image)
-            bpy.data.objects.remove(subject, do_unlink=True)
+            for subject in subjects:
+                mesh = subject.data
+                bpy.data.objects.remove(subject, do_unlink=True)
+                bpy.data.meshes.remove(mesh)
     bpy.context.window.scene = original_scene
     bpy.data.scenes.remove(scene)
     image = bpy.data.images.new('CanopyAtlas', width=size, height=size, alpha=True)
