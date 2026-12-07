@@ -84,7 +84,7 @@ const ACCESS = {
   slabTop: 0.002,
   slabLift: [1.78, 1.74, 1.66],
   gravelHeight: 0.035,
-  gravelTop: -0.015,
+  gravelTop: 0.001,
   gravelExtra: 0.38,
   signWidth: 1.9,
   signHeight: 0.96,
@@ -245,10 +245,11 @@ function buildAccessWays(world: World, group: THREE.Group, access: readonly Beac
     const sandAt = (z: number): number => drySandBase(z, verge, shore) + beachHeightAt(world, x, z, verge, shore);
     for (let i = 0; i < slabs; i++) {
       const start = from + i * bay, low = sandAt(start), high = sandAt(start + bay);
+      const deck = Math.max((low + high) / 2, sandAt(start + bay / 2));
       const pitch = -Math.atan((high - low) / bay);
-      item(gravel, x, (low + high) / 2 + ACCESS.gravelTop - ACCESS.gravelHeight / 2, start + bay / 2,
+      item(gravel, x, deck + ACCESS.gravelTop - ACCESS.gravelHeight / 2, start + bay / 2,
         [width + ACCESS.gravelExtra, ACCESS.gravelHeight, bay], ACCESS.sandTint, 0, pitch);
-      item(walkway, x, (low + high) / 2 + ACCESS.slabTop - ACCESS.slabHeight / 2, start + bay / 2,
+      item(walkway, x, deck + ACCESS.slabTop - ACCESS.slabHeight / 2, start + bay / 2,
         [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, pitch);
     }
     for (const [index, fraction] of ACCESS.grassesAt.entries()) {
