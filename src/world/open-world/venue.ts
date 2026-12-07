@@ -32,6 +32,7 @@ import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildDistantRanges } from './distant-ranges.ts';
 import { buildFallenLogs } from './fallen-logs.ts';
+import { buildHillOutcrops } from './hill-outcrops.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
@@ -654,6 +655,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   group.add(fallenLogs.group);
+  group.add(buildHillOutcrops(world));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
