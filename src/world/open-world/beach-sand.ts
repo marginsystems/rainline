@@ -11,7 +11,8 @@ export const BEACH_SAND = {
   share: 0.92,
   shadeMip: 6.5,
   shadeRange: [0.45, 1.5],
-  contrast: 2.4,
+  contrast: [1.25, 2.4],
+  contrastFootprint: [0.004, 0.03],
   normalShare: 1.6,
   mottleMetres: [23, 7.5],
   mottle: [0.1, 0.05],
@@ -44,7 +45,8 @@ vec3 sandTrampleColour(vec3 colour, vec2 point, float trample, float dampness) {
   vec2 uv = trampleUv(point);
   float near = dot(texture(uTrampleColour, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
   float broad = dot(textureLod(uTrampleColour, uv, ${glsl(BEACH_SAND.shadeMip)}).rgb, vec3(0.2126, 0.7152, 0.0722));
-  float shade = clamp(pow(max(near / max(broad, 1e-3), 0.0), ${glsl(BEACH_SAND.contrast)}), ${glsl(BEACH_SAND.shadeRange[0])}, ${glsl(BEACH_SAND.shadeRange[1])});
+  float contrast = mix(${glsl(BEACH_SAND.contrast[0])}, ${glsl(BEACH_SAND.contrast[1])}, smoothstep(${glsl(BEACH_SAND.contrastFootprint[0])}, ${glsl(BEACH_SAND.contrastFootprint[1])}, length(fwidth(point))));
+  float shade = clamp(pow(max(near / max(broad, 1e-3), 0.0), contrast), ${glsl(BEACH_SAND.shadeRange[0])}, ${glsl(BEACH_SAND.shadeRange[1])});
   float mottle = (sandNoise(point / ${glsl(BEACH_SAND.mottleMetres[0])} + 41.0) - 0.5) * ${glsl(BEACH_SAND.mottle[0] * 2)} + (sandNoise(point / ${glsl(BEACH_SAND.mottleMetres[1])} + 73.0) - 0.5) * ${glsl(BEACH_SAND.mottle[1] * 2)};
   float settle = mix(1.0, ${glsl(BEACH_SAND.wetMottle)}, smoothstep(0.3, 0.9, dampness));
   return colour * mix(1.0, shade, trample) * (1.0 + mottle * settle);
