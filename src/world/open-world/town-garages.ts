@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lerp } from '../../../sim/math.ts';
 import type { Garage, World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
@@ -42,8 +43,11 @@ const GARAGE = {
     conduit: [0.08, 0.96, 0.13],
     conduitPoint: [0.39, 0.49, 0.06],
   },
-  signColour: [1.58, 1.26, 0.84],
+  signDay: [0.76, 0.72, 0.63],
+  signNight: [1.30, 1.09, 0.81],
   padColour: [0.14, 0.106, 0.058],
+  padDayOpacity: 0.18,
+  padNightOpacity: 0.78,
   padMetres: 14,
   padLift: 0.01,
   finish: {
@@ -112,14 +116,14 @@ function garageParts(garage: Garage, wall: GarageWall, index: number, parts: Par
   add('steel', service + conduitPoint[0], conduitPoint[1], conduitPoint[2], conduit, f.rust);
 }
 
-export function buildGarages(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
+export function buildGarages(world: World) {
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
   const parts: Parts = { masonry: [], steel: [], rubber: [] };
   const padGeometry = new THREE.PlaneGeometry(GARAGE.padMetres, GARAGE.padMetres).rotateX(-Math.PI / 2);
   const padMaterial = new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: new THREE.Color().setRGB(...GARAGE.padColour), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const signGeometry = new THREE.PlaneGeometry(...GARAGE.signSize);
-  const signMaterial = new THREE.MeshBasicMaterial({ map: bannerTexture('GARAGE'), color: new THREE.Color().setRGB(...GARAGE.signColour) });
+  const signMaterial = new THREE.MeshBasicMaterial({ map: bannerTexture('GARAGE'), color: new THREE.Color().setRGB(...GARAGE.signDay) });
   for (const [index, garage] of world.garages.entries()) {
     const wall = garageWall(garage);
     garageParts(garage, wall, index, parts);
@@ -148,5 +152,13 @@ export function buildGarages(world: World): { group: THREE.Group; overlays: THRE
     mesh.name = `Malibu garage ${key}`;
     group.add(mesh);
   }
-  return { group, overlays };
+  const dayColour = new THREE.Color().setRGB(...GARAGE.signDay);
+  const nightColour = new THREE.Color().setRGB(...GARAGE.signNight);
+  return {
+    group, overlays,
+    setLight(day: number): void {
+      signMaterial.color.copy(nightColour).lerp(dayColour, day);
+      padMaterial.opacity = lerp(GARAGE.padNightOpacity, GARAGE.padDayOpacity, day);
+    },
+  };
 }

@@ -28,6 +28,7 @@ import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
+import { buildTownTrees, type TownTreeAssets } from './town-trees.ts';
 import { buildTownPlanting } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { buildTownStreets } from './town-streets.ts';
@@ -641,14 +642,15 @@ export interface OpenWorldVenue {
   gullCall(seconds: number, x: number, z: number, rightX: number, rightZ: number): GullCall | null;
 }
 
-export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActive = true): OpenWorldVenue {
+export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActive = true, townTreeAssets: TownTreeAssets | null = null): OpenWorldVenue {
   const world = buildWorld(MALIBU);
   const crossings = townCrossings(world);
-  const sky = createNightSky(stage.scene, stage.renderer, initiallyActive);
+  const sky = createNightSky(stage.scene, stage.renderer, initiallyActive, 'town');
   const roads = buildRoads(world, stage, crossings);
   const wear = buildPavementWear(world.pavement, roads.road.wetness);
   const planting = buildTownPlanting(world, crossings);
-  const hills = buildHills(world, planting.trees);
+  const townTrees = townTreeAssets ? buildTownTrees(planting.trees, townTreeAssets) : null;
+  const hills = buildHills(world, townTrees ? [] : planting.trees);
   const grass = buildLushGrass(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
@@ -664,6 +666,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const group = new THREE.Group();
   const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
+  if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
   const venue: Venue = {
@@ -672,7 +675,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -680,6 +683,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     update(view) {
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres);
+      townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
       grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
       const detailReach = view.townDetailMetres ?? 120;
@@ -712,6 +716,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       sky.setTownWeather(atmosphere);
       streets.update(seconds);
       lamps.update(atmosphere.day, seconds);
+      garages.setLight(atmosphere.day);
       return atmosphere.rain;
     },
   };

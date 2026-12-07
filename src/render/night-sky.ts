@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { lerp } from '../../sim/math.ts';
+import { lerp, smoothstep } from '../../sim/math.ts';
 import type { TownWeather } from '../../sim/world/town-weather.ts';
 import { createShadowLight, type Sky } from './sky.ts';
 import { skyEnvironment } from './sky-environment.ts';
@@ -32,10 +32,20 @@ export const NIGHT = {
 const DAY = {
   exposure: 0.86,
   sunColour: 0xffeed8,
-  sunIntensity: 1.75,
-  stormSunIntensity: 0.7,
+  sunIntensity: 2.22,
+  stormSunIntensity: 0.57,
   skyColour: 0xc5dbef,
-  skyFill: 0.92,
+  skyFill: 1.03,
+  groundBounce: 0x676454,
+  stormGroundBounce: 0x48494a,
+  stormFill: 1,
+  streetShadowHalfExtent: 52,
+  starCloudFade: [0.43, 0.91],
+  probeClouds: 0.49,
+  probeDirection: [0.25, 0.86, -0.43],
+  probeSigma: 0.12,
+  probeBlend: [0.55, 0.94],
+  probeIntensity: [0.39, 0.24],
   fog: 0x87979c,
   stormFog: 0x686e78,
   clearDensity: 0.00128,
@@ -87,7 +97,8 @@ void main(){
   float seed = skyHash3(cell);
   float star = step(0.988, seed) * (1.0 - smoothstep(0.0, 0.4, length(fract(grid) - 0.5)));
   float twinkle = 0.75 + 0.25 * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
-  colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - uDay) * (1.0 - cloud) * smoothstep(0.03, 0.22, dir.y);
+  float cloudCover = mix(1.0, 1.0 - smoothstep(${DAY.starCloudFade[0]}, ${DAY.starCloudFade[1]}, uClouds), uTown);
+  colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - uDay) * (1.0 - cloud) * cloudCover * smoothstep(0.03, 0.22, dir.y);
   float angle = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
   float moonVisible = mix(1.0, smoothstep(-0.06, 0.05, uMoon.y), uTown) * (1.0 - uDay);
   float halo = exp(-angle * 9.0);
@@ -115,7 +126,7 @@ export function loadNightPhoto(): Promise<THREE.DataTexture | null> {
   return nightPhoto;
 }
 
-export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true): NightSky {
+export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, initiallyActive = true, lighting: 'circuit' | 'town' = 'circuit'): NightSky {
   const direction = new THREE.Vector3(...NIGHT.moonDirection).normalize();
   const uniforms = {
     uMoon: { value: direction.clone() },
@@ -144,25 +155,50 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   probe.scale.setScalar(100);
   skyOnly.add(probe);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let activeEnv: THREE.Texture | null = skyEnvironment(renderer, skyOnly, NIGHT.environmentSigma, 1, 400);
-  let envIntensity: number = NIGHT.environmentIntensity;
+  let nightEnv: THREE.Texture | null = skyEnvironment(renderer, skyOnly, NIGHT.environmentSigma, 1, 400);
+  let dayEnv: THREE.Texture | null = null;
+  if (lighting === 'town') {
+    const daylight = material.clone();
+    daylight.uniforms.uTown = { value: 1 };
+    daylight.uniforms.uDay = { value: 1 };
+    daylight.uniforms.uClouds = { value: DAY.probeClouds };
+    daylight.uniforms.uSun = { value: new THREE.Vector3(...DAY.probeDirection).normalize() };
+    probe.material = daylight;
+    dayEnv = skyEnvironment(renderer, skyOnly, DAY.probeSigma, 1, 400);
+    probe.material = material;
+    daylight.dispose();
+  }
+  let nightIntensity: number = NIGHT.environmentIntensity;
+  let probeDay = 0;
+  let probeClouds = 0;
   let active = initiallyActive;
   let disposed = false;
   let pmremDisposed = false;
   const background = new THREE.Color(0x000000);
   const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
-  const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
+  const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: lighting === 'town' ? DAY.streetShadowHalfExtent : NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
   const fill = new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill);
   scene.add(fill);
 
+  const applyEnvironment = (): void => {
+    if (!active) return;
+    const dayMix = dayEnv ? smoothstep(...DAY.probeBlend, probeDay) : 0;
+    if (dayMix > 0 && dayEnv) {
+      scene.environment = dayEnv;
+      const daylight = lerp(...DAY.probeIntensity, probeClouds);
+      scene.environmentIntensity = daylight * dayMix;
+    } else {
+      scene.environment = nightEnv;
+      scene.environmentIntensity = nightIntensity * (dayEnv ? 1 - smoothstep(0, DAY.probeBlend[0], probeDay) : 1);
+    }
+  };
   const applyActive = (next: boolean): void => {
     active = next;
     dome.visible = next;
     moon.light.visible = next;
     fill.visible = next;
     if (!next) return;
-    scene.environment = activeEnv;
-    scene.environmentIntensity = envIntensity;
+    applyEnvironment();
     scene.background = background;
     scene.fog = fog;
   };
@@ -178,13 +214,10 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       }
       return;
     }
-    const previous = activeEnv;
-    activeEnv = pmrem.fromEquirectangular(photo).texture;
-    envIntensity = NIGHT.photoEnvironmentIntensity;
-    if (active) {
-      scene.environment = activeEnv;
-      scene.environmentIntensity = envIntensity;
-    }
+    const previous = nightEnv;
+    nightEnv = pmrem.fromEquirectangular(photo).texture;
+    nightIntensity = NIGHT.photoEnvironmentIntensity;
+    applyEnvironment();
     previous?.dispose();
     photo.dispose();
     if (!pmremDisposed) {
@@ -195,6 +228,8 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   const moonColour = new THREE.Color(NIGHT.moonColour), sunColour = new THREE.Color(DAY.sunColour);
   const dayFog = new THREE.Color(DAY.fog), nightFog = new THREE.Color(NIGHT.fogColour), stormFog = new THREE.Color(DAY.stormFog);
   const dayFill = new THREE.Color(DAY.skyColour), nightFill = new THREE.Color(NIGHT.skyFillColour);
+  const dayBounce = new THREE.Color(DAY.groundBounce), stormBounce = new THREE.Color(DAY.stormGroundBounce);
+  const nightBounce = new THREE.Color(NIGHT.groundFillColour), daylightBounce = new THREE.Color();
   let exposure: number = NIGHT.exposure;
 
   return {
@@ -207,12 +242,17 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       uniforms.uDay.value = state.day;
       uniforms.uClouds.value = state.clouds;
       uniforms.uTwilight.value = state.dusk;
+      probeDay = state.day;
+      probeClouds = state.clouds;
+      applyEnvironment();
       const sun = uniforms.uSun.value, blend = state.day * 2 - 1;
       moon.direction.set(sun.x * blend, Math.max(Math.abs(sun.y), 0.2), sun.z * blend - (1 - Math.abs(blend)) * 0.5).normalize();
       moon.light.intensity = lerp(NIGHT.moonIntensity * (1 - state.clouds * 0.5), lerp(DAY.sunIntensity, DAY.stormSunIntensity, state.clouds * state.clouds), state.day);
       moon.light.color.copy(moonColour).lerp(sunColour, state.day);
-      fill.intensity = lerp(NIGHT.skyFill, DAY.skyFill, state.day);
+      fill.intensity = lerp(NIGHT.skyFill, lerp(DAY.skyFill, DAY.stormFill, state.clouds * state.clouds), state.day);
       fill.color.copy(nightFill).lerp(dayFill, state.day);
+      daylightBounce.copy(dayBounce).lerp(stormBounce, state.clouds);
+      fill.groundColor.copy(nightBounce).lerp(daylightBounce, state.day);
       fog.color.copy(nightFog).lerp(dayFog, state.day).lerp(stormFog, state.rain * state.day);
       fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * (DAY.stormDensity - DAY.clearDensity);
       exposure = lerp(NIGHT.exposure, DAY.exposure, state.day);
@@ -232,9 +272,10 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     dispose() {
       disposed = true;
       scene.remove(dome, moon.light, moon.light.target, fill);
-      if (scene.environment === activeEnv) scene.environment = null;
-      activeEnv?.dispose();
-      activeEnv = null;
+      if (scene.environment === nightEnv || scene.environment === dayEnv) scene.environment = null;
+      nightEnv?.dispose();
+      dayEnv?.dispose();
+      nightEnv = dayEnv = null;
       if (!pmremDisposed) {
         pmremDisposed = true;
         pmrem.dispose();

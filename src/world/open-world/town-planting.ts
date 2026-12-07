@@ -19,6 +19,7 @@ const PLANTING = {
   treeRadius: 1.9,
   treeHeight: 6,
   treeSize: [0.29, 0.48],
+  garageTreeSize: [0.43, 0.51],
   treeSpacing: 5.8,
   treeLotReturn: [-1.7, 1.25],
   treeCornerGap: [2.35, 3.2],
@@ -133,13 +134,15 @@ export function planTownPlanting(world: World, crossings: readonly Crossing[]): 
   const trees: TreeSpot[] = [], beds: Bed[] = [], bins: Bin[] = [];
   const random = seededRandom(world.map.seed + PLANTING.seedSalt);
   const binRadius = Math.hypot(PLANTING.refusePad[0], PLANTING.refusePad[2]) / 2;
-  const tree = (spot: Site): void => {
+  const tree = (spot: Site, preferred?: TreeSpot['kind']): void => {
     if (!clearSite(world, crossings, spot, PLANTING.treeRadius, PLANTING.treeHeight)) return;
     if (trees.some((at) => Math.hypot(at.x - spot.x, at.z - spot.z) < PLANTING.treeSpacing)) return;
     if (beds.some((bed) => bedDistance(spot, bed) < PLANTING.treeRadius)) return;
     if (bins.some((bin) => Math.hypot(bin.x - spot.x, bin.z - spot.z) < PLANTING.treeRadius + binRadius)) return;
-    const size = between(random, ...PLANTING.treeSize);
-    const kind = random() < 0.5 ? 'broadleaf' : 'broadleaf-compact';
+    const [smallest, tallest] = preferred ? PLANTING.garageTreeSize : PLANTING.treeSize;
+    const size = between(random, smallest, tallest);
+    const cultivar = random() < 0.5 ? 'broadleaf' : 'broadleaf-compact';
+    const kind = preferred ?? cultivar;
     trees.push({ x: spot.x, z: spot.z, y: grade(world, spot.x, spot.z) - PLANTING.groundSink, size, kind });
   };
   const bed = (spot: Site): void => {
@@ -162,7 +165,8 @@ export function planTownPlanting(world: World, crossings: readonly Crossing[]): 
     const face = garageWall(garage);
     for (const side of [-1, 1]) {
       bed(along(face, side * PLANTING.garageBedU, PLANTING.garageBedSetback));
-      tree(along(face, side * (face.span / 2 + PLANTING.treeRadius), PLANTING.garageTreeSetback));
+      const kind = side < 0 ? 'broadleaf' : 'broadleaf-compact';
+      tree(along(face, side * (face.span / 2 + PLANTING.treeRadius), PLANTING.garageTreeSetback), kind);
     }
     bin(along(face, -PLANTING.garageBinU, PLANTING.garageBinSetback));
   }

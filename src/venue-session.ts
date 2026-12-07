@@ -20,6 +20,7 @@ export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
+import { loadTownTreeAssets, type TownTreeAssets } from './world/open-world/town-trees.ts';
 import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
 import { loadRider, type Rider } from './world/rider.ts';
 import { loadTrafficView, type TrafficView } from './world/traffic-view.ts';
@@ -101,6 +102,10 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   skids.object.layers.set(UNREFLECTED_LAYER);
   stage.scene.add(skids.object);
   let prewarmStarted = false;
+  let townTrees: TownTreeAssets | null = null;
+  const prepareTownTrees = async (): Promise<void> => {
+    townTrees = await loadTownTreeAssets();
+  };
 
   const ensureCar = async (): Promise<CarVisual> => {
     if (!carCache) {
@@ -137,7 +142,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       const rider = await ensureRider();
       return { rider, carVisual: rider };
     }
-    const carVisual = await ensureCar();
+    const [carVisual] = await Promise.all([ensureCar(), id === 'world' ? prepareTownTrees() : undefined]);
     return { rider: null, carVisual };
   };
 
@@ -162,7 +167,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean): CachedBackdrop => {
     const existing = backdrops.get(key);
     if (existing) return existing;
-    const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive) : null;
+    const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees) : null;
     const venue = openWorld?.venue ?? (key === 'city' ? buildCityVenue(venueInfo('city'), stage, initiallyActive) : buildCoastVenue(venueInfo('coast'), stage, initiallyActive));
     const rain = createRain(venue.rainColour, venue.rainDensity);
     rain.object.layers.set(UNREFLECTED_LAYER);
@@ -298,12 +303,16 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       if (index < keys.length) {
         const key = keys[index];
         if (key && !backdrops.has(key)) {
-          const entry = ensureBackdrop(key, false);
-          const compileParts = (): void => {
-            compileWhileShown([entry.venue.group, entry.venue.sky.dome, entry.rain.object], (part) => { void stage.compile(part).catch(() => undefined); });
-            window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
+          const prewarmEntry = (): void => {
+            const entry = ensureBackdrop(key, false);
+            const compileParts = (): void => {
+              compileWhileShown([entry.venue.group, entry.venue.sky.dome, entry.rain.object], (part) => { void stage.compile(part).catch(() => undefined); });
+              window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
+            };
+            window.requestAnimationFrame(() => window.setTimeout(compileParts, 0));
           };
-          window.requestAnimationFrame(() => window.setTimeout(compileParts, 0));
+          if (key === 'world') void prepareTownTrees().then(prewarmEntry);
+          else prewarmEntry();
           return;
         }
         window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
