@@ -673,7 +673,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)));
-  group.add(buildCanyonRocks(world), buildUtilityPoles(world));
+  const utility = buildUtilityPoles(world);
+  group.add(buildCanyonRocks(world), utility.group);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -694,6 +695,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
       grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere, view.viewportHeight);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
+      utility.lines.setViewport(view.viewportWidth, view.viewportHeight);
       const detailReach = view.townDetailMetres ?? 120;
       buildings.update(view.x, view.z, detailReach, atmosphere.day);
       planting.update(view.x, view.z, detailReach);

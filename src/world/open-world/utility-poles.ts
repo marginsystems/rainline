@@ -4,6 +4,7 @@ import { onAnyRoad, roadSample, type Road } from '../../../sim/world/roads.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { seededRandom } from '../random.ts';
 import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
+import { thinLines, type LineSegment, type ThinLines } from '../coast/thin-line.ts';
 import { hillsHeightAt } from './lush-grass.ts';
 
 export const UTILITY_POLE_MODELS = ['pole-a', 'pole-b'] as const;
@@ -22,11 +23,11 @@ export const UTILITY_POLES = {
   maxSpan: 72,
   wireHeights: [5.84, 4.74, 3.9],
   wireSag: 0.022,
-  wireRadius: 0.014,
+  sagParabola: 4,
+  wireWidth: 0.028,
   wireSegments: 14,
-  wireSides: 5,
-  wireColour: 0x1b1b1a,
-  wireRoughness: 0.55,
+  wireColour: [0.106, 0.106, 0.102],
+  yawJitter: 0.3,
   transformerShare: 0.3,
   coastAlongShare: 0.8,
   coastFrom: 400,
@@ -68,7 +69,7 @@ export function planUtilityPoles(world: World): UtilityPole[] {
     for (let base = UTILITY_POLES.spacing / 2; base < road.length - UTILITY_POLES.spacing / 2; base += UTILITY_POLES.spacing) {
       const s = base + (random() - 0.5) * 2 * UTILITY_POLES.jitter;
       const model: UtilityPoleModel = random() < UTILITY_POLES.transformerShare ? 'pole-a' : 'pole-b';
-      const yawJitter = (random() - 0.5) * 0.3;
+      const yawJitter = (random() - 0.5) * UTILITY_POLES.yawJitter;
       const side = poleSide(road, s);
       if (side === null || nearLamp(road, s)) continue;
       const sample = roadSample(road, Math.round(s / road.spacing));
@@ -92,60 +93,32 @@ export function wireSpans(poles: readonly UtilityPole[]): (readonly [UtilityPole
 }
 
 export function wireSag(t: number, span: number): number {
-  return 4 * UTILITY_POLES.wireSag * span * t * (1 - t);
+  return UTILITY_POLES.sagParabola * UTILITY_POLES.wireSag * span * t * (1 - t);
 }
 
-function wireGeometry(spans: readonly (readonly [UtilityPole, UtilityPole])[]): THREE.BufferGeometry {
-  const { wireSegments: segments, wireSides: sides, wireRadius: radius, scale } = UTILITY_POLES;
-  const positions: number[] = [], normals: number[] = [], indices: number[] = [];
-  const point = new THREE.Vector3(), next = new THREE.Vector3(), tangent = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), ring = new THREE.Vector3();
+function wireLines(spans: readonly (readonly [UtilityPole, UtilityPole])[]): LineSegment[] {
+  const { wireSegments: segments, wireWidth: width, scale } = UTILITY_POLES;
+  const lines: LineSegment[] = [];
   for (const [a, b] of spans) {
     const span = Math.hypot(b.x - a.x, b.z - a.z);
     for (const height of UTILITY_POLES.wireHeights) {
-      const first = positions.length / 3;
-      for (let i = 0; i <= segments; i++) {
-        const t = i / segments, u = Math.min(1, (i + 1) / segments);
-        point.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + height * scale - wireSag(t, span), a.z + (b.z - a.z) * t);
-        next.set(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u + height * scale - wireSag(u, span), a.z + (b.z - a.z) * u);
-        if (i === segments) next.set(b.x - a.x, b.y - a.y, b.z - a.z).add(point);
-        tangent.subVectors(next, point).normalize();
-        side.set(-tangent.z, 0, tangent.x).normalize();
-        up.crossVectors(side, tangent).normalize();
-        for (let k = 0; k < sides; k++) {
-          const angle = (k / sides) * Math.PI * 2;
-          ring.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(up, Math.sin(angle));
-          positions.push(point.x + ring.x * radius, point.y + ring.y * radius, point.z + ring.z * radius);
-          normals.push(ring.x, ring.y, ring.z);
-        }
-      }
-      for (let i = 0; i < segments; i++) {
-        for (let k = 0; k < sides; k++) {
-          const a0 = first + i * sides + k, a1 = first + i * sides + (k + 1) % sides;
-          const b0 = a0 + sides, b1 = a1 + sides;
-          indices.push(a0, b0, a1, a1, b0, b1);
-        }
-      }
+      const at = (t: number): [number, number, number] => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + height * scale - wireSag(t, span), a.z + (b.z - a.z) * t];
+      for (let i = 0; i < segments; i++) lines.push({ from: at(i / segments), to: at((i + 1) / segments), width });
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setIndex(indices);
-  geometry.computeBoundingSphere();
-  return geometry;
+  return lines;
 }
 
 export function polePlacements(poles: readonly UtilityPole[]): SceneryPlacement[] {
   return poles.map((pole) => ({ model: pole.model, x: pole.x, y: pole.y, z: pole.z, yaw: pole.yaw, width: UTILITY_POLES.scale }));
 }
 
-export function buildUtilityPoles(world: World): THREE.Group {
+export function buildUtilityPoles(world: World): { group: THREE.Group; lines: ThinLines } {
   const poles = planUtilityPoles(world);
   const group = new THREE.Group();
   group.name = 'Utility poles';
-  const wires = new THREE.Mesh(wireGeometry(wireSpans(poles)), new THREE.MeshStandardMaterial({ color: UTILITY_POLES.wireColour, roughness: UTILITY_POLES.wireRoughness }));
-  wires.castShadow = true;
-  wires.name = 'Utility wires';
-  group.add(sceneryModels(polePlacements(poles)), wires);
-  return group;
+  const wires = thinLines(wireLines(wireSpans(poles)), UTILITY_POLES.wireColour);
+  wires.mesh.name = 'Utility wires';
+  group.add(sceneryModels(polePlacements(poles)), wires.mesh);
+  return { group, lines: wires };
 }
