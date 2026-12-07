@@ -270,7 +270,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     const dayMix = dayEnv ? smoothstep(...DAY.probeBlend, probeDay) : 0;
     if (dayMix > 0 && dayEnv) {
       scene.environment = dayEnv;
-      scene.environmentRotation.set(0, photoDay ? turn : 0, 0);
+      scene.environmentRotation.set(0, photoDay ? -turn : 0, 0);
       const daylight = photoDay ? PHOTO_DAY.environmentIntensity * lerp(1, PHOTO_DAY.stormLight, probeClouds * probeClouds) : lerp(...DAY.probeIntensity, probeClouds);
       scene.environmentIntensity = daylight * dayMix;
     } else {
@@ -284,7 +284,10 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     dome.visible = next;
     moon.light.visible = next;
     fill.visible = next;
-    if (!next) return;
+    if (!next) {
+      scene.environmentRotation.set(0, 0, 0);
+      return;
+    }
     applyEnvironment();
     scene.background = background;
     scene.fog = fog;
@@ -397,6 +400,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       disposed = true;
       scene.remove(dome, moon.light, moon.light.target, fill);
       if (scene.environment === nightEnv || scene.environment === dayEnv) scene.environment = null;
+      scene.environmentRotation.set(0, 0, 0);
       nightEnv?.dispose();
       if (photoBlend) photoBlend.dispose();
       else dayEnv?.dispose();
