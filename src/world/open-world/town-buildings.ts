@@ -9,7 +9,7 @@ import { createLodFade, LOD_CLASS_ATTRIBUTE } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { buildHomeInterior } from './home-interiors.ts';
-import { townMasonry } from './town-masonry.ts';
+import { MASONRY_TILE, townMasonry } from './town-masonry.ts';
 import { facadeWearTexture, type FacadeWear } from './town-facade-wear.ts';
 import type { BalconyDoor } from './coastal-people.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
@@ -350,17 +350,17 @@ export function buildTownBuildings(world: World) {
     const firedBrick = (kind === 'warehouse' || kind === 'shop') && (look?.finish ?? 0) % 2 === 1;
     const finish = firedBrick ? 'brick' : (kind === 'office' || kind === 'house' || kind === 'cafe') && (look?.finish ?? 0) % 2 === 0 ? 'stucco' : 'wall';
     if (rooms) {
-      shell[finish].push(...rooms.shell);
+      for (const piece of rooms.shell) shell[finish].push({ ...piece, kind: finish });
     } else if (storefront) {
       for (const part of storefront.wall) {
         const top = Math.min(part.maxY, height);
         shell[finish].push({
-          kind: 'wall', x: (part.minX + part.maxX) / 2, y: (part.minY + top) / 2, z: (part.minZ + part.maxZ) / 2, yaw: 0,
+          kind: finish, x: (part.minX + part.maxX) / 2, y: (part.minY + top) / 2, z: (part.minZ + part.maxZ) / 2, yaw: 0,
           size: [part.maxX - part.minX, top - part.minY, part.maxZ - part.minZ], tint,
         });
       }
     } else {
-      shell[finish].push({ kind: 'wall', x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
+      shell[finish].push({ kind: finish, x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
     }
     let reserved: RooflineBlock['reserved'];
     if (high && block.height > height) {
@@ -516,7 +516,9 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   };
   const overlays: THREE.Object3D[] = [];
   const mats: Record<MaterialKey, THREE.Material> = {
-    wall: townMasonry(), stucco: townMasonry(4, 'stucco'), brick: townMasonry(1.4, 'brick'),
+    wall: townMasonry(),
+    stucco: townMasonry(MASONRY_TILE.stucco, 'stucco'),
+    brick: townMasonry(MASONRY_TILE.brick, 'brick'),
     metal: new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.42 }),
     glass,
     lit,
