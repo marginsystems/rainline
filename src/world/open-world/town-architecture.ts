@@ -239,6 +239,8 @@ export function storefrontCanopy(add: AddPart, u: number, bay: number, floorHeig
       const offset = width * (rib / ribs - 0.5);
       add('metal', u + offset, y - fall / 2 + thickness / 2, reach / 2, [thickness, thickness / 2, Math.hypot(reach, fall)], CANOPY.seamTint, slope);
     }
+    add(lit ? 'lit' : 'metal', u, y - fall - valance - CANOPY.lightThickness / 2, reach,
+      [width * CANOPY.lightWidthShare, CANOPY.lightThickness, CANOPY.lightDepth], lit ? CANOPY.litTint : CANOPY.unlitTint);
     return;
   }
   add('metal', u, y, depth / 2, [width, thickness, depth], colour);
