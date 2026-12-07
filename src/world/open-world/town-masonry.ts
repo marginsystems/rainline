@@ -26,8 +26,8 @@ export function townMasonry(tileMetres: number = CLADDING.tileMetres, finish: 'f
   const material = new THREE.MeshStandardMaterial({ ...surfaceMaps(finish), roughness: CLADDING.roughness });
   const colour = finish === 'stucco'
     ? `diffuseColor.rgb = instancePaint * (${TINT.stucco.base} + ${TINT.stucco.gain} * dot(sampledDiffuseColor.rgb, vec3(${TINT.luma.join(', ')})));`
-    : finish === 'brick' ? `diffuseColor.rgb = mix(diffuseColor.rgb, sampledDiffuseColor.rgb, ${TINT.brick.mix}) * ${TINT.brick.gain};`
-      : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${TINT.facade.colour.join(', ')}), ${TINT.facade.mix}) * ${TINT.facade.gain};`;
+    : finish === 'brick' ? `diffuseColor.rgb = mix(diffuseColor.rgb, sampledDiffuseColor.rgb, ${TINT.brick.mix}) * ${TINT.brick.gain} * instancePaint;`
+      : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${TINT.facade.colour.join(', ')}), ${TINT.facade.mix}) * ${TINT.facade.gain} * instancePaint;`;
   material.customProgramCacheKey = () => `malibu-building-wall-${finish}-${tileMetres}`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
