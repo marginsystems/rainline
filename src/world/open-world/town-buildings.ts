@@ -370,7 +370,7 @@ export function buildTownBuildings(world: World) {
   const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
   const random = seededRandom(world.map.seed + 7);
   for (const block of world.blocks) {
-    if (block.kind === 'garage') continue;
+    if (block.kind === 'garage' || block.streetBuilding) continue;
     const { kind, tone, minX, maxX, minZ, maxZ } = block;
     const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2, w = maxX - minX, d = maxZ - minZ;
     const high = kind === 'tower' || kind === 'office';

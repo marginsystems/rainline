@@ -8,12 +8,13 @@ import { layoutHome, type HomeLayout } from './home-layout.ts';
 import { planFacades, roadsidePairs, type FacadeIdentity } from './street-variety.ts';
 import { planStorefronts, type Storefront } from './storefront.ts';
 import { planPavement, potholeDepth, type Pavement } from './town-pavement.ts';
-import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type WorldMap } from './malibu.ts';
+import { MALIBU, MALIBU_OVERPASS, type GarageSpec, type MoundSpec, type RampSpec, type StreetBuilding, type WorldMap } from './malibu.ts';
 import { buildRoad, indexRoads, nearestRoad, onAnyRoad, roadAsTrack, roadIndexAt, roadSample, type Road, type RoadHit, type RoadIndex } from './roads.ts';
 
 export type BlockKind = 'tower' | 'office' | 'shop' | 'cafe' | 'house' | 'warehouse' | 'garage';
 
 export interface Block {
+  readonly streetBuilding?: StreetBuilding;
   readonly kind: BlockKind;
   readonly minX: number;
   readonly maxX: number;
@@ -266,11 +267,17 @@ export function buildWorld(map: WorldMap): World {
   for (const { x, z, width, depth, height, tone } of map.shoreCafes ?? []) {
     candidates.push({ kind: 'cafe', minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2, height, tone });
   }
+  for (const building of map.streetBuildings ?? []) {
+    const { x, z, width, depth, height, model } = building;
+    candidates.push({ kind: model === 'brick-shop' ? 'shop' : 'warehouse', streetBuilding: building,
+      minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2, height, tone: 0.5 });
+  }
   const blocks: Block[] = garages.map((garage) => garage.building);
   for (const block of candidates) {
     if (clearings.some((area) => overlaps(block, area, 0))) continue;
     if (map.mounds.some((mound) => overlaps(block, { minX: mound.x - mound.rx, maxX: mound.x + mound.rx, minZ: mound.z - mound.rz, maxZ: mound.z + mound.rz }, 4))) continue;
     if (touchesRoad(index, block)) continue;
+    if (block.streetBuilding && blocks.some((existing) => overlaps(block, existing, WORLD.roadClearance))) continue;
     blocks.push(block);
   }
   const overpass = map.id === MALIBU.id ? roads.find((road) => road.id === MALIBU_OVERPASS.road) : undefined;

@@ -39,6 +39,13 @@ export interface DistrictSpec {
   readonly maxZ: number;
 }
 
+export interface StreetBuilding {
+  readonly model: 'abandoned-building' | 'brick-shop';
+  readonly x: number; readonly z: number;
+  readonly width: number; readonly depth: number; readonly height: number;
+  readonly yaw: number;
+}
+
 export interface WorldMap {
   readonly id: string;
   readonly name: string;
@@ -56,6 +63,7 @@ export interface WorldMap {
   readonly avenues: readonly number[];
   readonly streets: readonly number[];
   readonly parks: readonly Point[];
+  readonly streetBuildings?: readonly StreetBuilding[];
   readonly shoreCafes?: ReadonlyArray<{
     readonly x: number; readonly z: number; readonly width: number; readonly depth: number; readonly height: number; readonly tone: number;
   }>;
@@ -201,6 +209,10 @@ export const MALIBU: WorldMap = {
   avenues: AVENUES,
   streets: STREETS,
   parks: [[100, 20], [-300, 220]],
+  streetBuildings: [
+    { model: 'abandoned-building', x: 616, z: 151, width: 15, depth: 14.98, height: 9.77, yaw: Math.PI },
+    { model: 'brick-shop', x: 463, z: 101, width: 10.4, depth: 8.77, height: 8.64, yaw: 0 },
+  ],
   shoreCafes: [
     { x: 673, z: 558, width: 16, depth: 9.4, height: 3.9, tone: 0.25 },
     { x: 763, z: 568, width: 20, depth: 11.6, height: 4.35, tone: 0.78 },

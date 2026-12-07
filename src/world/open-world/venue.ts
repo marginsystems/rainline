@@ -32,6 +32,8 @@ import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town
 import { buildTownTrees, type TownTreeAssets } from './town-trees.ts';
 import { buildTownPlanting, inPark } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
+import { sceneryModels } from '../scenery-models.ts';
+import { streetProps } from './street-props.ts';
 import { buildTownStreets } from './town-streets.ts';
 
 export const OPEN_WORLD_LOOK = {
@@ -664,6 +666,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const group = new THREE.Group();
   const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
+  group.add(sceneryModels(streetProps(world)));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;

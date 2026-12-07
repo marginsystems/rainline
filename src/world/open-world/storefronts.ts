@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { STOREFRONT, type GlassImpact, type Storefront } from '../../../sim/world/storefront.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
+import { sceneryModels } from '../scenery-models.ts';
 import { seededRandom } from '../random.ts';
 import type { BalconyDoor } from './coastal-people.ts';
 import { surfaceMaps } from '../surfaces.ts';
 
 const DETAIL = {
   nearMetres: 44,
+  register: { counterY: 1.12, z: -2.85, width: 0.51 },
   lodHysteresis: 5,
   reducedReachShare: 0.44,
   pierWidth: 0.19,
@@ -124,6 +126,8 @@ function mountStorefront(storefront: Storefront, index: number) {
     ...[-1, 1].map((side) => part(side * (half - 0.025), height / 2, -depth / 2, 0.043, height, depth)),
   ], lining));
   const sideX = half - 0.41;
+  if (market) near.add(sceneryModels([{ model: 'register', x: -sideX, y: DETAIL.register.counterY, z: DETAIL.register.z,
+    yaw: Math.PI / 2, width: DETAIL.register.width }]));
   near.add(boxes(market ? [
     part(-sideX, 0.52, -3.32, 0.76, 1.04, 2.48),
     part(-sideX, 1.08, -3.32, 0.87, 0.08, 2.62),

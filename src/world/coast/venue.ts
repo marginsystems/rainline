@@ -5,6 +5,8 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { BRIDGE, buildBridge } from './bridge.ts';
+import { sceneryModels } from '../scenery-models.ts';
+import { coastLandmarks } from './landmarks.ts';
 import { coastTerrain } from './ground.ts';
 import { buildCoastLand, LAND } from './land.ts';
 import { buildStreetLamps, type LampSpot } from './lamps.ts';
@@ -49,6 +51,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
   for (const lines of [wires, steel]) lines.mesh.layers.set(UNREFLECTED_LAYER);
 
   const group = new THREE.Group();
+  group.add(sceneryModels(coastLandmarks(track, coast)));
   group.add(highway.group, buildGuardrails(track, [coast]), land.group, rocks.group, buildShoulderMarkers(track, coast), tunnels.group, span.group, lamps.group, wires.mesh, steel.mesh);
 
   return {

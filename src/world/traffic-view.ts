@@ -14,7 +14,7 @@ import { TRAFFIC_FINISH, tuneTrafficMaterial } from './traffic-materials.ts';
 export const TRAFFIC_LOOK = {
   directory: 'models/traffic',
   models: {
-    car: ['sedan', 'wagon', 'hatch', 'pickup', 'taxi', 'police'],
+    car: ['sedan', 'wagon', 'hatch', 'pickup', 'taxi', 'police', 'compact'],
     van: ['van', 'ambulance'],
     truck: ['truck'],
     bus: ['bus'],

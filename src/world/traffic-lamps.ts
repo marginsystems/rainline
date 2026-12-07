@@ -10,7 +10,11 @@ export interface TrafficLamps {
   };
 }
 
+export const COMPACT_LENGTH = 4.43;
+export const COMPACT_URL = 'models/traffic/compact.glb';
+
 export const TRAFFIC_LAMPS = {
+  compact: { head: [0.67, 0.77, 2.12, 0.32, 0.16], tail: [0.67, 0.9, -2.08, 0.3, 0.15] },
   sedan: { head: [0.585, 0.681, 2.293, 0.38, 0.21], tail: [0.65, 0.71, -2.373, 0.29, 0.18] },
   wagon: { head: [0.60, 0.677, 2.209, 0.38, 0.22], tail: [0.65, 0.71, -2.364, 0.29, 0.18] },
   hatch: { head: [0.58, 0.64, 2.003, 0.27, 0.22], tail: [0.61, 0.758, -2.052, 0.29, 0.16] },
