@@ -24,10 +24,12 @@ export const SKYLINE = {
   canopySize: [6.4, 0.34, 2.34],
   canopyHeight: 3.4,
   roofTin: 0x686b68,
-  litShare: 0.2,
-  officeFloorBoost: 2.4,
+  litShare: 0.15,
+  officeFloorBoost: 1.9,
   officeShare: 0.45,
-  darkFloorShare: 0.3,
+  darkFloorShare: 0.42,
+  litClustering: 0.6,
+  coolOffice: [0.3, 0.72],
   wall: [0.013, 0.014, 0.018],
   wallSpread: 0.7,
   glass: [0.012, 0.017, 0.027],
@@ -113,7 +115,8 @@ void main(){
 const WARM_DIM = 'vec3(1.0, 0.6, 0.28)';
 const WARM_BRIGHT = 'vec3(1.0, 0.85, 0.64)';
 const COOL_OFFICE = 'vec3(0.74, 0.87, 1.0)';
-const SKYLINE_WINDOW_FILTER = { cellFootprint: [0.15, 0.44], meanOfficeLights: 0.52, paneEnergy: 0.30 } as const;
+const SKYLINE_WINDOW_FILTER = { cellFootprint: [0.09, 0.3], meanOfficeLights: 0.52, paneEnergy: 0.30 } as const;
+const SKYLINE_REVEAL = { frameShade: 0.45, headShadow: 0.16, headShadowDepth: 0.5, sillLight: 1.35 } as const;
 
 const TOWER_FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
@@ -138,7 +141,8 @@ void main(){
   float wing = floor((cell.x + floor(vSeed * 7.0)) / wingWidth);
   float wingSeed = towerHash(vec2(wing + vSeed * 31.0, cell.y * 1.37));
   float roomSeed = towerHash(cell + vSeed * 31.0);
-  float occupancy = mix(roomSeed, 0.85 * wingSeed + 0.15 * roomSeed, office);
+  float clustered = step(towerHash(vec2(wing + vSeed * 71.0, cell.y * 2.3)), max(office, ${SKYLINE.litClustering.toFixed(2)}));
+  float occupancy = mix(roomSeed, wingSeed, clustered);
   float utilityFloor = (1.0 - step(0.5, mod(cell.y + floor(vSeed * 7.0), 7.0))) * step(5.0, cell.y);
   float serviceBay = 1.0 - step(0.5, mod(cell.x + floor(vSeed * 12.0), mix(7.0, 5.0, step(1.5, vFacadeStyle))));
   float utility = max(utilityFloor, serviceBay * mix(0.4, 1.0, office)) * (1.0 - vPunched);
@@ -161,16 +165,20 @@ void main(){
     * smoothstep(inset * 0.58 - soft.y, inset * 0.58 + soft.y, min(sillReveal, headReveal));
   float pane = across * up * (1.0 - utility) * (1.0 - blank);
   float glaze = pane * glassEdge;
+  float frameBand = pane * (1.0 - glassEdge) * vPunched;
+  float sillLip = frameBand * (1.0 - smoothstep(inset * 0.58 - soft.y, inset * 0.58 + soft.y, sillReveal)) * vPunched;
+  float headShadow = vPunched * (1.0 - smoothstep(${SKYLINE_REVEAL.headShadow.toFixed(3)} - soft.y, ${SKYLINE_REVEAL.headShadow.toFixed(3)} + soft.y, headReveal));
+  float lintel = mix(1.0, ${SKYLINE_REVEAL.headShadowDepth.toFixed(2)}, headShadow);
   vec3 warm = mix(${WARM_DIM}, ${WARM_BRIGHT}, mix(roomSeed, wingSeed, office));
-  vec3 tint = mix(warm, ${COOL_OFFICE}, office * mix(0.40, 0.92, floorSeed));
+  vec3 tint = mix(warm, ${COOL_OFFICE}, office * mix(${SKYLINE.coolOffice[0].toFixed(2)}, ${SKYLINE.coolOffice[1].toFixed(2)}, floorSeed));
   float level = 0.21 + 0.92 * occupancy;
   float blindHeight = mix(0.28, 0.93, roomSeed);
   float blind = step(0.31, roomSeed) * smoothstep(blindHeight - soft.y, blindHeight + soft.y, f.y);
   float blade = 0.9 + cos(f.y * 90.0) * 0.1 * (1.0 - smoothstep(0.012, 0.048, soft.y));
   float mullion = 1.0 - stripeCoverage(abs(f.x - 0.5), 0.032, soft.x) * vOpening.w;
-  vec3 panes = tint * lit * glaze * level * mix(1.0, 0.36 * blade, blind) * mullion * mix(0.73, 1.0, f.y);
+  vec3 panes = tint * lit * glaze * level * mix(1.0, 0.36 * blade, blind) * mullion * mix(0.73, 1.0, f.y) * lintel;
   float meanShare = uLit * mix(1.0, uOfficeBoost, office * ${SKYLINE_WINDOW_FILTER.meanOfficeLights});
-  vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.78) * meanShare * (1.0 - uDarkFloors) * ${SKYLINE_WINDOW_FILTER.paneEnergy};
+  vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * ${((SKYLINE.coolOffice[0] + SKYLINE.coolOffice[1]) / 2).toFixed(2)}) * meanShare * (1.0 - uDarkFloors) * ${SKYLINE_WINDOW_FILTER.paneEnergy};
   float detail = 1.0 - smoothstep(${SKYLINE_WINDOW_FILTER.cellFootprint.join(', ')}, max(soft.x, soft.y));
   float facade = detail * (1.0 - vRoof);
   vec3 skin = vec3(1.26, 1.12, 0.91);
@@ -185,8 +193,10 @@ void main(){
   float metalPanel = max(serviceBay * 0.7, utilityFloor);
   float wallTone = mix(1.04, 0.56, max(spandrel * mix(0.35, 0.8, step(0.5, vFacadeStyle)), metalPanel));
   wall *= mix(1.0, wallTone, facade);
+  wall *= mix(1.0, ${SKYLINE_REVEAL.frameShade.toFixed(2)}, (frameBand - sillLip) * facade);
+  wall *= mix(1.0, ${SKYLINE_REVEAL.sillLight.toFixed(2)}, sillLip * facade);
   vec3 glass = uGlass * skin * (0.45 + vRise + 0.17 * floorSeed) * (1.0 - lit * 0.65) * mullion;
-  glass *= mix(1.0, 0.55, blind);
+  glass *= mix(1.0, 0.55, blind) * lintel;
   vec3 colour = mix(wall, glass, glaze * facade) + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
   float crown = (1.0 - smoothstep(uCrownMetres - 0.2, uCrownMetres + 0.2, vBelowTop)) * (1.0 - vRoof);
   colour += vCrown * uCrownGain * crown;
@@ -194,7 +204,9 @@ void main(){
     vec3 stoneTint = mix(vec3(0.21, 0.23, 0.24), vec3(0.34, 0.31, 0.27), towerHash(vec2(vSeed * 19.0, 5.0)));
     vec3 dayWall = (stoneTint + cladding * 0.3) * skin * vFaceLight * mix(0.84, 1.06, vRise);
     dayWall *= mix(1.0, wallTone, facade);
-    vec3 revealTint = dayWall * mix(0.31, 0.83, smoothstep(0.0, inset, sillReveal));
+    dayWall *= mix(1.0, ${SKYLINE_REVEAL.frameShade.toFixed(2)}, (frameBand - sillLip) * facade);
+    dayWall *= mix(1.0, ${SKYLINE_REVEAL.sillLight.toFixed(2)}, sillLip * facade);
+    vec3 revealTint = dayWall * mix(0.31, 0.83, smoothstep(0.0, inset, sillReveal)) * lintel;
     vec3 reflectedSky = mix(vec3(0.095, 0.14, 0.16), vec3(0.28, 0.39, 0.47), vRise);
     vec3 sight = normalize(vToCamera);
     vec3 reflected = reflect(-sight, vNormalWorld);
@@ -207,7 +219,7 @@ void main(){
     reflectedSky = mix(reflectedSky, surroundings, mix(0.52, 0.90, graze));
     reflectedSky *= skin * (0.79 + 0.21 * mullion) * (0.88 + 0.25 * roomSeed);
     vec3 blindTint = mix(vec3(0.28, 0.29, 0.27), vec3(0.37, 0.34, 0.28), floorSeed);
-    reflectedSky = mix(reflectedSky, blindTint * blade * vFaceLight, blind * 0.74);
+    reflectedSky = mix(reflectedSky, blindTint * blade * vFaceLight, blind * 0.74) * lintel;
     vec3 dayFacade = mix(mix(dayWall, revealTint, pane * facade), reflectedSky, glaze * facade);
     colour = mix(colour, dayFacade, uDaylight);
   }

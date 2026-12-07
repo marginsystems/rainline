@@ -15,7 +15,7 @@ import { facadeWearTexture, type FacadeWear } from './town-facade-wear.ts';
 import type { BalconyDoor } from './coastal-people.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
 import { roofline, type RooflineBlock } from './town-roofline.ts';
-import { facadeCharacter, windowPlan, WINDOW_PLAN } from './town-window-plan.ts';
+import { facadeCharacter, windowPlan, windowSurround, WINDOW_PLAN, WINDOW_REVEAL } from './town-window-plan.ts';
 import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, timberEaves, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
 export const BUILDINGS = {
@@ -133,6 +133,7 @@ function facingRoad(world: World, x: number, z: number): number {
 function facade(
   out: Piece[], near: Piece[], balconies: BalconyDoor[], block: Block, x: number, z: number, yaw: number, appliedHeight: number,
   span: number, depth: number, face: 'front' | 'rear' | 'side', tone: number, entryWidth: number, form: number, homeEntry: number | undefined,
+  wallTint: number,
 ): void {
   const front = face === 'front';
   const sine = Math.sin(yaw), cosine = Math.cos(yaw);
@@ -147,6 +148,7 @@ function facade(
   const { kind } = block;
   const random = seededRandom(Math.round(tone * 0x7fffffff) ^ Math.round(yaw * 524287));
   const home = kind === 'house' ? coastalHomeByForm(form) : null;
+  const revealTint = new THREE.Color(wallTint).multiplyScalar(WINDOW_REVEAL.shade).getHex();
   add('wall', 0, appliedHeight - 0.12, 0.11, [span + 0.3, 0.32, 0.38], stone);
   const band = (y: number, outset: number, thickness: number, depth: number, tint: number): void => {
     if (entryWidth === 0 || y > STOREFRONT.height) {
@@ -286,16 +288,18 @@ function facade(
       const warm = retail ? shopLit : profile ? occupiedFloor && occupiedSuite : occupancy < BUILDINGS.occupiedShare;
       const paneTint = warm ? BUILDINGS.litWindow[variant % BUILDINGS.litWindow.length] : BUILDINGS.darkGlass[variant % BUILDINGS.darkGlass.length];
       if (!resident) add(warm ? 'lit' : 'glass', u, y, 0.065, [w, h, 0.08], paneTint ?? BUILDINGS.windowDark);
+      const surround = resident || retail ? [] : windowSurround(character, w, h);
+      for (const piece of surround) addNear('wall', u + piece.u, y + piece.y, piece.outset, piece.size, revealTint);
       add('wall', u, y - h / 2, 0.22, [w + 0.26, 0.16, 0.47], stone);
       if (front && !resident) {
         const trimPane = kind === 'office' ? addNear : add;
         const frame = profile ? BUILDINGS.officeFrameTints[form] ?? rail : rail;
         if (retail || variant % 3 !== 0) trimPane('metal', u + (profile ? 0 : (variant % 3 - 1) * w * 0.19), y, 0.15, [0.084, h, 0.12], frame);
         if (!retail && variant % 4 === 0) trimPane('metal', u, y + h * 0.26, 0.138, [w, 0.083, 0.08], rail);
-        if (kind !== 'office') add('wall', u, y + h / 2, 0.15, [w + 0.26, 0.13, 0.34], fascia);
+        if (kind !== 'office' && surround.length === 0) add('wall', u, y + h / 2, 0.15, [w + 0.26, 0.13, 0.34], fascia);
       }
       if (!resident && front && home?.shutters && !retail && w > 1.65) for (const side of [-1, 1]) {
-        const shutter = u + side * (w / 2 + 0.24);
+        const shutter = u + side * (w / 2 + (surround.length > 0 ? WINDOW_REVEAL.jamb : 0) + 0.24);
         add('metal', shutter, y, 0.13, [0.42, h, 0.103], home.door);
         for (let slat = -2; slat <= 2; slat++) add('metal', shutter, y + slat * h * 0.16, 0.196, [0.34, 0.067, 0.042], home.trim);
       }
@@ -452,7 +456,7 @@ export function buildTownBuildings(world: World) {
       const yaw = face + quarter * Math.PI / 2;
       const side = Math.abs(Math.sin(yaw)) > 0.5;
       const facadeFace = quarter === 0 ? 'front' : quarter === 2 ? 'rear' : 'side';
-      facade(pieces, near, balconies, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone, quarter === 0 ? storefront?.width ?? 0 : 0, form, homePlan?.entry.x);
+      facade(pieces, near, balconies, block, x, z, yaw, height, side ? d : w, side ? w : d, facadeFace, tone, quarter === 0 ? storefront?.width ?? 0 : 0, form, homePlan?.entry.x, tint);
     }
     detail.push({ centreX: x, centreZ: z, radius: Math.hypot(w, d) / 2, pieces, near });
   }

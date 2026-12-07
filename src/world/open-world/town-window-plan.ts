@@ -56,6 +56,33 @@ export function windowPlan(character: FacadeCharacter, face: FacadeFace, floors:
   }
 }
 
+export const WINDOW_REVEAL = {
+  paneFace: 0.105,
+  jamb: 0.17,
+  head: 0.2,
+  shade: 0.78,
+  reach: { punched: 0.3, shopfront: 0.24, house: 0.22, plain: 0.2 },
+} as const;
+
+export interface SurroundPiece {
+  readonly u: number;
+  readonly y: number;
+  readonly outset: number;
+  readonly size: [number, number, number];
+}
+
+export function windowSurround(character: FacadeCharacter, width: number, height: number): SurroundPiece[] {
+  if (character === 'curtain') return [];
+  const reach = WINDOW_REVEAL.reach[character];
+  const { jamb, head } = WINDOW_REVEAL;
+  const outset = reach / 2;
+  return [
+    { u: -(width + jamb) / 2, y: 0, outset, size: [jamb, height, reach] },
+    { u: (width + jamb) / 2, y: 0, outset, size: [jamb, height, reach] },
+    { u: 0, y: (height + head) / 2, outset, size: [width + jamb * 2, head, reach] },
+  ];
+}
+
 export function glazedShare(plan: WindowAt, floors: number, bays: number): number {
   let open = 0;
   for (let floor = 0; floor < floors; floor++) for (let column = 0; column < bays; column++) if (plan(floor, column)) open++;

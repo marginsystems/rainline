@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { facadeCharacter, glazedShare, windowPlan, WINDOW_PLAN } from './town-window-plan.ts';
+import { facadeCharacter, glazedShare, windowPlan, windowSurround, WINDOW_PLAN, WINDOW_REVEAL } from './town-window-plan.ts';
 
 const seeds = Array.from({ length: 40 }, (_, i) => (i * 0.6180339887) % 1);
 const average = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -45,4 +45,19 @@ test('offices split between punched and curtain facades, towers stay curtain', (
   const offices = seeds.map((tone) => facadeCharacter('office', tone));
   assert.ok(offices.includes('punched') && offices.includes('curtain'));
   assert.ok(seeds.every((tone) => facadeCharacter('tower', tone) === 'curtain'));
+});
+
+test('punched, shop and house windows sit back behind a surround', () => {
+  for (const character of ['punched', 'shopfront', 'house', 'plain'] as const) {
+    const pieces = windowSurround(character, 1.6, 1.9);
+    assert.equal(pieces.length, 3);
+    for (const piece of pieces) assert.ok(piece.outset + piece.size[2] / 2 > WINDOW_REVEAL.paneFace + 0.08, `${character} surround is not proud of the glass`);
+    const [left, right] = pieces;
+    assert.ok(left && right);
+    assert.ok(right.u - left.u - (left.size[0] + right.size[0]) / 2 >= 1.6 - 1e-9, `${character} surround covers the glass`);
+  }
+});
+
+test('curtain walls stay flush with no surround', () => {
+  assert.deepEqual(windowSurround('curtain', 2, 2), []);
 });
