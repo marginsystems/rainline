@@ -143,12 +143,12 @@ export interface BeachAccess {
   readonly width: number;
 }
 
-type TintedBox = BoxPlacement & { readonly tint: number; readonly pitch: number };
+type TintedBox = BoxPlacement & { readonly tint: number; readonly pitch: number; readonly roll: number };
 type Size = BoxPlacement['size'];
 type BoxList = TintedBox[];
 
-function item(list: BoxList, x: number, y: number, z: number, size: Size, tint: number, yaw = 0, pitch = 0): void {
-  list.push({ x, y, z, size, yaw, tint, pitch });
+function item(list: BoxList, x: number, y: number, z: number, size: Size, tint: number, yaw = 0, pitch = 0, roll = 0): void {
+  list.push({ x, y, z, size, yaw, tint, pitch, roll });
 }
 
 function batch(name: string, placements: readonly TintedBox[], material: THREE.Material, geometry: THREE.BufferGeometry = new THREE.BoxGeometry()): THREE.InstancedMesh {
@@ -158,7 +158,7 @@ function batch(name: string, placements: readonly TintedBox[], material: THREE.M
   placements.forEach((p, i) => {
     transform.position.set(p.x, p.y, p.z);
     transform.scale.set(...p.size);
-    transform.rotation.set(p.pitch, p.yaw, 0);
+    transform.rotation.set(p.pitch, p.yaw, p.roll);
     transform.updateMatrix();
     mesh.setMatrixAt(i, transform.matrix);
     mesh.setColorAt(i, tint.setHex(p.tint));
@@ -242,15 +242,17 @@ function buildAccessWays(world: World, group: THREE.Group, access: readonly Beac
     const slabs = Math.ceil(length / ACCESS.slabLength);
     const bay = length / slabs;
     const verge = sandStartAt(world, x), shore = shoreAt(world.map, x);
-    const sandAt = (z: number): number => drySandBase(z, verge, shore) + beachHeightAt(world, x, z, verge, shore);
+    const sandAt = (px: number, z: number): number => drySandBase(z, verge, shore) + beachHeightAt(world, px, z, verge, shore);
     for (let i = 0; i < slabs; i++) {
-      const start = from + i * bay, low = sandAt(start), high = sandAt(start + bay);
-      const deck = Math.max((low + high) / 2, sandAt(start + bay / 2));
+      const start = from + i * bay, mid = start + bay / 2;
+      const low = sandAt(x, start), high = sandAt(x, start + bay);
+      const deck = Math.max((low + high) / 2, sandAt(x, mid));
       const pitch = -Math.atan((high - low) / bay);
-      item(gravel, x, deck + ACCESS.gravelTop - ACCESS.gravelHeight / 2, start + bay / 2,
-        [width + ACCESS.gravelExtra, ACCESS.gravelHeight, bay], ACCESS.sandTint, 0, pitch);
-      item(walkway, x, deck + ACCESS.slabTop - ACCESS.slabHeight / 2, start + bay / 2,
-        [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, pitch);
+      const roll = Math.atan((sandAt(x + width / 2, mid) - sandAt(x - width / 2, mid)) / width);
+      item(gravel, x, deck + ACCESS.gravelTop - ACCESS.gravelHeight / 2, mid,
+        [width + ACCESS.gravelExtra, ACCESS.gravelHeight, bay], ACCESS.sandTint, 0, pitch, roll);
+      item(walkway, x, deck + ACCESS.slabTop - ACCESS.slabHeight / 2, mid,
+        [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, pitch, roll);
     }
     for (const [index, fraction] of ACCESS.grassesAt.entries()) {
       const side = index % 2 === 0 ? 1 : -1;
