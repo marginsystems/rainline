@@ -19,7 +19,7 @@ import { facadeCharacter, windowPlan, WINDOW_PLAN } from './town-window-plan.ts'
 import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, timberEaves, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
 export const BUILDINGS = {
-  shopSign: { width: 5.6, spanShare: 0.36, height: 1.12, depth: 0.23, lift: 0.63, frame: 0.085, housing: 0x4e4b43 },
+  shopSign: { width: 5.6, spanShare: 0.36, height: 1.12, depth: 0.23, lift: 0.63, frame: 0.085, parapet: 0.2, housing: 0x4e4b43 },
   pier: { spacing: 3, width: 0.54, reach: 0.31, baseHeight: 0.88, plinthWidth: 0.77, plinthReach: 0.43, corniceClearance: 0.24 },
   studioHeight: 3.25,
   podium: 14,
@@ -232,8 +232,9 @@ function facade(
   }
   if (front && kind === 'shop') {
     const sign = BUILDINGS.shopSign, width = Math.min(span * sign.spanShare, sign.width);
-    const level = floorHeight + sign.lift;
-    add('metal', 0, level, sign.depth / 2, [width + sign.frame, sign.height + sign.frame, sign.depth], sign.housing);
+    const frameHeight = sign.height + sign.frame;
+    const level = Math.min(floorHeight + sign.lift, appliedHeight - sign.parapet - frameHeight / 2);
+    add('metal', 0, level, sign.depth / 2, [width + sign.frame, frameHeight, sign.depth], sign.housing);
     add('sign', 0, level, sign.depth + sign.frame / 2, [width, sign.height, 1], 0xffffff);
   }
   const entryColumn = Math.floor(bays / 2);
