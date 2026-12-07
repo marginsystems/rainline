@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { lerp, smoothstep } from '../../sim/math.ts';
 import type { TownWeather } from '../../sim/world/town-weather.ts';
+import { coastalSunStrength } from './coastal-air.ts';
 import { createShadowLight, type Sky } from './sky.ts';
 import { skyEnvironment } from './sky-environment.ts';
 
@@ -177,6 +178,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   const background = new THREE.Color(0x000000);
   const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
   const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: lighting === 'town' ? DAY.streetShadowHalfExtent : NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
+  const coastalSun = { light: moon.light, direction: uniforms.uSun.value, strength: 0 };
   const fill = new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill);
   scene.add(fill);
 
@@ -234,10 +236,12 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
 
   return {
     dome,
+    ...(lighting === 'town' ? { coastalSun } : {}),
     get exposure() { return exposure; },
     setTownWeather(state) {
       uniforms.uTown.value = 1;
       uniforms.uSun.value.set(-Math.cos(state.angle), Math.sin(state.angle) * 0.82, -0.37).normalize();
+      coastalSun.strength = coastalSunStrength(uniforms.uSun.value.y, state.clouds, state.rain);
       uniforms.uMoon.value.copy(uniforms.uSun.value).negate();
       uniforms.uDay.value = state.day;
       uniforms.uClouds.value = state.clouds;

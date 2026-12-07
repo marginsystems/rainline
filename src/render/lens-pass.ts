@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
+import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 
 export interface LensShader {
@@ -62,10 +63,11 @@ export function guardedHighPass(fragmentShader: string): string {
   return fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}`);
 }
 
-export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600): LensShader {
+export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600, air = new CoastalAir()): LensShader {
   return {
     uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
+      ...air.uniforms,
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
       uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
     },
@@ -99,6 +101,7 @@ vec2 heatDisplacement(vec2 uv){
   offset /= max(1.0, length(offset));
   return offset * vec2(1.0 / max(uAspect, 0.01), 1.0) * uHeatStrength;
 }
+${COASTAL_AIR_FRAGMENT}
 float dropHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float speedLine(vec2 uv){
   vec2 offset = uv - 0.5;
@@ -161,6 +164,7 @@ void main(){
     colour.r = mix(colour.r, lensTap(0.5 + fromCentre + shift).r, 0.5);
     colour.b = mix(colour.b, lensTap(0.5 + fromCentre - shift).b, 0.5);
   }
+  if(uAirSteps > 0) colour += coastalScatter(0.5 + fromCentre);
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));
   colour += ${LENS_DROPLETS.highlight.toFixed(2)} * wet * (1.0 - smoothstep(0.0, 0.35, length(drop.xy - vec2(-0.3, 0.35))));
   colour *= mix(1.0, 1.0 - smoothstep(0.3, 0.95, reach), uVignette);

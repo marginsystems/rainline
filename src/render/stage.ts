@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
+import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
@@ -120,6 +121,7 @@ export interface Stage {
   setLens(blur: number, aberration: number, forwardSpeed: number): void;
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
+  setCoastalSun(sun: CoastalSun | undefined): void;
   setExposure(exposure: number): void;
   setSaturation(saturation: number): void;
   applyTier(tier: QualityTier): void;
@@ -160,8 +162,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   bloom.materialHighPassFilter.fragmentShader = guardedHighPass(bloom.materialHighPassFilter.fragmentShader);
   bloom.materialHighPassFilter.needsUpdate = true;
   composer.addPass(bloom);
+  const air = new CoastalAir();
+  let coastalSun: CoastalSun | undefined;
   const heat = new ExhaustHeat();
-  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far)));
+  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, air)));
   composer.addPass(lens);
   composer.addPass(new OutputPass());
   const edgeAntialias = createEdgeAntialias();
@@ -231,6 +235,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_HEAT_COUNT, heat.count);
       setLensUniform(LENS_HEAT_STRENGTH, heat.strength);
     },
+    setCoastalSun(sun) { coastalSun = sun; },
     setExposure(exposure) { renderer.toneMappingExposure = exposure; },
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
     applyTier,
@@ -269,6 +274,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       }
       renderer.shadowMap.needsUpdate = true;
       if (tier.reflectionScale > 0) reflection.update(renderer, scene, camera);
+      air.update(camera, coastalSun, tier.coastalAirSteps);
       composer.render(deltaSeconds);
       for (const object of unculled) object.frustumCulled = true;
       unculled.length = 0;

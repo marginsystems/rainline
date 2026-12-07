@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 
+import type { CoastalSun } from './coastal-air.ts';
+
 export interface Sky {
+  readonly coastalSun?: CoastalSun;
   readonly dome: THREE.Mesh;
   readonly exposure: number;
   follow(x: number, z: number): void;
