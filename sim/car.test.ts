@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAR, carWallReach, createCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
+import { CAR, carWallReach, createCar, driveCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
 import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
@@ -9,6 +9,13 @@ const DT = 1 / 120;
 function drive(car: CarState, input: CarInput, seconds: number, each?: (car: CarState) => void): void {
   for (let i = 0; i < Math.round(seconds / DT); i++) {
     stepCar(car, input, track, DT);
+    each?.(car);
+  }
+}
+
+function driveOpen(car: CarState, input: CarInput, seconds: number, each?: (car: CarState) => void): void {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    finishCarStep(car, input, false, driveCar(car, input, false, DT), DT);
     each?.(car);
   }
 }
@@ -35,12 +42,12 @@ test('braking stops the car and then reverses it', () => {
 
 test('a handbrake turn breaks traction into a held slide and earns boost', () => {
   const car = createCar(track);
-  drive(car, { ...IDLE_INPUT, throttle: 1 }, 2.5);
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1 }, 2.5);
   const boostBefore = car.boost;
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.5);
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.5);
   assert.equal(car.drifting, true);
   let deepest = 0;
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7, (c) => {
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7, (c) => {
     deepest = Math.max(deepest, Math.abs(c.slip));
     assert.equal(c.impact, 0);
   });
@@ -52,9 +59,9 @@ test('a handbrake turn breaks traction into a held slide and earns boost', () =>
 
 test('steering straight after a slide brings the grip back', () => {
   const car = createCar(track);
-  drive(car, { ...IDLE_INPUT, throttle: 1 }, 2);
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.35);
-  drive(car, { ...IDLE_INPUT, throttle: 0.6 }, 0.75, (c) => assert.equal(c.impact, 0));
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1 }, 2);
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.35);
+  driveOpen(car, { ...IDLE_INPUT, throttle: 0.6 }, 0.75, (c) => assert.equal(c.impact, 0));
   assert.equal(car.drifting, false);
   assert.ok(Math.abs(car.slip) < 0.05);
   assert.ok(car.grip > CAR.gripFull * 0.9);
@@ -78,16 +85,46 @@ test('holding full lock under power at speed kicks the tail out, and it holds a 
   assert.ok(car.speed > 12 && car.speed < 30, `speed ${car.speed}`);
 });
 
+function pathTurnMetres(plan: (t: number) => CarInput, seconds: number): { metres: number; heading: number } {
+  const car = createCar(track);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = 30;
+  let metres = Infinity, travelled = 0;
+  for (let t = 0; t < seconds; t += DT) {
+    driveCar(car, plan(t), false, DT);
+    travelled += Math.hypot(car.vx, car.vz) * DT;
+    if (metres === Infinity && Math.abs(Math.atan2(car.vx, car.vz)) >= Math.PI / 2) metres = travelled;
+  }
+  return { metres, heading: Math.atan2(car.vx, car.vz) };
+}
+
+test('the handbrake pivots a drift through a right angle much tighter than steering alone', () => {
+  const steering = pathTurnMetres(() => ({ ...IDLE_INPUT, throttle: 0.6, steer: 1 }), 3);
+  const held = pathTurnMetres(() => ({ ...IDLE_INPUT, steer: 1, handbrake: true }), 3);
+  const tapped = pathTurnMetres((t) => ({ ...IDLE_INPUT, throttle: 0.6, steer: 1, handbrake: t % 0.5 < 0.18 && t < 1.6 }), 3);
+  assert.ok(held.metres < steering.metres * 0.65, `held ${held.metres} vs steering ${steering.metres}`);
+  assert.ok(tapped.metres < steering.metres * 0.8, `tapped ${tapped.metres} vs steering ${steering.metres}`);
+});
+
+test('steering out of a drift opens the line instead of carving round', () => {
+  const into = pathTurnMetres((t) => ({ ...IDLE_INPUT, throttle: t < 0.3 ? 0 : 0.8, steer: 1, handbrake: t < 0.3 }), 2);
+  const out = pathTurnMetres((t) => ({ ...IDLE_INPUT, throttle: t < 0.3 ? 0 : 0.8, steer: t < 0.5 ? 1 : -0.4, handbrake: t < 0.3 }), 2);
+  assert.ok(into.metres < 50, `into ${into.metres}`);
+  assert.equal(out.metres, Infinity);
+  assert.ok(Math.abs(out.heading) < Math.abs(into.heading) * 0.5, `${out.heading} vs ${into.heading}`);
+});
+
 test('lifting in a slide sheds sideways speed while carrying speed out of the corner', () => {
   const car = createCar(track);
   const entry = sampleAt(track, car.trackIndex);
   car.x += 3 * entry.nx;
   car.z += 3 * entry.nz;
-  drive(car, { ...IDLE_INPUT, throttle: 1 }, 1.4);
-  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7);
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1 }, 1.4);
+  driveOpen(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7);
   assert.ok(Math.abs(car.slip) > 0.35);
   const before = car.speed;
-  drive(car, { ...IDLE_INPUT, steer: -0.3 }, 0.5, (c) => assert.equal(c.impact, 0));
+  driveOpen(car, { ...IDLE_INPUT, steer: -0.3 }, 0.5, (c) => assert.equal(c.impact, 0));
   assert.ok(car.speed > before * 0.72, `speed fell from ${before} to ${car.speed}`);
   assert.ok(Math.abs(car.slip) < 0.09, `exit slip ${car.slip}`);
 });

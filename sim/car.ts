@@ -10,6 +10,9 @@ export interface CarHandling {
   readonly slideSpeedKeep: number;
   readonly driftYawRate: number;
   readonly driftLateralLimit: number;
+  readonly carveYawRate: number;
+  readonly handbrakeYawRate: number;
+  readonly handbrakeYawLimit: number;
 }
 
 export interface VehicleGrip {
@@ -95,7 +98,13 @@ export const CAR = {
   reverseAccel: 8,
   reverseTopSpeed: 14,
   brakeDecel: 26,
-  handbrakeDecel: 5,
+  handbrakeDecel: 8,
+  handbrakeYawRate: 2.9,
+  handbrakeYawLimit: 64,
+  handbrakeYawResponse: 9,
+  carveYawRate: 1.2,
+  carveLateralLimit: 36,
+  handbrakePull: 2.4,
   engineBrake: 1.6,
   drag: 0.035,
   offRoadDrag: 0.9,
@@ -196,6 +205,9 @@ export const STOCK_HANDLING: CarHandling = {
   slideSpeedKeep: CAR.slideSpeedKeep,
   driftYawRate: CAR.driftYawRate,
   driftLateralLimit: CAR.driftLateralLimit,
+  carveYawRate: CAR.carveYawRate,
+  handbrakeYawRate: CAR.handbrakeYawRate,
+  handbrakeYawLimit: CAR.handbrakeYawLimit,
 };
 
 export const BOOST_FULL = 1;
@@ -422,14 +434,28 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
     forward *= scale;
     lateral *= scale;
   }
+  const slipNow = Math.atan2(lateral, Math.abs(forward));
+  const carving = car.drifting && forward > 0 && speed > CAR.driftMinSpeed && Math.abs(slipNow) > CAR.driftExitSlip;
+  const carveShare = input.handbrake ? smoothstep(...CAR.slideSteerRange, steeringIntoSlide) : sustaining;
+  if (carving && input.handbrake) {
+    const travel = Math.hypot(forward, lateral);
+    const pull = Math.min(CAR.handbrakePull * Math.abs(slipNow), CAR.carveLateralLimit / Math.max(speed, 1)) * dt;
+    const pulled = slipNow - Math.sign(slipNow) * Math.min(Math.abs(slipNow), pull);
+    forward = travel * Math.cos(pulled);
+    lateral = travel * Math.sin(pulled);
+  }
+  const carveTurn = carving ? -Math.sign(slipNow) * Math.min(handling.carveYawRate, CAR.carveLateralLimit / Math.max(speed, 1)) * carveShare * dt : 0;
   const baseDrag = vehicle ? vehicle.dragFactor * speed : CAR.drag;
   const dragScale = Math.exp(-(baseDrag + (offRoad ? options.roughDrag ?? CAR.offRoadDrag : 0)) * dt);
   if (vehicle) forward -= Math.sign(forward) * Math.min(Math.abs(forward), vehicle.rollingAcceleration * dt);
   forward *= dragScale;
   lateral *= dragScale;
 
-  car.vx = fx * forward + lx * lateral;
-  car.vz = fz * forward + lz * lateral;
+  const bodyVx = fx * forward + lx * lateral;
+  const bodyVz = fz * forward + lz * lateral;
+  const carveCos = Math.cos(carveTurn), carveSin = Math.sin(carveTurn);
+  car.vx = bodyVx * carveCos + bodyVz * carveSin;
+  car.vz = bodyVz * carveCos - bodyVx * carveSin;
 
   const direction = forward < -0.5 ? -1 : 1;
   const kinematicYaw = (speed * Math.tan(vehicle?.steerAngle ?? CAR.maxSteerAngle)) / (vehicle?.wheelbase ?? CAR.wheelbase);
@@ -439,14 +465,16 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, smoothGripYaw);
   const driftYaw = Math.min(handling.driftYawRate, handling.driftLateralLimit / Math.max(speed, 1));
   const slideRolling = clamp(speed / CAR.slideRollSpeed, 0, 1);
-  const slideYaw = (powerOver ? CAR.donutYawRate : driftYaw) * tune.driftYawScale * slideRolling;
+  const handbrakeYaw = Math.min(handling.handbrakeYawRate, handling.handbrakeYawLimit / Math.max(speed, 1));
+  const pivoting = input.handbrake && car.drifting && !powerOver;
+  const slideYaw = (powerOver ? CAR.donutYawRate : pivoting ? Math.max(driftYaw, handbrakeYaw) : driftYaw) * tune.driftYawScale * slideRolling;
   const supportedYaw = vehicle ? lateralYaw * lateralAssist + CAR.driftYawReserve : slideYaw;
-  const slideYawBound = car.drifting ? Math.min(slideYaw, supportedYaw) : Math.min(slideYaw, gripYaw);
+  const slideYawBound = car.drifting ? (pivoting ? slideYaw : Math.min(slideYaw, supportedYaw)) : Math.min(slideYaw, gripYaw);
   let yawTarget = steerCurve * lerp(slideYawBound, gripYaw, traction) * direction;
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
   if (!car.drifting) yawTarget = clamp(yawTarget, -gripYaw, gripYaw);
-  car.yawRate = damp(car.yawRate, yawTarget, lerp(CAR.driftYawResponse, CAR.yawResponse, traction), dt);
-  car.yaw = wrapAngle(car.yaw + car.yawRate * dt);
+  car.yawRate = damp(car.yawRate, yawTarget, lerp(pivoting ? CAR.handbrakeYawResponse : CAR.driftYawResponse, CAR.yawResponse, traction), dt);
+  car.yaw = wrapAngle(car.yaw + car.yawRate * dt + carveTurn);
 
   car.x += car.vx * dt;
   car.z += car.vz * dt;
