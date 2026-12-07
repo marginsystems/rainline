@@ -9,15 +9,18 @@ import { createLodFade, LOD_CLASS_ATTRIBUTE } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { buildHomeInterior } from './home-interiors.ts';
+import { shopSigns } from './town-signs.ts';
 import { MASONRY_TILE, townMasonry } from './town-masonry.ts';
 import { facadeWearTexture, type FacadeWear } from './town-facade-wear.ts';
 import type { BalconyDoor } from './coastal-people.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
 import { roofline, type RooflineBlock } from './town-roofline.ts';
 import { facadeCharacter, windowPlan, WINDOW_PLAN } from './town-window-plan.ts';
-import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
+import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, timberEaves, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
 export const BUILDINGS = {
+  shopSign: { width: 5.6, spanShare: 0.36, height: 1.12, depth: 0.23, lift: 0.63, frame: 0.085, housing: 0x4e4b43 },
+  pier: { spacing: 3, width: 0.54, reach: 0.31, baseHeight: 0.88, plinthWidth: 0.77, plinthReach: 0.43, corniceClearance: 0.24 },
   studioHeight: 3.25,
   podium: 14,
   broadReach: 180,
@@ -39,6 +42,9 @@ export const BUILDINGS = {
   warehouseRoof: 2.5,
   cafeRoof: [1.38, 0.43, 0.58],
   cafeRoofTints: [0x66736a, 0x795a4c],
+  dock: { curtain: [0xb4bab5, 0x899799, 0xa7a391], rollPitch: 0.43, rolls: 8, joint: 0x656d6b,
+    railWidth: 0.16, railOutset: 0.27, widthShare: 0.74, bumperInset: 0.37, bumperSize: [0.28, 0.42, 0.22],
+    rubber: 0x343533, kickHeight: 0.23, foot: 0.4, crown: 4.3, face: 0.18 },
   warehouseBays: 5,
   maxDetailedBlocks: 42,
   maxWindowBlocks: 14,
@@ -105,7 +111,7 @@ interface BuildingDetail {
   readonly near: readonly Piece[];
 }
 type Pieces = Record<MaterialKey, Piece[]>;
-const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
+const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], sign: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
 
 const palette = (kind: BlockKind, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
@@ -126,9 +132,9 @@ function facade(
 ): void {
   const front = face === 'front';
   const sine = Math.sin(yaw), cosine = Math.cos(yaw);
-  const facadeParts = (parts: Piece[]): AddPart => (kind, u, y, outset, size, tint) => {
+  const facadeParts = (parts: Piece[]): AddPart => (kind, u, y, outset, size, tint, pitch = 0) => {
     const v = depth / 2 + outset;
-    parts.push({ kind, x: x + u * cosine + v * sine, y, z: z - u * sine + v * cosine, yaw, size, tint });
+    parts.push({ kind, x: x + u * cosine + v * sine, y, z: z - u * sine + v * cosine, yaw, size, tint, pitch });
   };
   const add = facadeParts(out), addNear = facadeParts(near);
   const [stone, rail, fascia] = BUILDINGS.trim;
@@ -146,6 +152,7 @@ function facade(
     const width = (span - entryWidth) / 2;
     for (const side of [-1, 1]) add('wall', side * (entryWidth + width) / 2, y, outset, [width, thickness, depth], tint);
   };
+  if (front && home) timberEaves(add, home, span, appliedHeight);
   if (!home || !front) band(0.32, 0.09, 0.64, 0.24, fascia);
   if ((entryWidth > 0 || (!front && (kind === 'warehouse' || kind === 'tower' || kind === 'office') && random() < BUILDINGS.graffitiShare)) && span > BUILDINGS.bayWidth) {
     const tagU = span * (entryWidth > 0 ? BUILDINGS.storeMarkSideShare : BUILDINGS.graffitiSideShare);
@@ -155,10 +162,19 @@ function facade(
     const bays = front ? Math.min(BUILDINGS.warehouseBays, Math.max(2, Math.round(span / (6.4 + form * 1.4)))) : 0;
     add('metal', 0, appliedHeight * 0.61, 0.09, [span, 0.24, 0.23], fascia);
     for (let i = 0; i < bays; i++) {
-      const gap = span / (bays + 1), u = -span / 2 + (i + 1) * gap, wide = gap * 0.74;
-      add('metal', u, 2.2, 0.13, [wide, 4.2, 0.2], rail);
+      const gap = span / (bays + 1), u = -span / 2 + (i + 1) * gap, wide = gap * BUILDINGS.dock.widthShare;
+      const dock = BUILDINGS.dock, high = dock.crown - dock.foot;
+      const paint = dock.curtain[(i + form) % dock.curtain.length] ?? dock.curtain[0];
+      add('metal', u, dock.foot + high / 2, dock.face, [wide, high, dock.face], paint);
       add('wall', u, 0.2, 0.85, [wide + 0.72, 0.4, 1.7], stone);
-      for (let band = 1; band <= 5; band++) add('metal', u, band * 0.65, 0.26, [wide, 0.07, 0.08], fascia);
+      for (let panel = 1; panel <= dock.rolls; panel++) {
+        add('metal', u, dock.foot + panel * dock.rollPitch, dock.railOutset, [wide, 0.046, 0.046], dock.joint);
+      }
+      add('metal', u, dock.foot + dock.kickHeight / 2, dock.railOutset, [wide, dock.kickHeight, dock.railWidth], rail);
+      for (const side of [-1, 1]) {
+        add('metal', u + side * wide / 2, dock.foot + high / 2, dock.railOutset, [dock.railWidth, high, dock.railWidth], rail);
+        addNear('metal', u + side * wide * dock.bumperInset, 0.24, 1.73, dock.bumperSize, dock.rubber);
+      }
       add('metal', u, 4.5, 0.8, [wide + 0.5, 0.16, 1.6], rail);
       add(i % 2 === 0 ? 'lit' : 'glass', u, appliedHeight * 0.73, 0.14, [wide, 0.9, 0.12], i % 2 === 0 ? lit() : BUILDINGS.windowDark);
     }
@@ -204,6 +220,22 @@ function facade(
   const floors = Math.max(1, Math.min(BUILDINGS.maxFloors, Math.floor(appliedHeight / BUILDINGS.studioHeight)));
   const bay = span / bays;
   const floorHeight = appliedHeight / floors;
+  if ((kind === 'office' || kind === 'tower') && face !== 'rear') {
+    const pier = BUILDINGS.pier, height = appliedHeight - pier.corniceClearance;
+    for (let joint = 0; joint <= bays; joint++) {
+      if (joint !== 0 && joint !== bays && (joint + form) % pier.spacing !== 0) continue;
+      const u = (joint / bays - 0.5) * (span - pier.plinthWidth);
+      if (entryWidth > 0 && Math.abs(u) <= (entryWidth + pier.plinthWidth) / 2) continue;
+      add('wall', u, height / 2, pier.reach / 2, [pier.width, height, pier.reach], stone);
+      add('wall', u, pier.baseHeight / 2, pier.plinthReach / 2, [pier.plinthWidth, pier.baseHeight, pier.plinthReach], fascia);
+    }
+  }
+  if (front && kind === 'shop') {
+    const sign = BUILDINGS.shopSign, width = Math.min(span * sign.spanShare, sign.width);
+    const level = floorHeight + sign.lift;
+    add('metal', 0, level, sign.depth / 2, [width + sign.frame, sign.height + sign.frame, sign.depth], sign.housing);
+    add('sign', 0, level, sign.depth + sign.frame / 2, [width, sign.height, 1], 0xffffff);
+  }
   const entryColumn = Math.floor(bays / 2);
   const bayCentre = (column: number): number => -span / 2 + bay * (column + 0.5);
   const glazed = windowPlan(character, face, floors, bays, (tone * 7919 + Math.abs(yaw) * 0.618) % 1);
@@ -226,7 +258,7 @@ function facade(
       const y = base + floorHeight * 0.5 + (heightVariation - 0.5) * BUILDINGS.paneVerticalVariation;
       const doorway = front && floor === 0 && column === entryColumn && (home !== null || retail || kind === 'office');
       const shopLit = occupancy < BUILDINGS.retailLightShare;
-      if (retail && (front || (kind === 'cafe' && face === 'rear'))) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit);
+      if (retail && (front || (kind === 'cafe' && face === 'rear'))) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit, (kind === 'cafe' || kind === 'shop') && (form % 2 === 1));
       if (doorway) {
         entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
         continue;
@@ -418,21 +450,30 @@ export function buildTownBuildings(world: World) {
   const skyline = plan.boxes.length > 0 ? buildSkyline(plan) : null;
   if (skyline) group.add(skyline);
   const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8eb, emissiveIntensity: 0.32, roughness: 0.18, metalness: 0.22 });
+  const paneDay = { value: 0 };
   lit.customProgramCacheKey = () => 'malibu-lit-window';
   lit.onBeforeCompile = (shader) => {
+    shader.uniforms.uPaneDay = paneDay;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vPaneUv;\nvarying vec3 vPaneCentre;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPaneUv;\nvarying vec3 vPaneCentre;\nvarying vec3 vPaneFacing;\nvarying float vPaneExtent;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vPaneUv = uv;
+vPaneExtent = 0.0;
+vPaneFacing = normal;
 vec4 paneCentre = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef USE_INSTANCING
   paneCentre = instanceMatrix * paneCentre;
+  vPaneFacing = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+  vPaneExtent = min(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
 #endif
 vPaneCentre = (modelMatrix * paneCentre).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec2 vPaneUv;
 varying vec3 vPaneCentre;
+varying vec3 vPaneFacing;
+varying float vPaneExtent;
+uniform float uPaneDay;
 float paneHash(vec3 p){ return fract(sin(dot(p, vec3(41.7, 87.6, 289.3))) * 43758.5453); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float roomSeed = paneHash(vPaneCentre);
@@ -455,7 +496,12 @@ if (roomStyle < 0.36) {
   interiorShade *= mix(0.53, 1.05, hotspot);
 }
 interiorShade *= mix(0.39, 1.0, frameFade) * mix(0.53, 1.19, roomSeed);
-diffuseColor.rgb *= interiorShade;`)
+diffuseColor.rgb *= interiorShade;
+float daylightPane = uPaneDay * smoothstep(0.65, 1.05, vPaneExtent);
+float facing = abs(dot(normalize(cameraPosition - vPaneCentre), normalize(vPaneFacing)));
+float skyShare = (1.0 - facing) * (1.0 - facing) * daylightPane;
+vec3 skyGlass = mix(vec3(0.10, 0.14, 0.16), vec3(0.24, 0.31, 0.34), vPaneUv.y);
+diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.55, daylightPane), skyGlass, skyShare);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance *= interiorShade * diffuseColor.rgb;`);
   };
@@ -463,22 +509,24 @@ totalEmissiveRadiance *= interiorShade * diffuseColor.rgb;`);
   glass.customProgramCacheKey = () => 'malibu-architectural-glass';
   glass.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;\nvarying vec2 vPaneMetres;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlassUv = uv;
 vec4 glassPos = vec4(transformed, 1.0);
 vec3 glassNorm = objectNormal;
+vPaneMetres = vec2(1.0);
 vec4 glassCentre = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef USE_INSTANCING
   glassPos = instanceMatrix * glassPos;
   glassCentre = instanceMatrix * glassCentre;
   glassNorm = mat3(instanceMatrix) * glassNorm;
+  vPaneMetres = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
 #endif
 vGlassWorld = (modelMatrix * glassPos).xyz;
 vGlassCentre = (modelMatrix * glassCentre).xyz;
 vGlassNormal = normalize(mat3(modelMatrix) * glassNorm);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;\nvarying vec2 vPaneMetres;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 glassView = normalize(cameraPosition - vGlassWorld);
 float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
@@ -488,6 +536,17 @@ vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.
 vec3 paneTone = mix(diffuseColor.rgb * 0.7, skyTint, 0.2 + 0.52 * fresnel);
 float shadeStyle = fract(sin(dot(vGlassCentre, vec3(14.1, 57.3, 83.7))) * 12515.3);
 float treatment = fract(shadeStyle * 8.31);
+float reveal = smoothstep(0.85, 1.5, min(vPaneMetres.x, vPaneMetres.y)) * (1.0 - fresnel);
+if (reveal > 0.0 && abs(vGlassNormal.y) < 0.5) {
+  vec3 paneRight = normalize(cross(vec3(0.0, 1.0, 0.0), vGlassNormal));
+  vec2 acrossPane = vec2(dot(glassView, paneRight), glassView.y);
+  vec2 rearUv = vGlassUv - acrossPane * (mix(0.65, 1.35, treatment) / max(dot(glassView, vGlassNormal), 0.15)) / max(vPaneMetres, vec2(0.1));
+  vec2 feather = max(fwidth(vGlassUv) * 1.5, vec2(0.009));
+  vec2 backWall = smoothstep(-feather, feather, rearUv) * (1.0 - smoothstep(1.0-feather, 1.0+feather, rearUv));
+  vec3 jamb = mix(vec3(0.13, 0.112, 0.09), vec3(0.24, 0.23, 0.20), smoothstep(0.08, 0.88, rearUv.y));
+  vec3 inside = mix(jamb, vec3(0.105, 0.122, 0.13) * mix(0.8, 1.3, treatment), backWall.x * backWall.y);
+  paneTone = mix(paneTone, inside, reveal * 0.55);
+}
 if (shadeStyle < 0.36) {
   float bottomBar = mix(0.22, 0.83, treatment);
   float shade = smoothstep(bottomBar - 0.025, bottomBar + 0.025, vGlassUv.y);
@@ -516,6 +575,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   };
   const overlays: THREE.Object3D[] = [];
   const mats: Record<MaterialKey, THREE.Material> = {
+    sign: shopSigns(),
     wall: townMasonry(),
     stucco: townMasonry(MASONRY_TILE.stucco, 'stucco'),
     brick: townMasonry(MASONRY_TILE.brick, 'brick'),
@@ -530,7 +590,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   const box = new THREE.BoxGeometry(), decal = new THREE.PlaneGeometry();
   const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
   const mat = new THREE.Matrix4(), point = new THREE.Vector3(), scale = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion(), tint = new THREE.Color();
+  const orientation = new THREE.Euler(0, 0, 0, 'YXZ'), turn = new THREE.Quaternion(), tint = new THREE.Color();
   const fade = createLodFade(BUILDINGS.detailFadeMetres, 0);
   const fading = (source: THREE.Material): THREE.Material => {
     const material = source.clone();
@@ -541,7 +601,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   const detailMats = new Map<MaterialKey, THREE.Material>();
   const make = (kind: MaterialKey, count: number, distant: boolean): THREE.InstancedMesh => {
     const isDecal = kind === 'crack' || kind === 'mark';
-    const shared = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : isDecal ? decal : box;
+    const shared = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : isDecal || kind === 'sign' ? decal : box;
     const geometry = distant ? shared : shared.clone();
     let material = mats[kind];
     if (!distant) {
@@ -566,7 +626,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
     return mesh;
   };
   const set = (mesh: THREE.InstancedMesh, index: number, piece: Piece): void => {
-    mesh.setMatrixAt(index, mat.compose(point.set(piece.x, piece.y, piece.z), turn.setFromAxisAngle(up, piece.yaw), scale.set(...piece.size)));
+    mesh.setMatrixAt(index, mat.compose(point.set(piece.x, piece.y, piece.z), turn.setFromEuler(orientation.set(piece.pitch ?? 0, piece.yaw, 0)), scale.set(...piece.size)));
     mesh.setColorAt(index, tint.setHex(piece.tint));
   };
   const keys = Object.keys(shell) as MaterialKey[];
@@ -592,6 +652,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   return {
     group, overlays, balconies,
     update(x: number, z: number, reach: number, daylight: number) {
+      paneDay.value = daylight;
       const glow = (1 - daylight) * BUILDINGS.litNightIntensity + daylight * BUILDINGS.litDayIntensity;
       for (const material of litMaterials) material.emissiveIntensity = glow;
       const ends = detailEnds(reach);

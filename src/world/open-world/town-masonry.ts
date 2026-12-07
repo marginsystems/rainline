@@ -8,7 +8,7 @@ const CLADDING = { tileMetres: 2.6, roughness: 0.86 } as const;
 const TINT = {
   luma: [0.213, 0.715, 0.072],
   stucco: { base: 0.65, gain: 1.7 },
-  brick: { mix: 0.65, gain: 1.25 },
+  brick: { gain: 1.25 },
   facade: { colour: [0.95, 0.93, 0.89], mix: 0.36, gain: 1.18 },
 } as const;
 
@@ -25,8 +25,8 @@ const SPLASH = {
 export function townMasonry(tileMetres: number = CLADDING.tileMetres, finish: 'facade' | 'stucco' | 'brick' = 'facade'): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ ...surfaceMaps(finish), roughness: CLADDING.roughness });
   const colour = finish === 'stucco'
-    ? `diffuseColor.rgb = instancePaint * (${TINT.stucco.base} + ${TINT.stucco.gain} * dot(sampledDiffuseColor.rgb, vec3(${TINT.luma.join(', ')})));`
-    : finish === 'brick' ? `diffuseColor.rgb = mix(diffuseColor.rgb, sampledDiffuseColor.rgb, ${TINT.brick.mix}) * ${TINT.brick.gain};`
+    ? `diffuseColor.rgb = diffuse * (${TINT.stucco.base} + ${TINT.stucco.gain} * dot(sampledDiffuseColor.rgb, vec3(${TINT.luma.join(', ')})));`
+    : finish === 'brick' ? `diffuseColor.rgb *= ${TINT.brick.gain};`
       : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${TINT.facade.colour.join(', ')}), ${TINT.facade.mix}) * ${TINT.facade.gain};`;
   material.customProgramCacheKey = () => `malibu-building-wall-${finish}-${tileMetres}`;
   material.onBeforeCompile = (shader) => {
@@ -58,12 +58,8 @@ vWallWorld = (modelMatrix * wallPos).xyz;`)
 #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWallWorld;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
-  vec3 instancePaint = diffuse;
-  #ifdef USE_INSTANCING_COLOR
-    instancePaint *= vColor;
-  #endif
   ${colour}
 #endif
 vec2 street = vWallWorld.xz;

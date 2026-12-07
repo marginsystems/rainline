@@ -64,3 +64,15 @@ test('dark shop bays keep their physical canopy and fittings', () => {
   assert.equal(litKinds.at(-1), 'lit');
   assert.equal(darkKinds.at(-1), 'metal');
 });
+
+test('the pitched canvas meets its valance and returns to the mounting wall', () => {
+  const pieces: ArchitecturePart[] = [];
+  storefrontCanopy((kind, x, y, z, size, tint, pitch = 0) => pieces.push({ kind, x, y, z, size, tint, pitch, yaw: 0 }), 0, 4.8, 3.5, 0x768983, 0x434a45, false, true);
+  const [fabric, hem] = pieces;
+  assert.ok(fabric?.pitch && hem);
+  const halfReach = Math.cos(fabric.pitch) * fabric.size[2] / 2;
+  const halfFall = Math.sin(fabric.pitch) * fabric.size[2] / 2;
+  assert.ok(Math.abs(fabric.z - halfReach) < 0.001);
+  assert.ok(Math.abs(fabric.z + halfReach - hem.z) < 0.001);
+  assert.ok(Math.abs(fabric.y - halfFall - (hem.y + hem.size[1] / 2)) < 0.001);
+});

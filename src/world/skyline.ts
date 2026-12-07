@@ -83,7 +83,7 @@ attribute float aSeed; attribute vec3 aCrown; attribute float aStreet; attribute
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
 varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 varying vec4 vOpening; varying float vFacadeStyle;
-varying float vPunched; varying float vSide;
+varying float vPunched; varying float vSide; varying vec3 vToCamera; varying vec3 vNormalWorld;
 void main(){
   vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vec2 face = abs(normal.x) > 0.5 ? size.zy : size.xy;
@@ -95,6 +95,8 @@ void main(){
   vCladding = uv * face / ${SKYLINE.facadeTileMetres.toFixed(2)};
   vStreet = aStreet;
   vec3 faceNormal = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+  vNormalWorld = faceNormal;
+  vToCamera = cameraPosition - (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
   vFaceLight = 0.76 + 0.24 * max(dot(faceNormal, vec3(-0.48, 0.79, 0.38)), 0.0);
   vRoof = abs(normal.y);
   vRise = uv.y;
@@ -119,7 +121,7 @@ uniform sampler2D uCladding; uniform float uDaylight;
 varying vec2 vWindow; varying float vSeed; varying float vRoof; varying float vRise; varying float vBelowTop; varying float vAboveBase; varying vec3 vCrown;
 varying vec2 vCladding; varying float vStreet; varying float vFaceLight;
 varying vec4 vOpening; varying float vFacadeStyle;
-varying float vPunched; varying float vSide;
+varying float vPunched; varying float vSide; varying vec3 vToCamera; varying vec3 vNormalWorld;
 float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void main(){
   vec2 cell = floor(vWindow), f = fract(vWindow);
@@ -190,6 +192,15 @@ void main(){
     dayWall *= mix(1.0, wallTone, facade);
     vec3 revealTint = dayWall * mix(0.31, 0.83, smoothstep(0.0, inset, sillReveal));
     vec3 reflectedSky = mix(vec3(0.095, 0.14, 0.16), vec3(0.28, 0.39, 0.47), vRise);
+    vec3 sight = normalize(vToCamera);
+    vec3 reflected = reflect(-sight, vNormalWorld);
+    float graze = 1.0 - clamp(dot(vNormalWorld, sight), 0.0, 1.0);
+    float elevation = reflected.y + (roomSeed - 0.5) * 0.035;
+    float horizon = smoothstep(-0.12, 0.32, elevation);
+    float run = sin(dot(reflected.xz, vec2(7.4, 5.1)) + vSeed * 12.0);
+    vec3 surroundings = mix(vec3(0.069, 0.091, 0.096), vec3(0.35, 0.46, 0.54), horizon);
+    surroundings *= 0.88 + 0.12 * run;
+    reflectedSky = mix(reflectedSky, surroundings, mix(0.52, 0.90, graze));
     reflectedSky *= skin * (0.79 + 0.21 * mullion) * (0.88 + 0.25 * roomSeed);
     vec3 blindTint = mix(vec3(0.28, 0.29, 0.27), vec3(0.37, 0.34, 0.28), floorSeed);
     reflectedSky = mix(reflectedSky, blindTint * blade * vFaceLight, blind * 0.74);
