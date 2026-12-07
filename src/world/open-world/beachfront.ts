@@ -243,12 +243,13 @@ function buildAccessWays(world: World, group: THREE.Group, access: readonly Beac
     const bay = length / slabs;
     const verge = sandStartAt(world, x), shore = shoreAt(world.map, x);
     const sandAt = (z: number): number => drySandBase(z, verge, shore) + beachHeightAt(world, x, z, verge, shore);
-    item(gravel, x, ACCESS.gravelTop - ACCESS.gravelHeight / 2, (from + to) / 2,
-      [width + ACCESS.gravelExtra, ACCESS.gravelHeight, length], ACCESS.sandTint);
     for (let i = 0; i < slabs; i++) {
       const start = from + i * bay, low = sandAt(start), high = sandAt(start + bay);
+      const pitch = -Math.atan((high - low) / bay);
+      item(gravel, x, (low + high) / 2 + ACCESS.gravelTop - ACCESS.gravelHeight / 2, start + bay / 2,
+        [width + ACCESS.gravelExtra, ACCESS.gravelHeight, bay], ACCESS.sandTint, 0, pitch);
       item(walkway, x, (low + high) / 2 + ACCESS.slabTop - ACCESS.slabHeight / 2, start + bay / 2,
-        [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, -Math.atan((high - low) / bay));
+        [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, pitch);
     }
     for (const [index, fraction] of ACCESS.grassesAt.entries()) {
       const side = index % 2 === 0 ? 1 : -1;
