@@ -7,7 +7,7 @@ const VIEW_DISTANCE = {
   'mountain-road': 1200, 'beacon-reef': 960, 'night-building': 720, 'abandoned-building': 420,
   'brick-shop': 360, 'brno-saucer': 240, 'parked-sedan': 175, pine: 260,
   'ponderosa-mature': 260, 'ponderosa-young': 195, 'ponderosa-seedling': 100,
-  'boulder-a': 260, 'boulder-b': 320, 'boulder-c': 170,
+  'boulder-a': 260, 'boulder-b': 320, 'boulder-c': 170, 'pole-a': 420, 'pole-b': 420,
   hydrant: 65, 'refuse-bin': 70, cone: 55, 'delivery-box': 45, register: 44,
 } as const;
 
@@ -17,7 +17,7 @@ const UNREFLECTED_MODELS = new Set<SceneryModel>([
   'beacon-reef', 'pine', 'ponderosa-mature', 'ponderosa-young', 'ponderosa-seedling',
 ]);
 
-const SHADOW_CASTERS = new Set<SceneryModel>(['boulder-a', 'boulder-b', 'boulder-c']);
+const SHADOW_CASTERS = new Set<SceneryModel>(['boulder-a', 'boulder-b', 'boulder-c', 'pole-a', 'pole-b']);
 
 export interface SceneryPlacement {
   readonly model: SceneryModel;
