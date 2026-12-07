@@ -62,16 +62,22 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/hdr/autumn_road_1k.hdr` | [Autumn Road](https://polyhaven.com/a/autumn_road), Sergej Majboroda via Poly Haven | 1k vehicle environment fallback | CC0 1.0 |
 | `public/hdr/city_night_1k.hdr` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night), Poly Haven | 1k | CC0 1.0 |
 | `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/asphalt_diff.ktx2` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/asphalt_nor_gl.ktx2` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/asphalt_rough.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Sergej Majboroda and Jenelle van Heerden, Poly Haven | 1K packed displacement (R) and roughness (G/B), JPEG quality 90 with full chroma resolution | CC0 1.0 |
+| `public/textures/asphalt_rough.ktx2` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Sergej Majboroda and Jenelle van Heerden, Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/bark_diff.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/bark_nor_gl.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/beach_sand_diff.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K diffuse map | CC0 1.0 |
 | `public/textures/beach_sand_nor_gl.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
 | `public/textures/beach_sand_rough.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K roughness map | CC0 1.0 |
 | `public/textures/concrete_diff.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/concrete_diff.ktx2` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/concrete_nor_gl.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
+| `public/textures/concrete_nor_gl.ktx2` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/concrete_rough.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/concrete_rough.ktx2` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/facade_diff.jpg` | [Rectangular Facade Tiles 02](https://polyhaven.com/a/rectangular_facade_tiles_02) by Charlotte Baglioni, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/facade_nor_gl.jpg` | [Rectangular Facade Tiles 02](https://polyhaven.com/a/rectangular_facade_tiles_02) by Charlotte Baglioni, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/facade_rough.jpg` | [Rectangular Facade Tiles 02](https://polyhaven.com/a/rectangular_facade_tiles_02) by Charlotte Baglioni, Poly Haven | Resized to 512 px | CC0 1.0 |

@@ -23,6 +23,7 @@ import { buildCoastVenue } from './world/coast/venue.ts';
 import { loadTownTreeAssets, type TownTreeAssets } from './world/open-world/town-trees.ts';
 import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
 import { loadRider, type Rider } from './world/rider.ts';
+import { prepareSurfaceScans } from './world/surfaces.ts';
 import { loadTrafficView, type TrafficView } from './world/traffic-view.ts';
 import { venueAddress, venueInfo, VENUE_STORAGE_KEY, type Venue, type VenueId, type VenueInfo } from './world/venue.ts';
 
@@ -181,7 +182,10 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   };
 
   const switcher = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
-    loadVehicle,
+    async id => {
+      const [vehicle] = await Promise.all([loadVehicle(id), prepareSurfaceScans(stage.renderer)]);
+      return vehicle;
+    },
     (id, { rider, carVisual }) => {
       const info = venueInfo(id);
       const paint = getPaint();

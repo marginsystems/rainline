@@ -3,6 +3,8 @@ import * as THREE from 'three';
 export const SURFACES = {
   anisotropy: 16,
   directory: 'textures',
+  workerLimit: 2,
+  scanDeadlineMs: 6000,
 } as const;
 
 export type SurfaceName = 'asphalt' | 'beach_sand' | 'concrete' | 'gravel' | 'grass' | 'bark' | 'tiles' | 'rock' | 'guardrail' | 'facade';
@@ -16,6 +18,43 @@ export interface SurfaceMaps {
 export const surfaceUrl = (name: SurfaceName, kind: 'diff' | 'nor_gl' | 'rough'): string => `${SURFACES.directory}/${name}_${kind}.jpg`;
 
 const loader = new THREE.TextureLoader();
+const compressedScans = new Map<string, THREE.CompressedTexture>();
+let scanPreparation: Promise<void> | undefined;
+
+async function transcodeScans(renderer: THREE.WebGLRenderer): Promise<void> {
+  const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js');
+  const manager = new THREE.LoadingManager();
+  const ktx = new KTX2Loader(manager).detectSupport(renderer).setWorkerLimit(SURFACES.workerLimit);
+  const supported = ktx.workerConfig;
+  if (!(supported.etc1Supported || supported.etc2Supported || supported.dxtSupported || supported.bptcSupported || supported.pvrtcSupported)) return;
+  const scans = (['asphalt', 'concrete'] as const).flatMap(name =>
+    (['diff', 'nor_gl', 'rough'] as const).map(kind => surfaceUrl(name, kind)));
+  let accepting = true;
+  const loads = Promise.allSettled(scans.map(async url => {
+    const texture = await ktx.loadAsync(url.replace(/\.jpg$/, '.ktx2'));
+    if (accepting) compressedScans.set(url, texture);
+    else texture.dispose();
+  }));
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([loads, new Promise<void>(resolve => {
+      timeout = setTimeout(() => {
+        manager.abort();
+        resolve();
+      }, SURFACES.scanDeadlineMs);
+    })]);
+  } finally {
+    accepting = false;
+    clearTimeout(timeout);
+    if (ktx.transcoderPending) ktx.dispose();
+  }
+}
+
+export function prepareSurfaceScans(renderer: THREE.WebGLRenderer): Promise<void> {
+  if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') return Promise.resolve();
+  scanPreparation ??= transcodeScans(renderer).catch(() => undefined);
+  return scanPreparation;
+}
 
 interface SharedImage {
   readonly first: THREE.Texture;
@@ -42,7 +81,7 @@ function sharedImageTexture(url: string): THREE.Texture {
 }
 
 export function tiledTexture(url: string, colour: boolean, repeatU: number, repeatV: number): THREE.Texture {
-  const texture = sharedImageTexture(url);
+  const texture = compressedScans.get(url)?.clone() ?? sharedImageTexture(url);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatU, repeatV);
