@@ -102,6 +102,14 @@ const ACCESS = {
   grassAside: 0.93,
 } as const;
 
+const DRY_SAND = {
+  base: -0.015,
+  fall: 0.025,
+  vergeReach: 4,
+  shoreReach: 12,
+  shoreInset: 6,
+} as const;
+
 const CAFE = {
   names: ['TIDELINE CAFE', 'SALTWATER GRILL'],
   signs: ['#394d48', '#554237'],
@@ -227,8 +235,8 @@ function signFace(title: string, subtitle: string, background: string): THREE.Me
 }
 
 export function drySandBase(z: number, verge: number, shore: number): number {
-  const from = Math.min(verge - 4, shore - 12);
-  return -0.015 - ((z - from) / (shore - 6 - from)) * 0.025;
+  const from = Math.min(verge - DRY_SAND.vergeReach, shore - DRY_SAND.shoreReach);
+  return DRY_SAND.base - ((z - from) / (shore - DRY_SAND.shoreInset - from)) * DRY_SAND.fall;
 }
 
 function buildAccessWays(world: World, group: THREE.Group, access: readonly BeachAccess[], hardware: BoxList, plants: BoxList): void {
