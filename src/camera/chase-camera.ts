@@ -12,6 +12,11 @@ export const CHASE = {
   heightPerSpeed: 0.005,
   lookAhead: 3.4,
   lookHeight: 0.88,
+  turnLookSeconds: 0.19,
+  turnLookMax: 0.24,
+  turnLookSpeed: [5, 15],
+  turnLookDampRate: 6.5,
+  turnLookReleaseYaw: 0.26,
   hoodForward: 0.32,
   hoodHeight: 1.08,
   hoodLookAhead: 18,
@@ -46,21 +51,21 @@ export const CHASE = {
   driftLookRate: 5.5,
   freeLookNeutralYaw: 0.05,
   fov: 56,
-  fovAtSpeed: 13,
+  fovAtSpeed: 10,
   fovMinSpeed: 14,
   fovMaxSpeed: 78,
   fovDampRate: 4.5,
-  boostFov: 7.5,
-  boostDistance: 0.95,
+  boostFov: 5.1,
+  boostDistance: 0.68,
   shiftKickMinSpeed: 16,
   shiftKickDistance: 0.22,
   shiftKickFov: 1.35,
   shiftKickDecay: 9.5,
   shiftShake: 0.055,
   shiftShakeMinAccel: 2,
-  boostShake: 0.22,
-  boostKickDistance: 0.48,
-  boostKickFov: 3.4,
+  boostShake: 0.15,
+  boostKickDistance: 0.33,
+  boostKickFov: 2.5,
   boostKickDecay: 4.8,
   cornerLagMinSpeed: 12,
   cornerLagFullSpeed: 36,
@@ -122,6 +127,7 @@ export class ChaseCamera {
   private shiftKick = 0;
   private boostKick = 0;
   private cornerLag = 0;
+  private turnLook = 0;
   private readonly look = createFreeLook();
   private lookingBack = false;
 
@@ -151,19 +157,30 @@ export class ChaseCamera {
       this.blend = 1;
     }
     resetFreeLook(this.look);
-    if (mode === 'chase') {
-      this.yaw = car.yaw;
-      this.distance = CHASE.distance + (this.view === 'far' ? CHASE.farExtraDistance : 0);
-      this.fov = CHASE.fov;
-      this.bank = 0;
-      this.driftLookX = 0;
-      this.driftLookZ = 0;
-      this.lastGear = car.gear;
-      this.wasBoosting = car.boosting;
-      this.shiftKick = 0;
-      this.boostKick = 0;
-      this.cornerLag = 0;
-    }
+    if (mode === 'chase') this.resetChase(car);
+  }
+
+  snapAfterRespawn(car: CarState): void {
+    this.resetChase(car);
+    resetFreeLook(this.look);
+    this.trauma = 0;
+    this.blend = 1;
+  }
+
+  private resetChase(car: CarState): void {
+    this.yaw = car.yaw;
+    this.distance = CHASE.distance + (this.view === 'far' ? CHASE.farExtraDistance : 0);
+    this.fov = CHASE.fov;
+    this.bank = 0;
+    this.driftLookX = 0;
+    this.driftLookZ = 0;
+    this.lastGear = car.gear;
+    this.wasBoosting = car.boosting;
+    this.shiftKick = 0;
+    this.boostKick = 0;
+    this.cornerLag = 0;
+    this.turnLook = 0;
+    this.lift = 0;
   }
 
   shake(amount: number): void {
@@ -222,6 +239,7 @@ export class ChaseCamera {
       const wantedFov = CHASE.hoodFov + CHASE.fovAtSpeed * CHASE.hoodFovSpeedShare * smoothstep(CHASE.hoodFovMinSpeed, CHASE.hoodFovMaxSpeed, car.speed) + (car.boosting ? CHASE.boostFov : 0) + kickFov;
       this.fov = damp(this.fov, wantedFov, CHASE.hoodFovDampRate, dt);
       this.cornerLag = damp(this.cornerLag, 0, CHASE.cornerLagRate, dt);
+      this.turnLook = damp(this.turnLook, 0, CHASE.turnLookDampRate, dt);
       this.wanted.position.set(x + carSin * CHASE.hoodForward, CHASE.hoodHeight, z + carCos * CHASE.hoodForward);
       this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight, z + cos * CHASE.hoodLookAhead);
       this.wanted.fov = this.fov;
@@ -262,7 +280,13 @@ export class ChaseCamera {
     }
     this.driftLookX = damp(this.driftLookX, wantDriftX, CHASE.driftLookRate, dt);
     this.driftLookZ = damp(this.driftLookZ, wantDriftZ, CHASE.driftLookRate, dt);
-    this.wanted.target.set(x + sin * CHASE.lookAhead + this.driftLookX, CHASE.lookHeight, z + cos * CHASE.lookAhead + this.driftLookZ);
+    const turn = !this.lookingBack && !reversing && !car.drifting
+      ? clamp(car.yawRate * CHASE.turnLookSeconds, -CHASE.turnLookMax, CHASE.turnLookMax) * smoothstep(...CHASE.turnLookSpeed, car.forwardSpeed)
+      : 0;
+    this.turnLook = damp(this.turnLook, turn, CHASE.turnLookDampRate, dt);
+    const lookShare = this.lookingBack ? 0 : 1 - smoothstep(CHASE.freeLookNeutralYaw, CHASE.turnLookReleaseYaw, Math.abs(this.look.yaw));
+    const aimYaw = viewYaw + this.turnLook * lookShare;
+    this.wanted.target.set(x + Math.sin(aimYaw) * CHASE.lookAhead + this.driftLookX, CHASE.lookHeight, z + Math.cos(aimYaw) * CHASE.lookAhead + this.driftLookZ);
     this.wanted.fov = this.fov;
   }
 

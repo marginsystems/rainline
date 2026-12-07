@@ -153,3 +153,40 @@ test('nitro ignition shakes once per press, including a quick second press', () 
   }
   assert.deepEqual(pulses, [CHASE.boostShake, CHASE.boostShake]);
 });
+
+test('turn anticipation leads the aim without swinging the rig or tugging while reversing', () => {
+  const car = createCar(track);
+  car.yaw = 0;
+  car.speed = 20;
+  car.forwardSpeed = 20;
+  car.vz = 20;
+  const straight = settledCamera(car);
+  car.yawRate = 2;
+  const right = settledCamera(car);
+  car.yawRate = -2;
+  const left = settledCamera(car);
+  const direction = ({ camera }: typeof straight): number => camera.getWorldDirection(new THREE.Vector3()).x;
+  assert.deepEqual(right.camera.position, straight.camera.position);
+  assert.deepEqual(left.camera.position, straight.camera.position);
+  assert.ok(direction(right) > 0.065 && direction(right) < 0.11);
+  assert.ok(Math.abs(direction(right) + direction(left)) < 1e-8);
+  car.forwardSpeed = -8;
+  car.vz = -8;
+  assert.ok(Math.abs(direction(settledCamera(car))) < 1e-8);
+});
+
+test('respawning during the orbit blend frames the new spawn immediately', () => {
+  const car = createCar(track);
+  const rig = new ChaseCamera();
+  const camera = new THREE.PerspectiveCamera();
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  rig.setMode('chase', car);
+  rig.shake(1);
+  car.x += 200;
+  car.z -= 140;
+  car.yaw = Math.PI / 2;
+  rig.snapAfterRespawn(car);
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.ok(Math.abs(car.x - camera.position.x - CHASE.distance - CHASE.farExtraDistance) < 1e-8);
+  assert.ok(Math.abs(car.z - camera.position.z) < 1e-8);
+});
