@@ -196,6 +196,11 @@ export const CAR = {
   launchRevSpeed: 4,
   launchRevBoost: 0.48,
   nearZero: 1e-4,
+  loadShiftDecel: 9,
+  loadShiftGripLoss: 0.75,
+  loadShiftYawGain: 0.6,
+  loadShiftSpeedRange: [12, 22],
+  loadShiftSteerRange: [0.1, 0.7],
 } as const;
 
 export const STOCK_HANDLING: CarHandling = {
@@ -404,7 +409,9 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   const slidePedal = Math.max(input.throttle, brakeFlick ? input.brake : 0);
   const sustaining = smoothstep(...CAR.slideSteerRange, steeringIntoSlide) * smoothstep(...CAR.slidePedalRange, slidePedal);
   const fullGrip = CAR.gripFull * tune.gripScale;
-  let gripTarget = fullGrip;
+  const loadShift = clamp(-car.longAccel / CAR.loadShiftDecel, 0, 1) * smoothstep(...CAR.loadShiftSpeedRange, speed) * (offRoad ? 0 : 1);
+  const tuckIn = car.drifting ? 0 : loadShift * smoothstep(...CAR.loadShiftSteerRange, Math.abs(car.steer));
+  let gripTarget = fullGrip * (1 - CAR.loadShiftGripLoss * tuckIn);
   if (input.handbrake && speed > 3) gripTarget = handling.handbrakeGrip;
   else if (car.drifting) gripTarget = lerp(fullGrip, handling.powerSlideGrip * tune.slideGripScale, sustaining);
   const recoveryRate = lerp(CAR.slideCatchRate, CAR.gripRecoveryRate, sustaining);
@@ -462,7 +469,7 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   const lateralYaw = ((vehicle?.tyreAcceleration ?? CAR.lateralAccelLimit) * tune.lateralLimitScale) / Math.max(speed, 1);
   const blendPow = CAR.gripBlendPower;
   const smoothGripYaw = kinematicYaw > CAR.minKinematicYaw ? 1 / Math.pow(Math.pow(1 / kinematicYaw, blendPow) + Math.pow(1 / lateralYaw, blendPow), 1 / blendPow) : 0;
-  const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, smoothGripYaw);
+  const gripYaw = Math.min(CAR.maxYawRate * tune.lateralLimitScale, smoothGripYaw) * (1 + CAR.loadShiftYawGain * tuckIn);
   const driftYaw = Math.min(handling.driftYawRate, handling.driftLateralLimit / Math.max(speed, 1));
   const slideRolling = clamp(speed / CAR.slideRollSpeed, 0, 1);
   const handbrakeYaw = Math.min(handling.handbrakeYawRate, handling.handbrakeYawLimit / Math.max(speed, 1));

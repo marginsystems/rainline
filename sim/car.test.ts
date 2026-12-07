@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAR, carWallReach, createCar, driveCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
+import { CAR, carWallReach, createCar, driveCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState, type StepCarOptions } from './car.ts';
 import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
@@ -113,6 +113,30 @@ test('steering out of a drift opens the line instead of carving round', () => {
   assert.ok(into.metres < 50, `into ${into.metres}`);
   assert.equal(out.metres, Infinity);
   assert.ok(Math.abs(out.heading) < Math.abs(into.heading) * 0.5, `${out.heading} vs ${into.heading}`);
+});
+
+function cornerAt35(input: CarInput, handling: StepCarOptions = {}): { slip: number; drifted: boolean } {
+  const car = createCar(track);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = 35;
+  let slip = 0, drifted = false;
+  for (let i = 0; i < Math.round(1 / DT); i++) {
+    finishCarStep(car, input, false, driveCar(car, input, false, DT, handling), DT);
+    slip = Math.max(slip, Math.abs(car.slip));
+    drifted ||= car.drifting;
+  }
+  return { slip, drifted };
+}
+
+test('braking into a corner shifts weight forward so the tail steps out, and a firm trail brake at full lock starts a drift', () => {
+  const coastHalf = cornerAt35({ ...IDLE_INPUT, steer: 0.5 });
+  const trailHalf = cornerAt35({ ...IDLE_INPUT, steer: 0.5, brake: 0.3 });
+  assert.ok(trailHalf.slip > coastHalf.slip * 1.5, `trail ${trailHalf.slip} vs coast ${coastHalf.slip}`);
+  assert.equal(trailHalf.drifted, false);
+  assert.equal(cornerAt35({ ...IDLE_INPUT, steer: 1 }).drifted, false);
+  assert.equal(cornerAt35({ ...IDLE_INPUT, steer: 1, brake: 0.4 }).drifted, true);
+  assert.ok(cornerAt35({ ...IDLE_INPUT, brake: 1 }).slip < 0.01);
 });
 
 test('lifting in a slide sheds sideways speed while carrying speed out of the corner', () => {

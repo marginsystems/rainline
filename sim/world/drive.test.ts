@@ -287,3 +287,23 @@ test('surface grip, rain and rolling resistance affect the coupe', () => {
   };
   assert.ok(brake(wet) > brake(dry) + 0.5);
 });
+
+test('the city car tucks its nose in under a trail brake and stays straight under a straight-line stop', () => {
+  const corner = (input: CarInput): number => {
+    const car = createCar(world.loopTrack), air = createAir();
+    placeCar(car, air, 0, 300, Math.PI);
+    car.vz = -35;
+    let slip = 0;
+    for (let i = 0; i < Math.round(1 / STEP); i++) {
+      stepFreeCar(car, air, input, world, STEP);
+      assert.equal(car.impact, 0);
+      slip = Math.max(slip, Math.abs(car.slip));
+    }
+    assert.equal(air.surface, 'road');
+    return slip;
+  };
+  const coasting = corner({ ...IDLE_INPUT, steer: 1 });
+  const braking = corner({ ...IDLE_INPUT, steer: 1, brake: 0.4 });
+  assert.ok(braking > 0.11 && braking > coasting * 2.5, `braking ${braking} vs coasting ${coasting}`);
+  assert.ok(corner({ ...IDLE_INPUT, brake: 1 }) < 0.01);
+});
