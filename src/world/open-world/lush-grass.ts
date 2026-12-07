@@ -140,16 +140,53 @@ export function moundErosion(mound: MoundSpec, x: number, z: number): number {
   return mound.height * along * (HILL_EROSION.depth * (gully - HILL_EROSION.spurLift * spur) + fine);
 }
 
+export const HILL_RIDGES = {
+  minHeight: 10,
+  seed: [0.0173, 0.0311],
+  hashScale: 43758.5453,
+  crest: [0.12, 0.32],
+  axisSpread: 0.7,
+  summitDrop: 0.2,
+  summitWeights: [0.5, 0.5],
+  skew: [0.1, 0.3],
+} as const;
+
+const ridgeHash = (mound: MoundSpec, salt: number): number => {
+  const value = Math.sin(mound.x * HILL_RIDGES.seed[0] + mound.z * HILL_RIDGES.seed[1] + salt * 1.618) * HILL_RIDGES.hashScale;
+  return value - Math.floor(value);
+};
+
+export function moundRidge(mound: MoundSpec, u: number, v: number): { readonly radius: number; readonly summit: number } {
+  const r = Math.hypot(u, v);
+  if (mound.height < HILL_RIDGES.minHeight || r < 1e-9) return { radius: r, summit: 1 };
+  const axis = (mound.rx >= mound.rz ? 0 : Math.PI / 2) + (ridgeHash(mound, 1) - 0.5) * 2 * HILL_RIDGES.axisSpread;
+  const cosine = Math.cos(axis), sine = Math.sin(axis);
+  const along = u * cosine + v * sine, across = v * cosine - u * sine;
+  const crest = lerp(HILL_RIDGES.crest[0], HILL_RIDGES.crest[1], ridgeHash(mound, 2));
+  const reach = Math.hypot(Math.max(Math.abs(along) - crest, 0), across);
+  const rim = Math.hypot(Math.max(Math.abs(along) / r - crest, 0), across / r);
+  const skewSide = ridgeHash(mound, 3) < 0.5 ? -1 : 1;
+  const skew = lerp(HILL_RIDGES.skew[0], HILL_RIDGES.skew[1], ridgeHash(mound, 4)) * skewSide * (across / r);
+  const radius = Math.min(1, reach / rim) ** (1 + skew);
+  const summitEnd = ridgeHash(mound, 5) < 0.5 ? -1 : 1;
+  const t = clamp(along / crest, -1, 1);
+  const shoulder = Math.max(0, -t * summitEnd);
+  const [linear, quadratic] = HILL_RIDGES.summitWeights;
+  const summit = 1 - HILL_RIDGES.summitDrop * shoulder * (linear + quadratic * shoulder);
+  return { radius, summit };
+}
+
 export function moundSurfaceHeight(mound: MoundSpec, x: number, z: number): number {
   const u = (x - mound.x) / mound.rx;
   const v = (z - mound.z) / mound.rz;
   const r2 = u * u + v * v;
   if (r2 >= 1) return 0;
   const r = Math.sqrt(r2);
-  const bell = (0.5 + 0.5 * Math.cos(r * Math.PI)) ** LUSH_GRASS.hillSlopePower;
-  const ridge = Math.sin(x * 0.015 + z * 0.011) * Math.cos(z * 0.019 - x * 0.008)
+  const ridge = moundRidge(mound, u, v);
+  const bell = (0.5 + 0.5 * Math.cos(ridge.radius * Math.PI)) ** LUSH_GRASS.hillSlopePower * ridge.summit;
+  const folds = Math.sin(x * 0.015 + z * 0.011) * Math.cos(z * 0.019 - x * 0.008)
     + 0.45 * Math.sin(x * 0.034 - z * 0.027);
-  const contour = 1 + LUSH_GRASS.ridgeAmplitude * ridge * r * (1 - r) * 4;
+  const contour = 1 + LUSH_GRASS.ridgeAmplitude * folds * r * (1 - r) * 4;
   return Math.max(0, mound.height * bell * contour - LUSH_GRASS.moundSink * r - moundErosion(mound, x, z));
 }
 
