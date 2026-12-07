@@ -22,3 +22,38 @@ test('the hillside shader blends scanned ground and rock by slope', () => {
   assert.ok(shader.fragmentShader.includes('hillRockShare'));
   assert.ok(shader.vertexShader.includes('vHillNormal'));
 });
+
+function patched(): HillShader {
+  const shader: HillShader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>',
+    fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>',
+  };
+  patchHillShader(shader, new THREE.Texture());
+  return shader;
+}
+
+test('chaparral covers the raised slopes with domed shrub crowns', () => {
+  const fragment = patched().fragmentShader;
+  assert.ok(fragment.includes('vec4 hillCrowns(vec2 p)'));
+  assert.ok(fragment.includes('hillScrub * (1.0 - hillRockShare'));
+  assert.ok(fragment.includes('normal = normalize(normal + (viewMatrix * vec4(hillCrownTilt.x, 0.0, hillCrownTilt.y, 0.0)).xyz);'));
+  assert.ok(fragment.indexOf('hillScrub') < fragment.indexOf('normal = normalize(normal + '));
+});
+
+test('chaparral stays off the flat field and skips crown work where there is none', () => {
+  const [low, high] = HILL_TERRAIN.chaparral.rise;
+  assert.ok(low > 0 && high > low);
+  const fragment = patched().fragmentShader;
+  assert.ok(fragment.includes('vHillWorld.y);'));
+  const branch = fragment.indexOf('if (hillScrub > 0.0) {');
+  assert.ok(branch > 0);
+  assert.ok(fragment.indexOf('hillCrown = hillCrowns(') > branch);
+  assert.ok(fragment.indexOf('fwidth(vHillWorld.xz)') < branch);
+});
+
+test('crown detail fades before it drops below a pixel', () => {
+  const [sharp, soft] = HILL_TERRAIN.chaparral.crownFade;
+  assert.ok(sharp < soft && soft < 1);
+  assert.ok(HILL_TERRAIN.chaparral.clumpMetres * soft < HILL_TERRAIN.chaparral.patchMetres);
+});
