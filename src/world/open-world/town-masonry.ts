@@ -3,9 +3,9 @@ import { surfaceMaps } from '../surfaces.ts';
 
 const CLADDING = { tileMetres: 2.6, roughness: 0.86 } as const;
 
-export function townMasonry(tileMetres: number = CLADDING.tileMetres): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ ...surfaceMaps('facade'), roughness: CLADDING.roughness });
-  material.customProgramCacheKey = () => `malibu-building-wall-${tileMetres}`;
+export function townMasonry(tileMetres: number = CLADDING.tileMetres, finish: 'facade' | 'stucco' = 'facade'): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ ...surfaceMaps(finish), roughness: CLADDING.roughness });
+  material.customProgramCacheKey = () => `malibu-building-wall-${finish}-${tileMetres}`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWallWorld;')
@@ -32,7 +32,7 @@ vWallWorld = (modelMatrix * wallPos).xyz;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWallWorld;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.89), 0.36) * 1.18;
+${finish === 'facade' ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.89), 0.36) * 1.18;' : 'diffuseColor.rgb = mix(diffuseColor.rgb, sampledDiffuseColor.rgb, 0.52);'}
 float groundAo = mix(0.78, 1.0, smoothstep(0.0, 2.2, vWallWorld.y));
 float band = 0.96 + 0.04 * sin(vWallWorld.y * 1.9);
 diffuseColor.rgb *= groundAo * band;`);
