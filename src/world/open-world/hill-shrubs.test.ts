@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
-import { buildWorld } from '../../../sim/world/world.ts';
-import { HILL_SHRUBS, planHillShrubs, shrubBatch, thicketDensity, valueNoise } from './hill-shrubs.ts';
-import { hillsHeightAt } from './lush-grass.ts';
+import { blocksNear, buildWorld } from '../../../sim/world/world.ts';
+import { FIELD_SCRUB, fieldScrubDensity, HILL_SHRUBS, planFieldScrub, planHillShrubs, shrubBatch, thicketDensity, valueNoise } from './hill-shrubs.ts';
+import { grassMaskAt, hillsHeightAt } from './lush-grass.ts';
 
 const world = buildWorld(MALIBU);
 const shrubs = planHillShrubs(world);
@@ -49,4 +49,21 @@ test('the plan repeats exactly and builds one instanced impostor batch that cast
 
 test('the baked impostor atlases ship', () => {
   for (const url of [HILL_SHRUBS.colourUrl, HILL_SHRUBS.normalUrl]) assert.ok(existsSync(`public/${url}`));
+});
+
+test('the flats carry sparse clumps of smaller, drier scrub clear of roads, town and the hill thickets', () => {
+  const field = planFieldScrub(world);
+  assert.ok(field.length > 5000 && field.length < shrubs.length);
+  const tall = world.mounds.filter((mound) => mound.height >= HILL_SHRUBS.minHillHeight);
+  for (const shrub of field) {
+    assert.equal(onAnyRoad(world.index, shrub.x, shrub.z, FIELD_SCRUB.roadMargin), null);
+    assert.equal(blocksNear(world, shrub.x, shrub.z, FIELD_SCRUB.townClearance).length, 0);
+    assert.ok(grassMaskAt(world, shrub.x, shrub.z).density >= FIELD_SCRUB.minGrass);
+    assert.ok(!tall.some((mound) => Math.hypot((shrub.x - mound.x) / mound.rx, (shrub.z - mound.z) / mound.rz) < HILL_SHRUBS.ring[1]));
+    assert.ok(shrub.scale <= FIELD_SCRUB.scale[1]);
+  }
+  const dry = field.filter((shrub) => shrub.tint[2] < shrub.tint[1] * 0.69).length;
+  assert.ok(dry > field.length * 0.4 && dry < field.length * 0.6);
+  const open = Array.from({ length: 400 }, (_, i) => fieldScrubDensity(-900 + (i % 20) * 23, -300 + Math.floor(i / 20) * 23)).filter((value) => value === 0).length;
+  assert.ok(open > 200);
 });
