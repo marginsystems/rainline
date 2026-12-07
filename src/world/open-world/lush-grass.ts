@@ -7,9 +7,10 @@ import { blocksNear, rampHeight, sandStartAt, shoreAt, type World } from '../../
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { HILL_TERRAIN } from './hill-terrain.ts';
 import { garageApronDistance } from './town-curbs.ts';
 
-export const MEADOW_GROUND = { tileMetres: 6, tint: 0x7ca658 } as const;
+export const MEADOW_GROUND = { tileMetres: HILL_TERRAIN.groundMetres, tint: 0xe8e2cc, surface: 'hill_grass' } as const;
 
 export const LUSH_GRASS = {
   fieldWidth: 512,
@@ -70,13 +71,7 @@ export interface BakedGrassField {
   readonly halfData: Uint16Array;
 }
 
-export interface GrassCover {
-  readonly texture: THREE.DataTexture;
-  readonly bounds: THREE.Vector4;
-}
-
 export interface LushGrass {
-  readonly cover: GrassCover;
   readonly group: THREE.Group;
   readonly overlays: readonly THREE.Object3D[];
   update(x: number, z: number, seconds: number, density: number, weather: TownWeather, viewportHeight: number): void;
@@ -361,8 +356,8 @@ function bladeGeometry(segments: number): THREE.BufferGeometry {
 const srgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 const GRASS_PALETTE = {
-  stemGreen: srgb(0.37, 0.44, 0.22),
-  stemDry: srgb(0.53, 0.48, 0.27),
+  stemGreen: srgb(0.4, 0.42, 0.24),
+  stemDry: srgb(0.66, 0.58, 0.38),
   meadow: new THREE.Color(MEADOW_GROUND.tint),
   daySun: srgb(1.0, 0.95, 0.86),
   duskSun: srgb(1.0, 0.68, 0.38),
@@ -474,7 +469,7 @@ export function buildLushGrass(world: World): LushGrass {
     uTime: { value: 0 },
     uViewportHeight: { value: 1 },
     uWetness: { value: 0 },
-    uMeadowColour: { value: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1) },
+    uMeadowColour: { value: tiledTexture(surfaceUrl(MEADOW_GROUND.surface, 'diff'), true, 1, 1) },
     uCenter: { value: new THREE.Vector2() },
     uCar: { value: new THREE.Vector3(0, -100, 0) },
     uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.35).normalize() },
@@ -501,7 +496,6 @@ export function buildLushGrass(world: World): LushGrass {
 
   return {
     group,
-    cover: { texture: fieldTexture, bounds },
     overlays: [near.mesh, far.mesh],
     update(x, z, seconds, density, weather, viewportHeight) {
       const clamped = clamp(density, 0, 1);

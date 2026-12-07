@@ -28,7 +28,7 @@ import { buildStorefronts } from './storefronts.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
-import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
+import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
 import { buildTownTrees, type TownTreeAssets } from './town-trees.ts';
@@ -229,60 +229,11 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   return { group, overlays, road: surface };
 }
 
-function applyMeadowShading(material: THREE.MeshStandardMaterial, cover?: GrassCover): void {
-  material.customProgramCacheKey = () => 'malibu-ground-meadow';
-  material.onBeforeCompile = (shader) => {
-    if (cover) {
-      shader.uniforms.uMeadowField = { value: cover.texture };
-      shader.uniforms.uMeadowBounds = { value: cover.bounds };
-    }
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorld;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 meadowWorld = modelMatrix * vec4(transformed, 1.0);\nvMeadowWorld = meadowWorld.xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vMeadowWorld;
-${cover ? 'uniform sampler2D uMeadowField;\nuniform vec4 uMeadowBounds;' : ''}
-float meadowHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float meadowNoise(vec2 p){
-  vec2 cell = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(meadowHash(cell), meadowHash(cell + vec2(1.0, 0.0)), f.x), mix(meadowHash(cell + vec2(0.0, 1.0)), meadowHash(cell + vec2(1.0, 1.0)), f.x), f.y);
-}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-float meadowPatch = meadowNoise(vMeadowWorld.xz * 0.018);
-float meadowFine = meadowNoise(vMeadowWorld.xz * 0.09 + 11.0);
-vec3 lushDeep = vec3(0.62, 0.85, 0.65);
-vec3 lushWarm = vec3(1.12, 1.1, 0.76);
-float groundFootprint = length(fwidth(vMeadowWorld.xz));
-float scrubPatch = meadowFine;
-if (groundFootprint < 1.5) {
-  float closeGrain = meadowNoise(vMeadowWorld.xz * 0.32);
-  scrubPatch = mix(closeGrain, meadowFine, smoothstep(0.8, 1.5, groundFootprint));
-}
-float groundCover = smoothstep(0.44, 0.76, meadowFine * 0.66 + scrubPatch * 0.34);
-vec3 dryGrass = vec3(1.13, 0.98, 0.77);
-diffuseColor.rgb *= mix(mix(lushDeep, lushWarm, meadowPatch), dryGrass, groundCover * 0.55);
-${cover ? `vec2 meadowUV = (vMeadowWorld.xz - uMeadowBounds.xy) / uMeadowBounds.zw;
-vec2 texels = vec2(textureSize(uMeadowField, 0));
-float coverShare = texture2D(uMeadowField, clamp((meadowUV * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0))).g;
-float moss = smoothstep(0.09, 0.9, coverShare * mix(0.54, 1.13, scrubPatch));
-vec3 verge = mix(vec3(1.1, 0.94, 0.8), vec3(1.03, 1.08, 0.99), moss);
-diffuseColor.rgb *= mix(vec3(1.0), verge, 0.78 - 0.28 * groundCover);` : ''}`);
-  };
-}
-
-function buildGround(world: World, cover: GrassCover): { group: THREE.Group; overlays: readonly THREE.Object3D[] } {
+function buildGround(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[] } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const { minX, maxX } = world.map.bounds;
-  const grassMaterial = new THREE.MeshStandardMaterial({
-    map: tiledTexture(surfaceUrl('grass', 'diff'), true, look.grassSize / MEADOW_GROUND.tileMetres, look.grassSize / MEADOW_GROUND.tileMetres),
-    normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, look.grassSize / MEADOW_GROUND.tileMetres, look.grassSize / MEADOW_GROUND.tileMetres),
-    color: MEADOW_GROUND.tint,
-    roughness: 0.96,
-  });
-  applyMeadowShading(grassMaterial, cover);
+  const grassMaterial = hillTerrainMaterial();
   const field: number[] = [], fieldUvs: number[] = [], fieldIndices: number[] = [];
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [], sandDampness: number[] = [];
   const washPositions: number[] = [], washUvs: number[] = [], washIndices: number[] = [];
@@ -335,6 +286,7 @@ function buildGround(world: World, cover: GrassCover): { group: THREE.Group; ove
   grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute(field, 3));
   grassGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(fieldUvs, 2));
   grassGeometry.setIndex(fieldIndices);
+  planarHillUvs(grassGeometry);
   grassGeometry.computeVertexNormals();
   const grass = new THREE.Mesh(grassGeometry, grassMaterial);
   grass.receiveShadow = true;
@@ -661,7 +613,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors + latigo.maxVisitors);
   const group = new THREE.Group();
-  const ground = buildGround(world, grass.cover);
+  const ground = buildGround(world);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)));
   if (townTrees) group.add(townTrees.group);
