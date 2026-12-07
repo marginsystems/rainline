@@ -53,12 +53,18 @@ export const LUSH_GRASS = {
   dayGroundStrength: 0.21,
   nightGroundStrength: 0.05,
   duskWarmth: 0.45,
+  bareTuft: [0.54, 0.7],
+  bareTuftGate: [0.08, 0.3],
+  bareTuftCover: 0.95,
+  bareBunch: [0.5, 0.68],
+  bareBunchPerMetre: 3.6,
 } as const;
 
 export interface GrassSample {
   readonly height: number;
   readonly density: number;
   readonly hillShare: number;
+  readonly bare: number;
 }
 
 export interface BakedGrassField {
@@ -205,18 +211,18 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
   const height = hillsHeightAt(world.mounds, x, z);
   const hillShare = clamp(height / 18, 0, 1);
   if (z >= shoreAt(world.map, x) - LUSH_GRASS.shoreMargin) {
-    return { height, density: 0, hillShare };
+    return { height, density: 0, hillShare, bare: 0 };
   }
   const sandEdge = sandStartAt(world, x) - LUSH_GRASS.sandMargin;
   let density = 1 - smoothstep(sandEdge - LUSH_GRASS.sandFeather, sandEdge, z);
-  if (density <= 0) return { height, density: 0, hillShare };
+  if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
 
   const roadHit = nearestRoad(world.index, x, z, LUSH_GRASS.roadQueryReach);
   if (roadHit) {
     const clearance = roadHit.road.kind === 'street' ? LUSH_GRASS.streetClearance : LUSH_GRASS.openRoadClearance;
     const edge = roadHit.road.halfWidth + clearance;
     density *= smoothstep(edge, edge + LUSH_GRASS.roadFeather, roadHit.distance);
-    if (density <= 0) return { height, density: 0, hillShare };
+    if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
   }
 
   for (const garage of world.garages) {
@@ -224,15 +230,15 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
     const padEdge = LUSH_GRASS.garagePadMargin;
     if (dist < padEdge + LUSH_GRASS.garageFeather) {
       density *= smoothstep(padEdge, padEdge + LUSH_GRASS.garageFeather, dist);
-      if (density <= 0) return { height, density: 0, hillShare };
+      if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
     }
   }
 
   for (const ramp of world.ramps) {
-    if (rampHeight(ramp, x, z) > 0) return { height, density: 0, hillShare };
+    if (rampHeight(ramp, x, z) > 0) return { height, density: 0, hillShare, bare: 0 };
     const dist = Math.hypot(x - ramp.x, z - ramp.z);
     if (dist < Math.max(ramp.length, ramp.width) * 0.55 + LUSH_GRASS.rampMargin) {
-      return { height, density: 0, hillShare };
+      return { height, density: 0, hillShare, bare: 0 };
     }
   }
 
@@ -245,12 +251,13 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
     const dist = Math.hypot(dx, dz);
     if (dist < LUSH_GRASS.blockMargin + LUSH_GRASS.blockFeather) {
       density *= smoothstep(LUSH_GRASS.blockMargin, LUSH_GRASS.blockMargin + LUSH_GRASS.blockFeather, dist);
-      if (density <= 0) return { height, density: 0, hillShare };
+      if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
     }
   }
 
+  const bare = fieldBareShare(x, z, height) * clamp(density, 0, 1);
   density *= 1 - fieldBareShare(x, z, height);
-  return { height, density: clamp(density, 0, 1), hillShare };
+  return { height, density: clamp(density, 0, 1), hillShare, bare };
 }
 
 export function bakeGrassField(world: World): BakedGrassField {
@@ -260,7 +267,6 @@ export function bakeGrassField(world: World): BakedGrassField {
   const width = LUSH_GRASS.fieldWidth;
   const height = LUSH_GRASS.fieldHeight;
   const halfData = new Uint16Array(width * height * 4);
-  const one = THREE.DataUtils.toHalfFloat(1);
   for (let row = 0; row < height; row++) {
     const z = minZ + (row / (height - 1)) * spanZ;
     for (let col = 0; col < width; col++) {
@@ -270,7 +276,7 @@ export function bakeGrassField(world: World): BakedGrassField {
       halfData[offset] = THREE.DataUtils.toHalfFloat(sample.height);
       halfData[offset + 1] = THREE.DataUtils.toHalfFloat(sample.density);
       halfData[offset + 2] = THREE.DataUtils.toHalfFloat(sample.hillShare);
-      halfData[offset + 3] = one;
+      halfData[offset + 3] = THREE.DataUtils.toHalfFloat(sample.bare);
     }
   }
   return { width, height, minX, minZ, spanX, spanZ, halfData };
@@ -321,17 +327,18 @@ const GRASS_VERT = `
     vec2 tuv = (world - uFieldBounds.xy) / uFieldBounds.zw;
     float inBounds = step(0.0, tuv.x) * step(tuv.x, 1.0) * step(0.0, tuv.y) * step(tuv.y, 1.0);
     vec2 texels = vec2(textureSize(uField, 0));
-    vec3 hd = texture2D(uField, clamp((tuv * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0))).rgb;
+    vec4 hd = texture2D(uField, clamp((tuv * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0)));
     float dist = length(world - uCenter);
     float fade = 1.0 - smoothstep(uTile * 0.24, uTile * 0.49, dist);
     if (uInner > 0.0) fade *= smoothstep(uInner * 0.45, uInner, dist);
     float clump = gNoise(world * 0.32) * 0.66 + gNoise(world * 1.55) * 0.34;
     float field = gNoise(world * 0.032 + 3.0);
     float tuft = smoothstep(0.18, 0.78, clump);
-    float coverage = hd.g * mix(0.42, 1.0, tuft);
+    float bareTuft = smoothstep(${LUSH_GRASS.bareTuftGate.join(', ')}, hd.a) * smoothstep(${LUSH_GRASS.bareTuft.join(', ')}, clump) * smoothstep(${LUSH_GRASS.bareBunch.join(', ')}, gNoise(world * ${LUSH_GRASS.bareBunchPerMetre.toFixed(2)} + 11.0));
+    float coverage = max(hd.g * mix(0.42, 1.0, tuft), bareTuft * ${LUSH_GRASS.bareTuftCover});
     float keep = inBounds * step(0.08 + fract(rnd.w * 7.31) * 0.87, coverage);
     float tall = (0.65 + 0.67 * tuft) * (1.0 + 0.35 * hd.b);
-    float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, smoothstep(0.12, 0.92, hd.g));
+    float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, max(smoothstep(0.12, 0.92, hd.g), bareTuft));
     float rootY = hd.r + (1.0 - step(0.014, hd.r)) * -0.03 - mix(0.016, 0.057, hd.b);
     vec3 viewZ = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
     float depth = -dot(viewZ, vec3(world.x, rootY, world.y)) - viewMatrix[3].z;
@@ -367,7 +374,7 @@ const GRASS_VERT = `
     vec3 wp = vec3(world.x + p.x, rootY + p.y, world.y + p.z);
     vWorld = wp;
     vRootAt = world;
-    vParams = vec4(h, xSide, field, mix(0.78, 1.02, clamp(s / uBaseScale, 0.0, 1.0)));
+    vParams = vec4(h, xSide, max(field, bareTuft), mix(0.78, 1.02, clamp(s / uBaseScale, 0.0, 1.0)));
 
     vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
     vec3 faceW = m * vec3(0.0, 0.0, 1.0);
