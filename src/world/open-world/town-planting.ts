@@ -63,6 +63,14 @@ const PLANTING = {
   minimumRange: 48,
   farExtra: 18,
   seedSalt: 69,
+  vergeSpacing: [19, 32],
+  vergeSetback: [1.65, 2.2],
+  vergeCanopy: [2.4, 4.3],
+  vergeWallGap: 0.15,
+  vergeTrunkRadius: 0.48,
+  vergeLotReach: 14,
+  vergeSize: [0.82, 1.23],
+  vergeGroupGap: 0.16,
   groveSeeds: [73856093, 19349663],
   groveCentres: 7,
   groveOffset: [29, 62],
@@ -109,10 +117,10 @@ function frontage(world: World, block: Block): { face: Site; span: number } | nu
   };
 }
 
-function clearSite(world: World, crossings: readonly Crossing[], spot: GroundPoint, radius: number, height: number): boolean {
+function clearSite(world: World, crossings: readonly Crossing[], spot: GroundPoint, radius: number, height: number, trunkRadius = radius): boolean {
   const { x, z } = spot;
   if (z + radius >= sandStartAt(world, x)) return false;
-  if (onAnyRoad(world.index, x, z, TOWN.sidewalkWidth + PLANTING.sidewalkBuffer + radius - ROADS.kerbWidth)) return false;
+  if (onAnyRoad(world.index, x, z, TOWN.sidewalkWidth + PLANTING.sidewalkBuffer + trunkRadius - ROADS.kerbWidth)) return false;
   const sightline = height > 1 ? PLANTING.sightline : PLANTING.sightline / 2;
   if (crossings.some((crossing) => Math.hypot(x - crossing.x, z - crossing.z) < sightline + radius)) return false;
   if (world.garages.some((garage) => garageApronDistance(garage, x, z) < radius + PLANTING.sidewalkBuffer)) return false;
@@ -151,6 +159,45 @@ function inRampApproach(world: World, x: number, z: number): boolean {
     return Math.abs(dx * sine + dz * cosine) <= ramp.length / 2 + PLANTING.rampRunout
       && Math.abs(dx * cosine - dz * sine) <= ramp.width / 2 + PLANTING.groveSpacing;
   });
+}
+
+function frontageCanopy(world: World, x: number, z: number): number {
+  let wallDistance: number = PLANTING.vergeLotReach;
+  let commercial = false;
+  for (const id of blocksNear(world, x, z, PLANTING.vergeLotReach)) {
+    const block = world.blocks[id];
+    if (!block) continue;
+    const dx = Math.max(block.minX - x, 0, x - block.maxX), dz = Math.max(block.minZ - z, 0, z - block.maxZ);
+    const distance = Math.hypot(dx, dz);
+    wallDistance = Math.min(wallDistance, distance);
+    if (distance <= PLANTING.vergeLotReach && (block.kind === 'office' || block.kind === 'tower' || block.kind === 'shop')) commercial = true;
+  }
+  return commercial ? Math.min(wallDistance - PLANTING.vergeWallGap, PLANTING.vergeCanopy[1]) : 0;
+}
+
+function plantStreetVerges(world: World, crossings: readonly Crossing[], { trees, beds, bins }: Yard, binRadius: number): void {
+  const doors = [...world.storefronts.values()];
+  for (const road of world.roads) {
+    if (road.kind !== 'street') continue;
+    const start = roadSample(road, 0);
+    for (const side of [-1, 1]) {
+      const verge = seededRandom(world.map.seed ^ Math.imul(Math.round(start.x), PLANTING.groveSeeds[0])
+        ^ Math.imul(Math.round(start.z), PLANTING.groveSeeds[1]) ^ side);
+      for (let s = between(verge, ...PLANTING.vergeSpacing); s < road.length; s += between(verge, ...PLANTING.vergeSpacing)) {
+        const sample = roadSample(road, Math.round(s / road.spacing));
+        const offset = side * (road.halfWidth + TOWN.sidewalkWidth + between(verge, ...PLANTING.vergeSetback));
+        const x = sample.x + sample.nx * offset, z = sample.z + sample.nz * offset;
+        if (verge() < PLANTING.vergeGroupGap || inPark(world, x, z) || inRampApproach(world, x, z)) continue;
+        const radius = frontageCanopy(world, x, z);
+        if (radius < PLANTING.vergeCanopy[0] || !clearSite(world, crossings, { x, z }, radius, PLANTING.treeHeight, PLANTING.vergeTrunkRadius)) continue;
+        if (doors.some(door => Math.hypot(x - door.x, z - door.z) < door.width / 2 + radius)) continue;
+        if (trees.some(other => Math.hypot(x - other.x, z - other.z) < radius + (other.canopyRadius ?? PLANTING.treeRadius))) continue;
+        if (beds.some(bed => bedDistance({ x, z }, bed) < radius) || bins.some(bin => Math.hypot(x - bin.x, z - bin.z) < radius + binRadius)) continue;
+        trees.push({ x, z, y: grade(world, x, z) - PLANTING.groundSink, size: between(verge, ...PLANTING.vergeSize),
+          kind: verge() < 0.5 ? 'broadleaf' : 'broadleaf-compact', canopyRadius: radius });
+      }
+    }
+  }
 }
 
 export function planTownPlanting(world: World, crossings: readonly Crossing[]): Yard {
@@ -231,6 +278,7 @@ export function planTownPlanting(world: World, crossings: readonly Crossing[]): 
       }
     }
   }
+  plantStreetVerges(world, crossings, { trees, beds, bins }, binRadius);
   return { trees, beds, bins };
 }
 

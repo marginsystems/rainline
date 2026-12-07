@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
 import { TOWN, townCrossings } from '../../../sim/world/town.ts';
-import { buildWorld } from '../../../sim/world/world.ts';
+import { blocksNear, buildWorld } from '../../../sim/world/world.ts';
 import { hillsHeightAt } from './lush-grass.ts';
 import { garageApronDistance, STREET_EDGE } from './town-curbs.ts';
-import { planTownPlanting } from './town-planting.ts';
+import { inPark, planTownPlanting } from './town-planting.ts';
 
 test('garage yards leave the paved approach clear and keep landscaping on the lot', () => {
   const world = buildWorld(MALIBU);
@@ -36,9 +36,9 @@ test('garage yards leave the paved approach clear and keep landscaping on the lo
 test('each park has reproducible groves with clearance for crowns and ramp traffic', () => {
   const world = buildWorld(MALIBU);
   const crossings = townCrossings(world);
-  const parkTrees = planTownPlanting(world, crossings).trees.filter(tree => tree.canopyRadius !== undefined);
+  const parkTrees = planTownPlanting(world, crossings).trees.filter(tree => tree.canopyRadius !== undefined && inPark(world, tree.x, tree.z));
   const reversed = { ...world, map: { ...world.map, parks: [...world.map.parks].reverse() } };
-  assert.deepEqual(parkTrees.sort((a, b) => a.x - b.x), planTownPlanting(reversed, crossings).trees.filter(tree => tree.canopyRadius !== undefined).sort((a, b) => a.x - b.x));
+  assert.deepEqual(parkTrees.sort((a, b) => a.x - b.x), planTownPlanting(reversed, crossings).trees.filter(tree => tree.canopyRadius !== undefined && inPark(world, tree.x, tree.z)).sort((a, b) => a.x - b.x));
   for (const [x, z] of world.map.parks) assert.ok(parkTrees.filter(tree => Math.hypot(tree.x - x, tree.z - z) <= 75).length >= 5);
   for (const tree of parkTrees) {
     for (const other of parkTrees) if (tree !== other) assert.ok(Math.hypot(tree.x - other.x, tree.z - other.z) >= (tree.canopyRadius ?? 0) + (other.canopyRadius ?? 0));
@@ -47,5 +47,25 @@ test('each park has reproducible groves with clearance for crowns and ramp traff
       assert.ok(Math.abs(dx * Math.sin(ramp.yaw) + dz * Math.cos(ramp.yaw)) > ramp.length / 2 + 25
         || Math.abs(dx * Math.cos(ramp.yaw) - dz * Math.sin(ramp.yaw)) > ramp.width / 2 + 6);
     }
+  }
+});
+
+test('commercial verges grow street trees with room for their crowns and access to shop doors', () => {
+  const world = buildWorld(MALIBU);
+  const crossings = townCrossings(world);
+  const trees = planTownPlanting(world, crossings).trees.filter(tree => tree.canopyRadius !== undefined && !inPark(world, tree.x, tree.z));
+  for (const side of [-1, 1]) {
+    assert.ok(trees.some(tree => (tree.x - 200) * side > 0 && Math.abs(tree.x - 200) < 18 && tree.z > 20 && tree.z < 200));
+  }
+  for (const tree of trees) {
+    const radius = tree.canopyRadius ?? 0;
+    assert.equal(onAnyRoad(world.index, tree.x, tree.z, TOWN.sidewalkWidth), null);
+    for (const id of blocksNear(world, tree.x, tree.z, radius)) {
+      const block = world.blocks[id];
+      assert.ok(block);
+      const dx = Math.max(block.minX - tree.x, 0, tree.x - block.maxX), dz = Math.max(block.minZ - tree.z, 0, tree.z - block.maxZ);
+      assert.ok(Math.hypot(dx, dz) >= radius);
+    }
+    for (const door of world.storefronts.values()) assert.ok(Math.hypot(tree.x - door.x, tree.z - door.z) >= door.width / 2 + radius);
   }
 });
