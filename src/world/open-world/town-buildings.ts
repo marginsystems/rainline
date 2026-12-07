@@ -19,6 +19,10 @@ import { facadeCharacter, windowPlan, WINDOW_PLAN } from './town-window-plan.ts'
 import { coastalHomeByForm, coastalRoof, entrance, porch, rainGutter, roofGeometry, storefrontCanopy, timberEaves, type AddPart, type ArchitecturePart as Piece, type MaterialKey } from './town-architecture.ts';
 
 export const BUILDINGS = {
+  paneFootprint: [0.18, 0.54],
+  litRoughness: [0.25, 0.56],
+  glassRoughness: [0.23, 0.53],
+  minPaneEnergy: 0.38,
   shopSign: { width: 5.6, spanShare: 0.36, height: 1.12, depth: 0.23, lift: 0.63, frame: 0.085, parapet: 0.2, housing: 0x4e4b43 },
   pier: { spacing: 3, width: 0.54, reach: 0.31, baseHeight: 0.88, plinthWidth: 0.77, plinthReach: 0.43, corniceClearance: 0.24 },
   studioHeight: 3.25,
@@ -454,7 +458,7 @@ export function buildTownBuildings(world: World) {
   }
   const skyline = plan.boxes.length > 0 ? buildSkyline(plan) : null;
   if (skyline) group.add(skyline);
-  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8eb, emissiveIntensity: 0.32, roughness: 0.18, metalness: 0.22 });
+  const lit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8eb, emissiveIntensity: 0.32, roughness: BUILDINGS.litRoughness[0], metalness: 0.22 });
   const paneDay = { value: 0 };
   lit.customProgramCacheKey = () => 'malibu-lit-window';
   lit.onBeforeCompile = (shader) => {
@@ -486,6 +490,7 @@ float roomStyle = paneHash(vPaneCentre + vec3(2.7, 8.2, 1.5));
 vec2 edgeDistance = min(vPaneUv, 1.0 - vPaneUv);
 float frameFade = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
 vec2 paneFootprint = fwidth(vPaneUv);
+float paneSoftening = smoothstep(${BUILDINGS.paneFootprint.join(', ')}, max(paneFootprint.x, paneFootprint.y));
 float interiorShade = mix(0.57, 1.16, smoothstep(0.05, 0.93, vPaneUv.y));
 if (roomStyle < 0.36) {
   float hem = mix(0.17, 0.83, roomSeed);
@@ -501,17 +506,19 @@ if (roomStyle < 0.36) {
   float hotspot = 1.0 - smoothstep(0.08, 0.86, distance(vPaneUv, vec2(mix(0.2, 0.79, roomSeed), 0.77)));
   interiorShade *= mix(0.53, 1.05, hotspot);
 }
-interiorShade *= mix(0.39, 1.0, frameFade) * mix(0.53, 1.19, roomSeed);
+interiorShade = mix(interiorShade * mix(0.39, 1.0, frameFade), 0.74, paneSoftening) * mix(0.53, 1.19, roomSeed);
 diffuseColor.rgb *= interiorShade;
 float daylightPane = uPaneDay * smoothstep(0.65, 1.05, vPaneExtent);
 float facing = abs(dot(normalize(cameraPosition - vPaneCentre), normalize(vPaneFacing)));
 float skyShare = (1.0 - facing) * (1.0 - facing) * daylightPane;
 vec3 skyGlass = mix(vec3(0.10, 0.14, 0.16), vec3(0.24, 0.31, 0.34), vPaneUv.y);
 diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.55, daylightPane), skyGlass, skyShare);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, ${BUILDINGS.litRoughness[1]}, paneSoftening);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance *= interiorShade * diffuseColor.rgb;`);
+totalEmissiveRadiance *= interiorShade * diffuseColor.rgb * mix(1.0, ${BUILDINGS.minPaneEnergy}, paneSoftening);`);
   };
-  const glass = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.22, envMapIntensity: 1.4 });
+  const glass = new THREE.MeshStandardMaterial({ roughness: BUILDINGS.glassRoughness[0], metalness: 0.22, envMapIntensity: 1.4 });
   glass.customProgramCacheKey = () => 'malibu-architectural-glass';
   glass.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -538,12 +545,13 @@ vec3 glassView = normalize(cameraPosition - vGlassWorld);
 float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
 vec2 edgeDistance = min(vGlassUv, 1.0 - vGlassUv);
 vec2 glassFootprint = fwidth(vGlassUv);
+float glassSoftening = smoothstep(${BUILDINGS.paneFootprint.join(', ')}, max(glassFootprint.x, glassFootprint.y));
 float frameEdge = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
 vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.1, 0.95, vGlassUv.y));
 vec3 paneTone = mix(diffuseColor.rgb * 0.7, skyTint, 0.2 + 0.52 * fresnel);
 float shadeStyle = fract(sin(dot(vGlassCentre, vec3(14.1, 57.3, 83.7))) * 12515.3);
 float treatment = fract(shadeStyle * 8.31);
-float reveal = smoothstep(0.85, 1.5, min(vPaneMetres.x, vPaneMetres.y)) * (1.0 - fresnel);
+float reveal = smoothstep(0.85, 1.5, min(vPaneMetres.x, vPaneMetres.y)) * (1.0 - fresnel) * (1.0 - glassSoftening);
 if (reveal > 0.0 && abs(vGlassNormal.y) < 0.5) {
   vec3 paneRight = normalize(cross(vec3(0.0, 1.0, 0.0), vGlassNormal));
   vec2 acrossPane = vec2(dot(glassView, paneRight), glassView.y);
@@ -564,7 +572,9 @@ if (shadeStyle < 0.36) {
   float curtain = 1.0 - smoothstep(0.03, 0.07, min(abs(vGlassUv.x - treatment * 0.34), abs(1.0 - vGlassUv.x)));
   paneTone = mix(paneTone, vec3(0.27, 0.25, 0.22), curtain * 0.46);
 }
-diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
+diffuseColor.rgb = mix(paneTone * mix(0.45, 1.0, frameEdge), skyTint * 0.72, glassSoftening);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, ${BUILDINGS.glassRoughness[1]}, glassSoftening);`);
   };
   const roofing = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.86 });
   const makeDecal = (kind: FacadeWear): THREE.MeshStandardMaterial => {

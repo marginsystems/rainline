@@ -113,6 +113,7 @@ void main(){
 const WARM_DIM = 'vec3(1.0, 0.6, 0.28)';
 const WARM_BRIGHT = 'vec3(1.0, 0.85, 0.64)';
 const COOL_OFFICE = 'vec3(0.74, 0.87, 1.0)';
+const SKYLINE_WINDOW_FILTER = { cellFootprint: [0.15, 0.44], meanOfficeLights: 0.52, paneEnergy: 0.30 } as const;
 
 const TOWER_FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
@@ -168,8 +169,9 @@ void main(){
   float blade = 0.9 + cos(f.y * 90.0) * 0.1 * (1.0 - smoothstep(0.012, 0.048, soft.y));
   float mullion = 1.0 - stripeCoverage(abs(f.x - 0.5), 0.032, soft.x) * vOpening.w;
   vec3 panes = tint * lit * glaze * level * mix(1.0, 0.36 * blade, blind) * mullion * mix(0.73, 1.0, f.y);
-  vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.78) * share * (1.0 - uDarkFloors) * 0.3;
-  float detail = 1.0 - smoothstep(0.22, 0.64, max(soft.x, soft.y));
+  float meanShare = uLit * mix(1.0, uOfficeBoost, office * ${SKYLINE_WINDOW_FILTER.meanOfficeLights});
+  vec3 blurred = mix(${WARM_BRIGHT}, ${COOL_OFFICE}, office * 0.78) * meanShare * (1.0 - uDarkFloors) * ${SKYLINE_WINDOW_FILTER.paneEnergy};
+  float detail = 1.0 - smoothstep(${SKYLINE_WINDOW_FILTER.cellFootprint.join(', ')}, max(soft.x, soft.y));
   float facade = detail * (1.0 - vRoof);
   vec3 skin = vec3(1.26, 1.12, 0.91);
   if (vFacadeStyle > 0.5) skin = vec3(0.99, 1.08, 1.12);

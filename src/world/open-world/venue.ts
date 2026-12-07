@@ -689,7 +689,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres);
       townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
-      grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere);
+      grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere, view.viewportHeight);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
       const detailReach = view.townDetailMetres ?? 120;
       buildings.update(view.x, view.z, detailReach, atmosphere.day);

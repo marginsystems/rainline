@@ -53,6 +53,13 @@ const DAY = {
   stormDensity: 0.0028,
 } as const;
 
+const STARS = {
+  edgeSoftening: 0.23,
+  outerRadius: 0.48,
+  unresolvedPixel: [0.24, 0.88],
+  twinkleShare: 0.08,
+} as const;
+
 export interface NightSky extends Sky {
   setTownWeather(state: TownWeather): void;
 }
@@ -96,8 +103,11 @@ void main(){
   vec3 grid = dir * 220.0;
   vec3 cell = floor(grid);
   float seed = skyHash3(cell);
-  float star = step(0.988, seed) * (1.0 - smoothstep(0.0, 0.4, length(fract(grid) - 0.5)));
-  float twinkle = 0.75 + 0.25 * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
+  float starPixel = max(length(dFdx(grid)), length(dFdy(grid)));
+  float starEdge = min(${STARS.outerRadius}, 0.4 + starPixel * ${STARS.edgeSoftening});
+  float coverage = 1.0 - smoothstep(${STARS.unresolvedPixel.join(', ')}, starPixel);
+  float star = step(0.988, seed) * (1.0 - smoothstep(0.0, starEdge, length(fract(grid) - 0.5))) * coverage;
+  float twinkle = 0.75 + ${STARS.twinkleShare} * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
   float cloudCover = mix(1.0, 1.0 - smoothstep(${DAY.starCloudFade[0]}, ${DAY.starCloudFade[1]}, uClouds), uTown);
   colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - uDay) * (1.0 - cloud) * cloudCover * smoothstep(0.03, 0.22, dir.y);
   float angle = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
