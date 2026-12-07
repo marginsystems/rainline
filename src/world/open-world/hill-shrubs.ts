@@ -10,6 +10,11 @@ import { grassMaskAt, hillsHeightAt } from './lush-grass.ts';
 export const HILL_SHRUBS = {
   colourUrl: 'textures/chaparral-impostor.webp',
   normalUrl: 'textures/chaparral-impostor-normal.webp',
+  contactUrl: 'textures/chaparral-contact.png',
+  contactReach: 1.3,
+  contactOpacity: 0.8,
+  contactLift: 0.03,
+  normalStep: 0.8,
   seed: 523,
   views: 12,
   frames: [2.5403, 2.0539, 1.9822, 1.4663, 1.1254],
@@ -292,6 +297,49 @@ export function shrubBatch(shrubs: readonly HillShrub[], materials: ShrubMateria
   return mesh;
 }
 
-export function buildHillShrubs(world: World): THREE.InstancedMesh {
-  return shrubBatch([...planHillShrubs(world), ...planFieldScrub(world)], shrubMaterials());
+export function groundNormal(world: World, x: number, z: number): THREE.Vector3 {
+  const step = HILL_SHRUBS.normalStep;
+  const east = hillsHeightAt(world.mounds, x + step, z) - hillsHeightAt(world.mounds, x - step, z);
+  const south = hillsHeightAt(world.mounds, x, z + step) - hillsHeightAt(world.mounds, x, z - step);
+  return new THREE.Vector3(-east, 2 * step, -south).normalize();
+}
+
+export function contactDecals(world: World, shrubs: readonly HillShrub[], material: THREE.Material): THREE.InstancedMesh {
+  const look = HILL_SHRUBS;
+  const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const decals = new THREE.InstancedMesh(plane, material, Math.max(1, shrubs.length));
+  decals.name = 'Chaparral contact shadows';
+  const matrix = new THREE.Matrix4(), tilt = new THREE.Quaternion(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), position = new THREE.Vector3(), size = new THREE.Vector3();
+  shrubs.forEach((shrub, index) => {
+    const reach = (look.frames[shrub.variant] ?? 1) * shrub.scale * look.contactReach;
+    const normal = groundNormal(world, shrub.x, shrub.z);
+    tilt.setFromUnitVectors(up, normal).multiply(turn.setFromAxisAngle(up, shrub.yaw));
+    position.set(shrub.x, hillsHeightAt(world.mounds, shrub.x, shrub.z) + look.contactLift, shrub.z);
+    decals.setMatrixAt(index, matrix.compose(position, tilt, size.set(reach, 1, reach)));
+  });
+  decals.count = shrubs.length;
+  decals.frustumCulled = false;
+  decals.layers.set(UNREFLECTED_LAYER);
+  return decals;
+}
+
+function contactMaterial(): THREE.Material {
+  const look = HILL_SHRUBS;
+  const material = new THREE.MeshBasicMaterial({
+    color: 0x000000, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  new THREE.TextureLoader().load(look.contactUrl, (texture) => {
+    material.map = texture;
+    material.opacity = look.contactOpacity;
+    material.needsUpdate = true;
+  }, undefined, () => {});
+  return material;
+}
+
+export function buildHillShrubs(world: World): THREE.Group {
+  const shrubs = [...planHillShrubs(world), ...planFieldScrub(world)];
+  const group = new THREE.Group();
+  group.name = 'Malibu chaparral';
+  group.add(contactDecals(world, shrubs, contactMaterial()), shrubBatch(shrubs, shrubMaterials()));
+  return group;
 }
