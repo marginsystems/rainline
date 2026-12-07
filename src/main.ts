@@ -621,7 +621,7 @@ async function boot(): Promise<void> {
       kick(Math.random() < 0.5 ? 1 : -1);
     }
     if (controls.consume('KeyG')) cycleQuality();
-    if (controls.consume('KeyV') && mode === 'racing') { const next = camera.cycleView(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
+    if (controls.consume('KeyV') && mode === 'racing') { const next = camera.cycleView(); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
     const tuneKey = controls.consume('KeyQ'), skipKey = controls.consume('KeyE');
     if (!active.rider && (mode === 'racing' || mode === 'countdown')) { if (tuneKey) tuneRadio(); if (skipKey) skipRadio(); }
     if (controls.consume('KeyT')) {
@@ -711,7 +711,7 @@ async function boot(): Promise<void> {
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
-    stage.setLens(rush * FX.rushBlur + (car.boosting ? FX.boostBlur : 0), rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0), lensSpeed);
+    stage.setLens(rush * FX.rushBlur, car.boosting ? FX.boostBlur : 0, rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0), lensSpeed, active.carVisual.root.matrixWorld, dt);
 
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
     wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;

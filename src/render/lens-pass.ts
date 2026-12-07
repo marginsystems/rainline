@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
+import { CameraShutter, SHUTTER } from './camera-shutter.ts';
 import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 
@@ -63,10 +64,12 @@ export function guardedHighPass(fragmentShader: string): string {
   return fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}`);
 }
 
-export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600, air = new CoastalAir()): LensShader {
+export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600, shutter = new CameraShutter(), air = new CoastalAir()): LensShader {
   return {
     uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
+      uShutter: { value: 0 }, uPreviousClip: { value: shutter.previousClipFromClip },
+      uVehicleFromClip: { value: shutter.vehicleFromClip }, uScreenSize: { value: shutter.screenSize },
       ...air.uniforms,
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
       uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
@@ -76,6 +79,21 @@ export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTex
 uniform sampler2D tDiffuse; uniform float uSpeedLines; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
 uniform sampler2D uHeatDepth; uniform vec2 uHeatClip; uniform int uHeatCount; uniform float uHeatStrength;
 uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.plumes}], uHeatShapes[${EXHAUST_HEAT.plumes}];
+uniform float uShutter;
+uniform mat4 uPreviousClip, uVehicleFromClip;
+uniform vec2 uScreenSize;
+vec2 shutterTrail(vec2 uv){
+  float depth = texture2D(uHeatDepth, uv).x;
+  if(depth >= 1.0) return vec2(0.0);
+  vec4 clip = vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+  vec4 previous = uPreviousClip * clip, local = uVehicleFromClip * clip;
+  if(previous.w <= 0.0 || local.w <= 0.0) return vec2(0.0);
+  vec3 body = local.xyz / max(local.w, 0.000001) - vec3(0.0, ${SHUTTER.carCentreY}, 0.0);
+  if(all(lessThan(abs(body), vec3(${SHUTTER.carHalfExtents.join(', ')})))) return vec2(0.0);
+  vec2 pixels = ((previous.xy / max(previous.w, 0.000001)) * 0.5 + 0.5 - uv) * uScreenSize * uShutter;
+  float limit = uScreenSize.y * ${SHUTTER.maxScreenHeights};
+  return pixels * min(1.0, limit / max(length(pixels), 0.001)) / uScreenSize;
+}
 vec2 heatDisplacement(vec2 uv){
   vec2 p = vec2(uv.x * uAspect, uv.y);
   vec2 offset = vec2(0.0);
@@ -145,7 +163,20 @@ void main(){
   vec2 fromCentre = vUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
   if(uHeatCount > 0) fromCentre += heatDisplacement(vUv);
   vec3 colour;
-  if(uBlur > 0.0){
+  if(uShutter > 0.0){
+    vec2 source = 0.5 + fromCentre;
+    vec2 trail = shutterTrail(source) * (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach);
+    trail -= fromCentre * (uBlur * reach * (1.0 - wet));
+    colour = lensTap(source);
+    if(length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){
+      float taps = uBlur > 0.0 ? ${SHUTTER.boostVelocitySamples.toFixed(1)} : ${SHUTTER.maxVelocitySamples.toFixed(1)};
+      for(int i = 1; i < ${SHUTTER.boostVelocitySamples}; i++){
+        if(float(i) >= taps) break;
+        colour += lensTap(clamp(source + trail * float(i) / (taps - 1.0), vec2(0.0), vec2(1.0)));
+      }
+      colour /= taps;
+    }
+  }else if(uBlur > 0.0){
     colour = vec3(0.0);
     float total = 0.0;
     float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);

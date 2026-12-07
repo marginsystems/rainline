@@ -6,6 +6,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
+import { CameraShutter } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
@@ -118,7 +119,8 @@ export interface Stage {
   readonly reflection: PlanarReflection;
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
-  setLens(blur: number, aberration: number, forwardSpeed: number): void;
+  resetShutter(): void;
+  setLens(speedBlur: number, boostBlur: number, aberration: number, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number): void;
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
@@ -165,7 +167,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const air = new CoastalAir();
   let coastalSun: CoastalSun | undefined;
   const heat = new ExhaustHeat();
-  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, air)));
+  const shutter = new CameraShutter();
+  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, shutter, air)));
   composer.addPass(lens);
   composer.addPass(new OutputPass());
   const edgeAntialias = createEdgeAntialias();
@@ -197,6 +200,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     composer.setSize(width, height);
     reflection.setSize(width * pixelRatio * Math.max(tier.reflectionScale, 0.05), height * pixelRatio * Math.max(tier.reflectionScale, 0.05));
     setLensUniform(LENS_ASPECT, width / height);
+    renderer.getDrawingBufferSize(shutter.screenSize);
+    shutter.reset();
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }
@@ -222,9 +227,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     reflection,
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
-    setLens(blur, aberration, forwardSpeed) {
+    resetShutter() { shutter.reset(); },
+    setLens(speedBlur, boostBlur, aberration, forwardSpeed, vehicle, seconds) {
+      const blur = speedBlur + boostBlur;
+      setLensUniform('uShutter', shutter.update(camera, vehicle, seconds, forwardSpeed, tier.shutter));
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, tier.speedLines));
-      setLensUniform(LENS_BLUR, blur);
+      setLensUniform(LENS_BLUR, ao.enabled ? boostBlur : blur);
       setLensUniform(LENS_ABERRATION, aberration);
       const rush = Math.min(1, Math.max(0, blur / RENDER.vignetteBlurRef));
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost);
