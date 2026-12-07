@@ -22,6 +22,7 @@ import type { Venue, VenueInfo } from '../venue.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
+import { buildCanyonRocks } from './canyon-rocks.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
@@ -671,6 +672,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)));
+  group.add(buildCanyonRocks(world));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
