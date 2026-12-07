@@ -144,7 +144,7 @@ export function buildGarages(world: World) {
   const tint = new THREE.Color();
   for (const key of Object.keys(parts) as Batch[]) {
     const mesh = boxes(parts[key], materials[key]);
-    parts[key].forEach((part, index) => mesh.setColorAt(index, tint.setHex(part.tint)));
+    if (key !== 'masonry') parts[key].forEach((part, index) => mesh.setColorAt(index, tint.setHex(part.tint)));
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
     mesh.frustumCulled = true;
