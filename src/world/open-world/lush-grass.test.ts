@@ -97,3 +97,11 @@ test('hill meshes sit on the carved surface and tuck their rim under the field',
   assert.ok((geometry.getIndex()?.count ?? 0) / 3 < 40000);
   assert.ok((moundGeometry(bigHill, 0.35).getIndex()?.count ?? 0) < (geometry.getIndex()?.count ?? 0));
 });
+
+test('the near field is a dense mat of cured grass, not scattered tufts', () => {
+  const nearPerSquareMetre = LUSH_GRASS.nearCount / LUSH_GRASS.nearTile ** 2;
+  const farPerSquareMetre = LUSH_GRASS.farCount / LUSH_GRASS.farTile ** 2;
+  assert.ok(nearPerSquareMetre >= 180, `near ${nearPerSquareMetre}`);
+  assert.ok(farPerSquareMetre >= 10, `far ${farPerSquareMetre}`);
+  assert.ok(LUSH_GRASS.nearScale >= 0.33);
+});
