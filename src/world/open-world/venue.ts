@@ -33,6 +33,7 @@ import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildDistantRanges } from './distant-ranges.ts';
+import { buildDelineators } from './delineators.ts';
 import { buildFallenLogs } from './fallen-logs.ts';
 import { buildHillOutcrops } from './hill-outcrops.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
@@ -664,6 +665,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   group.add(fallenLogs.group);
   group.add(buildHillOutcrops(world));
+  group.add(buildDelineators(world));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
