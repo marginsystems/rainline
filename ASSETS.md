@@ -145,6 +145,9 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/guardrail_diff.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k color map | CC0 1.0 |
 | `public/textures/guardrail_nor_gl.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k OpenGL normal map | CC0 1.0 |
 | `public/textures/guardrail_rough.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k roughness map | CC0 1.0 |
+| `public/textures/guardrail_post_diff.jpg` | [Brown Planks 03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, Poly Haven | 1k color map, recompressed | CC0 1.0 |
+| `public/textures/guardrail_post_nor_gl.jpg` | [Brown Planks 03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, Poly Haven | 1k OpenGL normal map, recompressed | CC0 1.0 |
+| `public/textures/guardrail_post_rough.jpg` | [Brown Planks 03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, Poly Haven | 1k roughness map, recompressed | CC0 1.0 |
 | `public/textures/rock_diff.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/rock_nor_gl.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/rock_rough.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |

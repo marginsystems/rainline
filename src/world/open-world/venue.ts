@@ -23,6 +23,7 @@ import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront, coveBeachAccess, publicBeachAccess } from './beachfront.ts';
 import { buildBeachDressing } from './beach-dressing.ts';
+import { buildCanyonGuardrails } from './canyon-guardrails.ts';
 import { buildCanyonRocks } from './canyon-rocks.ts';
 import { buildRoadsideScrub } from './roadside-scrub.ts';
 import { buildUtilityPoles } from './utility-poles.ts';
@@ -675,7 +676,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)));
-  group.add(buildCanyonRocks(world), buildUtilityPoles(world), buildRoadsideScrub(world));
+  group.add(buildCanyonRocks(world), buildUtilityPoles(world), buildRoadsideScrub(world), buildCanyonGuardrails(world));
   group.add(buildBeachDressing(world, { towels: coastPeople.towels, access: [...publicBeachAccess(world), ...coveBeachAccess(world)] }, OPEN_WORLD_LOOK.seaLevel));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
