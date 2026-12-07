@@ -22,6 +22,7 @@ import type { Venue, VenueInfo } from '../venue.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
+import { BEACH_SAND_COMMON, TRAMPLED_NORMAL_FRAGMENT, trampledSandUniforms } from './beach-sand.ts';
 import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
 import { buildRoadMarkers, planRoadMarkers, type RoadMarker } from './road-markers.ts';
 import { buildRoadShoulders } from './road-shoulders.ts';
@@ -307,15 +308,17 @@ function buildGround(world: World): { group: THREE.Group; overlays: readonly THR
   const sandMaterial = new THREE.MeshStandardMaterial({
     ...surfaceMaps('beach_sand'), color: look.sandColour, roughness: 1, normalScale: new THREE.Vector2(0.64, 0.64),
   });
-  sandMaterial.customProgramCacheKey = () => 'malibu-damp-sand';
+  sandMaterial.customProgramCacheKey = () => 'malibu-trampled-sand';
   const grains = tiledTexture(surfaceUrl('beach_sand', 'diff'), true, 1, 1);
+  const trodden = trampledSandUniforms();
   sandMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.uSandGrain = { value: grains };
+    Object.assign(shader.uniforms, trodden);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSandDampness;\nvarying float vSandDampness;\nvarying vec2 vSandPoint;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandDampness = aSandDampness;\nvSandPoint = position.xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;\nvarying vec2 vSandPoint;\nuniform sampler2D uSandGrain;')
+      .replace('#include <common>', '#include <common>\nvarying float vSandDampness;\nvarying vec2 vSandPoint;\nuniform sampler2D uSandGrain;\n' + BEACH_SAND_COMMON)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float footprint = length(fwidth(vSandPoint));
 float windShift = sin(vSandPoint.x * 0.22) * 1.52 + cos(vSandPoint.y * 0.31) * 0.81;
@@ -323,8 +326,11 @@ float windRows = sin(vSandPoint.y * 2.25 + vSandPoint.x * 0.42 + windShift);
 float sandLod = 1.0 - smoothstep(0.12, 0.78, footprint);
 vec3 closeGrains = texture2D(uSandGrain, vSandPoint * 1.2).rgb;
 diffuseColor.rgb = mix(diffuseColor.rgb, closeGrains * vec3(0.78, 0.70, 0.58), sandLod * 0.37);
-diffuseColor.rgb *= 1.16 + windRows * sandLod * 0.076;
+float trample = sandTrample(vSandPoint, vSandDampness);
+diffuseColor.rgb *= 1.16 + windRows * sandLod * 0.076 * (1.0 - trample);
+diffuseColor.rgb = sandTrampleColour(diffuseColor.rgb, vSandPoint, trample, vSandDampness);
 diffuseColor.rgb *= mix(1.02, 0.56, smoothstep(0.24, 0.83, vSandDampness));`)
+      .replace('#include <normal_fragment_maps>', TRAMPLED_NORMAL_FRAGMENT)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.67, vSandDampness);');
   };
   const sand = new THREE.Mesh(sandGeometry, sandMaterial);
