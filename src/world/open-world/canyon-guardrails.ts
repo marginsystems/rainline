@@ -15,6 +15,9 @@ export const GUARDRAILS = {
   endFlareMetres: 7.6,
   endFlareOut: 0.9,
   endDrop: 0.18,
+  flareFloor: 0.35,
+  postMinShare: 0.5,
+  postClearance: 0.05,
   postEveryMetres: 1.905,
   postSize: [0.15, 0.2],
   postTop: 0.72,
@@ -93,6 +96,14 @@ function endShare(run: GuardrailRun, i: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function flareHeight(share: number): number {
+  return GUARDRAILS.flareFloor + (1 - GUARDRAILS.flareFloor) * share;
+}
+
+function beamLift(share: number): number {
+  return HIGHWAY.railLow * share - GUARDRAILS.endDrop * (1 - share);
+}
+
 export function beamGeometry(runs: readonly GuardrailRun[]): THREE.BufferGeometry {
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
   const rows = RAIL_PROFILE.length;
@@ -104,11 +115,11 @@ export function beamGeometry(runs: readonly GuardrailRun[]): THREE.BufferGeometr
       if (!sample) continue;
       const share = endShare(run, i);
       const out = (1 - share) * GUARDRAILS.endFlareOut;
-      const lift = HIGHWAY.railLow * share - GUARDRAILS.endDrop * (1 - share);
+      const lift = beamLift(share);
       if (i > run.from) along += run.road.spacing;
       for (const [offset, height] of RAIL_PROFILE) {
         const lateral = run.side * (run.road.halfWidth + GUARDRAILS.offset + out + offset);
-        positions.push(sample.x + sample.nx * lateral, lift + height * (0.35 + 0.65 * share), sample.z + sample.nz * lateral);
+        positions.push(sample.x + sample.nx * lateral, lift + height * flareHeight(share), sample.z + sample.nz * lateral);
         uvs.push(height * HIGHWAY.railUScale, along * HIGHWAY.railVScale);
       }
     }
@@ -134,6 +145,7 @@ export interface GuardrailPost {
   readonly z: number;
   readonly yaw: number;
   readonly top: number;
+  readonly share: number;
   readonly bx: number;
   readonly bz: number;
 }
@@ -148,10 +160,10 @@ export function guardrailPosts(runs: readonly GuardrailRun[]): GuardrailPost[] {
       bay = reached;
       const sample = run.road.samples[i];
       const share = endShare(run, i);
-      if (!sample || share < 0.5) continue;
+      if (!sample || share < GUARDRAILS.postMinShare) continue;
       const beam = run.road.halfWidth + GUARDRAILS.offset + (1 - share) * GUARDRAILS.endFlareOut;
-      const block = run.side * (beam + GUARDRAILS.blockSize[2] / 2 + 0.05);
-      const post = run.side * (beam + GUARDRAILS.blockSize[2] + 0.05 + GUARDRAILS.postSize[1] / 2);
+      const block = run.side * (beam + GUARDRAILS.blockSize[2] / 2 + GUARDRAILS.postClearance);
+      const post = run.side * (beam + GUARDRAILS.blockSize[2] + GUARDRAILS.postClearance + GUARDRAILS.postSize[1] / 2);
       posts.push({
         x: sample.x + sample.nx * post,
         z: sample.z + sample.nz * post,
@@ -159,6 +171,7 @@ export function guardrailPosts(runs: readonly GuardrailRun[]): GuardrailPost[] {
         bz: sample.z + sample.nz * block,
         yaw: Math.atan2(sample.tx, sample.tz),
         top: GUARDRAILS.postTop * share,
+        share,
       });
     }
   }
@@ -176,8 +189,9 @@ function timber(posts: readonly GuardrailPost[], material: THREE.Material, kind:
       at.set(post.x, post.top - height / 2, post.z);
       size.set(1, height, 1);
     } else {
-      at.set(post.bx, HIGHWAY.railLow + HIGHWAY.railHeight * GUARDRAILS.blockCentre, post.bz);
-      size.set(1, 1, 1);
+      const flare = flareHeight(post.share);
+      at.set(post.bx, beamLift(post.share) + HIGHWAY.railHeight * GUARDRAILS.blockCentre * flare, post.bz);
+      size.set(1, flare, 1);
     }
     mesh.setMatrixAt(index, matrix.compose(at, turn, size));
   });
