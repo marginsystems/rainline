@@ -29,6 +29,9 @@ export const BEACH_DRESSING = {
   accessClearance: 3,
   blockMargin: 3,
   roadMargin: 2,
+  shoreSlopeHalfSpan: 1,
+  shoreSlopeSpan: 2,
+  halfWidthShare: 0.5,
   shadowOpacity: 0.55,
   shadowLift: 0.02,
   heights: { 'driftwood-a': 1.055, 'cobbles-a': 0.535, 'shore-rock-a': 1.398 },
@@ -64,13 +67,14 @@ export function sandHeight(world: World, x: number, z: number, seaLevel: number)
 }
 
 function shoreYaw(world: World, x: number): number {
-  return -Math.atan2((shoreAt(world.map, x + 1) - shoreAt(world.map, x - 1)) / 2, 1);
+  const half = BEACH_DRESSING.shoreSlopeHalfSpan;
+  return -Math.atan((shoreAt(world.map, x + half) - shoreAt(world.map, x - half)) / BEACH_DRESSING.shoreSlopeSpan);
 }
 
 function blocked(world: World, x: number, z: number, keepOut: BeachKeepOut): boolean {
   const margin = BEACH_DRESSING.blockMargin;
   if (world.blocks.some((block) => x > block.minX - margin && x < block.maxX + margin && z > block.minZ - margin && z < block.maxZ + margin)) return true;
-  if (keepOut.access.some((path) => Math.abs(x - path.x) < path.width / 2 + BEACH_DRESSING.accessClearance)) return true;
+  if (keepOut.access.some((path) => Math.abs(x - path.x) < path.width * BEACH_DRESSING.halfWidthShare + BEACH_DRESSING.accessClearance)) return true;
   if (keepOut.towels.some((towel) => Math.hypot(towel.x - x, towel.z - z) < BEACH_DRESSING.towelClearance)) return true;
   return onAnyRoad(world.index, x, z, BEACH_DRESSING.roadMargin) !== null;
 }
@@ -83,7 +87,7 @@ export function planBeachProps(world: World, keepOut: BeachKeepOut): BeachProp[]
     for (const model of BEACH_PROP_MODELS) {
       const rule: BeachPropRule = BEACH_DRESSING.rules[model];
       const roll = random(), x = base + random() * BEACH_DRESSING.stationMetres;
-      const back = between(random, ...rule.band), scale = between(random, ...rule.scale), turn = (random() - 0.5) * 2 * rule.yawJitter;
+      const back = between(random, ...rule.band), scale = between(random, ...rule.scale), turn = between(random, -rule.yawJitter, rule.yawJitter);
       if (roll > rule.chance) continue;
       const shore = shoreAt(world.map, x), verge = sandStartAt(world, x);
       const z = shore - back;
