@@ -63,7 +63,7 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/hdr/city_night_1k.hdr` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night), Poly Haven | 1k | CC0 1.0 |
 | `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
-| `public/textures/asphalt_rough.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/asphalt_rough.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Sergej Majboroda and Jenelle van Heerden, Poly Haven | 1K packed displacement (R) and roughness (G/B), JPEG quality 90 with full chroma resolution | CC0 1.0 |
 | `public/textures/bark_diff.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/bark_nor_gl.jpg` | [Pine Bark](https://polyhaven.com/a/pine_bark), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/beach_sand_diff.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K diffuse map | CC0 1.0 |

@@ -47,7 +47,6 @@ const MAX_STEPS_PER_FRAME = 8;
 const COUNTDOWN_SECONDS = 3;
 const COUNTDOWN_LEAD_SECONDS = 0.35;
 const METRES_PER_SECOND_TO_KMH = 3.6;
-const DRY_WETNESS = 0.12;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
 const WRONG_WAY_DELAY_SECONDS = 1.2;
@@ -681,7 +680,7 @@ async function boot(): Promise<void> {
     rainStrength = damp(rainStrength, active.openWorld?.weather(seconds, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
     const liveRain = clamp(rainStrength * weather.rainScale * active.venue.rainAmount, 0, 1.15);
-    active.venue.road.wetness.value = lerp(DRY_WETNESS, 1, clamp(liveRain, 0, 1));
+    active.venue.road.updateRain(liveRain, dt);
     if (weather.thunder) audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.38 + Math.random() * 0.3);
 
     active.sky.follow(x, z);
