@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { roadSample } from '../../../sim/world/roads.ts';
 import { buildWorld, shoreAt } from '../../../sim/world/world.ts';
+import { fieldBareShare } from './hill-terrain.ts';
 import { bakeGrassField, grassMaskAt, gullyCount, HILL_EROSION, hillsHeightAt, LUSH_GRASS, MOUND_MESH, moundErosion, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 
 const world = buildWorld(MALIBU);
@@ -96,4 +97,17 @@ test('hill meshes sit on the carved surface and tuck their rim under the field',
   assert.ok(rim >= MOUND_MESH.segments[0]);
   assert.ok((geometry.getIndex()?.count ?? 0) / 3 < 40000);
   assert.ok((moundGeometry(bigHill, 0.35).getIndex()?.count ?? 0) < (geometry.getIndex()?.count ?? 0));
+});
+
+test('grass thins out over the bare dirt patches the field shader paints', () => {
+  let bareSeen = 0;
+  for (let x = -1400; x <= 1400; x += 37) {
+    for (let z = -700; z <= 500; z += 41) {
+      const sample = grassMaskAt(world, x, z);
+      const bare = fieldBareShare(x, z, sample.height);
+      assert.ok(sample.density <= 1 - bare + 1e-9);
+      if (bare > 0.5) bareSeen++;
+    }
+  }
+  assert.ok(bareSeen > 0);
 });
