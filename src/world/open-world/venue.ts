@@ -682,6 +682,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       const detailReach = view.townDetailMetres ?? 120;
       buildings.update(view.x, view.z, detailReach, atmosphere.day);
       planting.update(view.x, view.z, detailReach);
+      streets.detail(view.x, view.z, detailReach);
       storefronts.update(view.x, view.z, detailReach, elapsed);
       coastLife.update(view.x, view.z, elapsed, view.treeDetailMetres, atmosphere.day, atmosphere.rain, view.viewportWidth, view.viewportHeight);
       return streets.shelter(view.x, view.z);

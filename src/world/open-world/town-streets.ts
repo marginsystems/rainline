@@ -6,6 +6,7 @@ import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
 import { roadPaint } from '../road-material.ts';
 import { crossingBands, pedestrianIndicator } from './town-crossing-paint.ts';
 import { buildViaduct, highwayApproaches, VIADUCT } from './town-viaduct.ts';
+import { between, seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 
 const STREET = {
@@ -28,6 +29,26 @@ const STREET = {
   signHeight: 2.1,
   signY: 4.1,
   signBackingDepth: 0.11,
+  railStandOff: 0.042,
+  railWidth: 0.88,
+  railHeight: 0.087,
+  railLevels: [-0.51, 0.54],
+  postStandOff: 0.26,
+  postTopFraction: 0.37,
+  postWidth: 0.16,
+  streetSupports: [-1.65, 0],
+  highwaySupports: [-1.9, 1.9],
+  foot: [0.36, 0.24, 0.36],
+  collar: [0.27, 0.12, 0.28],
+  mountingOffset: 0.055,
+  mountingRange: 60,
+  wearMarks: 34,
+  wearMarkColour: 'rgba(111, 102, 83, 0.22)',
+  wearMarkEdgeChance: 0.5,
+  wearMarkEdgeDepth: 9,
+  wearMarkBottomDepth: 8,
+  wearMarkWidth: [2, 11],
+  wearMarkHeight: [1, 3],
   bridgeGrey: 0x7f8079,
   lineHeight: 0.024,
   sidewalkPad: 25,
@@ -45,7 +66,7 @@ const part = (point: Crossing, t: number, s: number, y: number, size: BoxPlaceme
   { ...crossingPoint(point, t, s), y, yaw: yawAt(point) + turn, size }
 );
 
-function bladeTexture(top: string, bottom: string, green: boolean): THREE.CanvasTexture {
+function bladeTexture(top: string, bottom: string, green: boolean, seed: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 160;
@@ -64,6 +85,12 @@ function bladeTexture(top: string, bottom: string, green: boolean): THREE.Canvas
   context.fillText(top, 256, 56, 470);
   context.font = 'bold 27px Arial';
   context.fillText(bottom, 256, 111, 465);
+  const random = seededRandom(seed);
+  context.fillStyle = STREET.wearMarkColour;
+  for (let i = 0; i < STREET.wearMarks; i++) {
+    const x = random() * canvas.width, edge = random() < STREET.wearMarkEdgeChance;
+    context.fillRect(x, edge ? random() * STREET.wearMarkEdgeDepth : canvas.height - random() * STREET.wearMarkBottomDepth, between(random, ...STREET.wearMarkWidth), between(random, ...STREET.wearMarkHeight));
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -186,6 +213,7 @@ function signalFaces(point: Crossing, poles: BoxPlacement[], heads: BoxPlacement
 
 export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossing | null, highway?: Road): {
   group: THREE.Group; overlays: THREE.Object3D[];
+  detail(x: number, z: number, range: number): void;
   update(seconds: number): void; shelter(x: number, z: number): number;
 } {
   const group = new THREE.Group();
@@ -199,10 +227,13 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
     bright: new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(STREET.lensGain) }),
     dark: new THREE.MeshStandardMaterial({ color: new THREE.Color(colour).multiplyScalar(0.13), roughness: 0.48 }),
   }));
-  const signs: THREE.Mesh[] = [];
+  const signs: THREE.Mesh[] = [], attachments: BoxPlacement[][] = [];
+  const sheet: BoxPlacement[] = [];
   const signGeometry = new THREE.PlaneGeometry(STREET.signWidth, STREET.signHeight);
-  const signage = (point: Crossing, name: string, detail: string, lateral: number, along: number, y: number, isGreen = true): void => {
-    const board = new THREE.Mesh(signGeometry, new THREE.MeshStandardMaterial({ map: bladeTexture(name, detail, isGreen), roughness: 0.58, emissive: 0x444238, emissiveIntensity: 0.11 }));
+  const signage = (point: Crossing, name: string, detail: string, lateral: number, along: number, y: number, supports: readonly number[]): void => {
+    const isGreen = supports.length > 0;
+    const seed = Math.imul(Math.round(point.x + lateral), 67) ^ Math.imul(Math.round(point.z + along), 293);
+    const board = new THREE.Mesh(signGeometry, new THREE.MeshStandardMaterial({ map: bladeTexture(name, detail, isGreen, seed), roughness: 0.58, emissive: 0x444238, emissiveIntensity: 0.11 }));
     const p = crossingPoint(point, lateral, along);
     board.position.set(p.x, y, p.z);
     const approach = Math.sign(along);
@@ -210,7 +241,21 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
     board.rotation.y = yawAt(point) + turn;
     board.name = name;
     const backing = along - approach * STREET.signBackingDepth * 0.58;
-    heads.push(part(point, lateral, backing, y, [STREET.signWidth, STREET.signHeight, STREET.signBackingDepth], turn));
+    sheet.push(part(point, lateral, backing, y, [STREET.signWidth, STREET.signHeight, STREET.signBackingDepth], turn));
+    if (isGreen) {
+      const mount: BoxPlacement[] = [], random = seededRandom(seed);
+      const rear = backing - approach * (STREET.signBackingDepth / 2 + STREET.railStandOff);
+      const mast = along - approach * STREET.postStandOff;
+      const levels = STREET.railLevels.map(offset => y + offset + between(random, -STREET.mountingOffset, STREET.mountingOffset));
+      for (const level of levels) mount.push(part(point, lateral, rear, level, [STREET.signWidth * STREET.railWidth, STREET.railHeight, 2 * STREET.railStandOff]));
+      for (const offset of supports) {
+        const top = y + STREET.signHeight * STREET.postTopFraction;
+        mount.push(part(point, lateral + offset, mast, top / 2, [STREET.postWidth, top, STREET.postWidth]));
+        mount.push(part(point, lateral + offset, mast, STREET.foot[1] / 2, STREET.foot));
+        for (const level of levels) mount.push(part(point, lateral + offset, mast, level, STREET.collar));
+      }
+      attachments.push(mount);
+    }
     signs.push(board);
   };
   const faces = crossings.map((point, index) => {
@@ -237,8 +282,7 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
       const border = -(width + 2.45);
       const s = -16;
       const destination = index === 0 ? 'HARBOR DISTRICT' : index === 1 ? 'DOWNTOWN' : 'CIVIC CENTER';
-      poles.push(part(point, border, s, STREET.signY / 2, [0.16, STREET.signY, 0.16]));
-      signage(point, point.road.name.toUpperCase(), destination, border, s, STREET.signY);
+      signage(point, point.road.name.toUpperCase(), destination, border, s, STREET.signY, STREET.streetSupports);
     }
     return signalFaces(point, poles, heads, visors, buttons, group, overlays, walking, signalColours.map((colour) => colour.dark), digits);
   });
@@ -248,15 +292,13 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
     overlays.push(...viaduct.overlays);
     const length = TOWN.bridge.halfLength;
     const y = TOWN.bridge.clearance + VIADUCT.deck / 2 + 0.7;
-    for (const side of [-1, 1]) signage(bridge, 'HARBOR VIADUCT', STREET.bridgeClearSign, 0, side * (length + 0.09), y, false);
+    for (const side of [-1, 1]) signage(bridge, 'HARBOR VIADUCT', STREET.bridgeClearSign, 0, side * (length + 0.09), y, []);
   }
   const approach = highway ? highwayApproaches(highway) : null;
   if (approach) for (const board of approach.boards) {
     const offset = board.side * (board.point.road.halfWidth + 3.6);
     const facing = board.side * 0.22;
-    poles.push(part(board.point, offset - 1.9, facing, STREET.signY / 2, [0.18, STREET.signY, 0.18]));
-    poles.push(part(board.point, offset + 1.9, facing, STREET.signY / 2, [0.18, STREET.signY, 0.18]));
-    signage(board.point, board.title, board.subtitle, offset, facing, STREET.signY);
+    signage(board.point, board.title, board.subtitle, offset, facing, STREET.signY, STREET.highwaySupports);
   }
   const paint = boxes(markings, roadPaint(STREET.roadPaint, 0.83));
   paint.receiveShadow = true;
@@ -272,7 +314,20 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
   const fittings = boxes([...buttons, ...tactile], new THREE.MeshStandardMaterial({ color: STREET.pushButton, roughness: 0.78 }));
   fittings.receiveShadow = true;
   const covers = boxes(utility, new THREE.MeshStandardMaterial({ color: STREET.utilityCover, roughness: 0.78, metalness: 0.4 }));
-  group.add(paint, cement, covers, fittings, visorBatch, boxes(drains, new THREE.MeshStandardMaterial({ color: STREET.gasket, roughness: 0.91 })), boxes([...poles, ...(approach?.rails ?? [])], streetMetal), boxes(heads, new THREE.MeshStandardMaterial({ color: STREET.housing, roughness: 0.52 })), ...signs);
+  const frames = boxes([...poles, ...sheet, ...(approach?.rails ?? [])], streetMetal);
+  const housings = boxes(heads, new THREE.MeshStandardMaterial({ color: STREET.housing, roughness: 0.52 }));
+  frames.castShadow = frames.receiveShadow = true;
+  housings.castShadow = housings.receiveShadow = true;
+  const mounts = attachments.map(parts => {
+    const mesh = boxes(parts, streetMetal);
+    mesh.computeBoundingSphere();
+    mesh.frustumCulled = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return { mesh, origin: parts[0] };
+  });
+  group.add(paint, cement, covers, fittings, visorBatch, boxes(drains, new THREE.MeshStandardMaterial({ color: STREET.gasket, roughness: 0.91 })), frames, housings, ...signs);
   if (approach && approach.markers.length > 0) {
     const markers = boxes(approach.markers, new THREE.MeshStandardMaterial({ color: 0xc8b88a, roughness: 0.48, emissive: 0x665838, emissiveIntensity: 0.26 }));
     group.add(markers);
@@ -280,6 +335,10 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
   const shown: number[] = crossings.map(() => -1);
   return {
     group, overlays,
+    detail(x, z, range) {
+      const cutoff = Math.min(range, STREET.mountingRange) ** 2;
+      for (const { mesh, origin } of mounts) mesh.visible = !!origin && (origin.x - x) ** 2 + (origin.z - z) ** 2 <= cutoff;
+    },
     update(seconds) {
       viaduct?.update(seconds);
       crossings.forEach((crossing, i) => {
