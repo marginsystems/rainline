@@ -36,7 +36,7 @@ function patched(): HillShader {
 
 test('chaparral covers the raised slopes with domed shrub crowns', () => {
   const fragment = patched().fragmentShader;
-  assert.ok(fragment.includes('vec4 hillCrowns(vec2 p)'));
+  assert.ok(fragment.includes('vec4 hillCrowns(vec2 p, float grow)'));
   assert.ok(fragment.includes('hillScrub * (1.0 - hillRockShare'));
   assert.ok(fragment.includes('normal = normalize(normal + (viewMatrix * vec4(hillCrownTilt.x, 0.0, hillCrownTilt.y, 0.0)).xyz);'));
   assert.ok(fragment.indexOf('hillScrub') < fragment.indexOf('normal = normalize(normal + '));
@@ -51,6 +51,20 @@ test('chaparral stays off the flat field and skips crown work where there is non
   assert.ok(branch > 0);
   assert.ok(fragment.indexOf('hillCrown = hillCrowns(') > branch);
   assert.ok(fragment.indexOf('fwidth(vHillWorld.xz)') < branch);
+});
+
+test('shrub crowns are warped, clustered into thickets and lit from the sun side', () => {
+  const { warp, thicket, sun, sideShade, leafShade, rustShare } = HILL_TERRAIN.chaparral;
+  assert.ok(warp > 0.3 && warp < 1, 'warp breaks the grid without tearing crowns apart');
+  assert.ok(thicket[0] < 1 && thicket[1] > 1);
+  assert.ok(Math.abs(Math.hypot(...sun) - 1) < 0.01);
+  assert.ok(sideShade[0] < 1 && sideShade[1] > 1 && leafShade[0] < 1 && leafShade[1] > 1);
+  assert.ok(rustShare > 0 && rustShare < 0.5);
+  const [deepGap, filledGap] = HILL_TERRAIN.chaparral.gapFloor;
+  assert.ok(deepGap < 0.3 && filledGap > 0.7, 'only some gaps between crowns read as deep shadow');
+  const fragment = patched().fragmentShader;
+  assert.ok(fragment.includes('hillCrown = hillCrowns(hillCrownAt, hillThicket);'));
+  assert.ok(!fragment.includes('(1.0 - hillCrown.x * 0.5)'), 'no radial ring that turns crowns into cobbles');
 });
 
 test('crown detail fades before it drops below a pixel', () => {
