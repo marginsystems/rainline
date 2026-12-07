@@ -6,6 +6,7 @@ export interface Sky {
   readonly coastalSun?: CoastalSun;
   readonly dome: THREE.Mesh;
   readonly exposure: number;
+  readonly daylight?: number;
   follow(x: number, z: number): void;
   update(camera: THREE.Camera, seconds: number): void;
   setShadowMapSize(size: number): void;

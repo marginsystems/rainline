@@ -290,6 +290,9 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   return {
     dome,
     ...(lighting === 'town' ? { coastalSun } : {}),
+    get daylight() {
+      return uniforms.uDay.value;
+    },
     get exposure() { return exposure; },
     setTownWeather(state) {
       uniforms.uTown.value = 1;
