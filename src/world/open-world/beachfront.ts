@@ -81,7 +81,7 @@ const ACCESS = {
   slabLength: 3.25,
   joint: 0.04,
   slabHeight: 0.085,
-  slabTop: -0.005,
+  slabTop: 0.002,
   slabLift: [1.78, 1.74, 1.66],
   gravelHeight: 0.035,
   gravelTop: -0.015,
@@ -226,6 +226,11 @@ function signFace(title: string, subtitle: string, background: string): THREE.Me
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0x828a83, emissiveIntensity: 0.23, roughness: 0.74 });
 }
 
+export function drySandBase(z: number, verge: number, shore: number): number {
+  const from = Math.min(verge - 4, shore - 12);
+  return -0.015 - ((z - from) / (shore - 6 - from)) * 0.025;
+}
+
 function buildAccessWays(world: World, group: THREE.Group, access: readonly BeachAccess[], hardware: BoxList, plants: BoxList): void {
   if (access.length === 0) return;
   const face = signFace('PUBLIC BEACH', 'SHORELINE ACCESS', '#284952');
@@ -236,10 +241,12 @@ function buildAccessWays(world: World, group: THREE.Group, access: readonly Beac
     const length = to - from;
     const slabs = Math.ceil(length / ACCESS.slabLength);
     const bay = length / slabs;
+    const verge = sandStartAt(world, x), shore = shoreAt(world.map, x);
+    const sandAt = (z: number): number => drySandBase(z, verge, shore) + beachHeightAt(world, x, z, verge, shore);
     item(gravel, x, ACCESS.gravelTop - ACCESS.gravelHeight / 2, (from + to) / 2,
       [width + ACCESS.gravelExtra, ACCESS.gravelHeight, length], ACCESS.sandTint);
     for (let i = 0; i < slabs; i++) {
-      const start = from + i * bay, low = beachHeightAt(world, x, start), high = beachHeightAt(world, x, start + bay);
+      const start = from + i * bay, low = sandAt(start), high = sandAt(start + bay);
       item(walkway, x, (low + high) / 2 + ACCESS.slabTop - ACCESS.slabHeight / 2, start + bay / 2,
         [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, -Math.atan((high - low) / bay));
     }
