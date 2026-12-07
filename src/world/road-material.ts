@@ -18,6 +18,54 @@ export const ROAD = {
   puddleRoughness: [0.22, 0.35],
 } as const;
 
+export const TAR_SNAKES = {
+  fieldMetres: 2.6,
+  crossScale: 0.7,
+  jagMetres: 0.45,
+  jag: 0.13,
+  patchMetres: 29,
+  patch: [0.3, 0.46],
+  halfWidth: 0.042,
+  widthMetres: 0.3,
+  widthSpread: [0.45, 1.6],
+  crackSpacing: 13,
+  crackWander: 0.35,
+  crackWanderAcross: 0.45,
+  crackWanderAlong: 0.05,
+  crackWanderSeed: 13,
+  crackKeep: 0.4,
+  crackHalfWidth: 0.03,
+  colour: [0.024, 0.024, 0.026],
+  cover: 0.84,
+  roughness: 0.62,
+} as const;
+
+const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+export const TAR_SEAL = `
+float tarSeal = 0.0;
+if (uTarSeal > 0.5) {
+vec2 tarPlace = vRoadWorld.xz / ${glsl(TAR_SNAKES.fieldMetres)};
+float tarJag = (roadNoise(vRoadWorld.xz / ${glsl(TAR_SNAKES.jagMetres)} + 5.0) - 0.5) * ${glsl(TAR_SNAKES.jag)};
+float tarLevel = roadNoise(tarPlace) + tarJag;
+float tarSlope = max(length(fwidth(tarLevel)) / max(roadFootprint, 0.0001), 0.0001);
+float tarCross = roadNoise(vec2(tarPlace.y, -tarPlace.x) * ${glsl(TAR_SNAKES.crossScale)} + 29.0) - tarJag;
+float tarCrossSlope = max(length(fwidth(tarCross)) / max(roadFootprint, 0.0001), 0.0001);
+float tarDistance = min(abs(tarLevel - 0.5) / tarSlope, abs(tarCross - 0.5) / tarCrossSlope);
+float tarPatch = smoothstep(${glsl(TAR_SNAKES.patch[0])}, ${glsl(TAR_SNAKES.patch[1])}, roadNoise(vRoadWorld.xz / ${glsl(TAR_SNAKES.patchMetres)} + 77.0));
+float tarWidth = ${glsl(TAR_SNAKES.halfWidth)} * mix(${glsl(TAR_SNAKES.widthSpread[0])}, ${glsl(TAR_SNAKES.widthSpread[1])}, roadNoise(vRoadWorld.xz / ${glsl(TAR_SNAKES.widthMetres)} + 61.0));
+float tarBand = max(min(tarWidth, tarDistance + roadFootprint * 0.5) - max(-tarWidth, tarDistance - roadFootprint * 0.5), 0.0);
+float tarSnake = min(1.0, tarBand / max(roadFootprint, 0.0001)) * tarPatch;
+float crackRun = roadMetres.y / ${glsl(TAR_SNAKES.crackSpacing)} + (roadNoise(vec2(acrossRoad * ${glsl(TAR_SNAKES.crackWanderAcross)}, roadMetres.y * ${glsl(TAR_SNAKES.crackWanderAlong)}) + ${glsl(TAR_SNAKES.crackWanderSeed)}) - 0.5) * ${glsl(TAR_SNAKES.crackWander)};
+float crackDistance = min(fract(crackRun), 1.0 - fract(crackRun)) * ${glsl(TAR_SNAKES.crackSpacing)};
+float crackKept = step(${glsl(TAR_SNAKES.crackKeep)}, roadHash(vec2(floor(crackRun + 0.5), 3.0))) * (1.0 - shoulder);
+float crackBand = max(min(${glsl(TAR_SNAKES.crackHalfWidth)}, crackDistance + roadFootprint * 0.5) - max(-${glsl(TAR_SNAKES.crackHalfWidth)}, crackDistance - roadFootprint * 0.5), 0.0);
+float tarCrack = min(1.0, crackBand / max(roadFootprint, 0.0001)) * crackKept;
+tarSeal = max(tarSnake, tarCrack);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${TAR_SNAKES.colour.map(glsl).join(', ')}), tarSeal * ${glsl(TAR_SNAKES.cover)});
+}
+`;
+
 const ROAD_NOISE = `float roadHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float roadNoise(vec2 p){
   vec2 cell = floor(p), f = fract(p);
@@ -35,6 +83,7 @@ uniform float uWetness;
 uniform float uStandingWater;
 uniform float uMirror;
 uniform float uMirrorGain;
+uniform float uTarSeal;
 uniform float uLaneWidth;
 uniform float uRoadEdge;
 varying vec4 vReflectionCoord;
@@ -81,7 +130,7 @@ float exposedStone = smoothstep(0.42, 0.7, filteredRoadNoise(vRoadWorld.xz * 5.1
 float vergeWear = smoothstep(0.29, 0.87, mix(aggregate, resurfacing, 0.42)) * shoulder;
 diffuseColor.rgb *= mix(1.0, mix(0.91, 1.11, exposedStone), nearGrit);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.155, 0.111), vergeWear * 0.24 * (1.0 - uWetness * 0.48));
-`;
+${TAR_SEAL}`;
 
 const roadReflection = (retained: boolean): string => `if (uMirror > 0.0) {
   vec3 roadView = normalize(cameraPosition - vRoadWorld);
@@ -103,11 +152,13 @@ const roadReflection = (retained: boolean): string => `if (uMirror > 0.0) {
 export interface RoadSurface {
   readonly material: THREE.MeshStandardMaterial;
   readonly wetness: THREE.IUniform<number>;
+  readonly tarSeal: THREE.IUniform<number>;
   updateRain(rain: number, seconds: number): void;
 }
 
 export function createRoadSurface(reflection: PlanarReflection, laneWidth: number, edge: number, mirrorGain: number = 1, wornMalibu: boolean = false): RoadSurface {
   const wetness: THREE.IUniform<number> = { value: 1 };
+  const tarSeal: THREE.IUniform<number> = { value: 1 };
   const retained = { value: 0 };
   const material = new THREE.MeshStandardMaterial({
     ...surfaceMaps('asphalt', wornMalibu ? ROAD.tileMetres / ROAD.scannedTileMetres : 1),
@@ -124,6 +175,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.uniforms['tReflection'] = { value: reflection.target.texture };
     shader.uniforms['uReflectionMatrix'] = { value: reflection.textureMatrix };
     shader.uniforms['uWetness'] = wetness;
+    shader.uniforms['uTarSeal'] = tarSeal;
     shader.uniforms['uStandingWater'] = retained;
     shader.uniforms['uMirror'] = reflection.strength;
     shader.uniforms['uMirrorGain'] = { value: mirrorGain };
@@ -135,12 +187,12 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROAD_PARS}${profile}`)
       .replace('#include <map_fragment>', asphalt(wornMalibu) + (wornMalibu ? MALIBU_ASPHALT : ''))
-      .replace('#include <roughnessmap_fragment>', (wornMalibu ? 'float roughnessFactor = roughness * scan.g;' : '#include <roughnessmap_fragment>') + `\nfloat wetRoughness = mix(${ROAD.puddleRoughness.join(', ')}, distanceFilter);
+      .replace('#include <roughnessmap_fragment>', (wornMalibu ? `float roughnessFactor = mix(roughness * scan.g, ${glsl(TAR_SNAKES.roughness)}, tarSeal);` : '#include <roughnessmap_fragment>') + `\nfloat wetRoughness = mix(${ROAD.puddleRoughness.join(', ')}, distanceFilter);
 roughnessFactor = clamp(mix(roughnessFactor * mix(1.0, 0.72, damp) + shoulder * 0.1, wetRoughness, puddle), ${ROAD.puddleRoughness[0]}, 1.0);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(puddle * 0.9, distanceFilter)));')
       .replace('#include <opaque_fragment>', `${roadReflection(wornMalibu)}\n#include <opaque_fragment>`);
   };
-  return { material, wetness, updateRain(rain, seconds) {
+  return { material, wetness, tarSeal, updateRain(rain, seconds) {
     const amount = Math.max(0, Math.min(1, rain));
     wetness.value = THREE.MathUtils.lerp(ROAD.dryWetness, 1, amount);
     if (wornMalibu) retained.value = standingWater(retained.value, amount, seconds);

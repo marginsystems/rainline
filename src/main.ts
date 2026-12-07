@@ -176,6 +176,7 @@ async function boot(): Promise<void> {
     stage.applyTier(tier);
     active.sky.setShadowMapSize(tier.shadowMapSize);
     active.vehicleProbe?.setInterval(tier.vehicleReflectionInterval);
+    active.venue.road.tarSeal.value = Number(tier.tarSeal);
   }
   const chooseQuality = (choice: QualityChoice): void => { setManualLevel(governor, choice === 'auto' ? null : choice); applyQuality(); };
   chooseQuality(hud.quality);
