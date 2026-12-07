@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -53,4 +53,11 @@ test('the lens computes its droplet layers only while drops show', () => {
   assert.ok(guard > 0 && main.indexOf('vec3 drop = vec3(0.0);') < guard);
   assert.equal(calls.length, 2);
   for (const at of calls) assert.ok(at > guard && at < close);
+});
+
+test('wide driving lenses bend more gently at parking FOV and stay bounded at boost', () => {
+  assert.ok(barrelStrength(60) < barrelStrength(74));
+  assert.equal(barrelStrength(20), barrelStrength(40));
+  assert.equal(barrelStrength(78), barrelStrength(95));
+  assert.ok(barrelStrength(95) < 0.05);
 });

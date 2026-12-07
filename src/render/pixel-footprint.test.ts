@@ -13,7 +13,7 @@ test('a pixel covers more ground with distance and field of view, and less with 
 
 test('the chase view the footprint assumes covers what the camera really does', () => {
   assert.ok(CHASE_VIEW.farMetres >= CHASE.distance + 70 * CHASE.distancePerSpeed + CHASE.boostDistance);
-  assert.ok(CHASE_VIEW.widestFovDegrees >= CHASE.fov + CHASE.fovAtSpeed + CHASE.boostFov);
+  assert.ok(CHASE_VIEW.widestFovDegrees >= CHASE.fov + CHASE.fovAtSpeed + CHASE.boostFov + CHASE.shiftKickFov + CHASE.boostKickFov);
   assert.ok(smallestCleanFeatureMetres() < 0.012, `one pixel on the car is ${(smallestCleanFeatureMetres() * 1000).toFixed(1)} mm`);
 });
 
