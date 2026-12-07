@@ -696,6 +696,9 @@ async function boot(): Promise<void> {
     debris.update(dt);
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
     active.trafficView?.setEnvironmentLight?.(stage.scene.environmentIntensity);
+    const daylight = active.openWorld?.daylight() ?? 0;
+    active.carVisual.setDaylight?.(daylight);
+    active.trafficView?.setDaylight?.(daylight);
     stage.setCoastalSun(active.sky.coastalSun);
     stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));
     stage.setLensDrops(exposedRain);

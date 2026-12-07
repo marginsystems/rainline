@@ -6,6 +6,7 @@ import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
 import { TRAFFIC, type Traffic, type VehicleKind } from '../../sim/traffic.ts';
 import { trafficTailpipe, type OfferExhaust, type Tailpipe } from '../fx/near-exhaust.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
+import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
 import { TRAFFIC_LAMPS, type TrafficLamps, type TrafficModelName } from './traffic-lamps.ts';
@@ -61,6 +62,7 @@ export interface TrafficView {
   readonly overlays: readonly THREE.Object3D[];
   update(traffic: Traffic, track: Track, alpha: number, seconds?: number, exhaust?: OfferExhaust): void;
   setEnvironmentLight?(intensity: number): void;
+  setDaylight?(day: number): void;
 }
 
 interface VehicleModel {
@@ -155,11 +157,9 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
   );
   const glowMap = radialGlowTexture();
   const lampGeometry = new THREE.PlaneGeometry(1, 1);
-  const headLampMesh = new THREE.InstancedMesh(
-    lampGeometry,
-    new THREE.MeshBasicMaterial({ map: glowMap, color: new THREE.Color().setRGB(...TRAFFIC_LOOK.headLampColour), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-    maxLights,
-  );
+  const beamMaterial = beamMesh.material;
+  const headLampMaterial = new THREE.MeshBasicMaterial({ map: glowMap, color: new THREE.Color().setRGB(...TRAFFIC_LOOK.headLampColour), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const headLampMesh = new THREE.InstancedMesh(lampGeometry, headLampMaterial, maxLights);
   const tailLampMesh = new THREE.InstancedMesh(
     lampGeometry,
     new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
@@ -217,6 +217,10 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
     glass,
     overlays,
     ...(setEnvironmentLight ? { setEnvironmentLight } : {}),
+    setDaylight(day) {
+      beamMaterial.opacity = TRAFFIC_LOOK.beamOpacity * headlightShare(day, HEADLIGHT_DAY.beamShare);
+      headLampMaterial.opacity = headlightShare(day, HEADLIGHT_DAY.glareShare);
+    },
     update(traffic, track, alpha, seconds = 0, exhaust) {
       for (const models of looks.values()) for (const model of models) model.count = 0;
       let shadowCount = 0, beamCount = 0, headCount = 0, tailCount = 0, strobeCount = 0;

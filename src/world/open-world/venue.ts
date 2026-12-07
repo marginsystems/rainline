@@ -639,6 +639,7 @@ export interface OpenWorldVenue {
   readonly world: World;
   readonly activity: TownActivity;
   weather(seconds: number, forcedRain: number | null): number;
+  daylight(): number;
   visitors(x: number, z: number, seconds: number, detail: number, offer: CoastalVisitor): void;
   gullCall(seconds: number, x: number, z: number, rightX: number, rightZ: number): GullCall | null;
 }
@@ -709,6 +710,9 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     visitors(x, z, seconds, detail, offer) {
       coastPeople.visit(x, z, seconds, detail, atmosphere.day, atmosphere.rain, offer);
       latigo.visit(x, z, seconds, detail, offer, coastPeople.maxVisitors);
+    },
+    daylight() {
+      return atmosphere.day;
     },
     gullCall(seconds, x, z, rightX, rightZ) {
       return coastLife.gullCall(seconds, x, z, rightX, rightZ, atmosphere.rain);

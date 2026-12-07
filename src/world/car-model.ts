@@ -4,6 +4,7 @@ import type { CarInput, CarState } from '../../sim/car.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { clamp, damp } from '../../sim/math.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
+import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { CarDamage } from './car-damage.ts';
 import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
@@ -145,6 +146,7 @@ export interface CarVisual {
   setEnvironmentLight?(intensity: number): void;
   setReflectionProbe?(texture: THREE.Texture | null): void;
   setCoastFallback?(enabled: boolean): void;
+  setDaylight?(day: number): void;
 }
 
 function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THREE.MeshStandardMaterial[] {
@@ -319,7 +321,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   root.add(contactShadow, glow, beam, tailSplash);
 
   let brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0, lightInCargo = false;
-  let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1;
+  let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1, daylightBeam = 1;
   let lastGear = 0, lastThrottle = 0, shiftSquat = 0;
 
   return {
@@ -335,6 +337,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     },
     setPaint(id) {
       applyPaint(id);
+    },
+    setDaylight(day) {
+      daylightBeam = headlightShare(day, HEADLIGHT_DAY.beamShare);
     },
     setHatchOpen(open) {
       hatch?.setOpen(open);
@@ -358,18 +363,18 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const targetConeScale = clamp((wallAheadMetres - CAR_LOOK.headlampZ) / CAR_LOOK.beamConeLength, CAR_LOOK.coneMinScale, 1);
       beamLengthScale = Math.min(damp(beamLengthScale, targetBeamScale, CAR_LOOK.beamDampRate, dt), targetBeamScale);
       coneLengthScale = Math.min(damp(coneLengthScale, targetConeScale, CAR_LOOK.beamDampRate, dt), targetConeScale);
-      for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale;
+      for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale * daylightBeam;
       beam.visible = beamLengthScale > CAR_LOOK.beamHideThreshold;
       beam.scale.z = beamLengthScale;
       beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
-      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha;
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam;
       const showCones = coneLengthScale > CAR_LOOK.beamHideThreshold;
       for (const cone of cones) {
         cone.visible = showCones;
         cone.scale.z = coneLengthScale;
       }
       const coneStrength = coneMaterial.uniforms['uStrength'];
-      if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale;
+      if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale * daylightBeam;
       if (car.gear > lastGear && car.forwardSpeed > CAR_LOOK.backfireMinSpeed && input.throttle > CAR_LOOK.backfireUpshiftThrottle) {
         shiftSquat = -CAR_LOOK.shiftSquatPitch;
       }
