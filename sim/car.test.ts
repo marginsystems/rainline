@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAR, carWallReach, createCar, driveCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState, type StepCarOptions } from './car.ts';
+import { CITY_HANDLING, cityGrip } from './world/drive.ts';
 import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
@@ -137,6 +138,30 @@ test('braking into a corner shifts weight forward so the tail steps out, and a f
   assert.equal(cornerAt35({ ...IDLE_INPUT, steer: 1 }).drifted, false);
   assert.equal(cornerAt35({ ...IDLE_INPUT, steer: 1, brake: 0.4 }).drifted, true);
   assert.ok(cornerAt35({ ...IDLE_INPUT, brake: 1 }).slip < 0.01);
+});
+
+function heldDriftSlip(steer: number, handling: StepCarOptions = {}): { slip: number; drifting: boolean } {
+  const car = createCar(track);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = 30;
+  const step = (input: CarInput): void => finishCarStep(car, input, false, driveCar(car, input, false, DT, handling), DT);
+  for (let i = 0; i < Math.round(0.3 / DT); i++) step({ ...IDLE_INPUT, steer: 1, throttle: 1, handbrake: true });
+  for (let i = 0; i < Math.round(2.5 / DT); i++) step({ ...IDLE_INPUT, steer, throttle: 1 });
+  return { slip: Math.abs(car.slip), drifting: car.drifting };
+}
+
+test('under power the drift settles at an angle that grows evenly with steering into the slide, on stock and city handling', () => {
+  for (const handling of [{}, { handling: CITY_HANDLING, vehicleGrip: cityGrip('road', 0) }]) {
+    const ladder = [0.45, 0.6, 0.75, 0.9, 1].map((steer) => heldDriftSlip(steer, handling));
+    for (const held of ladder) assert.equal(held.drifting, true);
+    assert.ok((ladder[0]?.slip ?? 0) > 0.2, `half lock ${ladder[0]?.slip}`);
+    for (let i = 1; i < ladder.length; i++) {
+      const step = (ladder[i]?.slip ?? 0) - (ladder[i - 1]?.slip ?? 0);
+      assert.ok(step > 0.02 && step < 0.15, `steps ${ladder.map((held) => held.slip.toFixed(2)).join(' ')}`);
+    }
+    assert.equal(heldDriftSlip(0, handling).drifting, false);
+  }
 });
 
 test('lifting in a slide sheds sideways speed while carrying speed out of the corner', () => {

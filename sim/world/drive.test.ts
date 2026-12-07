@@ -56,7 +56,7 @@ test('a short handbrake tap turns onto the cross street and catches on dry and w
       assert.ok(peakSlip > 0.3 && peakSlip < 0.75, `peak slip ${peakSlip}`);
       const heading = side * Math.atan2(car.vx, car.vz) * 180 / Math.PI;
       assert.ok(heading > 84 && heading < 98, `exit direction ${heading}°`);
-      assert.ok(car.x * side > 13 && Math.abs(car.z - 120) < 6, `exit at ${car.x}, ${car.z}`);
+      assert.ok(car.x * side > 12 && Math.abs(car.z - 120) < 6, `exit at ${car.x}, ${car.z}`);
       assert.ok(car.speed > 11, `exit speed ${car.speed}`);
     }
   }
