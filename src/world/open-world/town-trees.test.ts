@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as THREE from 'three';
+import { buildTownTrees } from './town-trees.ts';
 
 interface TreeFile {
   readonly accessors: readonly { readonly count: number }[];
@@ -29,5 +31,23 @@ test('Malibu keeps both authored tree canopies in the street tree triangle budge
     const far = wood + triangles('CrownFar');
     assert.ok(far < near && near < 900, `${name}: ${near} near and ${far} far`);
     assert.ok(file.length < 300_000, name);
+  }
+});
+
+test('near and distant Malibu canopies both cast masked shadows through the LOD transition', () => {
+  const geometry = new THREE.PlaneGeometry();
+  const leaf = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
+  const part = { geometry, material: leaf };
+  const tree = { radius: 1, parts: { Bark: part, Branches: part, CrownNear: part, CrownFar: part } };
+  const spots = [4, 40, 89].map((x) => ({ x, y: 0, z: 0, size: 1 }));
+  const town = buildTownTrees(spots, [tree, tree]);
+  town.update(0, 0, 80, 1);
+  for (const name of ['CrownNear', 'CrownFar']) {
+    const batch = town.group.getObjectByName(`Malibu tree 0 ${name}`);
+    assert.ok(batch instanceof THREE.InstancedMesh && batch.count > 0);
+    assert.ok(batch.castShadow);
+    assert.ok(batch.customDepthMaterial instanceof THREE.MeshDepthMaterial);
+    assert.equal(batch.customDepthMaterial.map, leaf.map);
+    assert.ok(batch.customDepthMaterial.alphaTest > 0);
   }
 });

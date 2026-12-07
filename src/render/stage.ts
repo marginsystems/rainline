@@ -96,6 +96,7 @@ class MultisampledScenePass extends Pass {
     renderer.autoClear = false;
     renderer.setRenderTarget(direct ? readBuffer : this.target);
     renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
+    renderer.shadowMap.needsUpdate = true;
     renderer.render(this.scene, this.camera);
     if (!direct) {
       this.source.value = this.target.texture;
@@ -281,7 +282,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
         lightsStale = false;
         renderer.compile(noLights, camera, scene);
       }
-      renderer.shadowMap.needsUpdate = true;
+      renderer.shadowMap.needsUpdate = false;
       if (tier.reflectionScale > 0) reflection.update(renderer, scene, camera);
       air.update(camera, coastalSun, tier.coastalAirSteps);
       composer.render(deltaSeconds);

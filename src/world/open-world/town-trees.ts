@@ -157,20 +157,15 @@ export function buildTownTrees(spots: readonly TreeSpot[], assets: TownTreeAsset
       mesh.name = `Malibu tree ${index} ${name}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
-      mesh.castShadow = side !== 'far';
+      mesh.castShadow = true;
       mesh.receiveShadow = true;
       if (side) {
         fade.apply(material, side);
         mesh.layers.set(UNREFLECTED_LAYER);
         foliage.push(mesh);
-        if (side === 'near') {
-          const depth = new THREE.MeshDepthMaterial({
-            depthPacking: THREE.RGBADepthPacking, side: material.side, map: material.map,
-            alphaTest: material.alphaTest,
-          });
-          fade.apply(depth, side);
-          mesh.customDepthMaterial = depth;
-        }
+        const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: material.side, map: material.map, alphaTest: material.alphaTest });
+        fade.apply(depth, side);
+        mesh.customDepthMaterial = depth;
       }
       group.add(mesh);
       return { mesh, side };

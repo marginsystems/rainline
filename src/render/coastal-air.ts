@@ -50,7 +50,7 @@ export class CoastalAir {
     u.uAirSun.value.copy(sun.direction);
     u.uAirOrigin.value.setFromMatrixPosition(camera.matrixWorld);
     u.uAirWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-    u.uAirLight.value.copy(sun.light.shadow.matrix);
+    u.uAirLight.value = sun.light.shadow.matrix;
   }
 }
 

@@ -618,7 +618,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
     mesh.name = `Town ${distant ? 'shell' : 'detail'} ${kind}`;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.castShadow = !isDecal && distant && (kind === 'wall' || kind === 'stucco' || kind === 'brick' || geometry !== box);
+    mesh.castShadow = !isDecal && distant && (kind === 'wall' || kind === 'stucco' || kind === 'brick' || kind === 'metal' || geometry !== box);
     if (isDecal) {
       overlays.push(mesh);
       mesh.layers.set(UNREFLECTED_LAYER);

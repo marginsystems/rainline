@@ -25,6 +25,7 @@ test('only tiers with depth and shadows sample the air and a venue switch releas
   light.shadow.map = new THREE.WebGLRenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4) });
   air.update(camera, sun, 5);
   assert.equal(air.uniforms.uAirSteps.value, 5);
+  assert.equal(air.uniforms.uAirLight.value, light.shadow.matrix);
   assert.equal(air.uniforms.uAirShadow.value, light.shadow.map.depthTexture);
   air.update(camera, undefined, 5);
   assert.equal(air.uniforms.uAirSteps.value, 0);
