@@ -5,7 +5,16 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import type { BoxPlacement } from '../coast/ribbon.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
 import { shrubGeometry, shrubMaterial } from '../shrubs.ts';
+
+export const SHINGLE = {
+  models: ['boulder-c', 'boulder-a'],
+  widths: { 'boulder-a': 2.532, 'boulder-c': 1.364 },
+  heights: { 'boulder-a': 0.883, 'boulder-c': 0.538 },
+  widthShare: 1.92,
+  sinkShare: 0.3,
+} as const;
 
 const LOT = {
   driveway: [3.1, 4.05, 4.7],
@@ -359,7 +368,8 @@ function furnishCafes(world: World, group: THREE.Group, timber: BoxList, hardwar
 export function buildBeachfront(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const group = new THREE.Group();
   group.name = 'Malibu beachfront parcels';
-  const pavers: BoxList = [], timber: BoxList = [], hardware: BoxList = [], plants: BoxList = [], yard: BoxList = [], stones: BoxList = [];
+  const pavers: BoxList = [], timber: BoxList = [], hardware: BoxList = [], plants: BoxList = [], yard: BoxList = [];
+  const shingle: SceneryPlacement[] = [];
   const houses = beachHouseRow(world);
   houses.forEach((block, index) => furnishLot(world, block, index, pavers, timber, hardware, plants, yard));
   const access = [...publicBeachAccess(world, houses), ...coveBeachAccess(world)];
@@ -371,9 +381,10 @@ export function buildBeachfront(world: World): { group: THREE.Group; overlays: T
     const z = edge - between(random, LOT.shoreDetailMargin, LOT.shoreBuffer);
     if (access.some((route) => Math.abs(x - route.x) < route.width && z > route.from && z < route.to)) continue;
     if (world.blocks.some((block) => x > block.minX && x < block.maxX && z > block.minZ && z < block.maxZ)) continue;
-    const shade = LOT.mulchTints[i % LOT.mulchTints.length] ?? LOT.mulchTints[0];
-    const size = between(random, ...LOT.coastalPebble);
-    item(stones, x, size * 0.12, z, [size * 1.92, size * 0.62, size], shade, random() * Math.PI);
+    const model = SHINGLE.models[i % SHINGLE.models.length] ?? 'boulder-c';
+    const scale = between(random, ...LOT.coastalPebble) * SHINGLE.widthShare / SHINGLE.widths[model];
+    const y = beachHeightAt(world, x, z) - SHINGLE.heights[model] * scale * SHINGLE.sinkShare;
+    shingle.push({ model, x, y, z, yaw: random() * Math.PI * 2, width: scale });
 
   }
   furnishCafes(world, group, timber, hardware, plants);
@@ -413,8 +424,8 @@ export function buildBeachfront(world: World): { group: THREE.Group; overlays: T
   const fittings = batch('Beachfront utility fittings', hardware, new THREE.MeshStandardMaterial({ roughness: 0.76 }));
   const shrubs = shrubBatch(plants);
   const yardBeds = batch('Coastal planting beds', yard, new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 1, 2), roughness: 0.94 }));
-  const cobbles = batch('Shingle above high water', stones, new THREE.MeshStandardMaterial({ ...surfaceMaps('rock'), roughness: 0.93 }),
-    new THREE.IcosahedronGeometry(0.5, 0));
+  const cobbles = sceneryModels(shingle);
+  cobbles.name = 'Shingle above high water';
   group.add(ground, wood, fittings, shrubs, yardBeds, cobbles);
   return { group, overlays: [shrubs] };
 }
