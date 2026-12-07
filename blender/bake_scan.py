@@ -116,6 +116,10 @@ def bake(kind: str, active: bpy.types.Object, selected: list[bpy.types.Object], 
     bpy.ops.object.bake(type=kind)
 
 
+def bake_scene_ao(receiver: bpy.types.Object) -> None:
+    bake('AO', receiver, [])
+
+
 def pixels(image: bpy.types.Image) -> np.ndarray:
     data = np.zeros(image.size[0] * image.size[1] * 4, dtype=np.float32)
     image.pixels.foreach_get(data)
@@ -174,7 +178,7 @@ def bake_shadow(low: bpy.types.Object, size: np.ndarray, out: Path) -> None:
     plane.active_material.use_nodes = True
     bpy.context.scene.world.light_settings.distance = float(size.max()) * BAKE_SCAN['shadow_distance_share']
     shadow = bake_target(plane, 'ScanShadow', BAKE_SCAN['shadow_size'], False)
-    bake('AO', plane, [])
+    bake_scene_ao(plane)
     lit = pixels(shadow)[:, :, 0]
     grid = np.linspace(-1.0, 1.0, lit.shape[0])
     radius = np.sqrt(grid[None, :] ** 2 + grid[:, None] ** 2)

@@ -21,3 +21,12 @@ test('clouds bring intermittent rain and a faulty light is steady between short 
   assert.ok(pulse.includes(TOWN_WEATHER.faultyLow));
   assert.ok(pulse.slice(60).every((strength) => strength === 1));
 });
+
+test('the first half-minute opens under broken cloud before rain can roll in', () => {
+  for (let second = 0; second <= 30; second++) {
+    const weather = townWeather(second);
+    assert.equal(weather.rain, 0);
+    assert.ok(weather.clouds < TOWN_WEATHER.rain[0]);
+  }
+  assert.ok(Array.from({ length: 100 }, (_, second) => townWeather(second + 30).rain).some((rain) => rain > 0));
+});

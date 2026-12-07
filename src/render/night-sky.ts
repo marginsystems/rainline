@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { lerp, smoothstep } from '../../sim/math.ts';
-import type { TownWeather } from '../../sim/world/town-weather.ts';
+import { townSunZ, type TownWeather } from '../../sim/world/town-weather.ts';
 import { coastalSunStrength } from './coastal-air.ts';
 import { createShadowLight, type Sky } from './sky.ts';
 import { skyEnvironment } from './sky-environment.ts';
@@ -32,15 +32,19 @@ export const NIGHT = {
 
 const DAY = {
   exposure: 0.86,
-  sunColour: 0xffeed8,
-  sunIntensity: 2.22,
-  stormSunIntensity: 0.57,
+  sunColour: 0xffe8cc,
+  sunIntensity: 2.84,
+  stormSunIntensity: 0.89,
   skyColour: 0xc5dbef,
-  skyFill: 1.03,
+  skyFill: 0.66,
   groundBounce: 0x676454,
   stormGroundBounce: 0x48494a,
-  stormFill: 1,
+  stormFill: 0.83,
   streetShadowHalfExtent: 52,
+  streetShadowDistance: 150,
+  streetShadowBias: -0.00025,
+  streetNormalBias: 0.031,
+  streetShadowRadius: [0.9, 1.6],
   starCloudFade: [0.43, 0.91],
   probeClouds: 0.49,
   probeDirection: [0.25, 0.86, -0.43],
@@ -187,7 +191,15 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   let pmremDisposed = false;
   const background = new THREE.Color(0x000000);
   const fog = new THREE.FogExp2(NIGHT.fogColour, NIGHT.fogDensity);
-  const moon = createShadowLight(scene, { direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity, halfExtent: lighting === 'town' ? DAY.streetShadowHalfExtent : NIGHT.shadowHalfExtent, distance: NIGHT.shadowDistance });
+  const town = lighting === 'town';
+  const moon = createShadowLight(scene, {
+    direction: NIGHT.moonDirection, colour: NIGHT.moonColour, intensity: NIGHT.moonIntensity,
+    halfExtent: town ? DAY.streetShadowHalfExtent : NIGHT.shadowHalfExtent, distance: town ? DAY.streetShadowDistance : NIGHT.shadowDistance,
+  });
+  if (town) {
+    moon.light.shadow.bias = DAY.streetShadowBias;
+    moon.light.shadow.normalBias = DAY.streetNormalBias;
+  }
   const coastalSun = { light: moon.light, direction: uniforms.uSun.value, strength: 0 };
   const fill = new THREE.HemisphereLight(NIGHT.skyFillColour, NIGHT.groundFillColour, NIGHT.skyFill);
   scene.add(fill);
@@ -250,7 +262,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     get exposure() { return exposure; },
     setTownWeather(state) {
       uniforms.uTown.value = 1;
-      uniforms.uSun.value.set(-Math.cos(state.angle), Math.sin(state.angle) * 0.82, -0.37).normalize();
+      uniforms.uSun.value.set(-Math.cos(state.angle), Math.sin(state.angle) * 0.82, townSunZ(state.day)).normalize();
       coastalSun.strength = coastalSunStrength(uniforms.uSun.value.y, state.clouds, state.rain);
       uniforms.uMoon.value.copy(uniforms.uSun.value).negate();
       uniforms.uDay.value = state.day;
@@ -263,6 +275,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       moon.direction.set(sun.x * blend, Math.max(Math.abs(sun.y), 0.2), sun.z * blend - (1 - Math.abs(blend)) * 0.5).normalize();
       moon.light.intensity = lerp(NIGHT.moonIntensity * (1 - state.clouds * 0.5), lerp(DAY.sunIntensity, DAY.stormSunIntensity, state.clouds * state.clouds), state.day);
       moon.light.color.copy(moonColour).lerp(sunColour, state.day);
+      moon.light.shadow.radius = lerp(...DAY.streetShadowRadius, state.clouds * state.clouds);
       fill.intensity = lerp(NIGHT.skyFill, lerp(DAY.skyFill, DAY.stormFill, state.clouds * state.clouds), state.day);
       fill.color.copy(nightFill).lerp(dayFill, state.day);
       daylightBounce.copy(dayBounce).lerp(stormBounce, state.clouds);

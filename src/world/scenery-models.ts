@@ -44,7 +44,7 @@ function loadModel(model: SceneryModel): Promise<THREE.Group> {
   return loading;
 }
 
-export function sceneryModels(placements: readonly SceneryPlacement[]): THREE.Group {
+export function sceneryModels(placements: readonly SceneryPlacement[], castsShadow = false): THREE.Group {
   const group = new THREE.Group();
   const models = new Map<SceneryModel, Map<string, SceneryPlacement[]>>();
   for (const spot of placements) {
@@ -80,6 +80,7 @@ export function sceneryModels(placements: readonly SceneryPlacement[]): THREE.Gr
           matrices.forEach((placement, index) => batch.setMatrixAt(index, matrix.multiplyMatrices(placement, part.matrixWorld)));
           batch.computeBoundingSphere();
           batch.receiveShadow = true;
+          batch.castShadow = castsShadow;
           if (UNREFLECTED_MODELS.has(model)) batch.layers.set(UNREFLECTED_LAYER);
           detail.add(batch);
         });

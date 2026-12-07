@@ -8,6 +8,8 @@ import { sceneryModels } from '../scenery-models.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import type { TreeSpot } from '../trees.ts';
 import type { CoastalPose, CoastalVisitor } from './coastal-people.ts';
+import { COFFEE_LIGHT_LAYOUT, COFFEE_PARKING } from './latigo-coffee-layout.ts';
+import { coffeeAmbientBake } from './latigo-coffee-light.ts';
 import { roofGeometry, type Roof } from './town-architecture.ts';
 import { townMasonry } from './town-masonry.ts';
 
@@ -24,17 +26,19 @@ const FRONTAGE = {
     cream: 0xe6d7b8, plaster: 0x9caa9a, olive: 0x52654d, lining: 0x927358,
     ink: 0x3f4a42, bark: 0x7b563b, deck: 0x99978c, roof: 0x656761,
     warm: 0xffdab2, glass: 0xabc1b7, red: 0x9e6752, white: 0xe0d5b6,
+    patioChair: 0x385957, parking: 0xb4a58b,
   },
 } as const;
 
 const F = FRONTAGE.colours;
 type Piece = readonly [x: number, y: number, z: number, width: number, height: number, depth: number];
 
-function batch(material: THREE.Material, parts: readonly Piece[]): THREE.InstancedMesh {
+function batch(material: THREE.Material, parts: readonly Piece[], castsShadow = false): THREE.InstancedMesh {
   const placements: BoxPlacement[] = parts.map(([x, y, z, width, height, depth]) => ({ x, y, z, yaw: 0, size: [width, height, depth] }));
   const mesh = boxes(placements, material);
   mesh.frustumCulled = true;
   mesh.receiveShadow = true;
+  mesh.castShadow = castsShadow;
   mesh.computeBoundingSphere();
   return mesh;
 }
@@ -80,40 +84,33 @@ function top(lot: OpeningLot, kind: Roof, material: THREE.Material) {
   roof.scale.set(lot.width + FRONTAGE.roofEave, lot.roofRise, lot.depth + FRONTAGE.roofEave);
   roof.position.set(0, LATIGO_FRONTAGE.slabY + lot.wallHeight, -lot.depth / 2);
   roof.receiveShadow = true;
+  roof.castShadow = true;
   return roof;
 }
 
-function coffee(lot: OpeningLot, group: THREE.Group, near: THREE.Group, far: THREE.Group): readonly THREE.Object3D[] {
+function coffee(lot: OpeningLot, group: THREE.Group, near: THREE.Group, far: THREE.Group, paving: THREE.MeshStandardMaterial, gravel: THREE.MeshStandardMaterial): readonly THREE.Object3D[] {
+  const bake = coffeeAmbientBake();
   const stucco = townMasonry(3.8, 'stucco');
   stucco.color.setHex(F.cream);
-  const trim = finish(F.ink), wood = finish(F.bark), olive = finish(F.olive), edge = LATIGO_FRONTAGE.lots.coffee;
+  const trim = finish(F.ink), wood = finish(F.bark), olive = finish(F.olive);
   const wallTop = LATIGO_FRONTAGE.slabY + lot.wallHeight, belt = finish(F.white);
-  group.add(batch(stucco, [
-    ...shell(lot),
-    [-5.42, 1.51, -0.11, 2.06, 2.87, 0.22], [0.84, 1.51, -0.11, 1.12, 2.87, 0.22],
-    [5.52, 1.51, -0.11, 1.86, 2.87, 0.22], [2.13, 1.51, -0.11, 1.48, 2.87, 0.22],
-    [-1.98, 0.42, -0.11, 4.95, 0.69, 0.22], [-0.02, 3.3, -0.11, lot.width - 0.04, 0.76, 0.22],
-  ]), batch(belt, [[0, wallTop + 0.38, -lot.depth / 2, lot.width + 0.33, 0.19, lot.depth + 0.32]]),
-  batch(olive, [[0, wallTop + 0.19, -lot.depth / 2, lot.width + 0.15, 0.29, lot.depth + 0.14]]));
-  const awning = batch(olive, [
-    [-0.48, 2.93, edge.overhang / 2 - 0.04, 10.3, 0.24, edge.overhang],
-    [-0.48, 2.80, edge.overhang - 0.1, 10.3, 0.16, 0.12],
-  ]);
+  group.add(batch(bake(stucco, 'wall'), [...shell(lot), ...COFFEE_LIGHT_LAYOUT.wall], true),
+    batch(belt, [[0, wallTop + 0.38, -lot.depth / 2, lot.width + 0.33, 0.19, lot.depth + 0.32]], true),
+    batch(olive, [[0, wallTop + 0.19, -lot.depth / 2, lot.width + 0.15, 0.29, lot.depth + 0.14]]));
+  const awning = batch(olive, COFFEE_LIGHT_LAYOUT.canopy, true);
   awning.name = 'Latigo Coffee canopy';
-  awning.castShadow = true;
-  group.add(awning);
+  const patio = batch(bake(paving.clone(), 'apron'), [COFFEE_LIGHT_LAYOUT.slab]);
+  const { x, y, z, yaw, length } = COFFEE_PARKING.car;
+  group.add(awning, patio, batch(gravel, [COFFEE_PARKING.pad]), batch(paving, COFFEE_PARKING.stops),
+    sceneryModels([{ model: 'parked-sedan', x, y, z, yaw, width: length }], true));
+  near.add(batch(wood, COFFEE_LIGHT_LAYOUT.tables, true), batch(finish(F.patioChair), COFFEE_LIGHT_LAYOUT.chairs, true));
   const plate = sign('LATIGO COFFEE', 'COFFEE  /  PIE  /  TO GO', '#e2cfa4', '#344337', 5.6, 0.66);
   plate.position.set(-0.62, 3.43, 0.165);
   const returnSign = sign('LATIGO COFFEE', 'ESPRESSO  /  BAKERY', '#657059', '#f5e3bc', 5.15, 1.13);
   returnSign.position.set(lot.width / 2 + 0.025, 2.49, -2.85);
   returnSign.rotation.y = Math.PI / 2;
   group.add(plate, returnSign);
-  group.add(batch(trim, [
-    [-4.43, 1.78, 0.035, 0.12, 2.05, 0.18], [0.47, 1.78, 0.035, 0.12, 2.05, 0.18],
-    [-1.98, 2.77, 0.04, 4.97, 0.14, 0.18], [-1.98, 0.78, 0.06, 4.97, 0.14, 0.23],
-    [2.93, 1.46, -0.14, 0.14, 2.77, 0.49], [4.57, 1.46, -0.14, 0.14, 2.77, 0.49],
-    [3.75, 2.76, -0.16, 1.73, 0.18, 0.49], [3.75, 1.45, -0.69, 1.52, 2.68, 0.14],
-  ]), batch(wood, [[3.75, 1.82, -0.6, 1.26, 1.32, 0.08]]));
+  group.add(batch(trim, COFFEE_LIGHT_LAYOUT.frame, true), batch(wood, [[3.75, 1.82, -0.6, 1.26, 1.32, 0.08]]));
   const glass = new THREE.MeshStandardMaterial({
     color: F.glass, roughness: 0.28, metalness: 0.1, transparent: true, opacity: 0.20,
     depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide,
@@ -121,14 +118,13 @@ function coffee(lot: OpeningLot, group: THREE.Group, near: THREE.Group, far: THR
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(4.84, 1.94), glass);
   pane.position.set(-1.98, 1.77, 0.025);
   const lamp = new THREE.MeshStandardMaterial({ color: F.warm, emissive: F.warm, emissiveIntensity: 0.64, roughness: 0.6 });
-  const bakedInterior = new THREE.MeshStandardMaterial({ color: F.lining, emissive: 0x563a27, emissiveIntensity: 0.47, roughness: 0.9 });
-  near.add(pane, batch(bakedInterior, [
+  const lining = new THREE.MeshStandardMaterial({ color: F.lining, emissive: 0x563a27, emissiveIntensity: 0.47, roughness: 0.9 });
+  near.add(pane, batch(lining, [
     [-1.98, 1.55, -3.65, 4.96, 2.91, 0.13], [-1.98, 0.06, -1.84, 4.96, 0.12, 3.64],
     [-4.4, 1.5, -1.82, 0.11, 2.84, 3.63], [0.47, 1.5, -1.82, 0.11, 2.84, 3.63],
   ]), batch(wood, [
     [-2.02, 0.58, -1.32, 3.94, 1, 0.78], [-2.02, 1.09, -1.32, 4.08, 0.10, 0.89],
     [-3.29, 1.21, -3.42, 2.13, 0.10, 0.37], [-3.29, 1.84, -3.42, 2.13, 0.10, 0.37],
-    [-2.72, 0.48, 1.48, 1.54, 0.16, 0.51], [-2.72, 0.26, 1.48, 1.22, 0.40, 0.32],
   ]), batch(trim, [
     [-3.22, 1.35, -1.41, 0.73, 0.42, 0.41], [-3.21, 1.64, -1.46, 0.3, 0.21, 0.24],
     [-1.98, 1.79, 0.042, 0.075, 1.97, 0.16], [3.31, 1.16, -0.56, 0.073, 0.39, 0.14],
@@ -149,7 +145,7 @@ function repair(lot: OpeningLot, group: THREE.Group, near: THREE.Group): void {
   const cladding = townMasonry(3.45);
   cladding.color.setHex(F.plaster);
   const trim = finish(F.ink), window = finish(0x73878c, 0.46), plinth = finish(F.deck);
-  group.add(batch(cladding, [...shell(lot), [0, 1.97, -0.145, lot.width, 3.78, 0.29]]),
+  group.add(batch(cladding, [...shell(lot), [0, 1.97, -0.145, lot.width, 3.78, 0.29]], true),
     top(lot, 'shed-roof', new THREE.MeshStandardMaterial({ ...surfaceMaps('guardrail', 2), color: F.roof, roughness: 0.84 })),
     batch(plinth, [[0, 0.25, 0.05, 13.96, 0.35, 0.19]]),
     batch(trim, [[2.16, 1.57, 0.091, 6.44, 2.88, 0.23], [-4.43, 1.26, 0.084, 1.23, 2.37, 0.22]]),
@@ -171,9 +167,9 @@ function cottage(lot: OpeningLot, group: THREE.Group, near: THREE.Group): void {
   stucco.color.setHex(F.cream);
   const wood = finish(F.bark), trim = finish(F.white), window = finish(0x4e6263, 0.33);
   const wallY = LATIGO_FRONTAGE.slabY + lot.wallHeight / 2;
-  group.add(batch(stucco, [...shell(lot), [0, wallY, -0.11, lot.width, lot.wallHeight, 0.22]]),
+  group.add(batch(stucco, [...shell(lot), [0, wallY, -0.11, lot.width, lot.wallHeight, 0.22]], true),
     top(lot, 'hip-roof', new THREE.MeshStandardMaterial({ ...surfaceMaps('tiles', 4, 2), color: F.red, roughness: 0.94 })),
-    batch(wood, [[2.27, 1.19, 0.07, 1.24, 2.19, 0.15], [2.29, 2.55, 0.79, 4.67, 0.22, 1.58], [4.49, 1.3, 1.48, 0.17, 2.46, 0.18]]),
+    batch(wood, [[2.27, 1.19, 0.07, 1.24, 2.19, 0.15], [2.29, 2.55, 0.79, 4.67, 0.22, 1.58], [4.49, 1.3, 1.48, 0.17, 2.46, 0.18]], true),
     batch(trim, [[-2.15, 1.54, 0.037, 2.57, 1.55, 0.12], [-4.82, 1.48, 0.044, 1.15, 1.26, 0.14]]),
     batch(window, [[-2.15, 1.54, 0.108, 2.38, 1.34, 0.064], [-4.82, 1.48, 0.126, 0.96, 1.07, 0.06]]));
   near.add(batch(trim, [[-2.15, 1.54, 0.17, 0.11, 1.35, 0.07], [2.28, 1.23, 0.16, 0.88, 0.09, 0.084],
@@ -181,8 +177,11 @@ function cottage(lot: OpeningLot, group: THREE.Group, near: THREE.Group): void {
     batch(finish(F.olive), [[-4.98, 1.0, 1.87, 0.47, 0.34, 0.5], [4.53, 0.31, 1.92, 0.45, 0.49, 0.52]]));
 }
 
-function accessPath(world: World, lot: OpeningLot, material: THREE.Material): THREE.Mesh | null {
-  const { apron, entry, accessWidth } = LATIGO_FRONTAGE.lots[lot.use];
+function accessPath(
+  world: World, lot: OpeningLot, material: THREE.Material,
+  { apron, entry, accessWidth, startY = LATIGO_FRONTAGE.slabY }:
+    { readonly apron: number; readonly entry: number; readonly accessWidth: number; readonly startY?: number } = LATIGO_FRONTAGE.lots[lot.use],
+): THREE.Mesh | null {
   const { roadReach, shoulder, vergeY, apronOverlap, mouthFlare } = FRONTAGE.access;
   const start = openingFrontPoint(lot, entry, apron);
   const hit = nearestRoad(world.index, start.x, start.z, roadReach);
@@ -194,7 +193,7 @@ function accessPath(world: World, lot: OpeningLot, material: THREE.Material): TH
   const corners = [-1, 1].flatMap((side) => {
     const edge = roadPointAt(road, sample.s + side * (accessWidth / 2 + mouthFlare));
     const threshold = openingFrontPoint(lot, entry - side * along * accessWidth / 2, apron - apronOverlap);
-    return [threshold.x, LATIGO_FRONTAGE.slabY, threshold.z,
+    return [threshold.x, startY, threshold.z,
       edge.x + offset * edge.nx, vergeY, edge.z + offset * edge.nz];
   });
   const geometry = new THREE.BufferGeometry();
@@ -212,6 +211,7 @@ export function buildLatigoFrontage(world: World) {
   const overlays: THREE.Object3D[] = [];
   const lots = world.blocks.flatMap(({ openingLot }) => openingLot ? [openingLot] : []);
   const paved = new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 3, 1), color: F.deck, roughness: 0.91, side: THREE.DoubleSide });
+  const gravel = new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 2, 2), color: F.parking, roughness: 0.98, side: THREE.DoubleSide });
   const entries = lots.map((lot) => {
     const building = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group();
     const edge = LATIGO_FRONTAGE.lots[lot.use];
@@ -219,16 +219,19 @@ export function buildLatigoFrontage(world: World) {
     building.name = `Latigo ${lot.use}`;
     building.position.set(front.x, 0, front.z);
     building.rotation.y = LATIGO_FRONTAGE.yaw;
-    building.add(near, far, batch(paved, [
-      [0, LATIGO_FRONTAGE.slabY / 2, edge.apron / 2 - 0.04, lot.width, LATIGO_FRONTAGE.slabY, edge.apron + 0.08],
-    ]));
-    if (lot.use === 'coffee') overlays.push(...coffee(lot, building, near, far));
-    else if (lot.use === 'repair') repair(lot, building, near);
-    else cottage(lot, building, near);
+    building.add(near, far);
+    if (lot.use === 'coffee') overlays.push(...coffee(lot, building, near, far, paved, gravel));
+    else {
+      building.add(batch(paved, [[0, LATIGO_FRONTAGE.slabY / 2, edge.apron / 2 - 0.04, lot.width, LATIGO_FRONTAGE.slabY, edge.apron + 0.08]]));
+      if (lot.use === 'repair') repair(lot, building, near);
+      else cottage(lot, building, near);
+    }
     const path = accessPath(world, lot, paved);
+    const parkingMouth = lot.use === 'coffee' ? accessPath(world, lot, gravel, COFFEE_PARKING.access) : null;
     group.add(building);
     if (path) group.add(path);
-    return { lot, building, near, far, path };
+    if (parkingMouth) group.add(parkingMouth);
+    return { lot, building, near, far, path, parkingMouth };
   });
   const customers = entries.flatMap(({ lot }) => LATIGO_VISITORS.filter(({ use }) => use === lot.use).map((visitor) => ({ lot, visitor })));
   const trees: TreeSpot[] = entries.length ? LATIGO_FRONTAGE.planting.map(([x, z, size]) => ({ x, y: 0, z, size, kind: 'broadleaf-compact' })) : [];
@@ -236,10 +239,11 @@ export function buildLatigoFrontage(world: World) {
   return {
     group, overlays, trees, maxVisitors: customers.length,
     update(x: number, z: number, detail: number) {
-      for (const { lot, building, near, far, path } of entries) {
+      for (const { lot, building, near, far, path, parkingMouth } of entries) {
         const distance = Math.hypot(lot.x - x, lot.z - z);
         building.visible = distance < FRONTAGE.reach;
         if (path) path.visible = building.visible;
+        if (parkingMouth) parkingMouth.visible = building.visible;
         near.visible = distance < Math.min(FRONTAGE.roomReach, detail * FRONTAGE.roomShare);
         far.visible = !near.visible;
       }

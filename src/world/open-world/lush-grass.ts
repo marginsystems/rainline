@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { MoundSpec } from '../../../sim/world/malibu.ts';
 import { nearestRoad } from '../../../sim/world/roads.ts';
-import type { TownWeather } from '../../../sim/world/town-weather.ts';
+import { townSunZ, type TownWeather } from '../../../sim/world/town-weather.ts';
 import { blocksNear, rampHeight, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
@@ -654,7 +654,7 @@ export function buildLushGrass(world: World): LushGrass {
 
       const sunX = -Math.cos(weather.angle);
       const sunY = Math.sin(weather.angle) * 0.82;
-      const sunZ = -0.37;
+      const sunZ = townSunZ(weather.day);
       const blend = weather.day * 2 - 1;
       shared.uSunDir.value.set(
         sunX * blend,
