@@ -29,6 +29,7 @@ import { buildStorefronts } from './storefronts.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
+import { buildDistantRanges } from './distant-ranges.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
@@ -635,8 +636,9 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors + latigo.maxVisitors);
   const group = new THREE.Group();
   const ground = buildGround(world);
+  const ranges = buildDistantRanges();
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
-  group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world));
+  group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -652,6 +654,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     rainDensity: 1,
     terrain: FLAT_TERRAIN,
     update(view) {
+      ranges.update(view.x, view.z);
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres, atmosphere.day, view.hillOakMetres);
       townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
