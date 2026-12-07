@@ -299,6 +299,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
 
   return {
     dome,
+    bloomFollowsExposure: true,
     ...(lighting === 'town' ? { coastalSun } : {}),
     get exposure() { return exposure; },
     setTownWeather(state) {
