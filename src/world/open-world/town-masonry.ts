@@ -60,7 +60,10 @@ vWallWorld = (modelMatrix * wallPos).xyz;`)
       .replace('#include <common>', '#include <common>\nvarying vec3 vWallWorld;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 #ifdef USE_MAP
-  vec3 instancePaint = diffuseColor.rgb / max(sampledDiffuseColor.rgb, vec3(0.001));
+  vec3 instancePaint = diffuse;
+  #ifdef USE_INSTANCING_COLOR
+    instancePaint *= vColor;
+  #endif
   ${colour}
 #endif
 vec2 street = vWallWorld.xz;
