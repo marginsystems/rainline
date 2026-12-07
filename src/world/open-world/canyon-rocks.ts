@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { onAnyRoad, roadSample } from '../../../sim/world/roads.ts';
 import type { World } from '../../../sim/world/world.ts';
-import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
 import { hillsHeightAt } from './lush-grass.ts';
+import { shadowDecals, type ShadowSpot } from './shadow-decals.ts';
 
 export const CANYON_ROCK_MODELS = ['boulder-a', 'boulder-b', 'boulder-c'] as const;
 
@@ -89,34 +89,21 @@ export function canyonRockPlacements(world: World, rocks: readonly CanyonRock[])
   }));
 }
 
-function shadowDecals(world: World, rocks: readonly CanyonRock[]): THREE.Group {
-  const group = new THREE.Group();
-  const loader = new THREE.TextureLoader();
-  const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion(), position = new THREE.Vector3(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  for (const model of CANYON_ROCK_MODELS) {
-    const spots = rocks.filter((rock) => rock.model === model);
-    if (!spots.length) continue;
-    const map = loader.load(`models/scenery/${model}-shadow.png`);
-    const material = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: map, transparent: true, opacity: CANYON_ROCKS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const decals = new THREE.InstancedMesh(plane, material, spots.length);
-    spots.forEach((rock, index) => {
-      const reach = CANYON_ROCKS.shadowReach[model] * rock.scale;
-      position.set(rock.x, hillsHeightAt(world.mounds, rock.x, rock.z) + CANYON_ROCKS.shadowLift, rock.z);
-      rotation.setFromAxisAngle(up, rock.yaw);
-      decals.setMatrixAt(index, matrix.compose(position, rotation, size.set(reach, 1, reach)));
-    });
-    decals.computeBoundingSphere();
-    decals.layers.set(UNREFLECTED_LAYER);
-    group.add(decals);
-  }
-  return group;
+export function canyonRockShadows(world: World, rocks: readonly CanyonRock[]): ShadowSpot[] {
+  return rocks.map((rock) => ({
+    model: rock.model,
+    x: rock.x,
+    y: hillsHeightAt(world.mounds, rock.x, rock.z) + CANYON_ROCKS.shadowLift,
+    z: rock.z,
+    yaw: rock.yaw,
+    reach: CANYON_ROCKS.shadowReach[rock.model] * rock.scale,
+  }));
 }
 
 export function buildCanyonRocks(world: World): THREE.Group {
   const rocks = planCanyonRocks(world);
   const group = new THREE.Group();
   group.name = 'Latigo roadside rocks';
-  group.add(sceneryModels(canyonRockPlacements(world, rocks)), shadowDecals(world, rocks));
+  group.add(sceneryModels(canyonRockPlacements(world, rocks)), shadowDecals(canyonRockShadows(world, rocks), CANYON_ROCKS.shadowOpacity));
   return group;
 }
