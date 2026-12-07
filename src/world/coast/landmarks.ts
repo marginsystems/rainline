@@ -6,7 +6,13 @@ const LANDMARKS = {
   ridge: { fraction: 0.44, offset: 161, width: 225, turn: 0.48, halfX: 0.47807416, halfZ: 0.5 },
   reef: { fraction: 0.68, offset: -157, width: 102, submerged: 0.62, turn: 0.36 },
   pineGroves: [0.16, 0.33, 0.69, 0.86],
-  pines: [[-14, 13, 4.7], [0, 17, 6.2], [9, 9, 4.4], [16, 23, 5.6]],
+  pines: [
+    { model: 'ponderosa-young', along: -14, offset: 13, width: 4.5, turn: 1.1 },
+    { model: 'ponderosa-mature', along: 0, offset: 17, width: 8.3, turn: 2.2 },
+    { model: 'ponderosa-seedling', along: 9, offset: 9, width: 3.5, turn: -0.8 },
+    { model: 'pine', along: 16, offset: 23, width: 5.6, turn: -1.2 },
+    { model: 'ponderosa-seedling', along: 21, offset: 15, width: 2.8, turn: 0.4 },
+  ],
   rootSink: 0.15,
 } as const;
 
@@ -34,8 +40,8 @@ export function coastLandmarks(track: Track, coast: Span): SceneryPlacement[] {
     spot('beacon-reef', reef.fraction, 0, reef.offset, reef.width, COAST.seaLevel - reef.submerged, reef.turn),
   ];
   for (const fraction of LANDMARKS.pineGroves) {
-    for (const [along, offset, width] of LANDMARKS.pines) {
-      placements.push(spot('pine', fraction, along, offset, width, hillHeight(offset) - LANDMARKS.rootSink, along));
+    for (const { model, along, offset, width, turn } of LANDMARKS.pines) {
+      placements.push(spot(model, fraction, along, offset, width, hillHeight(offset) - LANDMARKS.rootSink, turn + fraction * Math.PI));
     }
   }
   return placements;

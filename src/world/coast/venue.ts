@@ -51,7 +51,9 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
   for (const lines of [wires, steel]) lines.mesh.layers.set(UNREFLECTED_LAYER);
 
   const group = new THREE.Group();
-  group.add(sceneryModels(coastLandmarks(track, coast)));
+  const landmarks = coastLandmarks(track, coast);
+  const forestModels = sceneryModels(landmarks.filter(({ model }) => model !== 'mountain-road' && model !== 'beacon-reef'));
+  group.add(forestModels, sceneryModels(landmarks.filter(({ model }) => model === 'mountain-road' || model === 'beacon-reef')));
   group.add(highway.group, buildGuardrails(track, [coast]), land.group, rocks.group, buildShoulderMarkers(track, coast), tunnels.group, span.group, lamps.group, wires.mesh, steel.mesh);
 
   return {
@@ -60,7 +62,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
     sky,
     road: highway.road,
     group,
-    overlays: [...highway.overlays, ...land.forest.foliage, ...land.overlays, ...lamps.overlays, wires.mesh, steel.mesh],
+    overlays: [...highway.overlays, ...land.forest.foliage, forestModels, ...land.overlays, ...lamps.overlays, wires.mesh, steel.mesh],
     rainColour: COAST_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
