@@ -81,6 +81,9 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/stucco_diff.jpg` | [Plastered Wall 03](https://polyhaven.com/a/plastered_wall_03) by Rob Tuytel, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/stucco_nor_gl.jpg` | [Plastered Wall 03](https://polyhaven.com/a/plastered_wall_03) by Rob Tuytel, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/stucco_rough.jpg` | [Plastered Wall 03](https://polyhaven.com/a/plastered_wall_03) by Rob Tuytel, Poly Haven | Resized to 512 px | CC0 1.0 |
+| `public/textures/brick_diff.jpg` | [Red Brick](https://polyhaven.com/a/red_brick) by Rob Tuytel, Poly Haven | Resized to 512 px | CC0 1.0 |
+| `public/textures/brick_nor_gl.jpg` | [Red Brick](https://polyhaven.com/a/red_brick) by Rob Tuytel, Poly Haven | Resized to 512 px | CC0 1.0 |
+| `public/textures/brick_rough.jpg` | [Red Brick](https://polyhaven.com/a/red_brick) by Rob Tuytel, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/facade_diff.jpg` | [Rectangular Facade Tiles 02](https://polyhaven.com/a/rectangular_facade_tiles_02) by Charlotte Baglioni, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/facade_nor_gl.jpg` | [Rectangular Facade Tiles 02](https://polyhaven.com/a/rectangular_facade_tiles_02) by Charlotte Baglioni, Poly Haven | Resized to 512 px | CC0 1.0 |
 | `public/textures/facade_rough.jpg` | [Rectangular Facade Tiles 02](https://polyhaven.com/a/rectangular_facade_tiles_02) by Charlotte Baglioni, Poly Haven | Resized to 512 px | CC0 1.0 |

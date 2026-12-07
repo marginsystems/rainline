@@ -105,7 +105,7 @@ interface BuildingDetail {
   readonly near: readonly Piece[];
 }
 type Pieces = Record<MaterialKey, Piece[]>;
-const empty = (): Pieces => ({ wall: [], stucco: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
+const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
 
 const palette = (kind: BlockKind, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
@@ -347,7 +347,8 @@ export function buildTownBuildings(world: World) {
     const homePlan = world.homes.get(block);
     const face = storefront?.yaw ?? homePlan?.yaw ?? facingRoad(world, x, z);
     const rooms = homePlan && home ? buildHomeInterior(homePlan, home, form, tint) : null;
-    const finish = (kind === 'office' || kind === 'house' || kind === 'cafe') && (look?.finish ?? 0) % 2 === 0 ? 'stucco' : 'wall';
+    const firedBrick = (kind === 'warehouse' || kind === 'shop') && (look?.finish ?? 0) % 2 === 1;
+    const finish = firedBrick ? 'brick' : (kind === 'office' || kind === 'house' || kind === 'cafe') && (look?.finish ?? 0) % 2 === 0 ? 'stucco' : 'wall';
     if (rooms) {
       shell[finish].push(...rooms.shell);
     } else if (storefront) {
@@ -515,7 +516,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   };
   const overlays: THREE.Object3D[] = [];
   const mats: Record<MaterialKey, THREE.Material> = {
-    wall: townMasonry(), stucco: townMasonry(4, 'stucco'),
+    wall: townMasonry(), stucco: townMasonry(4, 'stucco'), brick: townMasonry(1.4, 'brick'),
     metal: new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.42 }),
     glass,
     lit,
@@ -550,7 +551,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
     mesh.name = `Town ${distant ? 'shell' : 'detail'} ${kind}`;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.castShadow = !isDecal && distant && (kind === 'wall' || kind === 'stucco' || geometry !== box);
+    mesh.castShadow = !isDecal && distant && (kind === 'wall' || kind === 'stucco' || kind === 'brick' || geometry !== box);
     if (isDecal) {
       overlays.push(mesh);
       mesh.layers.set(UNREFLECTED_LAYER);

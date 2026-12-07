@@ -3,7 +3,7 @@ import { surfaceMaps } from '../surfaces.ts';
 
 const CLADDING = { tileMetres: 2.6, roughness: 0.86 } as const;
 
-export function townMasonry(tileMetres: number = CLADDING.tileMetres, finish: 'facade' | 'stucco' = 'facade'): THREE.MeshStandardMaterial {
+export function townMasonry(tileMetres: number = CLADDING.tileMetres, finish: 'facade' | 'stucco' | 'brick' = 'facade'): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ ...surfaceMaps(finish), roughness: CLADDING.roughness });
   material.customProgramCacheKey = () => `malibu-building-wall-${finish}-${tileMetres}`;
   material.onBeforeCompile = (shader) => {
@@ -17,16 +17,20 @@ vec4 wallPos = vec4(transformed, 1.0);
 vWallWorld = (modelMatrix * wallPos).xyz;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 #ifdef USE_INSTANCING
-  vec3 span = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-  vec2 courses = (abs(normal.x) > 0.5 ? span.zy : (abs(normal.y) > 0.5 ? span.xz : span.xy)) / ${tileMetres.toFixed(3)};
+  mat4 wallModel = modelMatrix * instanceMatrix;
+  vec3 world = (wallModel * vec4(position, 1.0)).xyz;
+  vec3 axis = normalize(mat3(wallModel) * normal);
+  vec2 courses = abs(axis.y) > 0.5 ? vec2(world.x, -world.z * sign(axis.y))
+    : vec2(abs(axis.x) > 0.5 ? -world.z * sign(axis.x) : world.x * sign(axis.z), world.y);
+  courses /= ${tileMetres.toFixed(3)};
   #ifdef USE_MAP
-    vMapUv *= courses;
+    vMapUv = courses;
   #endif
   #ifdef USE_NORMALMAP
-    vNormalMapUv *= courses;
+    vNormalMapUv = courses;
   #endif
   #ifdef USE_ROUGHNESSMAP
-    vRoughnessMapUv *= courses;
+    vRoughnessMapUv = courses;
   #endif
 #endif`);
     shader.fragmentShader = shader.fragmentShader
