@@ -131,7 +131,7 @@ export interface Stage {
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
-  setExposure(exposure: number): void;
+  setExposure(exposure: number, bloomFollowsExposure: boolean): void;
   setSaturation(saturation: number): void;
   applyTier(tier: QualityTier): void;
   compile(object: THREE.Object3D): Promise<void>;
@@ -260,9 +260,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_HEAT_STRENGTH, heat.strength);
     },
     setCoastalSun(sun) { coastalSun = sun; },
-    setExposure(exposure) {
+    setExposure(exposure, bloomFollowsExposure) {
       renderer.toneMappingExposure = exposure;
-      bloom.threshold = bloomThresholdFor(exposure);
+      bloom.threshold = bloomFollowsExposure ? bloomThresholdFor(exposure) : RENDER.bloomThreshold;
     },
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
     applyTier,

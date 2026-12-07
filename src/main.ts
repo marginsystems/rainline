@@ -697,7 +697,7 @@ async function boot(): Promise<void> {
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
     active.trafficView?.setEnvironmentLight?.(stage.scene.environmentIntensity);
     stage.setCoastalSun(active.sky.coastalSun);
-    stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));
+    stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter), active.sky.bloomFollowsExposure ?? false);
     stage.setLensDrops(exposedRain);
     const looking = controls.look();
     if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);
