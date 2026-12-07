@@ -72,6 +72,12 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/beach_sand_diff.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K diffuse map | CC0 1.0 |
 | `public/textures/beach_sand_nor_gl.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
 | `public/textures/beach_sand_rough.jpg` | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | 1K roughness map | CC0 1.0 |
+| `public/textures/sidewalk_diff.jpg` | [Concrete Floor 03](https://polyhaven.com/a/concrete_floor_03), Matterfield and Rob Tuytel for Poly Haven | 1024 px sRGB albedo, neutral colour balance, resampled and JPEG compressed | CC0 1.0 |
+| `public/textures/sidewalk_nor_gl.jpg` | [Concrete Floor 03](https://polyhaven.com/a/concrete_floor_03), Matterfield and Rob Tuytel for Poly Haven | 512 px OpenGL tangent normal, resampled and JPEG compressed | CC0 1.0 |
+| `public/textures/sidewalk_rough.jpg` | [Concrete Floor 03](https://polyhaven.com/a/concrete_floor_03), Matterfield and Rob Tuytel for Poly Haven | 512 px linear roughness, resampled and JPEG compressed | CC0 1.0 |
+| `public/textures/kerb_diff.jpg` | [Concrete Floor 01](https://polyhaven.com/a/concrete_floor_01), Rob Tuytel for Poly Haven | 512 px sRGB albedo, neutral colour balance, resampled and JPEG compressed | CC0 1.0 |
+| `public/textures/kerb_nor_gl.jpg` | [Concrete Floor 01](https://polyhaven.com/a/concrete_floor_01), Rob Tuytel for Poly Haven | 512 px OpenGL tangent normal, resampled and JPEG compressed | CC0 1.0 |
+| `public/textures/kerb_rough.jpg` | [Concrete Floor 01](https://polyhaven.com/a/concrete_floor_01), Rob Tuytel for Poly Haven | 512 px linear roughness, resampled and JPEG compressed | CC0 1.0 |
 | `public/textures/concrete_diff.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/concrete_diff.ktx2` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/concrete_nor_gl.jpg` | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |

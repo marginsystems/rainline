@@ -27,6 +27,7 @@ import { buildStorefronts } from './storefronts.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
+import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
 import { buildTownTrees, type TownTreeAssets } from './town-trees.ts';
 import { buildTownPlanting, inPark } from './town-planting.ts';
@@ -127,6 +128,7 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const overlays: THREE.Object3D[] = [];
   const surface = createRoadSurface(stage.reflection, look.laneMetres, look.shoulderMetres, 1, true);
   const asphalt: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [], paint: THREE.BufferGeometry[] = [], walks: THREE.BufferGeometry[] = [];
+  const streetWalks: THREE.BufferGeometry[] = [];
   const curbs: THREE.BufferGeometry[] = [], yellow: THREE.BufferGeometry[] = [];
   const junctions = new Map<string, number>();
   for (const layout of world.map.roads) {
@@ -179,6 +181,7 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
       const driveCuts = myDrives.map(({ at }) => [at, STREET_EDGE.driveHalfWidth] as const);
       const edge = streetPavement(road, side, y, breaks, curbCrossings, driveCuts);
       walks.push(edge.walk);
+      streetWalks.push(edge.walk);
       curbs.push(edge.curb);
     }
   }
@@ -200,7 +203,9 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const curbFaces = new THREE.Mesh(mergeGeometries(curbs), streetConcrete(true, surface.wetness));
   curbFaces.name = 'Malibu rolled concrete curbs';
   curbFaces.receiveShadow = true;
-  group.add(roads, lines, yellowLines, sidewalks, curbFaces, pierDeck);
+  const traces = sidewalkTraces(streetWalks);
+  overlays.push(traces);
+  group.add(roads, lines, yellowLines, sidewalks, curbFaces, pierDeck, traces);
   const pier = world.roads.find((road) => road.kind === 'pier');
   if (pier) {
     const pilings: THREE.BufferGeometry[] = [];

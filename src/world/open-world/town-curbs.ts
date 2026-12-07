@@ -25,11 +25,12 @@ export const STREET_EDGE = {
   apronMouthShade: 0.94,
   apronDoorWidth: 5.05,
   apronWallOverlap: 0.08,
-  tileMetres: 2.4,
-  curbTint: 0xd6ccba,
-  sidewalkTint: 0xc0b8a8,
-  sidewalkTintWet: 0x88877c,
-  curbTintWet: 0xa8a195,
+  tileMetres: 2.5,
+  curbScanMetres: 2,
+  curbTint: 0xf4f2ed,
+  sidewalkTint: 0xf2f1ec,
+  sidewalkTintWet: 0xbcbab7,
+  curbTintWet: 0xbfbdb8,
   curbSectionSamples: [3, 6],
   curbShade: [0.85, 1.04],
   sectionBevel: 0.027,
@@ -40,7 +41,7 @@ export const STREET_EDGE = {
   walkJointMetres: 3.2,
   jointWidth: 0.013,
   curbNormal: 0.45,
-  walkNormal: 0.72,
+  walkNormal: 0.42,
   curbAggregateFloor: 0.15,
 } as const;
 
@@ -271,7 +272,7 @@ export function garageApron(garage: Garage, road: Road, at: number, side: number
 export function streetConcrete(curb: boolean, wetness: THREE.IUniform<number>): THREE.MeshStandardMaterial {
   const relief = curb ? STREET_EDGE.curbNormal : STREET_EDGE.walkNormal;
   const material = new THREE.MeshStandardMaterial({
-    ...surfaceMaps('concrete'), vertexColors: true, roughness: 0.96, normalScale: new THREE.Vector2(relief, relief),
+    ...surfaceMaps(curb ? 'kerb' : 'sidewalk', curb ? STREET_EDGE.tileMetres / STREET_EDGE.curbScanMetres : 1), vertexColors: true, roughness: 0.96, normalScale: new THREE.Vector2(relief, relief),
     color: curb ? STREET_EDGE.curbTint : STREET_EDGE.sidewalkTint,
   });
   const dry = material.color;

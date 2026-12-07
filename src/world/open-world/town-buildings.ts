@@ -593,7 +593,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
     roof: roofing, 'hip-roof': roofing, 'shed-roof': roofing,
     window: new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.26, depthWrite: false, roughness: 0.16, metalness: 0.28 }),
     crack: makeDecal('crack'), mark: makeDecal('mark'),
-    paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1, 1), roughness: 0.88 }),
+    paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk'), roughness: 0.88 }),
   };
   const box = new THREE.BoxGeometry(), decal = new THREE.PlaneGeometry();
   const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
