@@ -36,6 +36,7 @@ import { buildDistantRanges } from './distant-ranges.ts';
 import { buildDelineators } from './delineators.ts';
 import { buildFallenLogs } from './fallen-logs.ts';
 import { buildHillOutcrops } from './hill-outcrops.ts';
+import { buildTrashBarrels } from './trash-barrels.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
@@ -665,6 +666,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   group.add(fallenLogs.group);
   group.add(buildHillOutcrops(world));
+  const trashBarrels = buildTrashBarrels(world);
+  group.add(trashBarrels.group);
   group.add(buildDelineators(world));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
@@ -675,7 +678,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...fallenLogs.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...fallenLogs.overlays, ...trashBarrels.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
