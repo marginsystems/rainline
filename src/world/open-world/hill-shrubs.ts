@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../../sim/math.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
-import type { World } from '../../../sim/world/world.ts';
+import { blocksNear, type World } from '../../../sim/world/world.ts';
 import { filteredLeafAlpha } from '../../render/foliage-coverage.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
-import { hillsHeightAt } from './lush-grass.ts';
+import { grassMaskAt, hillsHeightAt } from './lush-grass.ts';
 
 export const HILL_SHRUBS = {
   colourUrl: 'textures/chaparral-impostor.webp',
@@ -34,6 +34,22 @@ export const HILL_SHRUBS = {
   alphaTest: 0.42,
   normalScale: 0.6,
   blendBand: [0.3, 0.7],
+} as const;
+
+export const FIELD_SCRUB = {
+  seed: 619,
+  cellMetres: 3.2,
+  broadMetres: 46,
+  clumpMetres: 12,
+  broadWeight: 0.6,
+  patch: [0.62, 0.7],
+  cover: 0.85,
+  minGrass: 0.7,
+  townClearance: 45,
+  roadMargin: 7,
+  scale: [0.7, 1.55],
+  variantShare: [0.08, 0.14, 0.22, 0.28, 0.28],
+  dryShare: 0.5,
 } as const;
 
 export interface HillShrub {
@@ -66,13 +82,20 @@ export function thicketDensity(x: number, z: number): number {
   return smoothstep(look.thicket[0], look.thicket[1], broad * look.thicketWeight + clump * (1 - look.thicketWeight));
 }
 
-function pickVariant(roll: number): number {
+function pickVariant(roll: number, shares: readonly number[] = HILL_SHRUBS.variantShare): number {
   let total = 0;
-  for (let index = 0; index < HILL_SHRUBS.variantShare.length; index++) {
-    total += HILL_SHRUBS.variantShare[index] ?? 0;
+  for (let index = 0; index < shares.length; index++) {
+    total += shares[index] ?? 0;
     if (roll < total) return index;
   }
-  return HILL_SHRUBS.variantShare.length - 1;
+  return shares.length - 1;
+}
+
+function shrubTint(shadeRoll: number, dry: boolean): [number, number, number] {
+  const look = HILL_SHRUBS;
+  const value = look.shade[0] + (look.shade[1] - look.shade[0]) * shadeRoll;
+  const hue = dry ? look.dry : look.warm;
+  return [value * hue[0], value * hue[1], value * hue[2]];
 }
 
 export function planHillShrubs(world: World): HillShrub[] {
@@ -94,11 +117,40 @@ export function planHillShrubs(world: World): HillShrub[] {
         const scale = look.scale[0] + (look.scale[1] - look.scale[0]) * scaleRoll;
         const frame = look.frames[variant] ?? 1;
         const ground = hillsHeightAt(world.mounds, x, z);
-        const value = look.shade[0] + (look.shade[1] - look.shade[0]) * shade;
-        const hue = dry < look.dryShare ? look.dry : look.warm;
-        const tint: [number, number, number] = [value * hue[0], value * hue[1], value * hue[2]];
-        shrubs.push({ x, y: ground - look.sink * frame * scale, z, yaw, variant, scale, tint });
+        shrubs.push({ x, y: ground - look.sink * frame * scale, z, yaw, variant, scale, tint: shrubTint(shade, dry < look.dryShare) });
       }
+    }
+  }
+  return shrubs;
+}
+
+export function fieldScrubDensity(x: number, z: number): number {
+  const look = FIELD_SCRUB;
+  const broad = valueNoise(x / look.broadMetres, z / look.broadMetres, look.seed);
+  const clump = valueNoise(x / look.clumpMetres, z / look.clumpMetres, look.seed + 1);
+  return smoothstep(look.patch[0], look.patch[1], broad * look.broadWeight + clump * (1 - look.broadWeight));
+}
+
+export function planFieldScrub(world: World): HillShrub[] {
+  const look = FIELD_SCRUB;
+  const random = seededRandom(world.map.seed + look.seed);
+  const { minX, maxX, minZ, maxZ } = world.map.bounds;
+  const tall = world.mounds.filter((mound) => mound.height >= HILL_SHRUBS.minHillHeight);
+  const shrubs: HillShrub[] = [];
+  for (let gx = minX; gx < maxX; gx += look.cellMetres) {
+    for (let gz = minZ; gz < maxZ; gz += look.cellMetres) {
+      const x = gx + random() * look.cellMetres, z = gz + random() * look.cellMetres;
+      const keep = random(), yaw = random() * Math.PI * 2, variantRoll = random(), scaleRoll = random(), shade = random(), dry = random();
+      if (keep > fieldScrubDensity(x, z) * look.cover) continue;
+      if (tall.some((mound) => Math.hypot((x - mound.x) / mound.rx, (z - mound.z) / mound.rz) < HILL_SHRUBS.ring[1])) continue;
+      if (onAnyRoad(world.index, x, z, look.roadMargin)) continue;
+      if (blocksNear(world, x, z, look.townClearance).length > 0) continue;
+      if (grassMaskAt(world, x, z).density < look.minGrass) continue;
+      const variant = pickVariant(variantRoll, look.variantShare);
+      const scale = look.scale[0] + (look.scale[1] - look.scale[0]) * scaleRoll;
+      const frame = HILL_SHRUBS.frames[variant] ?? 1;
+      const ground = hillsHeightAt(world.mounds, x, z);
+      shrubs.push({ x, y: ground - HILL_SHRUBS.sink * frame * scale, z, yaw, variant, scale, tint: shrubTint(shade, dry < look.dryShare) });
     }
   }
   return shrubs;
@@ -241,5 +293,5 @@ export function shrubBatch(shrubs: readonly HillShrub[], materials: ShrubMateria
 }
 
 export function buildHillShrubs(world: World): THREE.InstancedMesh {
-  return shrubBatch(planHillShrubs(world), shrubMaterials());
+  return shrubBatch([...planHillShrubs(world), ...planFieldScrub(world)], shrubMaterials());
 }
