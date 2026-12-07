@@ -166,7 +166,7 @@ if (fieldFlat > 0.0) {
   float fieldRut = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} - fieldFootprint * 0.5, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} + fieldFootprint * 0.5, abs(fieldAcross - ${glslFloat(HILL_TERRAIN.field.gauge / 2)}));
   float fieldCrown = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.gauge / 2 - HILL_TERRAIN.field.rutHalfWidth)}, ${glslFloat(HILL_TERRAIN.field.gauge / 2)}, fieldAcross);
   float fieldTrail = smoothstep(${glslList(HILL_TERRAIN.field.trailPatch)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailPatchMetres)} + 37.0)) * min(1.0, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth * 2)} / fieldFootprint);
-  float fieldSoil = max(smoothstep(${glslList(HILL_TERRAIN.field.bare)}, fieldBare) * ${glslFloat(HILL_TERRAIN.field.bareCover)}, (fieldRut * ${glslFloat(HILL_TERRAIN.field.rutCover)} + fieldCrown * ${glslFloat(HILL_TERRAIN.field.crownCover)}) * fieldTrail) * fieldFlat;
+  float fieldSoil = max(smoothstep(${glslList(HILL_TERRAIN.field.bare)}, fieldBare) * ${glslFloat(HILL_TERRAIN.field.bareCover)}, min(1.0, fieldRut * ${glslFloat(HILL_TERRAIN.field.rutCover)} + fieldCrown * ${glslFloat(HILL_TERRAIN.field.crownCover)}) * fieldTrail) * fieldFlat;
   hillGround = mix(hillGround, fieldDirt, fieldSoil);
 }
 vec3 hillUp = normalize(vHillNormal);
