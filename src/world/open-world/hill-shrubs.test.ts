@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { MALIBU } from '../../../sim/world/malibu.ts';
+import { onAnyRoad } from '../../../sim/world/roads.ts';
+import { buildWorld } from '../../../sim/world/world.ts';
+import { HILL_SHRUBS, planHillShrubs, shrubBatch, thicketDensity, valueNoise } from './hill-shrubs.ts';
+import { hillsHeightAt } from './lush-grass.ts';
+
+const world = buildWorld(MALIBU);
+const shrubs = planHillShrubs(world);
+
+test('chaparral fills the tall hills, rooted in the slope and clear of the roads', () => {
+  assert.ok(shrubs.length > 20_000);
+  const tall = world.mounds.filter((mound) => mound.height >= HILL_SHRUBS.minHillHeight);
+  for (const shrub of shrubs) {
+    const host = tall.find((mound) => Math.hypot((shrub.x - mound.x) / mound.rx, (shrub.z - mound.z) / mound.rz) <= HILL_SHRUBS.ring[1]);
+    assert.ok(host);
+    const frame = HILL_SHRUBS.frames[shrub.variant] ?? 0;
+    const sunk = hillsHeightAt(world.mounds, shrub.x, shrub.z) - shrub.y;
+    assert.ok(Math.abs(sunk - HILL_SHRUBS.sink * frame * shrub.scale) < 1e-9);
+    assert.equal(onAnyRoad(world.index, shrub.x, shrub.z, HILL_SHRUBS.roadMargin), null);
+    assert.ok(shrub.scale >= HILL_SHRUBS.scale[0] && shrub.scale <= HILL_SHRUBS.scale[1]);
+  }
+  for (const mound of tall) assert.ok(shrubs.some((shrub) => Math.hypot(shrub.x - mound.x, shrub.z - mound.z) < Math.max(mound.rx, mound.rz)));
+});
+
+test('shrubs gather in thickets with open gaps between them', () => {
+  const samples = Array.from({ length: 400 }, (_, i) => thicketDensity(-800 + (i % 20) * 9.1, -400 + Math.floor(i / 20) * 9.1));
+  assert.ok(samples.filter((value) => value === 0).length > 40);
+  assert.ok(samples.filter((value) => value === 1).length > 40);
+  for (let i = 0; i < 50; i++) {
+    const value = valueNoise(i * 0.37, i * 0.91, 3);
+    assert.ok(value >= 0 && value <= 1);
+  }
+  const variants = new Set(shrubs.map((shrub) => shrub.variant));
+  assert.equal(variants.size, HILL_SHRUBS.frames.length);
+  assert.ok(shrubs.some((shrub) => shrub.tint[2] < shrub.tint[1] * 0.69));
+});
+
+test('the plan repeats exactly and builds one instanced impostor batch that casts shadows', () => {
+  assert.deepEqual(planHillShrubs(world).slice(0, 50), shrubs.slice(0, 50));
+  const mesh = shrubBatch(shrubs, { lit: new THREE.MeshStandardMaterial(), depth: new THREE.MeshDepthMaterial() });
+  assert.equal(mesh.count, shrubs.length);
+  assert.ok(mesh.castShadow && mesh.customDepthMaterial);
+  assert.equal(mesh.geometry.getAttribute('aShrub').count, shrubs.length);
+});
+
+test('the baked impostor atlases ship', () => {
+  for (const url of [HILL_SHRUBS.colourUrl, HILL_SHRUBS.normalUrl]) assert.ok(existsSync(`public/${url}`));
+});
