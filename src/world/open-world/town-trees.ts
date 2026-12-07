@@ -7,7 +7,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import type { TreeSpot } from '../trees.ts';
 
-const STREET_TREES = {
+export const STREET_TREES = {
   paths: ['models/malibu-small-tree.glb', 'models/malibu-island-tree.glb'],
   sizeToHeight: 8.6,
   crownSpread: [1.16, 1.38],
@@ -174,22 +174,22 @@ export function buildTownTrees(spots: readonly TreeSpot[], assets: TownTreeAsset
     });
     return { placements, meshes };
   });
-  let lastX = Infinity, lastZ = Infinity, lastLow = -1, lastHigh = -1;
+  let lastX = Infinity, lastZ = Infinity, lastLow = -1, lastHigh = -1, lastReach = -1;
   return {
     group, foliage,
-    update(x: number, z: number, detail: number, day: number): void {
+    update(x: number, z: number, detail: number, day: number, reach: number = STREET_TREES.maxDrawDistance): void {
       wrap.value = lerp(STREET_TREES.leafWrapNight, STREET_TREES.leafWrapDay, day);
       fade.follow(x, z);
       fade.setEnds(detail > 0 ? detail * STREET_TREES.detailShare : 0);
       const { low, high } = fade.extent;
-      if (lastLow === low.x && lastHigh === high.x && Math.hypot(x - lastX, z - lastZ) < STREET_TREES.refresh) return;
-      lastX = x; lastZ = z; lastLow = low.x; lastHigh = high.x;
+      if (lastLow === low.x && lastHigh === high.x && lastReach === reach && Math.hypot(x - lastX, z - lastZ) < STREET_TREES.refresh) return;
+      lastX = x; lastZ = z; lastLow = low.x; lastHigh = high.x; lastReach = reach;
       for (const { placements, meshes } of batches) {
         for (const { mesh, side } of meshes) {
           mesh.count = 0;
           for (const { spot, transform, colour } of placements) {
             const distance = Math.hypot(x - spot.x, z - spot.z);
-            if (distance > STREET_TREES.maxDrawDistance + STREET_TREES.refresh) continue;
+            if (reach <= 0 || distance > reach + STREET_TREES.refresh) continue;
             if (side) {
               const end = side === 'near' ? high.x : low.x;
               const range = { start: Math.max(0, end - STREET_TREES.fadeWidth - STREET_TREES.refresh), end: end + STREET_TREES.refresh };

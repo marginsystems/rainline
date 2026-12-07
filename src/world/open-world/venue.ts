@@ -31,7 +31,7 @@ import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
-import { buildTownTrees, type TownTreeAssets } from './town-trees.ts';
+import { buildTownTrees, STREET_TREES, type TownTreeAssets } from './town-trees.ts';
 import { buildTownPlanting, inPark } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { sceneryModels } from '../scenery-models.ts';
@@ -367,7 +367,34 @@ export function backdropHills(world: World): Backdrop[] {
   return hills;
 }
 
-function buildHills(world: World, townTrees: readonly TreeSpot[]): { group: THREE.Group; foliage: THREE.Object3D[]; update: Forest['update'] } {
+export const HILL_OAKS = {
+  seed: 457,
+  compactShare: 0.55,
+  canopyShare: 0.75,
+} as const;
+
+export function hillOakSpots(spots: readonly TreeSpot[], seed: number): TreeSpot[] {
+  const random = seededRandom(seed + HILL_OAKS.seed);
+  return spots.map((spot) => ({
+    ...spot,
+    kind: random() < HILL_OAKS.compactShare ? 'broadleaf-compact' : 'broadleaf',
+    canopyRadius: spot.size * STREET_TREES.sizeToHeight * HILL_OAKS.canopyShare,
+  }));
+}
+
+interface HillTrees {
+  readonly group: THREE.Group;
+  readonly foliage: THREE.Object3D[];
+  update(x: number, z: number, detail: number, day: number, reach: number): void;
+}
+
+function hillTrees(world: World, spots: readonly TreeSpot[], townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): HillTrees {
+  if (assets) return buildTownTrees(hillOakSpots(spots, world.map.seed), assets);
+  const forest = forestOf([...spots, ...townTrees], 61);
+  return { group: forest.group, foliage: forest.foliage, update: (x, z, detail) => forest.update(x, z, detail) };
+}
+
+function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): HillTrees {
   const look = OPEN_WORLD_LOOK;
   const random = seededRandom(world.map.seed + 3);
   const group = new THREE.Group();
@@ -407,7 +434,7 @@ function buildHills(world: World, townTrees: readonly TreeSpot[]): { group: THRE
   const hills = new THREE.Mesh(mergeGeometries(pieces), hillMaterial);
   hills.receiveShadow = true;
   hills.castShadow = true;
-  const forest = forestOf([...spots, ...townTrees], 61);
+  const forest = hillTrees(world, spots, townTrees, assets);
   group.add(hills, forest.group);
   if (sandDunes.length) {
     const sandRises = new THREE.Mesh(mergeGeometries(sandDunes), new THREE.MeshStandardMaterial({
@@ -599,7 +626,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const latigo = buildLatigoFrontage(world);
   const treeSpots = [...planting.trees, ...latigo.trees];
   const townTrees = townTreeAssets ? buildTownTrees(treeSpots, townTreeAssets) : null;
-  const hills = buildHills(world, townTrees ? [] : treeSpots);
+  const hills = buildHills(world, townTrees ? [] : treeSpots, townTreeAssets);
   const grass = buildLushGrass(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
@@ -632,7 +659,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     terrain: FLAT_TERRAIN,
     update(view) {
       wear.update(view.x, view.z);
-      hills.update(view.x, view.z, view.treeDetailMetres);
+      hills.update(view.x, view.z, view.treeDetailMetres, atmosphere.day, view.hillOakMetres);
       townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
       grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere, view.viewportHeight);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);

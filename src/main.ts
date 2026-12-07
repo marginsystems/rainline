@@ -686,7 +686,7 @@ async function boot(): Promise<void> {
     const drawn = stage.drawnSize();
     const shelter = active.venue.update({
       x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
-      treeDetailMetres: tierAt(governor.level).treeDetailMetres, townDetailMetres: tierAt(governor.level).townDetailMetres, grassDensity: tierAt(governor.level).grassDensity,
+      treeDetailMetres: tierAt(governor.level).treeDetailMetres, hillOakMetres: tierAt(governor.level).hillOakMetres, townDetailMetres: tierAt(governor.level).townDetailMetres, grassDensity: tierAt(governor.level).grassDensity,
     });
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);

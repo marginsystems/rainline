@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
-import { backdropHills, lampClearsCrossings, OPEN_WORLD_LOOK, railRuns, rampGuideStrips } from './venue.ts';
+import { backdropHills, HILL_OAKS, hillOakSpots, lampClearsCrossings, OPEN_WORLD_LOOK, railRuns, rampGuideStrips } from './venue.ts';
+import { STREET_TREES } from './town-trees.ts';
 
 const world = buildWorld(MALIBU);
 const { minX, maxX, minZ } = MALIBU.bounds;
@@ -48,4 +49,16 @@ test('street lamps stay clear of road crossings and gantry signs on open and clo
   assert.equal(lampClearsCrossings(400, false, 100, [130], OPEN_WORLD_LOOK.lampCrossingClearance), true);
   assert.equal(lampClearsCrossings(400, true, 392, [8], OPEN_WORLD_LOOK.lampCrossingClearance), false);
   assert.equal(lampClearsCrossings(400, false, 392, [8], OPEN_WORLD_LOOK.lampCrossingClearance), true);
+});
+
+test('hill trees become a stable mix of both scanned oaks with broad crowns', () => {
+  const spots = Array.from({ length: 60 }, (_, index) => ({ x: index * 10, y: 4, z: -300, size: 0.8 + (index % 5) * 0.15 }));
+  const oaks = hillOakSpots(spots, 17);
+  assert.deepEqual(oaks, hillOakSpots(spots, 17));
+  assert.ok(oaks.some((oak) => oak.kind === 'broadleaf-compact') && oaks.some((oak) => oak.kind === 'broadleaf'));
+  for (const [index, oak] of oaks.entries()) {
+    const spot = spots[index];
+    assert.ok(spot && oak.x === spot.x && oak.y === spot.y && oak.z === spot.z && oak.size === spot.size);
+    assert.ok(Math.abs((oak.canopyRadius ?? 0) - spot.size * STREET_TREES.sizeToHeight * HILL_OAKS.canopyShare) < 1e-9);
+  }
 });

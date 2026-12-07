@@ -35,6 +35,7 @@ export interface VenueView {
   readonly viewportWidth: number;
   readonly viewportHeight: number;
   readonly treeDetailMetres: number;
+  readonly hillOakMetres: number;
   readonly townDetailMetres?: number;
   readonly grassDensity?: number;
 }
