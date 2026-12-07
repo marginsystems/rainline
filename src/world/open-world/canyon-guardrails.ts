@@ -141,8 +141,11 @@ export interface GuardrailPost {
 export function guardrailPosts(runs: readonly GuardrailRun[]): GuardrailPost[] {
   const posts: GuardrailPost[] = [];
   for (const run of runs) {
-    const step = Math.max(1, Math.round(GUARDRAILS.postEveryMetres / run.road.spacing));
-    for (let i = run.from + step; i <= run.to - step; i += step) {
+    let bay = 0;
+    for (let i = run.from; i <= run.to; i++) {
+      const reached = Math.floor(((i - run.from) * run.road.spacing) / GUARDRAILS.postEveryMetres);
+      if (reached === bay) continue;
+      bay = reached;
       const sample = run.road.samples[i];
       const share = endShare(run, i);
       if (!sample || share < 0.5) continue;

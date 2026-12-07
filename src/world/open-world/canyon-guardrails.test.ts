@@ -56,7 +56,11 @@ test('posts stand behind the beam at the standard spacing', () => {
   assert.ok(posts.length > 100);
   for (const post of posts) {
     assert.ok(post.top > 0 && post.top <= GUARDRAILS.postTop);
-    const run = runs.find((candidate) => candidate.road.samples.some((sample) => Math.hypot(sample.x - post.x, sample.z - post.z) < candidate.road.halfWidth + 3));
-    assert.ok(run);
+    const placed = runs.some((run) => run.road.samples.slice(run.from, run.to + 1).some((sample) => {
+      const along = (post.x - sample.x) * sample.tx + (post.z - sample.z) * sample.tz;
+      const lateral = (post.x - sample.x) * sample.nx + (post.z - sample.z) * sample.nz;
+      return Math.abs(along) < 0.01 && Math.sign(lateral) === run.side && Math.abs(lateral) >= run.road.halfWidth + GUARDRAILS.offset + GUARDRAILS.blockSize[2];
+    }));
+    assert.ok(placed);
   }
 });
