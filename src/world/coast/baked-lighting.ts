@@ -4,6 +4,8 @@ import type { CoastLightingMode } from './lighting-mode.ts';
 
 const BAKE = {
   atlas: 'lighting/coast-portal.png',
+  lamps: 'lighting/coast-lamps.png',
+  lampRange: 4,
   sun: 'lighting/coast-sun.png',
   coordinates: 'lighting/coast-portal.bin',
   manifest: 'lighting/coast-portal.json',
@@ -53,7 +55,7 @@ function unpackChart(source: THREE.BufferGeometry, data: DataView, start: number
   return { rest, patch };
 }
 
-function receiverMaterial(base: THREE.MeshStandardMaterial, atlas: THREE.Texture, mask: THREE.Texture | null, sky: THREE.IUniform<number>): THREE.MeshStandardMaterial {
+function receiverMaterial(base: THREE.MeshStandardMaterial, atlas: THREE.Texture, lamps: THREE.Texture, mask: THREE.Texture | null, sky: THREE.IUniform<number>): THREE.MeshStandardMaterial {
   const material = base.clone();
   material.lightMap = atlas;
   material.lightMapIntensity = Math.PI;
@@ -62,6 +64,7 @@ function receiverMaterial(base: THREE.MeshStandardMaterial, atlas: THREE.Texture
   material.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
     shader.uniforms['coastSkyStrength'] = sky;
+    shader.uniforms['coastLampMap'] = { value: lamps };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vCoastX;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoastX = position.x;');
@@ -72,11 +75,12 @@ function receiverMaterial(base: THREE.MeshStandardMaterial, atlas: THREE.Texture
       begin = begin.replace(/directLight\.color \*= (.*getShadow\( directionalShadowMap.*);/, 'directLight.color *= min(bakedSun, $1);\n#else\n directLight.color *= bakedSun;');
     }
     const maps = THREE.ShaderChunk.lights_fragment_maps
-      .replace('irradiance += lightMapIrradiance;', 'irradiance += bakeWeight * coastSkyStrength * lightMapIrradiance;')
+      .replace('irradiance += lightMapIrradiance;', `vec3 lamp = texture2D(coastLampMap, vLightMapUv).rgb;
+        irradiance += bakeWeight * (coastSkyStrength * lightMapIrradiance + lightMapIntensity * ${BAKE.lampRange.toFixed(1)} * lamp * lamp);`)
       .replace('iblIrradiance += getIBLIrradiance', 'iblIrradiance += (1.0 - bakeWeight) * getIBLIrradiance');
     const variables = `float bakeWeight = smoothstep(0.0, ${BAKE.fadeMetres.toFixed(1)}, min(vCoastX - ${BAKE.startX.toFixed(1)}, ${BAKE.endX.toFixed(1)} - vCoastX));`;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCoastX;\nuniform float coastSkyStrength;\n' + (mask ? 'uniform sampler2D coastSunMask;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying float vCoastX;\nuniform float coastSkyStrength;\nuniform sampler2D coastLampMap;\n' + (mask ? 'uniform sampler2D coastSunMask;' : ''))
       .replace('#include <lights_fragment_begin>', variables + '\n' + (mask ? 'float bakedSun = mix(1.0, texture2D(coastSunMask, vLightMapUv).r, bakeWeight);\n' : '') + begin)
       .replace('#include <lights_fragment_maps>', maps);
   };
@@ -91,8 +95,8 @@ async function checked(url: string): Promise<Response> {
 
 export async function applyCoastBake(group: THREE.Group, mode: Exclude<CoastLightingMode, 'live'>, sky: THREE.IUniform<number>): Promise<void> {
   const loader = new THREE.TextureLoader();
-  const [atlas, mask, raw, manifest] = await Promise.all([
-    loader.loadAsync(BAKE.atlas), mode === 'fixed' ? loader.loadAsync(BAKE.sun) : null,
+  const [atlas, lamps, mask, raw, manifest] = await Promise.all([
+    loader.loadAsync(BAKE.atlas), loader.loadAsync(BAKE.lamps), mode === 'fixed' ? loader.loadAsync(BAKE.sun) : null,
     checked(BAKE.coordinates).then((r) => r.arrayBuffer()),
     checked(BAKE.manifest).then((r): Promise<Record<string, [number, number]>> => r.json()),
   ]);
@@ -105,7 +109,7 @@ export async function applyCoastBake(group: THREE.Group, mode: Exclude<CoastLigh
     const chart = unpackChart(mesh.geometry, data, offset, count);
     const baked = mesh.clone(false);
     baked.geometry = chart.patch;
-    baked.material = receiverMaterial(mesh.material, atlas, mask, sky);
+    baked.material = receiverMaterial(mesh.material, atlas, lamps, mask, sky);
     return { mesh, parent: mesh.parent, baked, rest: chart.rest };
   });
   for (const { mesh, parent, baked, rest } of prepared) {

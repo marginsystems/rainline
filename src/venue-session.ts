@@ -188,6 +188,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       venue.group.visible = true;
       rain.object.visible = true;
       sky.setActive(true);
+      stage.renderer.toneMapping = id === 'coast' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
       backdrop.vehicleProbe.invalidate();
 
       if (loadedCar && loadedCar !== carVisual) loadedCar.root.visible = false;

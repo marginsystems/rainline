@@ -212,6 +212,13 @@ export interface TreeSpot {
   readonly kind?: 'broadleaf' | 'broadleaf-compact';
 }
 
+export interface TreeReplacement {
+  readonly group: THREE.Group;
+  readonly foliage: THREE.Group;
+  readonly sites: ReadonlySet<TreeSpot>;
+  enabled(detailMetres: number): boolean;
+}
+
 interface TreePlacement {
   readonly spot: TreeSpot;
   readonly matrix: THREE.Matrix4;
@@ -219,6 +226,7 @@ interface TreePlacement {
 }
 
 interface TreeBatch {
+  readonly trunks: THREE.InstancedMesh;
   readonly placements: readonly TreePlacement[];
   readonly near: THREE.InstancedMesh;
   readonly far: THREE.InstancedMesh;
@@ -249,7 +257,7 @@ export function foliageSides(distance: number, low: number, high = low): { reado
   };
 }
 
-export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
+export function forestOf(spots: readonly TreeSpot[], seed: number, replacement?: TreeReplacement): Forest {
   const random = seededRandom(seed);
   const group = new THREE.Group();
   const foliage: THREE.Object3D[] = [];
@@ -321,8 +329,13 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
       group.add(mesh);
     }
     foliage.push(near, far);
-    return { placements, near, far };
+    return { placements, trunks, near, far };
   });
+  if (replacement) {
+    group.add(replacement.group);
+    foliage.push(replacement.foliage);
+  }
+  let replacementVisible = false;
   let previousX = Infinity, previousZ = Infinity, previousLow = -1, previousHigh = -1;
   const syncMesh = (mesh: THREE.InstancedMesh): void => {
     mesh.visible = mesh.count > 0;
@@ -335,7 +348,11 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
     fade.setEnds(foliageEnd(detailMetres));
     const moved = (x - previousX) ** 2 + (z - previousZ) ** 2;
     const { low, high } = fade.extent;
-    if (low.x === previousLow && high.x === previousHigh && moved < TREES.detailRefreshMetres ** 2) return;
+    const showReplacement = replacement?.enabled(detailMetres) ?? false;
+    const swap = showReplacement !== replacementVisible;
+    if (!swap && low.x === previousLow && high.x === previousHigh && moved < TREES.detailRefreshMetres ** 2) return;
+    replacementVisible = showReplacement;
+    if (replacement) replacement.group.visible = showReplacement;
     previousX = x;
     previousZ = z;
     previousLow = low.x;
@@ -345,14 +362,18 @@ export function forestOf(spots: readonly TreeSpot[], seed: number): Forest {
       mesh.setColorAt(mesh.count, tree.colour);
       mesh.count++;
     };
-    for (const { placements, near, far } of batches) {
+    for (const { placements, trunks, near, far } of batches) {
       near.count = 0;
       far.count = 0;
+      if (swap) trunks.count = 0;
       for (const tree of placements) {
+        if (showReplacement && replacement?.sites.has(tree.spot)) continue;
+        if (swap) trunks.setMatrixAt(trunks.count++, tree.matrix);
         const sides = foliageSides(Math.hypot(tree.spot.x - x, tree.spot.z - z), low.x, high.x);
         if (sides.near) place(near, tree);
         if (sides.far) place(far, tree);
       }
+      if (swap) syncMesh(trunks);
       syncMesh(near);
       syncMesh(far);
     }

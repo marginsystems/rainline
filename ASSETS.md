@@ -225,6 +225,7 @@ Every Splice sound of the hosted game has a CC0 stand-in here under the same nam
 | File | Source | Use | Licence |
 | --- | --- | --- | --- |
 | `public/lighting/coast-portal.png` | Rainline Coast Highway geometry in Blender Cycles, with the photographed surface sets listed above | Diffuse sky and bounce, linear RGB | MIT |
+| `public/lighting/coast-lamps.png` | Rainline Coast Highway fixtures in Blender Cycles | Direct and bounced fixture light at the east portal, with static occlusion | MIT |
 | `public/lighting/coast-sun.png` | Rainline Coast Highway in Cycles | Fixed sun visibility, linear grayscale | MIT |
 | `public/lighting/coast-portal.bin` | Rainline Coast Highway triangle indices and Cycles atlas UV coordinates | Static receiver mapping | MIT |
 | `public/lighting/coast-portal.json` | Rainline Coast Highway | Atlas mapping offsets by mesh | MIT |
@@ -235,5 +236,6 @@ Every Splice sound of the hosted game has a CC0 stand-in here under the same nam
 | `public/textures/cut-ledge_diff.jpg` | [Coastal Cliff 02](https://polyhaven.com/a/coastal_cliff_02) by Rob Tuytel | Scan color | CC0 1.0 |
 | `public/textures/cut-ledge_nor_gl.jpg` | [Coastal Cliff 02](https://polyhaven.com/a/coastal_cliff_02) by Rob Tuytel | Scan normal | CC0 1.0 |
 | `public/textures/cut-ledge_rough.jpg` | [Coastal Cliff 02](https://polyhaven.com/a/coastal_cliff_02) by Rob Tuytel | Packed map, roughness in green | CC0 1.0 |
+| `public/models/coast-fir.glb` | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rico Cilliers and Rob Tuytel | Simplified trunk and branches, with the source needle clusters projected onto textured branch cards | CC0 1.0 |
 | `public/textures/coast-fir-0.webp` | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rico Cilliers and Rob Tuytel | First Cycles view of the fir for the ridge | CC0 1.0 |
 | `public/textures/coast-fir-1.webp` | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rico Cilliers and Rob Tuytel | Second Cycles view of the fir for the ridge | CC0 1.0 |

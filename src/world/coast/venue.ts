@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildTrack, sampleAt } from '../../../sim/track.ts';
+import { buildTrack, locate } from '../../../sim/track.ts';
 import { createOvercastSky, OVERCAST } from '../../render/overcast-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
@@ -34,7 +34,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
   const sweep = mode === 'sky' && params.get('sun') === 'sweep';
   const sky = createOvercastSky(stage.scene, stage.renderer, initiallyActive, sweep);
   const highway = buildHighwayRoad(track, stage.reflection);
-  const land = buildCoastLand(track, coast);
+  const land = buildCoastLand(track, coast, mode !== null && params.get('trees') === 'fir');
   const rocks = buildCoastRocks(track, coast);
   const tunnels = buildTunnels(track, spans.filter((span) => span.section === 'tunnel'), mode !== null);
   const span = buildBridge(track, bridge);
@@ -80,11 +80,11 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
     rainDensity: 1,
     terrain: coastTerrain(track),
     update(view) {
-      const shelter = shelterAt(track, spans, view.trackIndex);
+      const { progress } = locate(track, view.x, view.z, view.trackIndex);
+      const shelter = shelterAt(track, spans, progress / track.spacing);
       sky.setShelter(shelter);
       bakeSky.value = 1 - (1 - OVERCAST.shelteredLight) * shelter;
-      const sample = sampleAt(track, view.trackIndex);
-      tunnels.follow(sample.x, sample.z, view.yaw, shelter);
+      tunnels.follow(view.x, view.z, view.yaw, shelter);
       land.forest.update(view.x, view.z, view.treeDetailMetres);
       rocks.update(view.x, view.z, view.treeDetailMetres);
       wires.setViewport(view.viewportWidth, view.viewportHeight);

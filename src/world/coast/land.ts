@@ -7,6 +7,7 @@ import { between, seededRandom } from '../random.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import { COAST, hillHeight, shoreHeight, stations, type Span } from './plan.ts';
+import { coastFirGrove } from './fir-grove.ts';
 import { beside, boxes, ribbon, type BoxPlacement, type Edge } from './ribbon.ts';
 import type { LineSegment } from './thin-line.ts';
 
@@ -107,7 +108,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + bands), texture2D(uCliffMap, cl
   return material;
 }
 
-export function buildCoastLand(track: Track, coast: Span): CoastLand {
+export function buildCoastLand(track: Track, coast: Span, trialFirs = false): CoastLand {
   const group = new THREE.Group();
   const wall = track.wallOffset;
   const random = seededRandom(53);
@@ -152,7 +153,7 @@ export function buildCoastLand(track: Track, coast: Span): CoastLand {
     const lateral = wall + outside;
     spots.push({ x: sample.x + sample.nx * lateral, y: hillHeight(outside) - LAND.treeSink, z: sample.z + sample.nz * lateral, size: between(random, LAND.treeSize[0], LAND.treeSize[1]) });
   }
-  const forest = forestOf(spots, 71);
+  const forest = forestOf(spots, 71, trialFirs ? coastFirGrove(spots) : undefined);
   group.add(forest.group);
 
   const wood = new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('bark', 'diff'), true, 1, 4), normalMap: tiledTexture(surfaceUrl('bark', 'nor_gl'), false, 1, 4), color: LAND.poleColour, roughness: 1 });

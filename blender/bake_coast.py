@@ -12,6 +12,8 @@ from numpy.typing import NDArray
 SIZE = 1024
 PADDING = 3
 SAMPLES = 32
+LAMP_SAMPLES = 256
+LAMP_RANGE = 4.0
 UV_SCALE = 65535
 
 
@@ -71,13 +73,21 @@ def bake(output: Path) -> None:
             node.image = atlas
             material.node_tree.nodes.active = node
     bpy.context.view_layer.objects.active = receivers[0]
+    output.mkdir(parents=True, exist_ok=True)
+    sun.hide_render = True
+    background = scene.world.node_tree.nodes["Background"].inputs["Strength"]
+    daylight = background.default_value
+    background.default_value = 0
+    scene.cycles.samples = LAMP_SAMPLES
+    lamps = diffuse_pass(atlas, {"DIRECT", "INDIRECT"})[:, :, :3]
+    save_texture(output / "coast-lamps.png", np.sqrt(np.maximum(lamps, 0) / LAMP_RANGE), 2)
+    scene.cycles.samples = SAMPLES
+    background.default_value = daylight
     for material in bpy.data.materials:
         if material.use_nodes:
             bsdf = material.node_tree.nodes.get("Principled BSDF")
             if bsdf:
                 bsdf.inputs["Emission Strength"].default_value = 0
-    output.mkdir(parents=True, exist_ok=True)
-    sun.hide_render = True
     sky = diffuse_pass(atlas, {"DIRECT", "INDIRECT"})
     save_texture(output / "coast-portal.png", sky[:, :, :3], 2)
     sun.hide_render = False

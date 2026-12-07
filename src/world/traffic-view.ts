@@ -9,6 +9,7 @@ import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-refl
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
 import { TRAFFIC_LAMPS, type TrafficLamps, type TrafficModelName } from './traffic-lamps.ts';
+import { trafficHeadlightMaterial } from './traffic-headlights.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from './traffic-materials.ts';
 
 export const TRAFFIC_LOOK = {
@@ -157,7 +158,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
   const lampGeometry = new THREE.PlaneGeometry(1, 1);
   const headLampMesh = new THREE.InstancedMesh(
     lampGeometry,
-    new THREE.MeshBasicMaterial({ map: glowMap, color: new THREE.Color().setRGB(...TRAFFIC_LOOK.headLampColour), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    trafficHeadlightMaterial(glowMap, new THREE.Color().setRGB(...TRAFFIC_LOOK.headLampColour)),
     maxLights,
   );
   const tailLampMesh = new THREE.InstancedMesh(

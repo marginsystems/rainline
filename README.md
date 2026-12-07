@@ -18,7 +18,11 @@ Pick the track in the lobby, or open `/?track=coast`, `/?track=city` or `/?track
 
 Open `/?track=coast&capture=cruise&at=2000&view=hood&bake=1` to drive toward the east tunnel. The trial covers roughly 300 metres. Set `bake=0` for the same arch, terrain and firs under the live lighting, or `bake=fixed` for baked sunlight visibility. Add `sun=sweep` to `bake=1` to rotate the directional light. Cars, traffic shadows, headlights and wet reflections remain live in all three modes.
 
-The companion Blender scene stores a second UV set and the original triangle indices for each receiver. To rebake after a lighting adjustment, run `blender -b "Coast tunnel lighting.blend" --python blender/bake_coast.py -- public/lighting` from the project root. Geometry topology and the exported triangle order must match the game meshes.
+Add `trees=fir` to the trial URL to see the Poly Haven firs on the roadside approach at High or Ultra quality.
+
+The east entrance has separate Cycles maps for skylight and fixed lamps. The lamp map includes the shadows and bounced light from the fixtures as the car enters the vault. The Coast Highway uses AgX tone mapping and a slate-blue shadow grade with warm accents for lamps and road markings.
+
+The companion Blender scene stores a second UV set and the original triangle indices for each receiver. To rebake after a lighting adjustment, run `blender -b blender/coast-tunnel-lighting.blend --python blender/bake_coast.py -- public/lighting` from the project root. Geometry topology and the exported triangle order must match the game meshes.
 
 ![Beaver Run](docs/beaver.png)
 
