@@ -113,7 +113,7 @@ interface BuildingDetail {
 type Pieces = Record<MaterialKey, Piece[]>;
 const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], sign: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
 
-const palette = (kind: BlockKind, tone: number): number => {
+const palette = (kind: Exclude<BlockKind, 'roadside'>, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
   return colours[Math.min(colours.length - 1, Math.floor(tone * colours.length))] ?? colours[0];
 };
@@ -370,8 +370,8 @@ export function buildTownBuildings(world: World) {
   const plan: SkylinePlan = { boxes: [], streetBlocks: [], spires: [], billboards: [] };
   const random = seededRandom(world.map.seed + 7);
   for (const block of world.blocks) {
-    if (block.kind === 'garage' || block.streetBuilding) continue;
     const { kind, tone, minX, maxX, minZ, maxZ } = block;
+    if (kind === 'garage' || kind === 'roadside' || block.streetBuilding) continue;
     const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2, w = maxX - minX, d = maxZ - minZ;
     const high = kind === 'tower' || kind === 'office';
     const height = high ? Math.min(BUILDINGS.podium, block.height) : block.height;

@@ -24,6 +24,7 @@ import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
+import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildLushGrass, MEADOW_GROUND, moundSurfaceHeight, type GrassCover } from './lush-grass.ts';
@@ -649,8 +650,10 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const roads = buildRoads(world, stage, crossings);
   const wear = buildPavementWear(world.pavement, roads.road.wetness);
   const planting = buildTownPlanting(world, crossings);
-  const townTrees = townTreeAssets ? buildTownTrees(planting.trees, townTreeAssets) : null;
-  const hills = buildHills(world, townTrees ? [] : planting.trees);
+  const latigo = buildLatigoFrontage(world);
+  const treeSpots = [...planting.trees, ...latigo.trees];
+  const townTrees = townTreeAssets ? buildTownTrees(treeSpots, townTreeAssets) : null;
+  const hills = buildHills(world, townTrees ? [] : treeSpots);
   const grass = buildLushGrass(world);
   const ramps = buildRamps(world);
   const garages = buildGarages(world);
@@ -662,10 +665,10 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const lamps = buildLamps(world);
   const coastPeople = buildCoastalPeople(world, [...buildings.balconies, ...storefronts.balconies]);
   const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels);
-  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors);
+  const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors + latigo.maxVisitors);
   const group = new THREE.Group();
   const ground = buildGround(world, grass.cover);
-  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group);
+  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
@@ -676,7 +679,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -692,6 +695,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       planting.update(view.x, view.z, detailReach);
       streets.detail(view.x, view.z, detailReach);
       storefronts.update(view.x, view.z, detailReach, elapsed);
+      latigo.update(view.x, view.z, detailReach);
       coastLife.update(view.x, view.z, elapsed, view.treeDetailMetres, atmosphere.day, atmosphere.rain, view.viewportWidth, view.viewportHeight);
       return streets.shelter(view.x, view.z);
     },
@@ -704,6 +708,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     venue, world, activity,
     visitors(x, z, seconds, detail, offer) {
       coastPeople.visit(x, z, seconds, detail, atmosphere.day, atmosphere.rain, offer);
+      latigo.visit(x, z, seconds, detail, offer, coastPeople.maxVisitors);
     },
     gullCall(seconds, x, z, rightX, rightZ) {
       return coastLife.gullCall(seconds, x, z, rightX, rightZ, atmosphere.rain);

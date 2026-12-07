@@ -47,7 +47,7 @@ interface Walker {
   readonly x: number; readonly z: number; readonly span: number; readonly speed: number; readonly seed: number; readonly phase: number;
 }
 
-export type CoastalVisitor = (pose: CoastalPose, seed: number, style: 'beach' | 'seated' | 'balcony', key: number) => void;
+export type CoastalVisitor = (pose: CoastalPose, seed: number, style: 'street' | 'beach' | 'seated' | 'balcony', key: number) => void;
 
 export function balconyPose(door: BalconyDoor, seconds: number, out: CoastalPose): boolean {
   const random = seededRandom(door.seed);

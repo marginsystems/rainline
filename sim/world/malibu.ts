@@ -1,3 +1,4 @@
+import { LATIGO_LOTS, type OpeningLot } from './latigo-opening.ts';
 import type { Point, RoadLayout } from './roads.ts';
 
 export interface GarageSpec {
@@ -64,6 +65,7 @@ export interface WorldMap {
   readonly streets: readonly number[];
   readonly parks: readonly Point[];
   readonly streetBuildings?: readonly StreetBuilding[];
+  readonly openingLots?: readonly OpeningLot[];
   readonly shoreCafes?: ReadonlyArray<{
     readonly x: number; readonly z: number; readonly width: number; readonly depth: number; readonly height: number; readonly tone: number;
   }>;
@@ -209,6 +211,7 @@ export const MALIBU: WorldMap = {
   avenues: AVENUES,
   streets: STREETS,
   parks: [[100, 20], [-300, 220]],
+  openingLots: LATIGO_LOTS,
   streetBuildings: [
     { model: 'abandoned-building', x: 616, z: 151, width: 15, depth: 14.98, height: 9.77, yaw: Math.PI },
     { model: 'brick-shop', x: 463, z: 101, width: 10.4, depth: 8.77, height: 8.64, yaw: 0 },
