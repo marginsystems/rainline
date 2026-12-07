@@ -57,3 +57,13 @@ test('crown detail fades before it drops below a pixel', () => {
   assert.ok(sharp < soft && soft < 1);
   assert.ok(HILL_TERRAIN.chaparral.clumpMetres * soft < HILL_TERRAIN.chaparral.patchMetres);
 });
+
+test('flat ground hands off to the grass canopy colour where the blades thin out', () => {
+  const fragment = patched().fragmentShader;
+  const canopy = HILL_TERRAIN.canopy;
+  assert.ok(fragment.includes(`hillNoise(vHillWorld.xz * ${canopy.fieldScale} + ${canopy.fieldOffset.toFixed(1)})`));
+  assert.ok(fragment.includes('distance(cameraPosition.xz, vHillWorld.xz)'));
+  assert.ok(fragment.includes('hillGround = mix(hillGround, canopyColour, canopyShare);'));
+  assert.ok(canopy.reach[0] > 0 && canopy.reach[1] > canopy.reach[0] && canopy.share <= 1);
+  assert.ok(canopy.flat[1] < HILL_TERRAIN.chaparral.rise[1]);
+});

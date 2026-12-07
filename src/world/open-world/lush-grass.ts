@@ -362,7 +362,7 @@ const GRASS_VERT = `
     float fade = 1.0 - smoothstep(uTile * 0.24, uTile * 0.49, dist);
     if (uInner > 0.0) fade *= smoothstep(uInner * 0.45, uInner, dist);
     float clump = gNoise(world * 0.32) * 0.66 + gNoise(world * 1.55) * 0.34;
-    float field = gNoise(world * 0.032 + 3.0);
+    float field = gNoise(world * ${HILL_TERRAIN.canopy.fieldScale} + ${HILL_TERRAIN.canopy.fieldOffset.toFixed(1)});
     float tuft = smoothstep(0.18, 0.78, clump);
     float coverage = hd.g * mix(0.42, 1.0, tuft);
     float keep = inBounds * step(0.08 + fract(rnd.w * 7.31) * 0.87, coverage);
@@ -438,10 +438,10 @@ const GRASS_FRAG = `
     float h = clamp(vParams.x, 0.0, 1.0);
     float field = vParams.z;
     vec3 meadow = textureLod(uMeadowColour, vRootAt / uMeadowTile, 3.0).rgb * uMeadowTint;
-    vec3 soilTint = mix(vec3(0.76, 0.92, 0.74), vec3(1.12, 1.02, 0.75), field);
+    vec3 soilTint = mix(vec3(${HILL_TERRAIN.canopy.lushSoil.join(', ')}), vec3(${HILL_TERRAIN.canopy.drySoil.join(', ')}), field);
     vec3 root = meadow * soilTint;
-    vec3 tip = mix(uStemGreen, uStemDry, smoothstep(0.5, 0.87, field));
-    tip = mix(root * 1.28, tip, 0.55);
+    vec3 tip = mix(uStemGreen, uStemDry, smoothstep(${HILL_TERRAIN.canopy.dryField.join(', ')}, field));
+    tip = mix(root * ${HILL_TERRAIN.canopy.tipLift}, tip, ${HILL_TERRAIN.canopy.tipShare});
     vec3 albedo = mix(root, tip, smoothstep(0.12, 1.0, h));
     albedo *= mix(1.0, 0.91, smoothstep(0.0, 0.45, abs(vParams.y - 0.5)));
     albedo *= vParams.w * mix(0.68, 1.03, smoothstep(0.0, 0.66, h));
@@ -493,8 +493,8 @@ function bladeGeometry(segments: number): THREE.BufferGeometry {
 const srgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 const GRASS_PALETTE = {
-  stemGreen: srgb(0.4, 0.42, 0.24),
-  stemDry: srgb(0.66, 0.58, 0.38),
+  stemGreen: srgb(...HILL_TERRAIN.canopy.stemGreen),
+  stemDry: srgb(...HILL_TERRAIN.canopy.stemDry),
   meadow: new THREE.Color(MEADOW_GROUND.tint),
   daySun: srgb(1.0, 0.95, 0.86),
   duskSun: srgb(1.0, 0.68, 0.38),

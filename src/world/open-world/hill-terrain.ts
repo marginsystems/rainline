@@ -18,6 +18,23 @@ export const HILL_TERRAIN = {
   shadeMetres: 23,
   normalScale: 1.35,
   roughness: 1,
+  canopy: {
+    fieldScale: 0.032,
+    fieldOffset: 3,
+    lushSoil: [0.76, 0.92, 0.74],
+    drySoil: [1.12, 1.02, 0.75],
+    stemGreen: [0.4, 0.42, 0.24],
+    stemDry: [0.66, 0.58, 0.38],
+    dryField: [0.5, 0.87],
+    tipLift: 1.28,
+    tipShare: 0.55,
+    viewTipShare: 0.8,
+    bladeShare: 0.85,
+    shade: 1,
+    reach: [10, 28],
+    flat: [0.6, 3],
+    share: 0.95,
+  },
   chaparral: {
     patchMetres: 64,
     detailMetres: 17,
@@ -43,6 +60,11 @@ export const HILL_TERRAIN_KEY = 'malibu-scanned-hillside';
 
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const glslList = (values: readonly number[]): string => values.map(glslFloat).join(', ');
+const linearList = (values: readonly [number, number, number]): string => {
+  const colour = new THREE.Color().setRGB(values[0], values[1], values[2], THREE.SRGBColorSpace);
+  return [colour.r, colour.g, colour.b].map((value) => value.toFixed(5)).join(', ');
+};
+const CANOPY = HILL_TERRAIN.canopy;
 
 export function planarHillUvs(geometry: THREE.BufferGeometry, metres: number = HILL_TERRAIN.groundMetres): void {
   const position = geometry.getAttribute('position');
@@ -95,6 +117,13 @@ float hillSpeckle = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.speckleMe
 vec3 hillGround = mix(hillNear, hillBroad, mix(${glslList(HILL_TERRAIN.broadShare)}, hillPatch));
 hillGround *= mix(vec3(${glslList(HILL_TERRAIN.dryTint)}), vec3(${glslList(HILL_TERRAIN.lushTint)}), smoothstep(${glslList(HILL_TERRAIN.lushCover)}, hillPatch * 0.6 + hillSpeckle * 0.4));
 hillGround *= mix(${glslList(HILL_TERRAIN.shade)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.shadeMetres)} + 19.0));
+float canopyField = hillNoise(vHillWorld.xz * ${glslFloat(CANOPY.fieldScale)} + ${glslFloat(CANOPY.fieldOffset)});
+vec3 canopySoil = hillGround * mix(vec3(${glslList(CANOPY.lushSoil)}), vec3(${glslList(CANOPY.drySoil)}), canopyField);
+vec3 canopyTip = mix(vec3(${linearList(CANOPY.stemGreen)}), vec3(${linearList(CANOPY.stemDry)}), smoothstep(${glslList(CANOPY.dryField)}, canopyField));
+canopyTip = mix(canopySoil * ${glslFloat(CANOPY.tipLift)}, canopyTip, ${glslFloat(CANOPY.viewTipShare)});
+vec3 canopyColour = mix(canopySoil, canopyTip, ${glslFloat(CANOPY.bladeShare)}) * ${glslFloat(CANOPY.shade)};
+float canopyShare = ${glslFloat(CANOPY.share)} * smoothstep(${glslList(CANOPY.reach)}, distance(cameraPosition.xz, vHillWorld.xz)) * (1.0 - smoothstep(${glslList(CANOPY.flat)}, vHillWorld.y));
+hillGround = mix(hillGround, canopyColour, canopyShare);
 vec3 hillUp = normalize(vHillNormal);
 float hillSlope = 1.0 - clamp(hillUp.y, 0.0, 1.0);
 float hillScrubField = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.patchMetres)} + 31.0) * 0.7 + hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.detailMetres)} + 53.0) * 0.3;
