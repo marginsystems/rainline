@@ -20,6 +20,10 @@ def cut_out(obj: bpy.types.Object, alpha_path: Path) -> None:
     for slot in obj.material_slots:
         tree = slot.material.node_tree
         principled = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
+        if not principled.inputs['Alpha'].links:
+            colour = next(link.from_node for link in principled.inputs['Base Color'].links if link.from_node.type == 'TEX_IMAGE')
+            tree.links.new(colour.outputs['Color'], principled.inputs['Alpha'])
+            slot.material.surface_render_method = 'BLENDED'
         for link in principled.inputs['Alpha'].links:
             node = link.from_node
             if node.type != 'TEX_IMAGE' or node.image is None:
@@ -29,7 +33,9 @@ def cut_out(obj: bpy.types.Object, alpha_path: Path) -> None:
                 width, height = source.size
                 image = bpy.data.images.new(f'{source.name}_cutout', width, height, alpha=True)
                 rgba = pixels(source).copy()
-                rgba[:, :, 3] = mask if mask.shape == rgba.shape[:2] else np.resize(mask, rgba.shape[:2])
+                rows = np.arange(height) * mask.shape[0] // height
+                cols = np.arange(width) * mask.shape[1] // width
+                rgba[:, :, 3] = mask[np.ix_(rows, cols)]
                 image.pixels.foreach_set(rgba.ravel())
                 image.alpha_mode = 'STRAIGHT'
                 image.update()

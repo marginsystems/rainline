@@ -27,7 +27,6 @@ const CUTOUT_ALPHA_TEST = 0.12;
 
 function cutOut(material: THREE.Material | THREE.Material[]): void {
   for (const finish of Array.isArray(material) ? material : [material]) {
-    if (!finish.transparent) continue;
     finish.transparent = false;
     finish.alphaTest = CUTOUT_ALPHA_TEST;
     finish.alphaToCoverage = true;
