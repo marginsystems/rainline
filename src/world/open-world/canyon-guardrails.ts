@@ -143,7 +143,7 @@ export function guardrailPosts(runs: readonly GuardrailRun[]): GuardrailPost[] {
   for (const run of runs) {
     let bay = 0;
     for (let i = run.from; i <= run.to; i++) {
-      const reached = Math.floor(((i - run.from) * run.road.spacing) / GUARDRAILS.postEveryMetres);
+      const reached = Math.floor(((i - run.from) * run.road.spacing + run.road.spacing / 2) / GUARDRAILS.postEveryMetres);
       if (reached === bay) continue;
       bay = reached;
       const sample = run.road.samples[i];
