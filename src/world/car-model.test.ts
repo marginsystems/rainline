@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DoubleSide, Mesh, Raycaster, Texture, Vector3 } from 'three';
+import { DoubleSide, Mesh, Raycaster, Texture, Vector3, type Intersection } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CAR_LOOK, shouldTriggerBackfire } from './car-model.ts';
 import { HATCH_MOTION } from './car-hatch.ts';
@@ -52,6 +52,31 @@ test('the open hatch exposes the recessed carpeted cargo floor', async () => {
     assert.ok(first?.object instanceof Mesh && !Array.isArray(first.object.material));
     assert.equal(first.object.material.name, 'CargoCarpet');
     assert.ok(Math.abs(first.point.y - 0.535) < 0.01);
+  }
+});
+
+test('both hood strips behind the pop-up lamps expose smooth paint above the wheel arches', async () => {
+  const loader = new GLTFLoader().register(() => ({ name: 'GeometryTest', loadTexture: async () => new Texture() }));
+  const { scene } = await loader.parseAsync(Uint8Array.from(glb).buffer, '');
+  const body = scene.getObjectByName('Body');
+  assert.ok(body);
+  body.traverse((part) => {
+    if (part instanceof Mesh && !Array.isArray(part.material)) part.material.side = DoubleSide;
+  });
+  scene.updateMatrixWorld(true);
+  const hoodPatch = { lateral: [0.45, 0.53, 0.57, 0.69], forward: [1.25, 1.27, 1.3, 1.46, 1.49], minimumUp: 0.95 };
+  const down = new Vector3(0, -1, 0);
+  for (const side of [-1, 1]) {
+    for (const x of hoodPatch.lateral) {
+      for (const z of hoodPatch.forward) {
+        const location = `hood at ${side * x}, ${z}`;
+        const ray = new Raycaster(new Vector3(side * x, 1.5, z), down);
+        const first: Intersection | undefined = ray.intersectObject(body)[0];
+        assert.ok(first?.object instanceof Mesh && !Array.isArray(first.object.material), location);
+        assert.equal(first.object.material.name, 'Paint', location);
+        assert.ok(first.face && first.face.normal.y >= hoodPatch.minimumUp, location);
+      }
+    }
   }
 });
 

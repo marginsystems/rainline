@@ -15,7 +15,12 @@ FLARE_START = math.radians(-14.0)
 FLARE_END = math.radians(194.0)
 FLARE_STEPS = 40
 FLARE_PRIDE = 0.039
-FLARE_FALLBACK = 0.35
+FLARE_RAY_OUTSET = 0.35
+FLARE_MAX_FENDER_INSET = 0.125
+FLARE_MIN_FACING = 0.55
+FLARE_MIN_REACH = 0.048
+FLARE_MOUNT_CLEARANCE = 0.013
+FLARE_FIT_STEPS = 7
 FLARE_PROFILE = ((0.0, -0.02), (0.0, 0.76), (0.012, 1.0), (0.026, 0.78), (0.046, 0.43), (0.073, 0.13), (0.105, -0.006))
 CUT_SUBDIVISIONS = 3
 FLARE_LIP = 0.004
@@ -138,6 +143,8 @@ def arch_flare(surface: Surface, axle: float, side: float, paint: bpy.types.Mate
     lip = WHEEL_RADIUS + ARCH_CLEARANCE - FLARE_LIP
     nominal = lin(WIDTH, axle)
     direction = (-side, 0.0, 0.0)
+    min_mount = ARCH_RADIUS + FLARE_MOUNT_CLEARANCE
+    full_reach = FLARE_PROFILE[-1][0]
     bm = bmesh.new()
     rings: list[list[bmesh.types.BMVert]] = []
     for k in range(FLARE_STEPS + 1):
@@ -145,13 +152,30 @@ def arch_flare(surface: Surface, axle: float, side: float, paint: bpy.types.Mate
         a = FLARE_START + (FLARE_END - FLARE_START) * fraction
         c, s = math.cos(a), math.sin(a)
         taper = min(1.0, math.sin(math.pi * fraction) * 5.5) * 0.84 + 0.16
+
+        def mount(radius: float) -> float | None:
+            origin = at(side * (nominal + FLARE_RAY_OUTSET), axle + radius * c, WHEEL_RADIUS + radius * s)
+            hit = surface.cast(origin, direction)
+            if hit is None or hit[0].x * side < nominal - FLARE_MAX_FENDER_INSET or hit[1].x * side < FLARE_MIN_FACING:
+                return None
+            return hit[0].x * side
+
+        reach_limit = full_reach
+        if mount(lip + full_reach) is None:
+            reach_limit, ceiling = FLARE_MIN_REACH, full_reach
+            for _ in range(FLARE_FIT_STEPS):
+                mid = (reach_limit + ceiling) / 2.0
+                if mount(lip + mid) is None:
+                    ceiling = mid
+                else:
+                    reach_limit = mid
         ring: list[bmesh.types.BMVert] = []
         for reach, rise in FLARE_PROFILE:
-            r = lip + reach
-            sample = max(r, ARCH_RADIUS + 0.013)
-            height = WHEEL_RADIUS + sample * s
-            hit = surface.cast(at(side * (nominal + FLARE_FALLBACK), axle + sample * c, height), direction)
-            body_x = abs(hit[0].x) if hit is not None else nominal - 0.035
+            r = lip + reach * reach_limit / full_reach
+            body_x = mount(max(r, min_mount))
+            if body_x is None:
+                bm.free()
+                raise RuntimeError(f"Wheel-arch trim has no outboard fender at axle {axle}, side {side}, station {k}")
             x = body_x + (FLARE_PRIDE * rise * taper if rise > 0.0 else rise)
             ring.append(bm.verts.new(at(side * x, axle + r * c, WHEEL_RADIUS + r * s)))
         rings.append(ring)
