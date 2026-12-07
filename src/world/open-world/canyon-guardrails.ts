@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { indexRoads, onAnyRoad, type Road, type RoadIndex } from '../../../sim/world/roads.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { HIGHWAY, RAIL_PROFILE } from '../coast/road.ts';
-import { surfaceMaps } from '../surfaces.ts';
+import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 
 export const GUARDRAILS = {
   minCurvature: 1 / 70,
@@ -81,7 +81,7 @@ export function planGuardrails(world: World): GuardrailRun[] {
         const keep = wanted[i] === true && point !== null && clear(world, others, point.x, point.z);
         if (keep && start < 0) start = i;
         if (!keep && start >= 0) {
-          if (i - 1 - start >= minRun) runs.push({ road, side, from: start, to: i - 1 });
+          if (i - start >= minRun) runs.push({ road, side, from: start, to: i - 1 });
           start = -1;
         }
       }
@@ -202,7 +202,8 @@ function timber(posts: readonly GuardrailPost[], material: THREE.Material, kind:
 
 export function buildCanyonGuardrails(world: World): THREE.Group {
   const runs = planGuardrails(world);
-  const { normalMap, roughnessMap } = surfaceMaps('guardrail');
+  const normalMap = tiledTexture(surfaceUrl('guardrail', 'nor_gl'), false, 1, 1);
+  const roughnessMap = tiledTexture(surfaceUrl('guardrail', 'rough'), false, 1, 1);
   const metal = new THREE.MeshStandardMaterial({
     normalMap, roughnessMap, color: GUARDRAILS.beamColour, metalness: GUARDRAILS.beamMetalness, roughness: GUARDRAILS.beamRoughness,
     normalScale: new THREE.Vector2(HIGHWAY.railNormalScale, HIGHWAY.railNormalScale), side: THREE.DoubleSide,
