@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
 import { blocksNear, buildWorld } from '../../../sim/world/world.ts';
-import { FIELD_SCRUB, fieldScrubDensity, HILL_SHRUBS, planFieldScrub, planHillShrubs, shrubBatch, thicketDensity, valueNoise } from './hill-shrubs.ts';
+import { contactDecals, FIELD_SCRUB, fieldScrubDensity, groundNormal, HILL_SHRUBS, planFieldScrub, planHillShrubs, shrubBatch, thicketDensity, valueNoise } from './hill-shrubs.ts';
 import { grassMaskAt, hillsHeightAt } from './lush-grass.ts';
 
 const world = buildWorld(MALIBU);
@@ -48,7 +48,7 @@ test('the plan repeats exactly and builds one instanced impostor batch that cast
 });
 
 test('the baked impostor atlases ship', () => {
-  for (const url of [HILL_SHRUBS.colourUrl, HILL_SHRUBS.normalUrl]) assert.ok(existsSync(`public/${url}`));
+  for (const url of [HILL_SHRUBS.colourUrl, HILL_SHRUBS.normalUrl, HILL_SHRUBS.contactUrl]) assert.ok(existsSync(`public/${url}`));
 });
 
 test('the flats carry sparse clumps of smaller, drier scrub clear of roads, town and the hill thickets', () => {
@@ -66,4 +66,22 @@ test('the flats carry sparse clumps of smaller, drier scrub clear of roads, town
   assert.ok(dry > field.length * 0.4 && dry < field.length * 0.6);
   const open = Array.from({ length: 400 }, (_, i) => fieldScrubDensity(-900 + (i % 20) * 23, -300 + Math.floor(i / 20) * 23)).filter((value) => value === 0).length;
   assert.ok(open > 200);
+});
+
+test('each shrub sits in a baked contact shadow laid on the slope beneath it', () => {
+  const sample = shrubs.slice(0, 400);
+  const decals = contactDecals(world, sample, new THREE.MeshBasicMaterial());
+  assert.equal(decals.count, sample.length);
+  const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3();
+  sample.forEach((shrub, index) => {
+    decals.getMatrixAt(index, matrix);
+    matrix.decompose(position, rotation, scale);
+    assert.ok(Math.hypot(position.x - shrub.x, position.z - shrub.z) < 1e-3);
+    assert.ok(Math.abs(position.y - hillsHeightAt(world.mounds, shrub.x, shrub.z) - HILL_SHRUBS.contactLift) < 1e-3);
+    const reach = (HILL_SHRUBS.frames[shrub.variant] ?? 0) * shrub.scale * HILL_SHRUBS.contactReach;
+    assert.ok(Math.abs(scale.x - reach) < 1e-4 && Math.abs(scale.z - reach) < 1e-4);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(rotation);
+    assert.ok(up.dot(groundNormal(world, shrub.x, shrub.z)) > 0.999);
+  });
+  assert.ok(sample.some((shrub) => groundNormal(world, shrub.x, shrub.z).y < 0.9));
 });
