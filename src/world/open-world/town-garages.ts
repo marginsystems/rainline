@@ -3,7 +3,7 @@ import { lerp } from '../../../sim/math.ts';
 import type { Garage, World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
-import { townMasonry } from './town-masonry.ts';
+import { MASONRY_TILE, townMasonry } from './town-masonry.ts';
 import { bannerTexture, radialGlowTexture } from '../textures.ts';
 import { garageWall, STREET_EDGE } from './town-curbs.ts';
 
@@ -64,7 +64,7 @@ const GARAGE = {
   },
 } as const;
 
-type Batch = 'masonry' | 'steel' | 'rubber';
+type Batch = 'masonry' | 'concrete' | 'steel' | 'rubber';
 type Part = BoxPlacement & { readonly tint: number };
 type Parts = Record<Batch, Part[]>;
 type GarageWall = ReturnType<typeof garageWall>;
@@ -86,14 +86,14 @@ function garageParts(garage: Garage, wall: GarageWall, index: number, parts: Par
   const shutterZ = -reveal + GARAGE.slatDepth / 2;
   add('masonry', 0, shellHeight / 2, -(depth + reveal) / 2, [span, shellHeight, depth - reveal], masonry);
   add('masonry', 0, (shellHeight + head) / 2, -reveal / 2, [span, shellHeight - head, reveal], masonry);
-  add('masonry', 0, sillY - GARAGE.sillThickness / 2, -reveal * 0.7, [width, GARAGE.sillThickness, GARAGE.sillDepth], f.concrete);
+  add('concrete', 0, sillY - GARAGE.sillThickness / 2, -reveal * 0.7, [width, GARAGE.sillThickness, GARAGE.sillDepth], f.concrete);
   add('steel', 0, shellHeight + GARAGE.roofCap[0] / 2, -depth / 2, [span + GARAGE.roofCap[1], GARAGE.roofCap[0], depth + GARAGE.roofCap[1]], f.canopy);
   add('steel', 0, head + GARAGE.canopy[0] / 2, GARAGE.canopy[1] / 2 - reveal, [width + GARAGE.canopy[1], ...GARAGE.canopy], f.canopy);
   add('steel', 0, shellHeight - GARAGE.signTopGap, GARAGE.signBackingDepth / 2, [GARAGE.signSize[0] + 0.26, GARAGE.signSize[1] + 0.23, GARAGE.signBackingDepth], f.metal);
   for (const side of [-1, 1]) {
     const u = side * (width + pier) / 2;
     add('masonry', u, head / 2, -reveal / 2, [pier, head, reveal], masonry);
-    add('masonry', u, GARAGE.plinth / 2, 0, [pier, GARAGE.plinth, GARAGE.jambWidth], f.concrete);
+    add('concrete', u, GARAGE.plinth / 2, 0, [pier, GARAGE.plinth, GARAGE.jambWidth], f.concrete);
     add('steel', side * (width - GARAGE.jambWidth) / 2, sillY + height / 2, -reveal + GARAGE.jambDepth / 2, [GARAGE.jambWidth, height, GARAGE.jambDepth], f.metal);
   }
   const bottom = sillY + GARAGE.sealHeight;
@@ -119,7 +119,7 @@ function garageParts(garage: Garage, wall: GarageWall, index: number, parts: Par
 export function buildGarages(world: World) {
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
-  const parts: Parts = { masonry: [], steel: [], rubber: [] };
+  const parts: Parts = { masonry: [], concrete: [], steel: [], rubber: [] };
   const padGeometry = new THREE.PlaneGeometry(GARAGE.padMetres, GARAGE.padMetres).rotateX(-Math.PI / 2);
   const padMaterial = new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: new THREE.Color().setRGB(...GARAGE.padColour), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const signGeometry = new THREE.PlaneGeometry(...GARAGE.signSize);
@@ -138,6 +138,7 @@ export function buildGarages(world: World) {
   }
   const materials: Record<Batch, THREE.Material> = {
     masonry: townMasonry(GARAGE.claddingMetres),
+    concrete: townMasonry(MASONRY_TILE.stucco, 'stucco'),
     steel: new THREE.MeshStandardMaterial({ metalness: 0.36, roughness: 0.65 }),
     rubber: new THREE.MeshStandardMaterial({ roughness: 0.92 }),
   };
