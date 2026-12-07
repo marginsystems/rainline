@@ -121,10 +121,11 @@ export function beachPropShadows(world: World, props: readonly BeachProp[], seaL
   return spots;
 }
 
-export function buildBeachDressing(world: World, keepOut: BeachKeepOut, seaLevel: number): THREE.Group {
+export function buildBeachDressing(world: World, keepOut: BeachKeepOut, seaLevel: number): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const props = planBeachProps(world, keepOut);
   const group = new THREE.Group();
   group.name = 'Malibu beach driftwood and rocks';
-  group.add(sceneryModels(beachPropPlacements(world, props, seaLevel)), shadowDecals(beachPropShadows(world, props, seaLevel), BEACH_DRESSING.shadowOpacity));
-  return group;
+  const shadows = shadowDecals(beachPropShadows(world, props, seaLevel), BEACH_DRESSING.shadowOpacity);
+  group.add(sceneryModels(beachPropPlacements(world, props, seaLevel)), shadows);
+  return { group, overlays: [...shadows.children] };
 }
