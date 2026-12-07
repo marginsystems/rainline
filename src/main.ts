@@ -699,6 +699,7 @@ async function boot(): Promise<void> {
     active.carVisual.setDaylight?.(daylight);
     active.trafficView?.setDaylight?.(daylight);
     stage.setCoastalSun(active.sky.coastalSun);
+    stage.setDaylight(active.sky.daylight ?? 0);
     stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter), active.sky.bloomFollowsExposure ?? false);
     stage.setLensDrops(exposedRain);
     const looking = controls.look();

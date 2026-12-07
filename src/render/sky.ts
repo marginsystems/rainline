@@ -7,6 +7,7 @@ export interface Sky {
   readonly dome: THREE.Mesh;
   readonly exposure: number;
   readonly bloomFollowsExposure?: boolean;
+  readonly daylight?: number;
   follow(x: number, z: number): void;
   update(camera: THREE.Camera, seconds: number): void;
   setShadowMapSize(size: number): void;
