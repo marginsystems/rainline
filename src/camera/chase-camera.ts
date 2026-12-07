@@ -4,10 +4,10 @@ import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../../sim/m
 import { createFreeLook, freeLookYaw, resetFreeLook, stepFreeLook, turnFreeLook } from './free-look.ts';
 
 export const CHASE = {
-  distance: 5.75,
-  distancePerSpeed: 0.022,
-  farExtraDistance: 1.55,
-  farExtraHeight: 0.48,
+  distance: 4.55,
+  distancePerSpeed: 0.012,
+  farExtraDistance: 1.05,
+  farExtraHeight: 0.38,
   height: 1.72,
   heightPerSpeed: 0.005,
   lookAhead: 3.4,
@@ -45,8 +45,8 @@ export const CHASE = {
   driftLookMinSpeed: 10,
   driftLookRate: 5.5,
   freeLookNeutralYaw: 0.05,
-  fov: 60,
-  fovAtSpeed: 17,
+  fov: 56,
+  fovAtSpeed: 13,
   fovMinSpeed: 14,
   fovMaxSpeed: 78,
   fovDampRate: 4.5,

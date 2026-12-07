@@ -9,6 +9,8 @@ import type { TreeSpot } from '../trees.ts';
 const STREET_TREES = {
   paths: ['models/malibu-small-tree.glb', 'models/malibu-island-tree.glb'],
   sizeToHeight: 8.6,
+  crownSpread: [1.16, 1.38],
+  underleafShade: 0.72,
   maxCanopyRadius: 1.84,
   maxDrawDistance: 215,
   detailShare: 0.56,
@@ -113,11 +115,17 @@ function leafMaterial(source: THREE.MeshStandardMaterial, wrap: THREE.IUniform<n
   material.customProgramCacheKey = () => 'town-canopy';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCanopyWrap = wrap;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vCrownLight;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vCrownLight = smoothstep(0.38, 0.97, position.y + 0.14 * normal.y);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uCanopyWrap;');
+      .replace('#include <common>', '#include <common>\nuniform float uCanopyWrap;\nvarying float vCrownLight;');
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      'outgoingLight += diffuseColor.rgb * uCanopyWrap;\n#include <opaque_fragment>',
+      `outgoingLight *= mix(${STREET_TREES.underleafShade}, 1.0, vCrownLight);
+outgoingLight += diffuseColor.rgb * uCanopyWrap * mix(0.42, 1.15, vCrownLight);
+#include <opaque_fragment>`,
     );
   };
   return material;
@@ -133,7 +141,8 @@ export function buildTownTrees(spots: readonly TreeSpot[], assets: TownTreeAsset
     const placements = spots.flatMap((spot): Placement[] => {
       if (Number(spot.kind === 'broadleaf-compact') !== index) return [];
       const tall = spot.size * STREET_TREES.sizeToHeight;
-      const across = Math.min(tall, (spot.canopyRadius ?? STREET_TREES.maxCanopyRadius) / asset.radius);
+      const spread = STREET_TREES.crownSpread[index] ?? 1;
+      const across = Math.min(tall * spread, (spot.canopyRadius ?? STREET_TREES.maxCanopyRadius) / asset.radius);
       const rotation = new THREE.Quaternion().setFromAxisAngle(axis, random() * Math.PI * 2);
       const position = new THREE.Vector3(spot.x, spot.y, spot.z);
       const transform = new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(across, tall, across));

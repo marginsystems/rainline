@@ -17,7 +17,9 @@ TOWN_TREE = {
     'branch_islands': 32,
     'texture_size': 512,
     'near_coverage': 1.32,
-    'far_coverage': 1.07,
+    'far_coverage': 1.42,
+    'cluster_cell': 0.135,
+    'far_card_size': [0.23, 0.38],
     'alpha_cutoff': 0.48,
     'min_area': 0.00000001,
     'seed': 451,
@@ -265,7 +267,7 @@ def leaf_components(source: bpy.types.Mesh, leaf_slot: int,
 
 
 def cards(groups: list, name: str, limit: int, spread: float,
-          mat: bpy.types.Material) -> bpy.types.Object:
+          mat: bpy.types.Material, size_range: list[float]) -> bpy.types.Object:
     vertices: list = []
     faces: list = []
     face_uv: list = []
@@ -289,7 +291,7 @@ def cards(groups: list, name: str, limit: int, spread: float,
         width, height = np.linalg.norm(u_axis), np.linalg.norm(v_axis)
         if min(width, height) ** 2 <= TOWN_TREE['min_area']:
             continue
-        side = float(np.clip(np.hypot(width, height) * spread, *TOWN_TREE['card_size']))
+        side = float(np.clip(np.hypot(width, height) * spread, *size_range))
         u_axis *= side / (2 * width)
         v_axis *= side / (2 * height)
         first = len(vertices)
@@ -331,10 +333,16 @@ def main() -> None:
     ]
     groups = leaf_components(src, leaf_slot, (xyz - anchor) / height)
     Random(TOWN_TREE['seed']).shuffle(groups)
-    print('LEAF_COMPONENTS', len(groups))
+    clusters: defaultdict[tuple[int, ...], list] = defaultdict(list)
+    for group in groups:
+        centre = np.mean([point for point, _ in group], axis=0)
+        cell = tuple(int(axis) for axis in np.floor(centre / TOWN_TREE['cluster_cell']))
+        clusters[cell].append(group)
+    groups = [group for layer in range(max(map(len, clusters.values())))
+              for bucket in clusters.values() for group in bucket[layer:layer + 1]]
     parts.extend([
-        cards(groups, 'CrownNear', TOWN_TREE['near_cards'], (len(groups) / TOWN_TREE['near_cards']) ** 0.5 * TOWN_TREE['near_coverage'], crown_mat),
-        cards(groups, 'CrownFar', TOWN_TREE['far_cards'], (len(groups) / TOWN_TREE['far_cards']) ** 0.5 * TOWN_TREE['far_coverage'], crown_mat),
+        cards(groups, 'CrownNear', TOWN_TREE['near_cards'], (len(groups) / TOWN_TREE['near_cards']) ** 0.5 * TOWN_TREE['near_coverage'], crown_mat, TOWN_TREE['card_size']),
+        cards(groups, 'CrownFar', TOWN_TREE['far_cards'], (len(groups) / TOWN_TREE['far_cards']) ** 0.5 * TOWN_TREE['far_coverage'], crown_mat, TOWN_TREE['far_card_size']),
     ])
     bpy.ops.object.select_all(action='DESELECT')
     for part in parts:

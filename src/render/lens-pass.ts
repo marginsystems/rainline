@@ -27,6 +27,12 @@ export function speedLineStrength(forwardSpeed: number, tierScale: number): numb
 }
 
 export const LENS_SPEED_LINES = 'uSpeedLines';
+const STREET_LENS = { narrowFov: 40, wideFov: 78, mildBarrel: 0.018, wideBarrel: 0.046 } as const;
+
+export function barrelStrength(verticalFov: number): number {
+  return STREET_LENS.mildBarrel + (STREET_LENS.wideBarrel - STREET_LENS.mildBarrel) * smoothstep(STREET_LENS.narrowFov, STREET_LENS.wideFov, verticalFov);
+}
+
 export const LENS_BLUR = 'uBlur';
 export const LENS_ABERRATION = 'uAberration';
 export const LENS_VIGNETTE = 'uVignette';
@@ -68,7 +74,7 @@ export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTex
   return {
     uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
-      uShutter: { value: 0 }, uPreviousClip: { value: shutter.previousClipFromClip },
+      uBarrel: { value: 0 }, uShutter: { value: 0 }, uPreviousClip: { value: shutter.previousClipFromClip },
       uVehicleFromClip: { value: shutter.vehicleFromClip }, uScreenSize: { value: shutter.screenSize },
       ...air.uniforms,
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
@@ -79,7 +85,7 @@ export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTex
 uniform sampler2D tDiffuse; uniform float uSpeedLines; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
 uniform sampler2D uHeatDepth; uniform vec2 uHeatClip; uniform int uHeatCount; uniform float uHeatStrength;
 uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.plumes}], uHeatShapes[${EXHAUST_HEAT.plumes}];
-uniform float uShutter;
+uniform float uBarrel, uShutter;
 uniform mat4 uPreviousClip, uVehicleFromClip;
 uniform vec2 uScreenSize;
 vec2 shutterTrail(vec2 uv){
@@ -160,8 +166,12 @@ void main(){
     drop = largeDrop.z > smallDrop.z ? largeDrop : smallDrop;
   }
   float wet = drop.z * uDrops * mix(${LENS_DROPLETS.centreShare.toFixed(2)}, 1.0, smoothstep(0.12, 0.6, reach));
-  vec2 fromCentre = vUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
-  if(uHeatCount > 0) fromCentre += heatDisplacement(vUv);
+  vec2 centre = vUv - 0.5;
+  vec2 sensor = 2.0 * centre * vec2(uAspect, 1.0);
+  float radius2 = dot(sensor, sensor) / (uAspect * uAspect + 1.0);
+  vec2 sceneUv = 0.5 + centre * ((1.0 + uBarrel * radius2) / (1.0 + uBarrel));
+  vec2 fromCentre = sceneUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
+  if(uHeatCount > 0) fromCentre += heatDisplacement(sceneUv);
   vec3 colour;
   if(uShutter > 0.0){
     vec2 source = 0.5 + fromCentre;
