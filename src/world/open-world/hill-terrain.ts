@@ -48,6 +48,7 @@ export const HILL_TERRAIN = {
     rust: [0.074, 0.058, 0.03],
     rustShare: 0.12,
     twigMetres: 0.16,
+    twigFade: [0.25, 0.7],
     gapMetres: 5.5,
     gapFloor: [0.1, 0.92],
   },
@@ -190,6 +191,7 @@ float hillNorth = -hillUp.z / max(length(hillUp.xz), 0.0001) * smoothstep(0.02, 
 hillScrubField += hillNorth * ${glslFloat(HILL_TERRAIN.chaparral.northBias)} + hillSlope * ${glslFloat(HILL_TERRAIN.chaparral.slopeBias)};
 float hillScrub = smoothstep(${glslList(HILL_TERRAIN.chaparral.edge)}, hillScrubField) * smoothstep(${glslList(HILL_TERRAIN.chaparral.rise)}, vHillWorld.y);
 float hillCrownSharp = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.chaparral.crownFade[0] * HILL_TERRAIN.chaparral.clumpMetres)}, ${glslFloat(HILL_TERRAIN.chaparral.crownFade[1] * HILL_TERRAIN.chaparral.clumpMetres)}, length(fwidth(vHillWorld.xz)));
+float hillTwigSharp = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.chaparral.twigFade[0] * HILL_TERRAIN.chaparral.twigMetres)}, ${glslFloat(HILL_TERRAIN.chaparral.twigFade[1] * HILL_TERRAIN.chaparral.twigMetres)}, length(fwidth(vHillWorld.xz)));
 vec4 hillCrown = vec4(1.0, 0.5, 0.0, 0.0);
 vec3 hillChaparral = vec3(0.0);
 if (hillScrub > 0.0) {
@@ -200,7 +202,7 @@ if (hillScrub > 0.0) {
   hillCrown = hillCrowns(hillCrownAt, hillThicket);
   float hillInside = 1.0 - smoothstep(${glslList(HILL_TERRAIN.chaparral.crown)}, hillCrown.x);
   float hillSide = dot(-hillCrown.zw / max(length(hillCrown.zw), 0.0001), vec2(${glslList(HILL_TERRAIN.chaparral.sun)})) * smoothstep(0.0, ${glslFloat(HILL_TERRAIN.chaparral.sideReach)}, hillCrown.x);
-  float hillLeaf = mix(${glslList(HILL_TERRAIN.chaparral.leafShade)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.leafMetres)} + 97.0) * 0.6 + hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.twigMetres)} + 131.0) * 0.4);
+  float hillLeaf = mix(${glslList(HILL_TERRAIN.chaparral.leafShade)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.leafMetres)} + 97.0) * 0.6 + mix(0.5, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.twigMetres)} + 131.0), hillTwigSharp) * 0.4);
   float hillGapFloor = mix(${glslList(HILL_TERRAIN.chaparral.gapFloor)}, smoothstep(0.25, 0.75, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.gapMetres)} + 113.0)));
   float hillClump = mix(hillGapFloor, 1.0, hillInside) * mix(${glslList(HILL_TERRAIN.chaparral.crownLight)}, hillCrown.y) * mix(${glslList(HILL_TERRAIN.chaparral.sideShade)}, hillSide * 0.5 + 0.5) * hillLeaf;
   float hillNearLight = clamp(dot(hillNear, vec3(1.0)) * 1.4, 0.0, 1.0);
