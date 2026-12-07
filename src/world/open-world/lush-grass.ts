@@ -78,6 +78,68 @@ export interface LushGrass {
   dispose(): void;
 }
 
+export const HILL_EROSION = {
+  minHeight: 4,
+  gullySpacing: 40,
+  minGullies: 5,
+  depth: 0.085,
+  spurLift: 0.3,
+  width: 0.38,
+  spur: [0.62, 1],
+  warp: 0.95,
+  depthSpread: [0.25, 1.35],
+  bend: 1.4,
+  crest: [0.08, 0.3],
+  profilePower: 1.5,
+  fine: 0.022,
+  fineMetres: [13, 9.5],
+  fineSeed: 0.7,
+  seedX: 0.013,
+  seedZ: 0.029,
+  warpHarmonics: [
+    { order: 2, gain: 1, seed: 1, radial: 0 },
+    { order: 3, gain: 0.6, seed: -1.7, radial: 4 },
+    { order: 5, gain: 0.35, seed: 2.3, radial: -3 },
+  ],
+  hashFrequency: 12.9898,
+  hashSeedFrequency: 78.233,
+  hashScale: 43758.5453,
+} as const;
+
+export function gullyCount(mound: MoundSpec): number {
+  const radius = (mound.rx + mound.rz) / 2;
+  return Math.max(HILL_EROSION.minGullies, Math.round((2 * Math.PI * radius) / HILL_EROSION.gullySpacing));
+}
+
+export function moundErosion(mound: MoundSpec, x: number, z: number): number {
+  if (mound.height < HILL_EROSION.minHeight) return 0;
+  const u = (x - mound.x) / mound.rx;
+  const v = (z - mound.z) / mound.rz;
+  const r = Math.sqrt(u * u + v * v);
+  if (r >= 1) return 0;
+  const theta = Math.atan2(v, u);
+  const seed = mound.x * HILL_EROSION.seedX + mound.z * HILL_EROSION.seedZ;
+  const [lead, second, third] = HILL_EROSION.warpHarmonics;
+  const warp = HILL_EROSION.warp * (
+    lead.gain * Math.sin(lead.order * theta + seed * lead.seed + r * lead.radial)
+    + second.gain * Math.sin(second.order * theta + seed * second.seed + r * second.radial)
+    + third.gain * Math.sin(third.order * theta + seed * third.seed + r * third.radial)
+  ) + r * HILL_EROSION.bend * Math.sin(seed);
+  const count = gullyCount(mound);
+  const phase = (count * theta) / 2 + warp;
+  const channel = Math.abs(Math.sin(phase));
+  const index = Math.floor(phase / Math.PI + 0.5);
+  const which = ((index % count) + count) % count;
+  const pick = Math.abs(Math.sin(which * HILL_EROSION.hashFrequency + seed * HILL_EROSION.hashSeedFrequency)) * HILL_EROSION.hashScale % 1;
+  const [shallow, deep] = HILL_EROSION.depthSpread;
+  const gully = (1 - smoothstep(0, HILL_EROSION.width, channel)) * (shallow + (deep - shallow) * pick);
+  const spur = smoothstep(HILL_EROSION.spur[0], HILL_EROSION.spur[1], channel);
+  const along = Math.sin(Math.PI * r) ** HILL_EROSION.profilePower * smoothstep(HILL_EROSION.crest[0], HILL_EROSION.crest[1], r);
+  const [fineX, fineZ] = HILL_EROSION.fineMetres;
+  const fine = Math.sin((2 * Math.PI * x) / fineX + seed) * Math.sin((2 * Math.PI * z) / fineZ - seed * HILL_EROSION.fineSeed) * HILL_EROSION.fine;
+  return mound.height * along * (HILL_EROSION.depth * (gully - HILL_EROSION.spurLift * spur) + fine);
+}
+
 export function moundSurfaceHeight(mound: MoundSpec, x: number, z: number): number {
   const u = (x - mound.x) / mound.rx;
   const v = (z - mound.z) / mound.rz;
@@ -88,7 +150,45 @@ export function moundSurfaceHeight(mound: MoundSpec, x: number, z: number): numb
   const ridge = Math.sin(x * 0.015 + z * 0.011) * Math.cos(z * 0.019 - x * 0.008)
     + 0.45 * Math.sin(x * 0.034 - z * 0.027);
   const contour = 1 + LUSH_GRASS.ridgeAmplitude * ridge * r * (1 - r) * 4;
-  return Math.max(0, mound.height * bell * contour - LUSH_GRASS.moundSink * r);
+  return Math.max(0, mound.height * bell * contour - LUSH_GRASS.moundSink * r - moundErosion(mound, x, z));
+}
+
+export const MOUND_MESH = {
+  edgeMetres: 4.5,
+  segments: [24, 128],
+  rings: [6, 64],
+  baseDrop: -0.5,
+} as const;
+
+export function moundGeometry(mound: MoundSpec, detail: number = 1): THREE.BufferGeometry {
+  const radius = (mound.rx + mound.rz) / 2;
+  const edge = MOUND_MESH.edgeMetres / detail;
+  const segments = Math.round(clamp((2 * Math.PI * radius) / edge, ...MOUND_MESH.segments));
+  const rings = Math.round(clamp(radius / edge, ...MOUND_MESH.rings));
+  const positions: number[] = [mound.x, moundSurfaceHeight(mound, mound.x, mound.z), mound.z];
+  const indices: number[] = [];
+  for (let ring = 1; ring <= rings; ring++) {
+    const r = ring / rings;
+    for (let segment = 0; segment < segments; segment++) {
+      const angle = (segment / segments) * Math.PI * 2;
+      const x = mound.x + Math.cos(angle) * r * mound.rx;
+      const z = mound.z + Math.sin(angle) * r * mound.rz;
+      positions.push(x, ring === rings ? MOUND_MESH.baseDrop : moundSurfaceHeight(mound, x, z), z);
+    }
+  }
+  const at = (ring: number, segment: number): number => (ring === 0 ? 0 : 1 + (ring - 1) * segments + (segment % segments));
+  for (let segment = 0; segment < segments; segment++) indices.push(0, at(1, segment + 1), at(1, segment));
+  for (let ring = 1; ring < rings; ring++) {
+    for (let segment = 0; segment < segments; segment++) {
+      const a = at(ring, segment), b = at(ring, segment + 1), c = at(ring + 1, segment), d = at(ring + 1, segment + 1);
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 export function hillsHeightAt(mounds: readonly MoundSpec[], x: number, z: number): number {

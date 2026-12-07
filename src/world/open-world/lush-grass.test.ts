@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { roadSample } from '../../../sim/world/roads.ts';
 import { buildWorld, shoreAt } from '../../../sim/world/world.ts';
-import { bakeGrassField, grassMaskAt, hillsHeightAt, LUSH_GRASS, moundSurfaceHeight } from './lush-grass.ts';
+import { bakeGrassField, grassMaskAt, gullyCount, HILL_EROSION, hillsHeightAt, LUSH_GRASS, MOUND_MESH, moundErosion, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 
 const world = buildWorld(MALIBU);
 
@@ -54,4 +54,46 @@ test('bakeGrassField packs half-float dimensions cleanly across Malibu bounds', 
   assert.equal(field.halfData.length, LUSH_GRASS.fieldWidth * LUSH_GRASS.fieldHeight * 4);
   assert.equal(field.minX, MALIBU.bounds.minX);
   assert.equal(field.spanX, MALIBU.bounds.maxX - MALIBU.bounds.minX);
+});
+
+const bigHill = { x: -820, z: -380, rx: 160, rz: 150, height: 70 };
+
+test('hills are carved into gullies and spurs down their flanks', () => {
+  const ring = 0.55;
+  const depths: number[] = [];
+  for (let i = 0; i < 720; i++) {
+    const angle = (i / 720) * Math.PI * 2;
+    depths.push(moundErosion(bigHill, bigHill.x + Math.cos(angle) * ring * bigHill.rx, bigHill.z + Math.sin(angle) * ring * bigHill.rz));
+  }
+  const deepest = Math.max(...depths), highest = Math.min(...depths);
+  assert.ok(deepest > bigHill.height * HILL_EROSION.depth * 0.5);
+  assert.ok(highest < 0);
+  let crossings = 0;
+  const middle = (deepest + highest) / 2;
+  for (let i = 0; i < depths.length; i++) if (((depths[i] ?? 0) > middle) !== ((depths[(i + 1) % depths.length] ?? 0) > middle)) crossings++;
+  assert.ok(crossings / 2 >= gullyCount(bigHill) * 0.6);
+});
+
+test('erosion spares the crest, the toe and small garden mounds', () => {
+  assert.ok(Math.abs(moundErosion(bigHill, bigHill.x, bigHill.z)) < 1e-9);
+  assert.ok(Math.abs(moundErosion(bigHill, bigHill.x + bigHill.rx, bigHill.z)) < 1e-9);
+  assert.ok(Math.abs(moundErosion({ x: 62, z: 7, rx: 16, rz: 9, height: 1.42 }, 64, 8)) < 1e-9);
+  for (let i = 0; i < 64; i++) {
+    const angle = (i / 64) * Math.PI * 2;
+    assert.ok(moundSurfaceHeight(bigHill, bigHill.x + Math.cos(angle) * 30, bigHill.z + Math.sin(angle) * 30) > 0);
+  }
+});
+
+test('hill meshes sit on the carved surface and tuck their rim under the field', () => {
+  const geometry = moundGeometry(bigHill);
+  const position = geometry.getAttribute('position');
+  let rim = 0;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    if (y === MOUND_MESH.baseDrop) rim++;
+    else assert.ok(Math.abs(y - moundSurfaceHeight(bigHill, x, z)) < 0.01);
+  }
+  assert.ok(rim >= MOUND_MESH.segments[0]);
+  assert.ok((geometry.getIndex()?.count ?? 0) / 3 < 40000);
+  assert.ok((moundGeometry(bigHill, 0.35).getIndex()?.count ?? 0) < (geometry.getIndex()?.count ?? 0));
 });

@@ -28,7 +28,7 @@ import { buildStorefronts } from './storefronts.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
-import { buildLushGrass, moundSurfaceHeight } from './lush-grass.ts';
+import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
 import { buildTownTrees, STREET_TREES, type TownTreeAssets } from './town-trees.ts';
@@ -67,7 +67,7 @@ export const OPEN_WORLD_LOOK = {
   pilingEveryMetres: 12,
   pilingDepth: 6,
   pilingMetres: 0.5,
-  moundSegments: 36,
+  backdropDetail: 0.35,
   backdropStep: 230,
   backdropGap: 60,
   backdropRadius: [170, 260],
@@ -405,15 +405,8 @@ function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTr
     return { ...mound, trees: mound.height <= look.gardenMoundMaxHeight ? planted : look.treesPerMound };
   });
   const mounds = [...foreground, ...backdropHills(world)];
-  for (const mound of mounds) {
-    const dome = new THREE.SphereGeometry(1, look.moundSegments, look.moundSegments / 2, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.scale(mound.rx, mound.height, mound.rz).translate(mound.x, -0.5, mound.z);
-    const pos = dome.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-      if (vy > -0.45) pos.setY(i, moundSurfaceHeight(mound, vx, vz));
-    }
-    dome.computeVertexNormals();
+  for (const [index, mound] of mounds.entries()) {
+    const dome = moundGeometry(mound, index < foreground.length ? 1 : look.backdropDetail);
     const onSand = mound.height <= look.gardenMoundMaxHeight && mound.z >= sandStartAt(world, mound.x);
     if (onSand) {
       sandDunes.push(dome);
