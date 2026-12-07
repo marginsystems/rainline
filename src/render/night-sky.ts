@@ -4,7 +4,7 @@ import { lerp, smoothstep } from '../../sim/math.ts';
 import type { TownWeather } from '../../sim/world/town-weather.ts';
 import { coastalSunStrength } from './coastal-air.ts';
 import { createShadowLight, type Sky } from './sky.ts';
-import { photoEnvironment, skyEnvironment } from './sky-environment.ts';
+import { photoBlendEnvironment, photoEnvironment, skyEnvironment, type PhotoBlendEnvironment } from './sky-environment.ts';
 
 export const NIGHT = {
   moonDirection: [0.35, 0.5, -0.8],
@@ -55,6 +55,11 @@ const DAY = {
 
 export const PHOTO_DAY = {
   url: 'hdr/kloofendal_overcast_puresky_2k.hdr',
+  clearUrl: 'hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr',
+  clearSunAzimuth: 0.5967,
+  clearClouds: [0.22, 0.55],
+  environmentStep: 0.1,
+  clearSunShare: 1,
   skyScale: 0.55,
   environmentIntensity: 1.6,
   stormLight: 0.55,
@@ -78,7 +83,7 @@ void main(){
 
 const SKY_FRAGMENT = `uniform vec3 uMoon; uniform float uTime; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uDisc; uniform float uHalo;
 uniform vec3 uSun; uniform float uDay; uniform float uClouds; uniform float uTwilight; uniform float uTown;
-uniform sampler2D uPhoto; uniform float uPhotoMix; uniform float uPhotoScale;
+uniform sampler2D uPhoto; uniform sampler2D uPhotoClear; uniform float uPhotoClearShare; uniform mat3 uPhotoTurn; uniform float uPhotoMix; uniform float uPhotoScale;
 varying vec3 vDirection;
 float skyHash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skyHash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -125,29 +130,49 @@ void main(){
   float craters = 0.8 + 0.2 * skyNoise(dir.xy * 70.0 + dir.z * 31.0);
   colour += uDisc * disc * craters * moonVisible * (1.0 - cloud * 0.7);
   if(uTown > 0.5 && uPhotoMix > 0.0) {
-    vec2 photoUv = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-    vec3 photo = texture2D(uPhoto, photoUv).rgb * uPhotoScale * mix(1.0, ${glslNumber(PHOTO_DAY.stormLight)}, smoothstep(0.6, 1.0, uClouds));
+    vec3 photoDir = uPhotoTurn * dir;
+    vec2 photoUv = vec2(atan(photoDir.z, photoDir.x) * 0.15915494 + 0.5, asin(clamp(photoDir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+    vec3 photo = mix(texture2D(uPhoto, photoUv).rgb, texture2D(uPhotoClear, photoUv).rgb, uPhotoClearShare) * uPhotoScale * mix(1.0, ${glslNumber(PHOTO_DAY.stormLight)}, smoothstep(0.6, 1.0, uClouds));
     colour = mix(colour, photo, uDay * uPhotoMix);
   }
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
 let nightPhoto: Promise<THREE.DataTexture | null> | undefined;
-let dayPhoto: Promise<THREE.DataTexture | null> | undefined;
+const skyPhotos = new Map<string, Promise<THREE.DataTexture | null>>();
 
-export function loadDayPhoto(): Promise<THREE.DataTexture | null> {
-  dayPhoto ??= new HDRLoader().loadAsync(PHOTO_DAY.url).then((photo) => {
+function loadSkyPhoto(url: string): Promise<THREE.DataTexture | null> {
+  const cached = skyPhotos.get(url);
+  if (cached) return cached;
+  const loading = new HDRLoader().loadAsync(url).then((photo) => {
     photo.mapping = THREE.EquirectangularReflectionMapping;
     photo.generateMipmaps = false;
     photo.minFilter = THREE.LinearFilter;
     photo.magFilter = THREE.LinearFilter;
     return photo;
   }).catch((error: unknown) => {
-    console.warn('Could not load the day sky photo.', error);
-    dayPhoto = undefined;
+    console.warn(`Could not load the sky photo ${url}.`, error);
+    skyPhotos.delete(url);
     return null;
   });
-  return dayPhoto;
+  skyPhotos.set(url, loading);
+  return loading;
+}
+
+export function loadDayPhoto(): Promise<THREE.DataTexture | null> {
+  return loadSkyPhoto(PHOTO_DAY.url);
+}
+
+export function loadClearPhoto(): Promise<THREE.DataTexture | null> {
+  return loadSkyPhoto(PHOTO_DAY.clearUrl);
+}
+
+export function clearSkyShare(clouds: number): number {
+  return 1 - smoothstep(...PHOTO_DAY.clearClouds, clouds);
+}
+
+export function photoTurn(sun: THREE.Vector3): number {
+  return PHOTO_DAY.clearSunAzimuth - Math.atan2(sun.z, sun.x);
 }
 
 export function loadNightPhoto(): Promise<THREE.DataTexture | null> {
@@ -178,6 +203,9 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     uTwilight: { value: 0 },
     uTown: { value: 0 },
     uPhoto: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) as THREE.Texture },
+    uPhotoClear: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) as THREE.Texture },
+    uPhotoClearShare: { value: 0 },
+    uPhotoTurn: { value: new THREE.Matrix3() },
     uPhotoMix: { value: 0 },
     uPhotoScale: { value: PHOTO_DAY.skyScale as number },
   };
@@ -211,6 +239,11 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   let probeDay = 0;
   let photoDay = false;
   let dayPhotoTexture: THREE.Texture | null = null;
+  let clearPhotoTexture: THREE.Texture | null = null;
+  let photoBlend: PhotoBlendEnvironment | null = null;
+  let clearShare = 0;
+  let turn = 0;
+  const turnMatrix = new THREE.Matrix4();
   let probeClouds = 0;
   let active = initiallyActive;
   let disposed = false;
@@ -227,10 +260,12 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     const dayMix = dayEnv ? smoothstep(...DAY.probeBlend, probeDay) : 0;
     if (dayMix > 0 && dayEnv) {
       scene.environment = dayEnv;
+      scene.environmentRotation.set(0, photoDay ? turn : 0, 0);
       const daylight = photoDay ? PHOTO_DAY.environmentIntensity * lerp(1, PHOTO_DAY.stormLight, probeClouds * probeClouds) : lerp(...DAY.probeIntensity, probeClouds);
       scene.environmentIntensity = daylight * dayMix;
     } else {
       scene.environment = nightEnv;
+      scene.environmentRotation.set(0, 0, 0);
       scene.environmentIntensity = nightIntensity * (dayEnv ? 1 - smoothstep(0, DAY.probeBlend[0], probeDay) : 1);
     }
   };
@@ -268,13 +303,21 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     }
   });
   if (lighting === 'town') {
-    void loadDayPhoto().then((photo) => {
+    void Promise.all([loadDayPhoto(), loadClearPhoto()]).then(([photo, clear]) => {
       if (!photo || disposed) return;
       dayPhotoTexture = photo;
       uniforms.uPhoto.value = photo;
       uniforms.uPhotoMix.value = 1;
       const previous = dayEnv;
-      dayEnv = photoEnvironment(renderer, photo);
+      if (clear) {
+        clearPhotoTexture = clear;
+        uniforms.uPhotoClear.value = clear;
+        photoBlend = photoBlendEnvironment(renderer, photo, clear, PHOTO_DAY.environmentStep);
+        photoBlend.setShare(clearShare);
+        dayEnv = photoBlend.texture;
+      } else {
+        dayEnv = photoEnvironment(renderer, photo);
+      }
       photoDay = true;
       applyEnvironment();
       previous?.dispose();
@@ -302,6 +345,11 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       uniforms.uTwilight.value = state.dusk;
       probeDay = state.day;
       probeClouds = state.clouds;
+      clearShare = photoBlend ? clearSkyShare(state.clouds) : 0;
+      uniforms.uPhotoClearShare.value = clearShare;
+      photoBlend?.setShare(clearShare);
+      turn = photoTurn(uniforms.uSun.value);
+      uniforms.uPhotoTurn.value.setFromMatrix4(turnMatrix.makeRotationY(-turn));
       applyEnvironment();
       const sun = uniforms.uSun.value, blend = state.day * 2 - 1;
       moon.direction.set(sun.x * blend, Math.max(Math.abs(sun.y), 0.2), sun.z * blend - (1 - Math.abs(blend)) * 0.5).normalize();
@@ -313,7 +361,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       fill.groundColor.copy(nightBounce).lerp(daylightBounce, state.day);
       if (photoDay) {
         fill.intensity *= lerp(1, PHOTO_DAY.fillShare, state.day);
-        moon.light.intensity *= lerp(1, PHOTO_DAY.sunShare, state.day);
+        moon.light.intensity *= lerp(1, lerp(PHOTO_DAY.sunShare, PHOTO_DAY.clearSunShare, clearShare), state.day);
       }
       fog.color.copy(nightFog).lerp(dayFog, state.day).lerp(stormFog, state.rain * state.day);
       fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * (DAY.stormDensity - DAY.clearDensity);
@@ -340,8 +388,12 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       scene.remove(dome, moon.light, moon.light.target, fill);
       if (scene.environment === nightEnv || scene.environment === dayEnv) scene.environment = null;
       nightEnv?.dispose();
-      dayEnv?.dispose();
+      if (photoBlend) photoBlend.dispose();
+      else dayEnv?.dispose();
+      photoBlend = null;
       nightEnv = dayEnv = null;
+      clearPhotoTexture?.dispose();
+      clearPhotoTexture = null;
       dayPhotoTexture?.dispose();
       dayPhotoTexture = null;
       if (!pmremDisposed) {
