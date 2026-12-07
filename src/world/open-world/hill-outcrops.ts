@@ -22,6 +22,7 @@ export const HILL_OUTCROPS = {
   maxBury: 0.9,
   maxLift: 0.2,
   slopeFollow: 0.9,
+  maxLean: 0.85,
   tumble: 0.24,
   roadMargin: 4,
   blockMargin: 4,
@@ -63,7 +64,8 @@ function setRock(world: World, x: number, z: number, scale: number, random: () =
   const ground = corners.map(([px, pz]) => hillsHeightAt(world.mounds, px, pz));
   if (ground.some((height) => height <= 0)) return null;
   const up = new THREE.Vector3(0, 1, 0);
-  const lean = up.clone().lerp(slopeNormal(world, x, z), HILL_OUTCROPS.slopeFollow).normalize();
+  const follow = up.clone().lerp(slopeNormal(world, x, z), HILL_OUTCROPS.slopeFollow).normalize();
+  const lean = up.angleTo(follow) > HILL_OUTCROPS.maxLean ? up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, follow).normalize(), HILL_OUTCROPS.maxLean) : follow;
   const rotation = new THREE.Quaternion().setFromUnitVectors(up, lean)
     .multiply(new THREE.Quaternion().setFromAxisAngle(up, random() * Math.PI * 2))
     .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((random() - 0.5) * HILL_OUTCROPS.tumble, 0, (random() - 0.5) * HILL_OUTCROPS.tumble)));
