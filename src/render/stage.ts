@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { coastGradedOutput } from './coast-grade.ts';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -170,7 +170,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const shutter = new CameraShutter();
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, shutter, air)));
   composer.addPass(lens);
-  composer.addPass(new OutputPass());
+  composer.addPass(coastGradedOutput());
   const edgeAntialias = createEdgeAntialias();
   composer.addPass(edgeAntialias);
 
