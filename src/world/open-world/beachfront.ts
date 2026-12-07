@@ -81,7 +81,10 @@ const ACCESS = {
   slabLength: 3.25,
   joint: 0.04,
   slabHeight: 0.085,
+  slabTop: -0.005,
+  slabLift: [1.78, 1.74, 1.66],
   gravelHeight: 0.035,
+  gravelTop: -0.015,
   gravelExtra: 0.38,
   signWidth: 1.9,
   signHeight: 0.96,
@@ -92,8 +95,8 @@ const ACCESS = {
   signPostInset: 0.55,
   signThickness: 0.07,
   panelColour: 0x39646a,
-  slabTint: 0xbfb9a9,
-  sandTint: 0x918577,
+  slabTint: 0xf3eee2,
+  sandTint: 0xe2d5be,
   grassesAt: [0.26, 0.51, 0.77],
   grassSize: [1.3, 0.58, 1.14],
   grassAside: 0.93,
@@ -223,20 +226,20 @@ function signFace(title: string, subtitle: string, background: string): THREE.Me
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0x828a83, emissiveIntensity: 0.23, roughness: 0.74 });
 }
 
-function buildAccessWays(group: THREE.Group, access: readonly BeachAccess[], pavers: BoxList, hardware: BoxList, plants: BoxList): void {
+function buildAccessWays(group: THREE.Group, access: readonly BeachAccess[], hardware: BoxList, plants: BoxList): void {
   if (access.length === 0) return;
   const face = signFace('PUBLIC BEACH', 'SHORELINE ACCESS', '#284952');
   const panel = new THREE.PlaneGeometry(ACCESS.signWidth, ACCESS.signHeight);
-  const gravel: BoxList = [];
+  const gravel: BoxList = [], walkway: BoxList = [];
   for (const route of access) {
     const { x, from, to, width } = route;
     const length = to - from;
     const slabs = Math.ceil(length / ACCESS.slabLength);
     const bay = length / slabs;
-    item(gravel, x, ACCESS.gravelHeight / 2, (from + to) / 2,
+    item(gravel, x, ACCESS.gravelTop - ACCESS.gravelHeight / 2, (from + to) / 2,
       [width + ACCESS.gravelExtra, ACCESS.gravelHeight, length], ACCESS.sandTint);
     for (let i = 0; i < slabs; i++) {
-      item(pavers, x, ACCESS.slabHeight / 2, from + (i + 0.5) * bay,
+      item(walkway, x, ACCESS.slabTop - ACCESS.slabHeight / 2, from + (i + 0.5) * bay,
         [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint);
     }
     for (const [index, fraction] of ACCESS.grassesAt.entries()) {
@@ -252,7 +255,10 @@ function buildAccessWays(group: THREE.Group, access: readonly BeachAccess[], pav
     sign.rotation.y = Math.PI;
     group.add(sign);
   }
-  group.add(batch('Beach access gravel verges', gravel, new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 2, 7), roughness: 0.94 })));
+  group.add(batch('Beach access sand verges', gravel, new THREE.MeshStandardMaterial({ ...surfaceMaps('beach_sand', 2, 7), roughness: 0.97 })));
+  const slabFinish = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete'), roughness: 0.9 });
+  slabFinish.color.setRGB(...ACCESS.slabLift);
+  group.add(batch('Beach access slabs', walkway, slabFinish));
 }
 
 function fence(pieces: BoxList, x: number, front: number, back: number, height: number, tint: number): void {
@@ -373,7 +379,7 @@ export function buildBeachfront(world: World): { group: THREE.Group; overlays: T
   const houses = beachHouseRow(world);
   houses.forEach((block, index) => furnishLot(world, block, index, pavers, timber, hardware, plants, yard));
   const access = [...publicBeachAccess(world, houses), ...coveBeachAccess(world)];
-  buildAccessWays(group, access, pavers, hardware, plants);
+  buildAccessWays(group, access, hardware, plants);
   const random = seededRandom(world.map.seed ^ 0x478b);
   for (let i = 0; i < LOT.shoreDetailCount; i++) {
     const x = between(random, world.map.bounds.minX, world.map.bounds.maxX);
