@@ -101,7 +101,7 @@ export function groundNormal(world: World, x: number, z: number): THREE.Vector3 
 function shadowDecals(world: World, logs: readonly FallenLog[]): THREE.InstancedMesh {
   const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({
-    color: 0x000000, alphaMap: new THREE.TextureLoader().load(FALLEN_LOGS.shadowUrl), transparent: true,
+    color: 0x000000, map: new THREE.TextureLoader().load(FALLEN_LOGS.shadowUrl), transparent: true,
     opacity: FALLEN_LOGS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   const decals = new THREE.InstancedMesh(plane, material, logs.length);
