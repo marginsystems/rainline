@@ -226,9 +226,9 @@ export function porch(add: AddPart, style: CoastalHome, entry: number, span: num
   }
 }
 
-export function storefrontCanopy(add: AddPart, u: number, bay: number, floorHeight: number, colour: number, trim: number, lit: boolean, canvas = false): void {
+export function storefrontCanopy(add: AddPart, u: number, bay: number, floorHeight: number, colour: number, trim: number, lit: boolean, canvas = false, ceiling = Infinity): void {
   const { bayShare, depth, mountingHeight, thickness, fasciaHeight, fasciaDepth, bracketInset, bracketHeight, bracketWidth } = CANOPY;
-  const y = floorHeight * mountingHeight;
+  const y = Math.min(floorHeight * mountingHeight, ceiling - thickness / 2);
   const width = bay * bayShare;
   if (canvas) {
     const { fabricReach: reach, fabricFall: fall, canvasRibs: ribs, canvasThickness: thickness, fabricValance: valance } = CANOPY;

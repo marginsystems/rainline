@@ -230,10 +230,12 @@ function facade(
       add('wall', u, pier.baseHeight / 2, pier.plinthReach / 2, [pier.plinthWidth, pier.baseHeight, pier.plinthReach], fascia);
     }
   }
+  let signBottom = Infinity;
   if (front && kind === 'shop') {
     const sign = BUILDINGS.shopSign, width = Math.min(span * sign.spanShare, sign.width);
     const frameHeight = sign.height + sign.frame;
     const level = Math.min(floorHeight + sign.lift, appliedHeight - sign.parapet - frameHeight / 2);
+    signBottom = level - frameHeight / 2;
     add('metal', 0, level, sign.depth / 2, [width + sign.frame, frameHeight, sign.depth], sign.housing);
     add('sign', 0, level, sign.depth + sign.frame / 2, [width, sign.height, 1], 0xffffff);
   }
@@ -259,7 +261,7 @@ function facade(
       const y = base + floorHeight * 0.5 + (heightVariation - 0.5) * BUILDINGS.paneVerticalVariation;
       const doorway = front && floor === 0 && column === entryColumn && (home !== null || retail || kind === 'office');
       const shopLit = occupancy < BUILDINGS.retailLightShare;
-      if (retail && (front || (kind === 'cafe' && face === 'rear'))) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit, (kind === 'cafe' || kind === 'shop') && (form % 2 === 1));
+      if (retail && (front || (kind === 'cafe' && face === 'rear'))) storefrontCanopy(add, u, bay, floorHeight, column === entryColumn ? fascia : hood, rail, shopLit, (kind === 'cafe' || kind === 'shop') && (form % 2 === 1), signBottom);
       if (doorway) {
         entrance(add, u, base, home ? 1.1 : Math.min(w * 0.7, 2.3), home?.door ?? hood, home?.trim ?? stone, !home);
         continue;
