@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import type { FacadeWear } from './town-facade-wear.ts';
 
 export type Roof = 'roof' | 'hip-roof' | 'shed-roof';
-export type MaterialKey = 'wall' | 'metal' | 'glass' | 'lit' | 'paving' | 'window' | FacadeWear | Roof;
+export type MaterialKey = 'wall' | 'stucco' | 'brick' | 'sign' | 'metal' | 'glass' | 'lit' | 'paving' | 'window' | FacadeWear | Roof;
 export interface ArchitecturePart {
   readonly kind: MaterialKey;
-  readonly x: number; readonly y: number; readonly z: number; readonly yaw: number;
+  readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch?: number;
   readonly size: readonly [number, number, number]; readonly tint: number;
 }
-export type AddPart = (kind: MaterialKey, x: number, y: number, depth: number, size: ArchitecturePart['size'], tint: number) => void;
+export type AddPart = (kind: MaterialKey, x: number, y: number, depth: number, size: ArchitecturePart['size'], tint: number, pitch?: number) => void;
 
 const COAST_HOMES = [
   { name: 'stucco', roof: 'hip-roof', rise: 1.95, eave: 0.62, walls: 0xf1dfd0, roofing: 0xb0634e, trim: 0xebe3d5, door: 0x5c4d45, porch: 1.25, shutters: false },
@@ -22,6 +22,8 @@ const COAST_HOMES = [
 }>;
 
 const ARCHITECTURE = {
+  eaveSpacing: 3.25, eaveInset: 0.83, beamDrop: 0.28, bracketDrop: 0.57,
+  bracketWidth: 0.155, beamDimension: 0.22, eaveEnd: 0.12,
   ridgeHalf: 0.23,
   shedLowEdge: 0.24,
   doorHeight: 2.15,
@@ -97,6 +99,12 @@ const PORCH = {
 } as const;
 
 const CANOPY = {
+  fabricReach: 1.52,
+  fabricFall: 0.49,
+  fabricValance: 0.21,
+  canvasRibs: 5,
+  canvasThickness: 0.075,
+  seamTint: 0xc6b897,
   bayShare: 0.91,
   depth: 1.24,
   mountingHeight: 0.93,
@@ -140,6 +148,19 @@ export type CoastalHome = typeof COAST_HOMES[number];
 
 export function coastalHomeByForm(form: number): CoastalHome {
   return COAST_HOMES[form] ?? COAST_HOMES[0];
+}
+
+export function timberEaves(add: AddPart, home: CoastalHome, span: number, wallTop: number): void {
+  if (home.name !== 'craftsman' && home.name !== 'cottage') return;
+  const { eaveSpacing, eaveInset, beamDrop, bracketDrop, bracketWidth, beamDimension, eaveEnd } = ARCHITECTURE;
+  const reach = home.eave - eaveEnd, level = wallTop - beamDrop;
+  const run = Math.max(0, span - eaveInset * 2), bays = Math.max(1, Math.round(run / eaveSpacing));
+  add('metal', 0, level, reach, [span, beamDimension, beamDimension], home.door);
+  for (let i = 0; i <= bays; i++) {
+    const u = run * (i / bays - 0.5);
+    add('wall', u, level - bracketDrop / 2, reach / 2, [bracketWidth, bracketWidth, Math.hypot(reach, bracketDrop)], home.trim, -Math.atan2(bracketDrop, reach));
+    add('metal', u, level + beamDimension / 2, reach / 2, [beamDimension, beamDimension, home.eave + eaveEnd], home.door);
+  }
 }
 
 export function roofGeometry(kind: Roof): THREE.BufferGeometry {
@@ -205,10 +226,23 @@ export function porch(add: AddPart, style: CoastalHome, entry: number, span: num
   }
 }
 
-export function storefrontCanopy(add: AddPart, u: number, bay: number, floorHeight: number, colour: number, trim: number, lit: boolean): void {
+export function storefrontCanopy(add: AddPart, u: number, bay: number, floorHeight: number, colour: number, trim: number, lit: boolean, canvas = false, ceiling = Infinity): void {
   const { bayShare, depth, mountingHeight, thickness, fasciaHeight, fasciaDepth, bracketInset, bracketHeight, bracketWidth } = CANOPY;
-  const y = floorHeight * mountingHeight;
+  const y = Math.min(floorHeight * mountingHeight, ceiling - thickness / 2);
   const width = bay * bayShare;
+  if (canvas) {
+    const { fabricReach: reach, fabricFall: fall, canvasRibs: ribs, canvasThickness: thickness, fabricValance: valance } = CANOPY;
+    const slope = Math.atan2(fall, reach);
+    add('metal', u, y - fall / 2, reach / 2, [width, thickness, Math.hypot(reach, fall)], colour, slope);
+    add('metal', u, y - fall - valance / 2, reach, [width, valance, thickness], colour);
+    for (let rib = 1; rib < ribs; rib++) {
+      const offset = width * (rib / ribs - 0.5);
+      add('metal', u + offset, y - fall / 2 + thickness / 2, reach / 2, [thickness, thickness / 2, Math.hypot(reach, fall)], CANOPY.seamTint, slope);
+    }
+    add(lit ? 'lit' : 'metal', u, y - fall - valance - CANOPY.lightThickness / 2, reach,
+      [width * CANOPY.lightWidthShare, CANOPY.lightThickness, CANOPY.lightDepth], lit ? CANOPY.litTint : CANOPY.unlitTint);
+    return;
+  }
   add('metal', u, y, depth / 2, [width, thickness, depth], colour);
   add('metal', u, y - (fasciaHeight - thickness) / 2, depth, [width, fasciaHeight, fasciaDepth], colour);
   for (const side of [-1, 1]) add('metal', u + width * bracketInset * side, y - bracketHeight / 2, depth / 4, [bracketWidth, bracketHeight, depth / 2], trim);
