@@ -25,8 +25,10 @@ THIN_SCAN = {
 def islands(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace]) -> list[list[bmesh.types.BMFace]]:
     pending = set(faces)
     groups: list[list[bmesh.types.BMFace]] = []
-    while pending:
-        start = pending.pop()
+    for start in faces:
+        if start not in pending:
+            continue
+        pending.remove(start)
         group, stack = [start], [start]
         while stack:
             face = stack.pop()
@@ -55,7 +57,8 @@ def thin_leaves(obj: bpy.types.Object, keep: float) -> None:
         verts = {vert for face in group for vert in face.verts}
         centre = sum((vert.co for vert in verts), Vector()) / len(verts)
         for vert in verts:
-            vert.co = centre + (vert.co - centre) * grow
+            vert.co.x = centre.x + (vert.co.x - centre.x) * grow
+            vert.co.y = centre.y + (vert.co.y - centre.y) * grow
     bmesh.ops.delete(bm, geom=doomed, context='FACES')
     bm.to_mesh(obj.data)
     bm.free()
@@ -80,6 +83,8 @@ def decimate_slots(obj: bpy.types.Object, ratios: dict[str, float]) -> None:
 
 def matte(obj: bpy.types.Object) -> None:
     for slot in obj.material_slots:
+        if slot.material is None or not slot.material.name.endswith(THIN_SCAN['leaf_suffix']):
+            continue
         tree = slot.material.node_tree
         principled = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
         for socket, value in (('Metallic', 0.0), ('Roughness', THIN_SCAN['roughness'])):
@@ -92,6 +97,8 @@ def brighten(obj: bpy.types.Object) -> None:
     done: set[str] = set()
     scale = THIN_SCAN['albedo_gain'] ** (1.0 / THIN_SCAN['srgb_gamma'])
     for slot in obj.material_slots:
+        if slot.material is None or not slot.material.name.endswith(THIN_SCAN['leaf_suffix']):
+            continue
         principled = next(node for node in slot.material.node_tree.nodes if node.type == 'BSDF_PRINCIPLED')
         for link in principled.inputs['Base Color'].links:
             image = getattr(link.from_node, 'image', None)
