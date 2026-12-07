@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { coastGradedOutput } from './coast-grade.ts';
+import { coastGradedOutput, setGradeDaylight } from './coast-grade.ts';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -139,6 +139,7 @@ export interface Stage {
   setCoastalSun(sun: CoastalSun | undefined): void;
   setExposure(exposure: number, bloomFollowsExposure: boolean): void;
   setSaturation(saturation: number): void;
+  setDaylight(day: number): void;
   applyTier(tier: QualityTier): void;
   compile(object: THREE.Object3D): Promise<void>;
   primeNextFrame(): void;
@@ -272,6 +273,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       bloom.threshold = bloomFollowsExposure ? bloomThresholdFor(exposure) : RENDER.bloomThreshold;
     },
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
+    setDaylight(day) { setGradeDaylight(output, day); },
     applyTier,
     async compile(object) {
       const previous = renderer.getRenderTarget();
