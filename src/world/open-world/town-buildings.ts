@@ -9,7 +9,7 @@ import { createLodFade, LOD_CLASS_ATTRIBUTE } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { buildHomeInterior } from './home-interiors.ts';
-import { townMasonry } from './town-masonry.ts';
+import { MASONRY_TILE, townMasonry } from './town-masonry.ts';
 import { facadeWearTexture, type FacadeWear } from './town-facade-wear.ts';
 import type { BalconyDoor } from './coastal-people.ts';
 import { balconyProps, windowRoom } from './town-rooms.ts';
@@ -105,7 +105,7 @@ interface BuildingDetail {
   readonly near: readonly Piece[];
 }
 type Pieces = Record<MaterialKey, Piece[]>;
-const empty = (): Pieces => ({ wall: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
+const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
 
 const palette = (kind: BlockKind, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
@@ -347,18 +347,20 @@ export function buildTownBuildings(world: World) {
     const homePlan = world.homes.get(block);
     const face = storefront?.yaw ?? homePlan?.yaw ?? facingRoad(world, x, z);
     const rooms = homePlan && home ? buildHomeInterior(homePlan, home, form, tint) : null;
+    const firedBrick = (kind === 'warehouse' || kind === 'shop') && (look?.finish ?? 0) % 2 === 1;
+    const finish = firedBrick ? 'brick' : (kind === 'office' || kind === 'house' || kind === 'cafe') && (look?.finish ?? 0) % 2 === 0 ? 'stucco' : 'wall';
     if (rooms) {
-      shell.wall.push(...rooms.shell);
+      for (const piece of rooms.shell) shell[finish].push({ ...piece, kind: finish });
     } else if (storefront) {
       for (const part of storefront.wall) {
         const top = Math.min(part.maxY, height);
-        shell.wall.push({
-          kind: 'wall', x: (part.minX + part.maxX) / 2, y: (part.minY + top) / 2, z: (part.minZ + part.maxZ) / 2, yaw: 0,
+        shell[finish].push({
+          kind: finish, x: (part.minX + part.maxX) / 2, y: (part.minY + top) / 2, z: (part.minZ + part.maxZ) / 2, yaw: 0,
           size: [part.maxX - part.minX, top - part.minY, part.maxZ - part.minZ], tint,
         });
       }
     } else {
-      shell.wall.push({ kind: 'wall', x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
+      shell[finish].push({ kind: finish, x, y: height / 2, z, yaw: 0, size: [w, height, d], tint });
     }
     let reserved: RooflineBlock['reserved'];
     if (high && block.height > height) {
@@ -515,6 +517,8 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
   const overlays: THREE.Object3D[] = [];
   const mats: Record<MaterialKey, THREE.Material> = {
     wall: townMasonry(),
+    stucco: townMasonry(MASONRY_TILE.stucco, 'stucco'),
+    brick: townMasonry(MASONRY_TILE.brick, 'brick'),
     metal: new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.42 }),
     glass,
     lit,
@@ -549,7 +553,7 @@ diffuseColor.rgb = paneTone * mix(0.45, 1.0, frameEdge);`);
     mesh.name = `Town ${distant ? 'shell' : 'detail'} ${kind}`;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    mesh.castShadow = !isDecal && distant && (kind === 'wall' || geometry !== box);
+    mesh.castShadow = !isDecal && distant && (kind === 'wall' || kind === 'stucco' || kind === 'brick' || geometry !== box);
     if (isDecal) {
       overlays.push(mesh);
       mesh.layers.set(UNREFLECTED_LAYER);
