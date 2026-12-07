@@ -143,8 +143,8 @@ vec4 hillCrowns(vec2 p, float grow) {
   vec2 cell = floor(p), f = fract(p);
   float nearest = 8.0, pick = 0.0;
   vec2 toward = vec2(0.0);
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
       vec2 offset = vec2(float(x), float(y));
       float seed = hillHash(cell + offset);
       vec2 centre = offset + vec2(seed, hillHash(cell + offset + 17.0)) * 0.8 + 0.1 - f;
