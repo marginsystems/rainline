@@ -160,13 +160,13 @@ float fieldFlat = 1.0 - smoothstep(${glslList(HILL_TERRAIN.field.flat)}, vHillWo
 float fieldLevel = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailMetres)} + 91.0) + (hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailWiggleMetres)} + 13.0) - 0.5) * ${glslFloat(HILL_TERRAIN.field.trailWiggle)};
 float fieldFootprint = max(length(fwidth(vHillWorld.xz)), 0.0001);
 float fieldAcross = abs(fieldLevel - 0.5) / max(length(fwidth(fieldLevel)) / fieldFootprint, 0.00001);
+vec3 fieldDirt = texture2D(uHillSoil, vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilMetres)}).rgb * vec3(${glslList(HILL_TERRAIN.field.soilTint)});
 if (fieldFlat > 0.0) {
   float fieldBare = fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareMetres)} + 5.3) * 0.62 + fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareDetailMetres)} + 2.1) * 0.26 + fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareGrainMetres)} + 8.7) * 0.12;
   float fieldRut = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} - fieldFootprint * 0.5, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} + fieldFootprint * 0.5, abs(fieldAcross - ${glslFloat(HILL_TERRAIN.field.gauge / 2)}));
   float fieldCrown = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.gauge / 2 - HILL_TERRAIN.field.rutHalfWidth)}, ${glslFloat(HILL_TERRAIN.field.gauge / 2)}, fieldAcross);
   float fieldTrail = smoothstep(${glslList(HILL_TERRAIN.field.trailPatch)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailPatchMetres)} + 37.0)) * min(1.0, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth * 2)} / fieldFootprint);
   float fieldSoil = max(smoothstep(${glslList(HILL_TERRAIN.field.bare)}, fieldBare) * ${glslFloat(HILL_TERRAIN.field.bareCover)}, (fieldRut * ${glslFloat(HILL_TERRAIN.field.rutCover)} + fieldCrown * ${glslFloat(HILL_TERRAIN.field.crownCover)}) * fieldTrail) * fieldFlat;
-  vec3 fieldDirt = texture2D(uHillSoil, vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilMetres)}).rgb * vec3(${glslList(HILL_TERRAIN.field.soilTint)});
   hillGround = mix(hillGround, fieldDirt, fieldSoil);
 }
 vec3 hillUp = normalize(vHillNormal);

@@ -65,7 +65,7 @@ test('the flat field gets bare dirt patches and two-track ruts from the soil sca
   const branch = fragment.indexOf('if (fieldFlat > 0.0) {');
   assert.ok(branch > 0);
   assert.ok(fragment.indexOf('fwidth(fieldLevel)') < branch, 'derivatives stay outside the branch');
-  assert.ok(fragment.indexOf('texture2D(uHillSoil') > branch);
+  assert.ok(fragment.indexOf('texture2D(uHillSoil') < branch, 'soil is sampled outside the branch');
   assert.ok(fragment.indexOf('hillGround = mix(hillGround, fieldDirt, fieldSoil);') < fragment.indexOf('float hillScrub ='));
   const { gauge, rutHalfWidth } = HILL_TERRAIN.field;
   assert.ok(gauge / 2 > rutHalfWidth * 2, 'ruts leave a grassy crown between them');
