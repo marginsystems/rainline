@@ -33,6 +33,57 @@ test('the car drives down Main Street on the road', () => {
   assert.ok(car.onRoad);
 });
 
+test('a short handbrake tap turns onto the cross street and catches on dry and wet pavement', () => {
+  for (const wetness of [0, 1]) {
+    for (const { side, keepThrottle } of [{ side: -1, keepThrottle: false }, { side: 1, keepThrottle: true }]) {
+      const car = createCar(world.loopTrack), air = createAir();
+      placeCar(car, air, -3.5 * side, 101, 0);
+      car.vz = 60 / 3.6;
+      let release = -1, caught = -1, peakSlip = 0;
+      for (let frame = 0; frame < 3 / STEP; frame++) {
+        if (release < 0 && car.yaw * side >= 82 * Math.PI / 180) release = frame;
+        const steering = release < 0;
+        const handbrake = frame < 0.25 / STEP;
+        const throttle = Number(!handbrake && (steering || keepThrottle));
+        stepFreeCar(car, air, { ...IDLE_INPUT, steer: steering ? side : 0, handbrake, throttle }, world, STEP, undefined, wetness);
+        assert.equal(air.surface, 'road');
+        assert.equal(car.wallContact, false);
+        peakSlip = Math.max(peakSlip, Math.abs(car.slip));
+        if (release >= 0 && caught < 0 && !car.drifting && Math.abs(car.slip) < 0.08) caught = frame;
+        if (release >= 0 && frame - release >= 1 / STEP) break;
+      }
+      assert.ok(release >= 0 && caught >= release && (caught - release) * STEP <= 0.7, `release ${release}, caught ${caught}`);
+      assert.ok(peakSlip > 0.3 && peakSlip < 0.75, `peak slip ${peakSlip}`);
+      const heading = side * Math.atan2(car.vx, car.vz) * 180 / Math.PI;
+      assert.ok(heading > 84 && heading < 98, `exit direction ${heading}°`);
+      assert.ok(car.x * side > 15 && Math.abs(car.z - 120) < 6, `exit at ${car.x}, ${car.z}`);
+      assert.ok(car.speed > 11, `exit speed ${car.speed}`);
+    }
+  }
+});
+
+test('countersteer catches a powered wet slide while holding the turn sustains it', () => {
+  const car = createCar(world.loopTrack), air = createAir();
+  placeCar(car, air, -3.5, 101, 0);
+  car.vz = 60 / 3.6;
+  for (let frame = 0; frame < 0.75 / STEP; frame++) {
+    const handbrake = frame < 0.25 / STEP;
+    stepFreeCar(car, air, { ...FLOOR_IT, throttle: Number(!handbrake), steer: 1, handbrake }, world, STEP, undefined, 1);
+  }
+  const sideways = Math.abs(car.slip);
+  assert.ok(sideways > 0.3);
+  for (const steer of [-1, 1]) {
+    const exit = { ...car }, exitAir = { ...air };
+    for (let frame = 0; frame < 0.25 / STEP; frame++) {
+      stepFreeCar(exit, exitAir, { ...FLOOR_IT, steer }, world, STEP, undefined, 1);
+      assert.equal(exitAir.surface, 'road');
+      assert.equal(exit.wallContact, false);
+    }
+    if (steer < 0) assert.ok(Math.abs(exit.slip) < sideways * 0.6);
+    else assert.ok(Math.abs(exit.slip) > sideways);
+  }
+});
+
 test('a building stops the car and hurts it', () => {
   const block = world.blocks.find((candidate) => candidate.kind === 'tower');
   assert.ok(block);

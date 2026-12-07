@@ -6,12 +6,14 @@ import { CAR_TUNES, type CarTune } from './tuning.ts';
 export interface CarHandling {
   readonly handbrakeDecel: number;
   readonly handbrakeGrip: number;
+  readonly powerSlideGrip: number;
   readonly slideSpeedKeep: number;
   readonly driftYawRate: number;
   readonly driftLateralLimit: number;
 }
 
 export interface VehicleGrip {
+  readonly slideCorneringScale: number;
   readonly tyreAcceleration: number;
   readonly wheelbase: number;
   readonly steerAngle: number;
@@ -99,15 +101,18 @@ export const CAR = {
   offRoadDrag: 0.9,
   offRoadGrip: 0.6,
   gripFull: 12.5,
-  gripCoastSlide: 1.8,
   gripPowerSlide: 1.35,
   gripHandbrake: 0.55,
   gripLossRate: 10.5,
   gripRecoveryRate: 2.2,
+  slideCatchRate: 7,
+  slideSteerRange: [0.15, 0.75],
+  slidePedalRange: [0.2, 0.8],
+  driftYawReserve: 0.65,
   driftEnterSlip: 0.25,
   driftExitSlip: 0.05,
   driftMinSpeed: 4,
-  powerOverMaxSpeed: 13,
+  powerOverMaxSpeed: 8,
   powerOverKickSeconds: 0.04,
   kickThrottle: 0.6,
   kickSteer: 0.75,
@@ -187,6 +192,7 @@ export const CAR = {
 export const STOCK_HANDLING: CarHandling = {
   handbrakeDecel: CAR.handbrakeDecel,
   handbrakeGrip: CAR.gripHandbrake,
+  powerSlideGrip: CAR.gripPowerSlide,
   slideSpeedKeep: CAR.slideSpeedKeep,
   driftYawRate: CAR.driftYawRate,
   driftLateralLimit: CAR.driftLateralLimit,
@@ -382,11 +388,16 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   if (!car.drifting) car.drifting = provoked || (speed > CAR.driftMinSpeed && Math.abs(slip) > CAR.driftEnterSlip);
   else if (speed < 1.2 || (!provoked && Math.abs(slip) < CAR.driftExitSlip)) car.drifting = false;
 
-  let gripTarget: number = CAR.gripFull * tune.gripScale;
+  const steeringIntoSlide = Math.abs(slip) < CAR.driftExitSlip ? Math.abs(car.steer) : -Math.sign(slip) * car.steer;
+  const slidePedal = Math.max(input.throttle, brakeFlick ? input.brake : 0);
+  const sustaining = smoothstep(...CAR.slideSteerRange, steeringIntoSlide) * smoothstep(...CAR.slidePedalRange, slidePedal);
+  const fullGrip = CAR.gripFull * tune.gripScale;
+  let gripTarget = fullGrip;
   if (input.handbrake && speed > 3) gripTarget = handling.handbrakeGrip;
-  else if (car.drifting) gripTarget = (input.throttle > 0.15 ? CAR.gripPowerSlide : CAR.gripCoastSlide) * tune.slideGripScale;
-  car.grip = damp(car.grip, gripTarget, gripTarget < car.grip ? CAR.gripLossRate : CAR.gripRecoveryRate, dt);
-  const gripSpan = Math.max(0.5, CAR.gripFull * tune.gripScale - handling.handbrakeGrip);
+  else if (car.drifting) gripTarget = lerp(fullGrip, handling.powerSlideGrip * tune.slideGripScale, sustaining);
+  const recoveryRate = lerp(CAR.slideCatchRate, CAR.gripRecoveryRate, sustaining);
+  car.grip = damp(car.grip, gripTarget, gripTarget < car.grip ? CAR.gripLossRate : recoveryRate, dt);
+  const gripSpan = Math.max(0.5, fullGrip - handling.handbrakeGrip);
   const traction = clamp((car.grip - handling.handbrakeGrip) / gripSpan, 0, 1);
 
   const canIgnite = car.boostCooldown <= 0 && car.boost >= CAR.boostMinToFire;
@@ -396,7 +407,8 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   const thrust = (powerOver ? CAR.donutThrust : slideThrust) * (1 - CAR.damagedPullLoss * car.damage);
   const wantedSpeed = driveAcceleration(input, forward, boosting, thrust, draft, tune.accelScale, handling.handbrakeDecel, dt);
   const damping = 1 - Math.exp(-car.grip * (offRoad ? CAR.offRoadGrip : 1) * dt);
-  const requested = Math.hypot(wantedSpeed - forward, lateral * damping);
+  const lateralAssist = vehicle && car.drifting ? vehicle.slideCorneringScale : 1;
+  const requested = Math.hypot(wantedSpeed - forward, lateral * damping / lateralAssist);
   const available = vehicle ? Math.min(1, vehicle.tyreAcceleration * dt / Math.max(requested, CAR.nearZero)) : 1;
   const driven = vehicle ? lerp(forward, wantedSpeed, available) : wantedSpeed;
   car.longAccel = damp(car.longAccel, (driven - forward) / dt, 8, dt);
@@ -428,7 +440,8 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   const driftYaw = Math.min(handling.driftYawRate, handling.driftLateralLimit / Math.max(speed, 1));
   const slideRolling = clamp(speed / CAR.slideRollSpeed, 0, 1);
   const slideYaw = (powerOver ? CAR.donutYawRate : driftYaw) * tune.driftYawScale * slideRolling;
-  const slideYawBound = car.drifting ? slideYaw : Math.min(slideYaw, gripYaw);
+  const supportedYaw = vehicle ? lateralYaw * lateralAssist + CAR.driftYawReserve : slideYaw;
+  const slideYawBound = car.drifting ? Math.min(slideYaw, supportedYaw) : Math.min(slideYaw, gripYaw);
   let yawTarget = steerCurve * lerp(slideYawBound, gripYaw, traction) * direction;
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
   if (!car.drifting) yawTarget = clamp(yawTarget, -gripYaw, gripYaw);

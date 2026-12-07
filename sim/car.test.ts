@@ -54,7 +54,7 @@ test('steering straight after a slide brings the grip back', () => {
   const car = createCar(track);
   drive(car, { ...IDLE_INPUT, throttle: 1 }, 2);
   drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.35);
-  drive(car, { ...IDLE_INPUT, throttle: 0.6 }, 3.5);
+  drive(car, { ...IDLE_INPUT, throttle: 0.6 }, 0.75, (c) => assert.equal(c.impact, 0));
   assert.equal(car.drifting, false);
   assert.ok(Math.abs(car.slip) < 0.05);
   assert.ok(car.grip > CAR.gripFull * 0.9);
@@ -78,14 +78,18 @@ test('holding full lock under power at speed kicks the tail out, and it holds a 
   assert.ok(car.speed > 12 && car.speed < 30, `speed ${car.speed}`);
 });
 
-test('a slide keeps most of its speed through the first second off the throttle', () => {
+test('lifting in a slide sheds sideways speed while carrying speed out of the corner', () => {
   const car = createCar(track);
+  const entry = sampleAt(track, car.trackIndex);
+  car.x += 3 * entry.nx;
+  car.z += 3 * entry.nz;
   drive(car, { ...IDLE_INPUT, throttle: 1 }, 1.4);
   drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.7);
+  assert.ok(Math.abs(car.slip) > 0.35);
   const before = car.speed;
-  drive(car, { ...IDLE_INPUT, steer: -0.3 }, 0.5);
+  drive(car, { ...IDLE_INPUT, steer: -0.3 }, 0.5, (c) => assert.equal(c.impact, 0));
   assert.ok(car.speed > before * 0.72, `speed fell from ${before} to ${car.speed}`);
-  assert.equal(car.drifting, true);
+  assert.ok(Math.abs(car.slip) < 0.09, `exit slip ${car.slip}`);
 });
 
 test('throttle and full lock from low speed spins the car into a donut', () => {

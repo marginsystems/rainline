@@ -21,6 +21,7 @@ export const DRIVE = {
   earthGravity: 9.81,
   airDensity: 1.225,
   wetGrip: 0.81,
+  slideCorneringScale: 2.4,
   garageTyreGain: [1.06, 1.12],
   surfaceGrip: { road: 1, grass: 0.69, sand: 0.66, water: 0.39 },
   rollingSurface: { road: 1, grass: 2.4, sand: 3.2, water: 4 },
@@ -50,6 +51,7 @@ export const DRIVE = {
 export function cityGrip(surface: Surface, wetness: number, garageTyres = false): VehicleGrip {
   const { friction, rolling, wheelbase, steerAngle, dragArea, mass } = VEHICLES.coupe;
   return {
+    slideCorneringScale: DRIVE.slideCorneringScale,
     tyreAcceleration: friction * DRIVE.earthGravity * DRIVE.surfaceGrip[surface] * lerp(1, DRIVE.wetGrip, clamp(wetness, 0, 1))
       * (garageTyres && surface === 'road' ? lerp(...DRIVE.garageTyreGain, clamp(wetness, 0, 1)) : 1),
     rollingAcceleration: rolling * DRIVE.earthGravity * DRIVE.rollingSurface[surface],
@@ -61,6 +63,7 @@ export function cityGrip(surface: Surface, wetness: number, garageTyres = false)
 export const CITY_HANDLING: CarHandling = {
   handbrakeDecel: 16,
   handbrakeGrip: 2.4,
+  powerSlideGrip: 3.2,
   slideSpeedKeep: 0.82,
   driftYawRate: 2.5,
   driftLateralLimit: 64,
