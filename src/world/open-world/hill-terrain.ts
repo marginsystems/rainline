@@ -39,8 +39,14 @@ export const HILL_TERRAIN = {
   },
   field: {
     flat: [0.25, 0.9],
-    soilMetres: 3.2,
-    soilTint: [1.22, 1.12, 0.98],
+    soilUrl: 'textures/field_soil_diff.jpg',
+    soilNormalUrl: 'textures/field_soil_nor_gl.jpg',
+    soilNormalScale: 1.1,
+    soilMetres: 3,
+    soilTint: [2.2, 2.08, 1.98],
+    soilBroadMetres: 8.3,
+    soilBroadTurn: [0.6, 0.8],
+    soilBlendMetres: 13,
     bareMetres: 46,
     bareDetailMetres: 11,
     bareGrainMetres: 2.3,
@@ -107,6 +113,7 @@ export function planarHillUvs(geometry: THREE.BufferGeometry, metres: number = H
 const FRAGMENT_PARS = `#include <common>
 uniform sampler2D uHillRock;
 uniform sampler2D uHillSoil;
+uniform sampler2D uHillSoilNormal;
 varying vec3 vHillWorld;
 varying vec3 vHillNormal;
 float hillHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -160,13 +167,18 @@ float fieldFlat = 1.0 - smoothstep(${glslList(HILL_TERRAIN.field.flat)}, vHillWo
 float fieldLevel = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailMetres)} + 91.0) + (hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailWiggleMetres)} + 13.0) - 0.5) * ${glslFloat(HILL_TERRAIN.field.trailWiggle)};
 float fieldFootprint = max(length(fwidth(vHillWorld.xz)), 0.0001);
 float fieldAcross = abs(fieldLevel - 0.5) / max(length(fwidth(fieldLevel)) / fieldFootprint, 0.00001);
-vec3 fieldDirt = texture2D(uHillSoil, vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilMetres)}).rgb * vec3(${glslList(HILL_TERRAIN.field.soilTint)});
+vec2 fieldSoilTurn = vec2(${glslList(HILL_TERRAIN.field.soilBroadTurn)});
+vec2 fieldSoilBroad = mat2(fieldSoilTurn.y, fieldSoilTurn.x, -fieldSoilTurn.x, fieldSoilTurn.y) * vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilBroadMetres)};
+float fieldSoilMix = smoothstep(0.3, 0.7, fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilBlendMetres)} + 29.0));
+vec3 fieldDirt = mix(texture2D(uHillSoil, vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilMetres)}).rgb, texture2D(uHillSoil, fieldSoilBroad).rgb, fieldSoilMix) * vec3(${glslList(HILL_TERRAIN.field.soilTint)});
+float fieldSoilShare = 0.0;
 if (fieldFlat > 0.0) {
   float fieldBare = fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareMetres)} + 5.3) * 0.62 + fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareDetailMetres)} + 2.1) * 0.26 + fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareGrainMetres)} + 8.7) * 0.12;
   float fieldRut = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} - fieldFootprint * 0.5, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} + fieldFootprint * 0.5, abs(fieldAcross - ${glslFloat(HILL_TERRAIN.field.gauge / 2)}));
   float fieldCrown = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.gauge / 2 - HILL_TERRAIN.field.rutHalfWidth)}, ${glslFloat(HILL_TERRAIN.field.gauge / 2)}, fieldAcross);
   float fieldTrail = smoothstep(${glslList(HILL_TERRAIN.field.trailPatch)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailPatchMetres)} + 37.0)) * min(1.0, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth * 2)} / fieldFootprint);
   float fieldSoil = max(smoothstep(${glslList(HILL_TERRAIN.field.bare)}, fieldBare) * ${glslFloat(HILL_TERRAIN.field.bareCover)}, min(1.0, fieldRut * ${glslFloat(HILL_TERRAIN.field.rutCover)} + fieldCrown * ${glslFloat(HILL_TERRAIN.field.crownCover)}) * fieldTrail) * fieldFlat;
+  fieldSoilShare = fieldSoil;
   hillGround = mix(hillGround, fieldDirt, fieldSoil);
 }
 vec3 hillUp = normalize(vHillNormal);
@@ -194,6 +206,11 @@ const NORMAL_FRAGMENT = `#include <normal_fragment_maps>
 #ifdef USE_MAP
 vec2 hillCrownTilt = -hillCrown.zw * (1.0 - smoothstep(${glslList(HILL_TERRAIN.chaparral.crown)}, hillCrown.x)) * hillScrub * hillCrownSharp * ${glslFloat(HILL_TERRAIN.chaparral.crownBump)};
 normal = normalize(normal + (viewMatrix * vec4(hillCrownTilt.x, 0.0, hillCrownTilt.y, 0.0)).xyz);
+#ifdef USE_NORMALMAP_TANGENTSPACE
+vec3 fieldSoilNormal = texture2D(uHillSoilNormal, vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilMetres)}).xyz * 2.0 - 1.0;
+fieldSoilNormal.xy *= ${glslFloat(HILL_TERRAIN.field.soilNormalScale)};
+normal = normalize(mix(normal, normalize(tbn * fieldSoilNormal), fieldSoilShare));
+#endif
 #endif`;
 
 export interface HillShader {
@@ -202,9 +219,10 @@ export interface HillShader {
   fragmentShader: string;
 }
 
-export function patchHillShader(shader: HillShader, rock: THREE.Texture, soil: THREE.Texture): void {
+export function patchHillShader(shader: HillShader, rock: THREE.Texture, soil: THREE.Texture, soilNormal: THREE.Texture): void {
   shader.uniforms['uHillRock'] = { value: rock };
   shader.uniforms['uHillSoil'] = { value: soil };
+  shader.uniforms['uHillSoilNormal'] = { value: soilNormal };
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vHillWorld;\nvarying vec3 vHillNormal;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHillWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHillNormal = normalize(mat3(modelMatrix) * objectNormal);');
@@ -216,7 +234,8 @@ export function patchHillShader(shader: HillShader, rock: THREE.Texture, soil: T
 
 export function hillTerrainMaterial(): THREE.MeshStandardMaterial {
   const rock = tiledTexture(surfaceUrl('hill_rock', 'diff'), true, 1, 1);
-  const soil = tiledTexture(surfaceUrl('road_shoulder', 'diff'), true, 1, 1);
+  const soil = tiledTexture(HILL_TERRAIN.field.soilUrl, true, 1, 1);
+  const soilNormal = tiledTexture(HILL_TERRAIN.field.soilNormalUrl, false, 1, 1);
   const material = new THREE.MeshStandardMaterial({
     map: tiledTexture(surfaceUrl('hill_grass', 'diff'), true, 1, 1),
     normalMap: tiledTexture(surfaceUrl('hill_grass', 'nor_gl'), false, 1, 1),
@@ -225,6 +244,6 @@ export function hillTerrainMaterial(): THREE.MeshStandardMaterial {
     roughness: HILL_TERRAIN.roughness,
   });
   material.customProgramCacheKey = () => HILL_TERRAIN_KEY;
-  material.onBeforeCompile = (shader) => patchHillShader(shader, rock, soil);
+  material.onBeforeCompile = (shader) => patchHillShader(shader, rock, soil, soilNormal);
   return material;
 }

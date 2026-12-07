@@ -125,6 +125,8 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/road_shoulder_diff.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 2K diffuse map | CC0 1.0 |
 | `public/textures/road_shoulder_nor_gl.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
 | `public/textures/road_shoulder_rough.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 1K roughness map | CC0 1.0 |
+| `public/textures/field_soil_diff.jpg` | [Dry Mud Field 001](https://polyhaven.com/a/dry_mud_field_001) by Rob Tuytel and Rico Cilliers, Poly Haven | 2K diffuse map, recompressed | CC0 1.0 |
+| `public/textures/field_soil_nor_gl.jpg` | [Dry Mud Field 001](https://polyhaven.com/a/dry_mud_field_001) by Rob Tuytel and Rico Cilliers, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
 | `public/textures/guardrail_nor_gl.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k OpenGL normal map | CC0 1.0 |
 | `public/textures/guardrail_rough.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k roughness map | CC0 1.0 |
 | `public/textures/rock_diff.jpg` | [Rock Face](https://polyhaven.com/a/rock_face), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
