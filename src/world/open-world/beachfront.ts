@@ -143,12 +143,12 @@ export interface BeachAccess {
   readonly width: number;
 }
 
-type TintedBox = BoxPlacement & { readonly tint: number };
+type TintedBox = BoxPlacement & { readonly tint: number; readonly pitch: number };
 type Size = BoxPlacement['size'];
 type BoxList = TintedBox[];
 
-function item(list: BoxList, x: number, y: number, z: number, size: Size, tint: number, yaw = 0): void {
-  list.push({ x, y, z, size, yaw, tint });
+function item(list: BoxList, x: number, y: number, z: number, size: Size, tint: number, yaw = 0, pitch = 0): void {
+  list.push({ x, y, z, size, yaw, tint, pitch });
 }
 
 function batch(name: string, placements: readonly TintedBox[], material: THREE.Material, geometry: THREE.BufferGeometry = new THREE.BoxGeometry()): THREE.InstancedMesh {
@@ -158,7 +158,7 @@ function batch(name: string, placements: readonly TintedBox[], material: THREE.M
   placements.forEach((p, i) => {
     transform.position.set(p.x, p.y, p.z);
     transform.scale.set(...p.size);
-    transform.rotation.y = p.yaw;
+    transform.rotation.set(p.pitch, p.yaw, 0);
     transform.updateMatrix();
     mesh.setMatrixAt(i, transform.matrix);
     mesh.setColorAt(i, tint.setHex(p.tint));
@@ -226,7 +226,7 @@ function signFace(title: string, subtitle: string, background: string): THREE.Me
   return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0x828a83, emissiveIntensity: 0.23, roughness: 0.74 });
 }
 
-function buildAccessWays(group: THREE.Group, access: readonly BeachAccess[], hardware: BoxList, plants: BoxList): void {
+function buildAccessWays(world: World, group: THREE.Group, access: readonly BeachAccess[], hardware: BoxList, plants: BoxList): void {
   if (access.length === 0) return;
   const face = signFace('PUBLIC BEACH', 'SHORELINE ACCESS', '#284952');
   const panel = new THREE.PlaneGeometry(ACCESS.signWidth, ACCESS.signHeight);
@@ -239,8 +239,9 @@ function buildAccessWays(group: THREE.Group, access: readonly BeachAccess[], har
     item(gravel, x, ACCESS.gravelTop - ACCESS.gravelHeight / 2, (from + to) / 2,
       [width + ACCESS.gravelExtra, ACCESS.gravelHeight, length], ACCESS.sandTint);
     for (let i = 0; i < slabs; i++) {
-      item(walkway, x, ACCESS.slabTop - ACCESS.slabHeight / 2, from + (i + 0.5) * bay,
-        [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint);
+      const start = from + i * bay, low = beachHeightAt(world, x, start), high = beachHeightAt(world, x, start + bay);
+      item(walkway, x, (low + high) / 2 + ACCESS.slabTop - ACCESS.slabHeight / 2, start + bay / 2,
+        [width, ACCESS.slabHeight, bay - ACCESS.joint], ACCESS.slabTint, 0, -Math.atan((high - low) / bay));
     }
     for (const [index, fraction] of ACCESS.grassesAt.entries()) {
       const side = index % 2 === 0 ? 1 : -1;
@@ -379,7 +380,7 @@ export function buildBeachfront(world: World): { group: THREE.Group; overlays: T
   const houses = beachHouseRow(world);
   houses.forEach((block, index) => furnishLot(world, block, index, pavers, timber, hardware, plants, yard));
   const access = [...publicBeachAccess(world, houses), ...coveBeachAccess(world)];
-  buildAccessWays(group, access, hardware, plants);
+  buildAccessWays(world, group, access, hardware, plants);
   const random = seededRandom(world.map.seed ^ 0x478b);
   for (let i = 0; i < LOT.shoreDetailCount; i++) {
     const x = between(random, world.map.bounds.minX, world.map.bounds.maxX);
