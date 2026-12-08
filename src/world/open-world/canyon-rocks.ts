@@ -28,6 +28,7 @@ export const CANYON_ROCKS = {
   shadowPolygonUnits: -4,
   shadowLift: 0.03,
   heights: { 'boulder-a': 0.883, 'boulder-b': 1.9, 'boulder-c': 0.538 },
+  footprints: { 'boulder-a': 1.41, 'boulder-b': 1.78, 'boulder-c': 0.78 },
   shadowReach: { 'boulder-a': 4.811, 'boulder-b': 4.792, 'boulder-c': 2.592 },
   weights: { 'boulder-a': 0.4, 'boulder-b': 0.15, 'boulder-c': 0.45 },
 } as const;
@@ -73,7 +74,7 @@ export function planCanyonRocks(world: World): CanyonRock[] {
           const model = pickModel(random());
           const scale = between(random, ...CANYON_ROCKS.scale) * (i === 0 ? 1 : CANYON_ROCKS.clusterExtraScale);
           const yaw = random() * Math.PI * 2;
-          if (onAnyRoad(world.index, x, z, CANYON_ROCKS.roadMargin) || insideBlock(world, x, z)) continue;
+          if (onAnyRoad(world.index, x, z, CANYON_ROCKS.roadMargin + CANYON_ROCKS.footprints[model] * scale) || insideBlock(world, x, z)) continue;
           rocks.push({ model, x, z, yaw, scale });
         }
       }
