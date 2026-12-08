@@ -5,6 +5,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
 import { hillsHeightAt } from './lush-grass.ts';
+import { planUtilityPoles } from './utility-poles.ts';
 
 export const CANYON_ROCK_MODELS = ['boulder-a', 'boulder-b', 'boulder-c'] as const;
 
@@ -22,6 +23,7 @@ export const CANYON_ROCKS = {
   sinkShare: 0.14,
   roadMargin: 1.2,
   blockMargin: 3.5,
+  poleClearance: 0.6,
   shadowOpacity: 0.62,
   shadowColour: 0x000000,
   shadowPolygonFactor: -4,
@@ -58,6 +60,7 @@ function insideBlock(world: World, x: number, z: number): boolean {
 export function planCanyonRocks(world: World): CanyonRock[] {
   const random = seededRandom(world.map.seed + CANYON_ROCKS.seed);
   const rocks: CanyonRock[] = [];
+  const poles = planUtilityPoles(world);
   for (const road of world.roads) {
     if (road.kind !== 'canyon') continue;
     for (let s = CANYON_ROCKS.stationMetres; s < road.length - CANYON_ROCKS.stationMetres; s += CANYON_ROCKS.stationMetres) {
@@ -75,6 +78,8 @@ export function planCanyonRocks(world: World): CanyonRock[] {
           const scale = between(random, ...CANYON_ROCKS.scale) * (i === 0 ? 1 : CANYON_ROCKS.clusterExtraScale);
           const yaw = random() * Math.PI * 2;
           if (onAnyRoad(world.index, x, z, CANYON_ROCKS.roadMargin + CANYON_ROCKS.footprints[model] * scale) || insideBlock(world, x, z)) continue;
+          const clearance = CANYON_ROCKS.poleClearance + CANYON_ROCKS.footprints[model] * scale;
+          if (poles.some((pole) => Math.hypot(pole.x - x, pole.z - z) < clearance)) continue;
           rocks.push({ model, x, z, yaw, scale });
         }
       }
