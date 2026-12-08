@@ -24,6 +24,7 @@ import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { buildHillShrubs } from './hill-shrubs.ts';
 import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
+import { buildRoadMarkers, planRoadMarkers, type RoadMarker } from './road-markers.ts';
 import { buildRoadShoulders } from './road-shoulders.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
@@ -32,6 +33,7 @@ import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildDistantRanges } from './distant-ranges.ts';
 import { buildFallenLogs } from './fallen-logs.ts';
+import { buildHillOutcrops } from './hill-outcrops.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
@@ -137,6 +139,7 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const asphalt: THREE.BufferGeometry[] = [], deck: THREE.BufferGeometry[] = [], paint: THREE.BufferGeometry[] = [], walks: THREE.BufferGeometry[] = [];
   const streetWalks: THREE.BufferGeometry[] = [];
   const curbs: THREE.BufferGeometry[] = [], yellow: THREE.BufferGeometry[] = [];
+  const markers: RoadMarker[] = [];
   const junctions = new Map<string, number>();
   for (const layout of world.map.roads) {
     for (const [x, z] of layout.points) {
@@ -173,8 +176,9 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
       return (road.closed ? Math.min(difference, road.length - difference) : difference) < span;
     });
     for (const side of [1, -1]) paint.push(roadStrip(road, { lateral: side * inner, y: line, u: 0 }, { lateral: side * (inner + look.lineWidth), y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps)));
-    if (road.kind === 'highway') {
+    if (road.kind === 'highway' || road.kind === 'canyon') {
       for (const side of [-1, 1]) yellow.push(roadStrip(road, { lateral: side * 0.15, y: line, u: 0 }, { lateral: side * (0.15 + look.lineWidth), y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps)));
+      markers.push(...planRoadMarkers(road, line, (s) => onSegment(s, paintGaps)));
     } else paint.push(roadStrip(road, { lateral: -look.lineWidth / 2, y: line, u: 0 }, { lateral: look.lineWidth / 2, y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps) && Math.floor(s / look.dashMetres) % 3 === 0));
     const drives = world.garages.flatMap((garage) => {
       const spec = world.map.garages.find((candidate) => candidate.id === garage.id);
@@ -212,7 +216,7 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   curbFaces.receiveShadow = true;
   const traces = sidewalkTraces(streetWalks);
   overlays.push(traces);
-  group.add(roads, lines, yellowLines, sidewalks, curbFaces, pierDeck, traces);
+  group.add(roads, lines, yellowLines, sidewalks, curbFaces, pierDeck, traces, buildRoadMarkers(markers));
   const pier = world.roads.find((road) => road.kind === 'pier');
   if (pier) {
     const pilings: THREE.BufferGeometry[] = [];
@@ -653,6 +657,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   group.add(fallenLogs.group);
   group.add(buildHillShrubs(world));
+  group.add(buildHillOutcrops(world));
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;

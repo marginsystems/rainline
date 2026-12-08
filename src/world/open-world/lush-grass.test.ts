@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { roadSample } from '../../../sim/world/roads.ts';
 import { buildWorld, shoreAt } from '../../../sim/world/world.ts';
-import { bakeGrassField, grassMaskAt, gullyCount, HILL_EROSION, hillsHeightAt, LUSH_GRASS, MOUND_MESH, moundErosion, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
+import { bakeGrassField, grassMaskAt, gullyCount, HILL_EROSION, HILL_RIDGES, hillsHeightAt, LUSH_GRASS, MOUND_MESH, moundErosion, moundGeometry, moundRidge, moundSurfaceHeight } from './lush-grass.ts';
 
 const world = buildWorld(MALIBU);
 
@@ -104,4 +104,26 @@ test('the near field is a dense mat of cured grass, not scattered tufts', () => 
   assert.ok(nearPerSquareMetre >= 180, `near ${nearPerSquareMetre}`);
   assert.ok(farPerSquareMetre >= 10, `far ${farPerSquareMetre}`);
   assert.ok(LUSH_GRASS.nearScale >= 0.33);
+});
+
+test('tall hills rise to a lopsided ridge crest while the rim and low field mounds stay put', () => {
+  const tall = MALIBU.mounds.filter((mound) => mound.height >= HILL_RIDGES.minHeight);
+  assert.ok(tall.length >= 15);
+  let lopsided = 0;
+  for (const mound of tall) {
+    for (let step = 0; step < 16; step++) {
+      const angle = (step / 16) * Math.PI * 2;
+      assert.ok(Math.abs(moundRidge(mound, Math.cos(angle), Math.sin(angle)).radius - 1) < 1e-9);
+    }
+    const ring = Array.from({ length: 32 }, (_, step) => moundRidge(mound, 0.5 * Math.cos((step / 32) * Math.PI * 2), 0.5 * Math.sin((step / 32) * Math.PI * 2)));
+    const radii = ring.map((sample) => sample.radius);
+    assert.ok(Math.max(...radii) - Math.min(...radii) > 0.1);
+    const opposite = ring.slice(0, 16).map((sample, step) => Math.abs(sample.radius - (ring[step + 16]?.radius ?? sample.radius)));
+    if (Math.max(...opposite) > 0.03) lopsided++;
+    for (const sample of ring) assert.ok(sample.summit <= 1 && sample.summit >= 1 - HILL_RIDGES.summitDrop);
+  }
+  assert.equal(lopsided, tall.length);
+  const low = MALIBU.mounds.find((mound) => mound.height < HILL_RIDGES.minHeight);
+  assert.ok(low);
+  assert.deepEqual(moundRidge(low, 0.3, 0.4), { radius: 0.5, summit: 1 });
 });
