@@ -189,6 +189,7 @@ def bake(kind: str, name: str) -> np.ndarray:
 colour = bake('DIFFUSE', 'colour')
 occlusion = bake('AO', 'occlusion')
 albedo_px = colour[:, :, :3] * (0.55 + 0.45 * occlusion[:, :, :1])
+albedo_px = np.where(albedo_px <= 0.0031308, albedo_px * 12.92, 1.055 * np.power(np.clip(albedo_px, 0.0, 1.0), 1 / 2.4) - 0.055)
 albedo_img = bpy.data.images.new('delineator_colour', *TEX, alpha=False)
 albedo_img.pixels = np.concatenate([albedo_px, np.ones((TEX[1], TEX[0], 1), np.float32)], axis=2).ravel()
 baked = bpy.data.materials.new('delineator_baked')
