@@ -24,7 +24,7 @@ def cut_out(obj: bpy.types.Object, alpha_path: Path) -> None:
             if slot.material.surface_render_method != 'BLENDED':
                 continue
             colour = next(link.from_node for link in principled.inputs['Base Color'].links if link.from_node.type == 'TEX_IMAGE')
-            tree.links.new(colour.outputs['Color'], principled.inputs['Alpha'])
+            tree.links.new(colour.outputs['Alpha'], principled.inputs['Alpha'])
         for link in principled.inputs['Alpha'].links:
             node = link.from_node
             if node.type != 'TEX_IMAGE' or node.image is None:
