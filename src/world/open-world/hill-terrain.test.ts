@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
@@ -17,7 +18,7 @@ test('the hillside shader blends scanned ground and rock by slope', () => {
     vertexShader: '#include <common>\n#include <begin_vertex>',
     fragmentShader: '#include <common>\n#include <map_fragment>',
   };
-  patchHillShader(shader, new THREE.Texture(), new THREE.Texture());
+  patchHillShader(shader, new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
   assert.ok('uHillRock' in shader.uniforms);
   assert.ok(shader.fragmentShader.includes('hillRockShare'));
   assert.ok(shader.vertexShader.includes('vHillNormal'));
@@ -29,7 +30,7 @@ function patched(): HillShader {
     vertexShader: '#include <common>\n#include <begin_vertex>',
     fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>',
   };
-  patchHillShader(shader, new THREE.Texture(), new THREE.Texture());
+  patchHillShader(shader, new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
   return shader;
 }
 
@@ -90,4 +91,15 @@ test('bare patches cover part of the flat field and none of the hills', () => {
   }
   const share = bare / total;
   assert.ok(share > 0.04 && share < 0.35, `bare share ${share}`);
+});
+
+test('bare field dirt is a scanned field soil, sampled twice to hide its tiling', () => {
+  const { soilUrl, soilMetres, soilBroadMetres, soilBroadTurn } = HILL_TERRAIN.field;
+  assert.ok(existsSync(new URL(`../../../public/${soilUrl}`, import.meta.url)));
+  assert.ok(existsSync(new URL(`../../../public/${HILL_TERRAIN.field.soilNormalUrl}`, import.meta.url)));
+  assert.ok(soilBroadMetres > soilMetres * 2);
+  assert.ok(Math.abs(Math.hypot(...soilBroadTurn) - 1) < 0.01);
+  const fragment = patched().fragmentShader;
+  assert.ok(fragment.includes('texture2D(uHillSoil, fieldSoilBroad)'));
+  assert.ok(fragment.includes('normal = normalize(mix(normal, normalize(tbn * fieldSoilNormal), fieldSoilShare));'));
 });
