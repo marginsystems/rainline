@@ -48,7 +48,7 @@ export const HIGHWAY = {
   reflectorEveryPosts: 4,
 } as const;
 
-const RAIL_PROFILE: readonly (readonly [number, number])[] = [
+export const RAIL_PROFILE: readonly (readonly [number, number])[] = [
   [0.03, -0.012], [0.045, 0], [0.027, 0.015], [-0.031, 0.059],
   [-0.043, 0.073], [-0.043, 0.101], [-0.029, 0.119], [0.021, 0.15],
   [0.03, 0.164], [0.021, 0.179], [-0.029, 0.212], [-0.043, 0.229],

@@ -21,7 +21,8 @@ import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
-import { buildBeachfront } from './beachfront.ts';
+import { buildBeachfront, coveBeachAccess, drySandBase, publicBeachAccess } from './beachfront.ts';
+import { buildBeachDressing } from './beach-dressing.ts';
 import { BEACH_SAND_COMMON, TRAMPLED_NORMAL_FRAGMENT, trampledSandUniforms } from './beach-sand.ts';
 import { buildKelpWrack } from './kelp-wrack.ts';
 import { HILL_TERRAIN, hillTerrainMaterial, planarHillUvs, setHillCrownReach } from './hill-terrain.ts';
@@ -249,7 +250,7 @@ function buildGround(world: World): { group: THREE.Group; overlays: readonly THR
       const z = from + (shore - 6 - from) * t;
       const patch = beachHeightAt(world, x, z, verge, shore);
       const road = patch > 0 && onAnyRoad(world.index, x, z);
-      positions.push(x, -0.015 - t * 0.025 + (road ? 0 : patch), z);
+      positions.push(x, drySandBase(z, verge, shore) + (road ? 0 : patch), z);
       uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
       sandDampness.push(t * 0.27);
     }
@@ -669,6 +670,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const scenery = buildScenery(sceneries, { world, crossings, hideFromAo: (object) => stage.hideFromAo(object) });
   group.add(scenery.group);
   group.add(streetShade);
+  const beachDressing = buildBeachDressing(world, { towels: coastPeople.towels, access: [...publicBeachAccess(world), ...coveBeachAccess(world)] }, OPEN_WORLD_LOOK.seaLevel);
+  group.add(beachDressing.group);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -678,7 +681,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...hills.overlays, streetShade, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...(scenery.overlays ?? [])],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...hills.overlays, streetShade, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...(scenery.overlays ?? []), ...beachDressing.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

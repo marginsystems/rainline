@@ -11,6 +11,11 @@ export const HILL_TERRAIN = {
   rockNoise: 0.22,
   patchMetres: 150,
   speckleMetres: 38,
+  speckleOffset: 7,
+  lushPatchShare: 0.6,
+  lushSpeckleShare: 0.4,
+  shadeOffset: 19,
+  rockSpeckleCentre: 0.5,
   dryTint: [1.04, 0.98, 0.84],
   lushTint: [0.74, 1.0, 0.74],
   lushCover: [0.2, 0.62],
@@ -292,10 +297,10 @@ const MAP_FRAGMENT = `#ifdef USE_MAP
 vec3 hillNear = texture2D(map, vMapUv).rgb;
 vec3 hillBroad = texture2D(map, vMapUv * ${glslFloat(HILL_TERRAIN.broadScale)} + vec2(${glslList(HILL_TERRAIN.broadOffset)})).rgb;
 float hillPatch = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.patchMetres)});
-float hillSpeckle = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.speckleMetres)} + 7.0);
+float hillSpeckle = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.speckleMetres)} + ${glslFloat(HILL_TERRAIN.speckleOffset)});
 vec3 hillGround = mix(hillNear, hillBroad, mix(${glslList(HILL_TERRAIN.broadShare)}, hillPatch));
-hillGround *= mix(vec3(${glslList(HILL_TERRAIN.dryTint)}), vec3(${glslList(HILL_TERRAIN.lushTint)}), smoothstep(${glslList(HILL_TERRAIN.lushCover)}, hillPatch * 0.6 + hillSpeckle * 0.4));
-hillGround *= mix(${glslList(HILL_TERRAIN.shade)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.shadeMetres)} + 19.0));
+hillGround *= mix(vec3(${glslList(HILL_TERRAIN.dryTint)}), vec3(${glslList(HILL_TERRAIN.lushTint)}), smoothstep(${glslList(HILL_TERRAIN.lushCover)}, hillPatch * ${glslFloat(HILL_TERRAIN.lushPatchShare)} + hillSpeckle * ${glslFloat(HILL_TERRAIN.lushSpeckleShare)}));
+hillGround *= mix(${glslList(HILL_TERRAIN.shade)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.shadeMetres)} + ${glslFloat(HILL_TERRAIN.shadeOffset)}));
 float canopyField = hillNoise(vHillWorld.xz * ${glslFloat(CANOPY.fieldScale)} + ${glslFloat(CANOPY.fieldOffset)});
 vec3 canopySoil = hillGround * mix(vec3(${glslList(CANOPY.lushSoil)}), vec3(${glslList(CANOPY.drySoil)}), canopyField);
 vec3 canopyTip = mix(vec3(${linearList(CANOPY.stemGreen)}), vec3(${linearList(CANOPY.stemDry)}), smoothstep(${glslList(CANOPY.dryField)}, canopyField));
@@ -345,7 +350,7 @@ if (hillScrub > 0.0) {
   vec3 hillFoliage = hillKind < ${glslFloat(HILL_TERRAIN.chaparral.rustShare)} ? vec3(${glslList(HILL_TERRAIN.chaparral.rust)}) : mix(vec3(${glslList(HILL_TERRAIN.chaparral.leaf)}), vec3(${glslList(HILL_TERRAIN.chaparral.grey)}), hillKind);
   hillChaparral = mix(vec3(${glslList(HILL_TERRAIN.chaparral.shadow)}), hillFoliage, clamp(hillClump, 0.0, ${glslFloat(HILL_TERRAIN.chaparral.clumpCap)})) * mix(${glslList(HILL_TERRAIN.chaparral.textureShare)}, hillNearLight);
 }
-float hillRockShare = smoothstep(${glslList(HILL_TERRAIN.rockSlope)}, hillSlope + (hillSpeckle - 0.5) * ${glslFloat(HILL_TERRAIN.rockNoise)});
+float hillRockShare = smoothstep(${glslList(HILL_TERRAIN.rockSlope)}, hillSlope + (hillSpeckle - ${glslFloat(HILL_TERRAIN.rockSpeckleCentre)}) * ${glslFloat(HILL_TERRAIN.rockNoise)});
 vec3 hillSurface = mix(hillGround, hillRockSample(vHillWorld, hillUp), hillRockShare);
 diffuseColor.rgb *= mix(hillSurface, hillChaparral, hillScrub * (1.0 - hillRockShare * ${glslFloat(HILL_TERRAIN.chaparral.rockShow)}));
 #endif`;
