@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
 import { buildWorld, shoreAt } from '../../../sim/world/world.ts';
+import { sceneryCellKey, sceneryViewDistance } from '../scenery-models.ts';
 import { BEACH_BUSH_MODELS, BEACH_BUSHES, bushPlacements, bushShadowCells, bushShadows, publicBeachAccess } from './beachfront.ts';
 
 const world = buildWorld(MALIBU);
@@ -43,15 +44,17 @@ test('every scanned bush ships with its baked ground shadow', () => {
   }
 });
 
-test('bush shadow decals hide per scenery cell, no later than their furthest bush', () => {
+test('bush shadow decals hide with the bush LOD of their own model and cell', () => {
   const plants = Array.from({ length: 40 }, (_, i) => ({ x: i * 23.7 - 400, y: 1, z: (i % 7) * 31.3 - 90, size: [1.2, 1, 1.1] as [number, number, number], yaw: i * 0.4 }));
   const placements = bushPlacements(plants);
   const cells = bushShadowCells(placements);
   assert.equal(cells.reduce((sum, cell) => sum + cell.spots.length, 0), placements.length);
-  assert.ok(cells.length > 1);
   for (const cell of cells) {
-    const spread = Math.max(...cell.spots.map((spot) => Math.hypot(spot.x - cell.x, spot.z - cell.z)));
-    assert.ok(cell.hideBeyond < 200 + spread, `${cell.hideBeyond}`);
-    assert.ok(cell.hideBeyond >= spread);
+    const first = cell.spots[0];
+    assert.ok(first);
+    assert.ok(cell.spots.every((spot) => spot.model === first.model && sceneryCellKey(spot.x, spot.z) === sceneryCellKey(first.x, first.z)));
+    const spread = Math.max(...cell.spots.map((spot) => Math.hypot(spot.x - first.x, spot.z - first.z)));
+    assert.equal(cell.hideBeyond, sceneryViewDistance(first.model) + spread);
+    assert.deepEqual([cell.x, cell.z], [first.x, first.z]);
   }
 });

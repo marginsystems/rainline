@@ -49,14 +49,14 @@ export interface BushShadowCell {
 export function bushShadowCells(placements: readonly BushPlacement[]): BushShadowCell[] {
   const cells = new Map<string, BushPlacement[]>();
   for (const spot of placements) {
-    const key = sceneryCellKey(spot.x, spot.z);
+    const key = spot.model + '@' + sceneryCellKey(spot.x, spot.z);
     cells.set(key, [...(cells.get(key) ?? []), spot]);
   }
   return [...cells.values()].flatMap((spots) => {
     const first = spots[0];
     if (!first) return [];
-    const hideBeyond = Math.max(...spots.map((spot) => sceneryViewDistance(spot.model))) + Math.max(...spots.map((spot) => Math.hypot(spot.x - first.x, spot.z - first.z)));
-    return [{ x: first.x, y: first.y, z: first.z, hideBeyond, spots }];
+    const spread = Math.max(...spots.map((spot) => Math.hypot(spot.x - first.x, spot.z - first.z)));
+    return [{ x: first.x, y: first.y, z: first.z, hideBeyond: sceneryViewDistance(first.model) + spread, spots }];
   });
 }
 
