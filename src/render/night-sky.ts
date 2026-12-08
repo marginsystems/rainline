@@ -252,11 +252,12 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   let nightIntensity: number = NIGHT.environmentIntensity;
   let probeDay = 0;
   let photoDay = false;
-  let dayPhotoTexture: THREE.Texture | null = null;
+  let dayPhotoTexture: THREE.DataTexture | null = null;
   let clearPhotoTexture: THREE.Texture | null = null;
   let photoBlend: PhotoBlendEnvironment | null = null;
   let clearShare = 0;
   let clearBlendOn = true;
+  let clearRequested = false;
   let turn = 0;
   const turnMatrix = new THREE.Matrix4();
   let probeClouds = 0;
@@ -320,22 +321,36 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       pmrem.dispose();
     }
   });
+  const useClearBlend = (photo: THREE.DataTexture, clear: THREE.DataTexture): THREE.Texture => {
+    clearPhotoTexture = clear;
+    uniforms.uPhotoClear.value = clear;
+    photoBlend = photoBlendEnvironment(renderer, photo, clear, PHOTO_DAY.environmentStep);
+    photoBlend.setShare(clearShare);
+    return photoBlend.texture;
+  };
+  const requestClearBlend = (): void => {
+    const photo = dayPhotoTexture;
+    if (clearRequested || !clearBlendOn || !photo || disposed) return;
+    clearRequested = true;
+    void loadClearPhoto().then((clear) => {
+      if (!clear || disposed) return;
+      const previous = dayEnv;
+      dayEnv = useClearBlend(photo, clear);
+      applyEnvironment();
+      previous?.dispose();
+    });
+  };
   if (lighting === 'town') {
-    void Promise.all([loadDayPhoto(), loadClearPhoto()]).then(([photo, clear]) => {
+    void loadDayPhoto().then(async (photo) => {
       if (!photo || disposed) return;
+      clearRequested = clearBlendOn;
+      const clear = clearRequested ? await loadClearPhoto() : null;
+      if (disposed) return;
       dayPhotoTexture = photo;
       uniforms.uPhoto.value = photo;
       uniforms.uPhotoMix.value = 1;
       const previous = dayEnv;
-      if (clear) {
-        clearPhotoTexture = clear;
-        uniforms.uPhotoClear.value = clear;
-        photoBlend = photoBlendEnvironment(renderer, photo, clear, PHOTO_DAY.environmentStep);
-        photoBlend.setShare(clearShare);
-        dayEnv = photoBlend.texture;
-      } else {
-        dayEnv = photoEnvironment(renderer, photo);
-      }
+      dayEnv = clear ? useClearBlend(photo, clear) : photoEnvironment(renderer, photo);
       photoDay = true;
       applyEnvironment();
       previous?.dispose();
@@ -392,6 +407,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     follow: moon.follow,
     setClearSkyBlend(enabled) {
       clearBlendOn = enabled;
+      requestClearBlend();
     },
     update(camera, seconds) {
       dome.position.setFromMatrixPosition(camera.matrixWorld);
