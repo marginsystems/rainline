@@ -30,6 +30,14 @@ export const NIGHT = {
   exposure: 1.15,
 } as const;
 
+export const GRADE_DAYLIGHT = {
+  sunRise: [0.02, 0.12],
+} as const;
+
+export function gradeDaylight(day: number, elevation: number): number {
+  return day * smoothstep(...GRADE_DAYLIGHT.sunRise, elevation);
+}
+
 const DAY = {
   exposure: 0.86,
   sunColour: 0xffeed8,
@@ -342,17 +350,19 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   const dayBounce = new THREE.Color(DAY.groundBounce), stormBounce = new THREE.Color(DAY.stormGroundBounce);
   const nightBounce = new THREE.Color(NIGHT.groundFillColour), daylightBounce = new THREE.Color();
   let exposure: number = NIGHT.exposure;
+  let sunElevation = 0;
 
   return {
     dome,
     bloomFollowsExposure: lighting === 'town',
     ...(lighting === 'town' ? { coastalSun } : {}),
     get daylight() {
-      return uniforms.uDay.value * (1 - uniforms.uTwilight.value);
+      return gradeDaylight(uniforms.uDay.value, sunElevation);
     },
     get exposure() { return exposure; },
     setTownWeather(state) {
       uniforms.uTown.value = 1;
+      sunElevation = Math.sin(state.angle);
       uniforms.uSun.value.set(-Math.cos(state.angle), Math.sin(state.angle) * 0.82, -0.37).normalize();
       coastalSun.strength = coastalSunStrength(uniforms.uSun.value.y, state.clouds, state.rain);
       uniforms.uMoon.value.copy(uniforms.uSun.value).negate();

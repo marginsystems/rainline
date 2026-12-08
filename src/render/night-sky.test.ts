@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clearSkyShare, loadClearPhoto, loadDayPhoto, loadNightPhoto, PHOTO_DAY, photoTurn } from './night-sky.ts';
+import { clearSkyShare, loadClearPhoto, loadDayPhoto, loadNightPhoto, gradeDaylight, PHOTO_DAY, photoTurn } from './night-sky.ts';
 
 test('every night sky shares one load of the night photo', () => {
   assert.equal(loadNightPhoto(), loadNightPhoto());
@@ -33,4 +33,11 @@ test('the photo turns so its sun sits where the game sun lights the street', () 
     assert.ok(Math.abs(Math.atan2(Math.sin(offset), Math.cos(offset))) < 1e-9);
     assert.ok(Math.abs(seen.y - sun.y) < 1e-9);
   }
+});
+
+test('the day grade stays off at sunset and fully on once the sun clears the horizon band', () => {
+  assert.equal(gradeDaylight(0.25, 0), 0);
+  assert.equal(gradeDaylight(0.8, 0.2), 0.8);
+  assert.equal(gradeDaylight(1, 0.5), 1);
+  assert.equal(gradeDaylight(0.6, -0.1), 0);
 });
