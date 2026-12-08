@@ -3,6 +3,9 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { COASTAL_AIR, CoastalAir, coastalSunStrength } from './coastal-air.ts';
 import { QUALITY_TIERS } from './quality.ts';
+import { ambientOcclusion } from './quality/ambient-occlusion.ts';
+import { shadowMapSize } from './quality/shadow-map-size.ts';
+import { coastalAirSteps } from './quality/coastal-air-steps.ts';
 
 test('coastal sunlight clears smoothly at the horizon, midday and under storm cover', () => {
   assert.equal(coastalSunStrength(-0.01, 0.25, 0), 0);
@@ -14,8 +17,8 @@ test('coastal sunlight clears smoothly at the horizon, midday and under storm co
 
 test('only tiers with depth and shadows sample the air and a venue switch releases the old shadow', () => {
   for (const tier of QUALITY_TIERS) {
-    assert.ok(tier.coastalAirSteps <= COASTAL_AIR.samples);
-    if (!tier.ambientOcclusion || !tier.shadowMapSize) assert.equal(tier.coastalAirSteps, 0);
+    assert.ok(coastalAirSteps(tier) <= COASTAL_AIR.samples);
+    if (!ambientOcclusion(tier) || !shadowMapSize(tier)) assert.equal(coastalAirSteps(tier), 0);
   }
   const camera = new THREE.PerspectiveCamera(), light = new THREE.DirectionalLight(), air = new CoastalAir();
   const sun = { light, direction: new THREE.Vector3(1, 0.23, 0).normalize(), strength: 0.8 };

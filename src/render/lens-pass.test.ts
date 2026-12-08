@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { QUALITY_TIERS } from './quality.ts';
 import { barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { speedLines } from './quality/speed-lines.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -39,8 +40,8 @@ test('speed lines fade in only at high forward speed and respect the quality bud
   const midway = (SPEED_LINES.startSpeed + SPEED_LINES.fullSpeed) / 2;
   assert.equal(speedLineStrength(midway, 1), SPEED_LINES.brightness / 2);
   for (const tier of QUALITY_TIERS) {
-    assert.equal(speedLineStrength(SPEED_LINES.fullSpeed + 50, tier.speedLines), tier.speedLines * SPEED_LINES.brightness);
-    if (tier.name === 'Low' || tier.name === 'Minimum') assert.equal(tier.speedLines, 0);
+    assert.equal(speedLineStrength(SPEED_LINES.fullSpeed + 50, speedLines(tier)), speedLines(tier) * SPEED_LINES.brightness);
+    if (tier.name === 'Low' || tier.name === 'Minimum') assert.equal(speedLines(tier), 0);
   }
 });
 

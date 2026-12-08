@@ -49,7 +49,7 @@ The game targets 60 fps or better on an Apple Silicon MacBook at Retina resoluti
 - Objects that should not appear in the wet road reflection go on `UNREFLECTED_LAYER`.
 - The shadow map renders once per frame; do not turn `shadowMap.autoUpdate` back on.
 - Lights that sit near the car or a wall are kept dim or set back, because a bright light at close range floods the bloom. The headlight beam on the road is a decal, not the spot lights.
-- Anything costly is switched by the quality tiers in `src/render/quality.ts`. A new costly effect gets a field there, and the lower tiers turn it down or off. The default is fixed Ultra; Auto is a choice in the graphics menu, judges a second by its median frame, and undoes a drop that bought no speed.
+- Anything costly is switched by the quality tiers. A new costly effect gets its own file in `src/render/quality/` that exports `tierSetting([ultra, high, medium, low, minimum])`, and the lower tiers turn it down or off. `src/render/quality.ts` holds only the tier names, pixel budgets and the Auto governor. The default is fixed Ultra; Auto is a choice in the graphics menu, judges a second by its median frame, and undoes a drop that bought no speed.
 - The HUD uses no `backdrop-filter`, and its text updates at 30 Hz.
 
 ## Clean pixels
@@ -107,6 +107,7 @@ Many PRs are open at once. A PR must not append to a shared list that every othe
 
 - New Malibu scenery is one builder file in `src/world/open-world/` plus one file in `src/world/open-world/scenery/` that exports `scenery: Scenery` (`scenery-piece.ts`). `scenery-list.ts` finds it with `import.meta.glob`. Do not edit `venue.ts` to add a prop. Per-frame work goes in the piece's `update`, AO-free overlays in its `overlays`.
 - Credits for new files under `public/` go in a new `credits/<feature>.md`, not in `ASSETS.md`.
+- A new quality setting is a new file in `src/render/quality/`, read where it is used. Do not add fields to `QualityTier` or the rows of `QUALITY_TIERS`.
 - If the same file keeps conflicting, split it so each PR adds a file instead of editing a shared one.
 
 ## Files and shell

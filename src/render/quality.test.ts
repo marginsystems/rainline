@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { budgetedPixelRatio, createQualityGovernor, GOVERNOR, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './quality.ts';
+import { msaaSamples } from './quality/msaa-samples.ts';
+import { morphologicalAA } from './quality/morphological-aa.ts';
+import { ambientOcclusion } from './quality/ambient-occlusion.ts';
+import { reflectionScale } from './quality/reflection-scale.ts';
+import { shadowMapSize } from './quality/shadow-map-size.ts';
+import { hillCrownReach } from './quality/hill-crown-reach.ts';
 
 type Governor = ReturnType<typeof createQualityGovernor>;
 
@@ -19,9 +25,9 @@ const gpuBound = (level: number): number => 34 - level * 6;
 test('each tier costs no more than the one above it', () => {
   for (let i = 1; i < QUALITY_TIERS.length; i++) {
     const above = tierAt(i - 1), below = tierAt(i);
-    assert.ok(below.hillCrownReach <= above.hillCrownReach && below.hillCrownReach >= 1);
-    assert.ok(below.pixelBudget <= above.pixelBudget && below.msaaSamples <= above.msaaSamples && below.reflectionScale <= above.reflectionScale && below.shadowMapSize <= above.shadowMapSize);
-    assert.ok(below.pixelBudget < above.pixelBudget || below.reflectionScale < above.reflectionScale || Number(below.ambientOcclusion) < Number(above.ambientOcclusion), `${below.name} lowers nothing`);
+    assert.ok(hillCrownReach(below) <= hillCrownReach(above) && hillCrownReach(below) >= 1);
+    assert.ok(below.pixelBudget <= above.pixelBudget && msaaSamples(below) <= msaaSamples(above) && reflectionScale(below) <= reflectionScale(above) && shadowMapSize(below) <= shadowMapSize(above));
+    assert.ok(below.pixelBudget < above.pixelBudget || reflectionScale(below) < reflectionScale(above) || Number(ambientOcclusion(below)) < Number(ambientOcclusion(above)), `${below.name} lowers nothing`);
   }
 });
 
@@ -43,7 +49,7 @@ test('the two fallback tiers are much cheaper than native, in pixels and in samp
     const tier = tierAt(level);
     const ratio = budgetedPixelRatio(tier, 2, 2000, 1060);
     assert.ok(2000 * 1060 * ratio * ratio <= native * 0.35, `${tier.name} draws ${Math.round(2000 * 1060 * ratio * ratio)} pixels`);
-    assert.ok(tier.msaaSamples <= 2);
+    assert.ok(msaaSamples(tier) <= 2);
   }
 });
 
@@ -86,5 +92,12 @@ test('a manual level turns the governor off', () => {
 });
 
 test('only Ultra budgets the extra edge and weight buffers for morphological antialiasing', () => {
-  assert.deepEqual(QUALITY_TIERS.filter(tier => tier.morphologicalAA).map(tier => tier.name), ['Ultra']);
+  assert.deepEqual(QUALITY_TIERS.filter(tier => morphologicalAA(tier)).map(tier => tier.name), ['Ultra']);
+});
+
+test('tiers carry only their name, level, pixel budget and pixel ratio cap, so each setting lives in its own file', () => {
+  for (const [level, tier] of QUALITY_TIERS.entries()) {
+    assert.deepEqual(Object.keys(tier).sort(), ['level', 'maxPixelRatio', 'name', 'pixelBudget']);
+    assert.equal(tier.level, level);
+  }
 });

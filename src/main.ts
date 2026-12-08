@@ -41,6 +41,10 @@ import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
 import { between } from './world/random.ts';
 import { chooseVenue, VENUE_STORAGE_KEY, venueInfo, VENUES } from './world/venue.ts';
+import { treeDetailMetres } from './render/quality/tree-detail-metres.ts';
+import { applyQualityTier } from './apply-quality.ts';
+import { venueDetail } from './world/venue-detail.ts';
+import { trafficExhaustMetres } from './render/quality/traffic-exhaust-metres.ts';
 
 const STEP = 1 / 120;
 const MAX_STEPS_PER_FRAME = 8;
@@ -172,12 +176,7 @@ async function boot(): Promise<void> {
   };
 
   function applyQuality(): void {
-    const tier = tierAt(governor.level);
-    stage.applyTier(tier);
-    active.sky.setShadowMapSize(tier.shadowMapSize);
-    active.sky.setClearSkyBlend?.(tier.clearSkyBlend);
-    active.vehicleProbe?.setInterval(tier.vehicleReflectionInterval);
-    active.venue.road.tarSeal.value = Number(tier.tarSeal);
+    applyQualityTier(stage, active, tierAt(governor.level));
   }
   const chooseQuality = (choice: QualityChoice): void => { setManualLevel(governor, choice === 'auto' ? null : choice); applyQuality(); };
   chooseQuality(hud.quality);
@@ -692,7 +691,7 @@ async function boot(): Promise<void> {
     const drawn = stage.drawnSize();
     const shelter = active.venue.update({
       x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
-      treeDetailMetres: tierAt(governor.level).treeDetailMetres, hillOakMetres: tierAt(governor.level).hillOakMetres, hillCrownReach: tierAt(governor.level).hillCrownReach, townDetailMetres: tierAt(governor.level).townDetailMetres, grassDensity: tierAt(governor.level).grassDensity,
+      ...venueDetail(tierAt(governor.level)),
     });
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);
@@ -725,14 +724,14 @@ async function boot(): Promise<void> {
     wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
 
     const effectsTier = tierAt(governor.level);
-    nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, effectsTier.trafficExhaustMetres);
-    const exhaust = effectsTier.trafficExhaustMetres > 0 ? nearbyExhaust.offer : undefined;
+    nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, trafficExhaustMetres(effectsTier));
+    const exhaust = trafficExhaustMetres(effectsTier) > 0 ? nearbyExhaust.offer : undefined;
     if (traffic && active.trafficView) active.trafficView.update(traffic, active.track, alpha, seconds, exhaust);
     active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
     ghostRace.update(mode === 'countdown' || mode === 'racing' ? (race.running ? Math.max(0, race.lapSeconds - STEP + accumulator) : 0) : null, stage.camera, dt);
     const openWorld = active.openWorld;
     if (openWorld) {
-      const detail = effectsTier.treeDetailMetres;
+      const detail = treeDetailMetres(effectsTier);
       openWorld.activity.draw(x, z, detail, seconds, stage.camera, exhaust, (offer) => openWorld.visitors(x, z, seconds, detail, offer));
       if (mode === 'racing') {
         const axes = stage.camera.matrixWorld.elements;

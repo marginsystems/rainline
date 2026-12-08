@@ -1,37 +1,27 @@
+export type TierLevel = 0 | 1 | 2 | 3 | 4;
+
+export type PerTier<T> = readonly [T, T, T, T, T];
+
 export interface QualityTier {
   readonly name: string;
+  readonly level: TierLevel;
   readonly pixelBudget: number;
   readonly maxPixelRatio: number;
-  readonly msaaSamples: number;
-  readonly morphologicalAA: boolean;
-  readonly tarSeal: boolean;
-  readonly ambientOcclusion: boolean;
-  readonly bloom: boolean;
-  readonly reflectionScale: number;
-  readonly shadowMapSize: number;
-  readonly vehicleReflectionInterval: number;
-  readonly treeDetailMetres: number;
-  readonly hillOakMetres: number;
-  readonly hillCrownReach: number;
-  readonly townDetailMetres: number;
-  readonly grassDensity: number;
-  readonly speedLines: number;
-  readonly coastalAirSteps: number;
-  readonly exhaustHeat: number;
-  readonly shutter: boolean;
-  readonly clearSkyBlend: boolean;
-  readonly trafficExhaustMetres: number;
 }
 
 export const NATIVE_PIXEL_BUDGET = 9_600_000;
 
-export const QUALITY_TIERS: readonly QualityTier[] = [
-  { name: 'Ultra', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, morphologicalAA: true, tarSeal: true, ambientOcclusion: true, bloom: true, reflectionScale: 0.5, shadowMapSize: 2048, vehicleReflectionInterval: 0.46, treeDetailMetres: 112, hillOakMetres: 1600, hillCrownReach: 2, townDetailMetres: 190, grassDensity: 1, speedLines: 1, coastalAirSteps: 8, exhaustHeat: 1, shutter: true, clearSkyBlend: true, trafficExhaustMetres: 34 },
-  { name: 'High', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, morphologicalAA: false, tarSeal: true, ambientOcclusion: true, bloom: true, reflectionScale: 0.35, shadowMapSize: 2048, vehicleReflectionInterval: 0.82, treeDetailMetres: 92, hillOakMetres: 1200, hillCrownReach: 2, townDetailMetres: 165, grassDensity: 0.65, speedLines: 0.8, coastalAirSteps: 5, exhaustHeat: 0.65, shutter: true, clearSkyBlend: true, trafficExhaustMetres: 28 },
-  { name: 'Medium', pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2, msaaSamples: 4, morphologicalAA: false, tarSeal: false, ambientOcclusion: false, bloom: true, reflectionScale: 0.3, shadowMapSize: 1024, vehicleReflectionInterval: 1.36, treeDetailMetres: 70, hillOakMetres: 800, hillCrownReach: 1, townDetailMetres: 145, grassDensity: 0.35, speedLines: 0.5, coastalAirSteps: 0, exhaustHeat: 0, shutter: false, clearSkyBlend: false, trafficExhaustMetres: 22 },
-  { name: 'Low', pixelBudget: 2_500_000, maxPixelRatio: 1.5, msaaSamples: 2, morphologicalAA: false, tarSeal: false, ambientOcclusion: false, bloom: true, reflectionScale: 0.25, shadowMapSize: 1024, vehicleReflectionInterval: 0, treeDetailMetres: 42, hillOakMetres: 0, hillCrownReach: 1, townDetailMetres: 110, grassDensity: 0.15, speedLines: 0, coastalAirSteps: 0, exhaustHeat: 0, shutter: false, clearSkyBlend: false, trafficExhaustMetres: 15 },
-  { name: 'Minimum', pixelBudget: 1_100_000, maxPixelRatio: 1, msaaSamples: 0, morphologicalAA: false, tarSeal: false, ambientOcclusion: false, bloom: true, reflectionScale: 0, shadowMapSize: 0, vehicleReflectionInterval: 0, treeDetailMetres: 0, hillOakMetres: 0, hillCrownReach: 1, townDetailMetres: 82, grassDensity: 0, speedLines: 0, coastalAirSteps: 0, exhaustHeat: 0, shutter: false, clearSkyBlend: false, trafficExhaustMetres: 0 },
+export const QUALITY_TIERS: PerTier<QualityTier> = [
+  { name: 'Ultra', level: 0, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
+  { name: 'High', level: 1, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
+  { name: 'Medium', level: 2, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
+  { name: 'Low', level: 3, pixelBudget: 2_500_000, maxPixelRatio: 1.5 },
+  { name: 'Minimum', level: 4, pixelBudget: 1_100_000, maxPixelRatio: 1 },
 ];
+
+export function tierSetting<T>(values: PerTier<T>): (tier: QualityTier) => T {
+  return (tier) => values[tier.level];
+}
 
 export const START_LEVEL = 0;
 export const MIN_PIXEL_RATIO = 0.6;

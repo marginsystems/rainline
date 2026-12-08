@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { ExhaustHeat, EXHAUST_HEAT } from './exhaust-heat.ts';
 import { createLensShader } from './lens-pass.ts';
 import { QUALITY_TIERS } from './quality.ts';
+import { ambientOcclusion } from './quality/ambient-occlusion.ts';
+import { exhaustHeat } from './quality/exhaust-heat.ts';
 
 const car = new THREE.Matrix4();
 const pipes = [-0.48, 0.48, 0.6].map((x) => new THREE.Vector3(x, 0.32, -2.1));
@@ -35,9 +37,9 @@ test('exhaust heat bounds contain the projected wake and share the lens uniforms
 test('heat is omitted on lower presets and when the exhaust is offscreen or the camera is ahead', () => {
   const heat = new ExhaustHeat();
   const chase = cameraFrom(-6);
-  const strengths = QUALITY_TIERS.map((tier) => tier.exhaustHeat);
+  const strengths = QUALITY_TIERS.map((tier) => exhaustHeat(tier));
   assert.ok((strengths[0] ?? 0) > (strengths[1] ?? 0) && (strengths[1] ?? 0) > 0);
-  assert.ok(QUALITY_TIERS.every((tier) => tier.ambientOcclusion || !tier.exhaustHeat));
+  assert.ok(QUALITY_TIERS.every((tier) => ambientOcclusion(tier) || !exhaustHeat(tier)));
   assert.ok(strengths.slice(2).every((strength) => strength === 0));
   heat.update(chase, car, pipes, 1080, 0, 0, 0, 0, 1 / 60);
   assert.equal(heat.count, 0);

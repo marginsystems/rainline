@@ -16,6 +16,15 @@ import { barrelStrength, createLensShader, GRADE, guardedHighPass, LENS_ABERRATI
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
 import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, UNREFLECTED_LAYER } from './reflection.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
+import { msaaSamples } from './quality/msaa-samples.ts';
+import { morphologicalAA } from './quality/morphological-aa.ts';
+import { ambientOcclusion } from './quality/ambient-occlusion.ts';
+import { bloom as tierBloom } from './quality/bloom.ts';
+import { reflectionScale } from './quality/reflection-scale.ts';
+import { speedLines } from './quality/speed-lines.ts';
+import { coastalAirSteps } from './quality/coastal-air-steps.ts';
+import { exhaustHeat } from './quality/exhaust-heat.ts';
+import { shutter as tierShutter } from './quality/shutter.ts';
 
 export function bloomThresholdFor(exposure: number): number {
   return (RENDER.bloomThreshold * RENDER.exposure) / Math.max(exposure, RENDER.minExposure);
@@ -168,7 +177,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const sampleCounts = 'getInternalformatParameter' in gl ? hdrSampleCounts(gl) : [];
   const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
-  const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(tier.msaaSamples, sampleCounts));
+  const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(msaaSamples(tier), sampleCounts));
   composer.addPass(scenePass);
   const ao = new SceneAoPass(scene, camera, 2, 2);
   ao.blendIntensity = RENDER.aoIntensity;
@@ -215,8 +224,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     renderer.setSize(width, height, false);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
-    if (!tier.morphologicalAA) morphology?.setSize(1, 1);
-    reflection.setSize(width * pixelRatio * Math.max(tier.reflectionScale, 0.05), height * pixelRatio * Math.max(tier.reflectionScale, 0.05));
+    if (!morphologicalAA(tier)) morphology?.setSize(1, 1);
+    reflection.setSize(width * pixelRatio * Math.max(reflectionScale(tier), 0.05), height * pixelRatio * Math.max(reflectionScale(tier), 0.05));
     setLensUniform(LENS_ASPECT, width / height);
     renderer.getDrawingBufferSize(shutter.screenSize);
     shutter.reset();
@@ -226,17 +235,17 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   function applyTier(next: QualityTier): void {
     tier = next;
-    const samples = supportedSamples(next.msaaSamples, sampleCounts);
+    const samples = supportedSamples(msaaSamples(next), sampleCounts);
     scenePass.setSamples(samples);
-    ao.enabled = next.ambientOcclusion;
-    bloom.enabled = next.bloom;
-    if (next.morphologicalAA && !morphology) {
+    ao.enabled = ambientOcclusion(next);
+    bloom.enabled = tierBloom(next);
+    if (morphologicalAA(next) && !morphology) {
       morphology = new SMAAPass();
       composer.insertPass(morphology, composer.passes.indexOf(output));
     }
-    if (morphology) morphology.enabled = next.morphologicalAA;
-    edgeAntialias.enabled = !next.morphologicalAA && (samples === 0 || ao.enabled);
-    reflection.strength.value = next.reflectionScale > 0 ? 1 : 0;
+    if (morphology) morphology.enabled = morphologicalAA(next);
+    edgeAntialias.enabled = !morphologicalAA(next) && (samples === 0 || ao.enabled);
+    reflection.strength.value = reflectionScale(next) > 0 ? 1 : 0;
     resize();
   }
 
@@ -253,17 +262,17 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     resetShutter() { shutter.reset(); },
     setLens(rush, boosting, forwardSpeed, vehicle, seconds) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
-      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tier.shutter);
+      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier));
       setLensUniform('uShutter', shutterScale * (boosting ? RENDER.nitroShutter : 1));
-      setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, tier.speedLines));
+      setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
       const radial = rush * RENDER.radialBlur + (boosting ? RENDER.nitroRadialBlur : 0);
-      setLensUniform(LENS_BLUR, !tier.shutter && forwardSpeed > 0 ? radial : 0);
+      setLensUniform(LENS_BLUR, !tierShutter(tier) && forwardSpeed > 0 ? radial : 0);
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + (boosting ? RENDER.nitroAberration : 0));
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + (boosting ? RENDER.nitroVignette : 0));
     },
     setLensDrops(amount) { setLensUniform(LENS_DROPS, amount); },
     setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
-      heat.update(camera, model, pipes, viewHeight, tier.ambientOcclusion ? tier.exhaustHeat : 0, speed, throttle, wetness, dt);
+      heat.update(camera, model, pipes, viewHeight, ambientOcclusion(tier) ? exhaustHeat(tier) : 0, speed, throttle, wetness, dt);
       setLensUniform(LENS_HEAT_COUNT, heat.count);
       setLensUniform(LENS_HEAT_STRENGTH, heat.strength);
     },
@@ -309,8 +318,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
         renderer.compile(noLights, camera, scene);
       }
       renderer.shadowMap.needsUpdate = false;
-      if (tier.reflectionScale > 0) reflection.update(renderer, scene, camera);
-      air.update(camera, coastalSun, tier.coastalAirSteps);
+      if (reflectionScale(tier) > 0) reflection.update(renderer, scene, camera);
+      air.update(camera, coastalSun, coastalAirSteps(tier));
       composer.render(deltaSeconds);
       for (const object of unculled) object.frustumCulled = true;
       unculled.length = 0;
