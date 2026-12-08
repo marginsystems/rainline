@@ -67,9 +67,6 @@ export const CITY_HANDLING: CarHandling = {
   slideSpeedKeep: 0.82,
   driftYawRate: 2.5,
   driftLateralLimit: 64,
-  carveYawRate: 0.8,
-  handbrakeYawRate: 3.4,
-  handbrakeYawLimit: 90,
 };
 
 export function createAir(): Air {
