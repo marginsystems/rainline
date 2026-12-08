@@ -677,7 +677,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, utility.lines.mesh, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
