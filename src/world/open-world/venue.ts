@@ -40,12 +40,13 @@ import { buildBeachSigns } from './beach-signs.ts';
 import { buildTrashBarrels } from './trash-barrels.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
-import { garageApron, STREET_EDGE, streetConcrete, streetPavement } from './town-curbs.ts';
+import { garageApron, STREET_EDGE, streetConcrete, streetGaps, streetPavement } from './town-curbs.ts';
 import { buildTownTrees, STREET_TREES, type TownTreeAssets } from './town-trees.ts';
 import { buildTownPlanting, inPark } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { sceneryModels } from '../scenery-models.ts';
 import { streetProps } from './street-props.ts';
+import { buildRedCurbs } from './red-curbs.ts';
 import { buildTownStreets } from './town-streets.ts';
 
 export const OPEN_WORLD_LOOK = {
@@ -144,13 +145,6 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   const streetWalks: THREE.BufferGeometry[] = [];
   const curbs: THREE.BufferGeometry[] = [], yellow: THREE.BufferGeometry[] = [];
   const markers: RoadMarker[] = [];
-  const junctions = new Map<string, number>();
-  for (const layout of world.map.roads) {
-    for (const [x, z] of layout.points) {
-      const key = x + ',' + z;
-      junctions.set(key, (junctions.get(key) ?? 0) + 1);
-    }
-  }
   for (const road of world.roads) {
     const hw = road.halfWidth, y = look.roadLift[road.kind];
     const body = roadStrip(road, { lateral: -hw, y, u: -hw / ROAD.tileMetres }, { lateral: hw, y, u: hw / ROAD.tileMetres }, 1 / ROAD.tileMetres);
@@ -168,11 +162,8 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
     asphalt.push(body);
     const line = y + look.lineLift, inner = hw - look.lineInset - look.lineWidth;
     const nearby = crossings.filter((crossing) => crossing.road === road);
-    const layout = world.map.roads.find((candidate) => candidate.id === road.id);
-    const breaks: (readonly [number, number])[] = (layout?.points ?? []).flatMap(([x, z], index) => {
-      const at = road.controlAt[index];
-      return (junctions.get(x + ',' + z) ?? 0) > 1 && at !== undefined ? [[at, hw + look.sidewalkMetres]] : [];
-    });
+    const gaps = streetGaps(world, road, crossings);
+    const breaks = gaps.junctions;
     const crossingCuts = nearby.map((crossing) => [crossing.s, look.crossingGap] as const);
     const paintGaps = [...breaks, ...crossingCuts];
     const onSegment = (s: number, gaps: readonly (readonly [number, number])[]): boolean => !gaps.some(([at, span]) => {
@@ -184,13 +175,10 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
       for (const side of [-1, 1]) yellow.push(roadStrip(road, { lateral: side * 0.15, y: line, u: 0 }, { lateral: side * (0.15 + look.lineWidth), y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps)));
       markers.push(...planRoadMarkers(road, line, (s) => onSegment(s, paintGaps)));
     } else paint.push(roadStrip(road, { lateral: -look.lineWidth / 2, y: line, u: 0 }, { lateral: look.lineWidth / 2, y: line, u: 1 }, 1, (s) => onSegment(s, paintGaps) && Math.floor(s / look.dashMetres) % 3 === 0));
-    const drives = world.garages.flatMap((garage) => {
-      const spec = world.map.garages.find((candidate) => candidate.id === garage.id);
-      return spec?.road === road.id ? [{ garage, side: spec.side, at: roadSample(road, roadIndexAt(road, spec.at)).s }] : [];
-    });
+    const drives = gaps.drives;
     walks.push(...drives.map(({ garage, at, side }) => garageApron(garage, road, at, side)));
     if (road.kind !== 'street') continue;
-    const curbCrossings = nearby.map(({ s }) => [s, STREET_CROSSING.halfWidth] as const);
+    const curbCrossings = gaps.crossings;
     for (const side of [1, -1]) {
       const myDrives = drives.filter((drive) => drive.side === side);
       const driveCuts = myDrives.map(({ at }) => [at, STREET_EDGE.driveHalfWidth] as const);
@@ -672,6 +660,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const trashBarrels = buildTrashBarrels(world);
   group.add(trashBarrels.group);
   group.add(buildDelineators(world));
+  const redCurbs = buildRedCurbs(world, crossings);
+  group.add(redCurbs.group);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -681,7 +671,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...fallenLogs.overlays, ...beachSigns.overlays, ...trashBarrels.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...fallenLogs.overlays, ...beachSigns.overlays, ...trashBarrels.overlays, ...redCurbs.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

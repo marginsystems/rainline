@@ -1,9 +1,9 @@
 import { PIXEL_STRIPE } from '../../render/pixel-stripe.ts';
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../../../sim/math.ts';
-import { roadPointAt, roadSample, type Road } from '../../../sim/world/roads.ts';
-import { STREET_CROSSING, TOWN } from '../../../sim/world/town.ts';
-import { WORLD, type Garage } from '../../../sim/world/world.ts';
+import { roadIndexAt, roadPointAt, roadSample, type Road } from '../../../sim/world/roads.ts';
+import { STREET_CROSSING, TOWN, type Crossing } from '../../../sim/world/town.ts';
+import { WORLD, type Garage, type World } from '../../../sim/world/world.ts';
 import { between, seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 
@@ -46,6 +46,33 @@ export const STREET_EDGE = {
 } as const;
 
 export type StreetGap = readonly [at: number, halfWidth: number];
+
+export interface StreetDrive {
+  readonly garage: Garage;
+  readonly side: number;
+  readonly at: number;
+}
+
+export interface StreetGaps {
+  readonly junctions: readonly StreetGap[];
+  readonly crossings: readonly StreetGap[];
+  readonly drives: readonly StreetDrive[];
+}
+
+export function streetGaps(world: World, road: Road, crossings: readonly Crossing[]): StreetGaps {
+  const layout = world.map.roads.find((candidate) => candidate.id === road.id);
+  const shared = (x: number, z: number): boolean => world.map.roads.filter((other) => other.points.some(([px, pz]) => px === x && pz === z)).length > 1;
+  const junctions = (layout?.points ?? []).flatMap(([x, z], index): StreetGap[] => {
+    const at = road.controlAt[index];
+    return shared(x, z) && at !== undefined ? [[at, road.halfWidth + TOWN.sidewalkWidth]] : [];
+  });
+  const drives = world.garages.flatMap((garage) => {
+    const spec = world.map.garages.find((candidate) => candidate.id === garage.id);
+    return spec?.road === road.id ? [{ garage, side: spec.side, at: roadSample(road, roadIndexAt(road, spec.at)).s }] : [];
+  });
+  const cuts = crossings.filter((crossing) => crossing.road === road).map(({ s }): StreetGap => [s, STREET_CROSSING.halfWidth]);
+  return { junctions, crossings: cuts, drives };
+}
 type EdgePoint = readonly [out: number, y: number, shade: number];
 
 function arcDistance(road: Road, a: number, b: number): number {
