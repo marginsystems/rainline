@@ -5,7 +5,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import type { BoxPlacement } from '../coast/ribbon.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
-import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
+import { sceneryCellKey, sceneryModels, sceneryViewDistance, type SceneryPlacement } from '../scenery-models.ts';
 import { shadowDecals, type ShadowSpot } from './shadow-decals.ts';
 
 export const BEACH_BUSH_MODELS = ['bush-a', 'bush-b', 'bush-c', 'bush-d'] as const;
@@ -36,6 +36,43 @@ export function bushPlacements(plants: readonly { readonly x: number; readonly y
 
 export function bushShadows(placements: readonly BushPlacement[]): ShadowSpot[] {
   return placements.map((spot) => ({ model: spot.model, x: spot.x, y: spot.y + BEACH_BUSHES.shadowLift, z: spot.z, yaw: spot.yaw, reach: BEACH_BUSHES.shadowReach[spot.model] * spot.width }));
+}
+
+export interface BushShadowCell {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly hideBeyond: number;
+  readonly spots: readonly BushPlacement[];
+}
+
+export function bushShadowCells(placements: readonly BushPlacement[]): BushShadowCell[] {
+  const cells = new Map<string, BushPlacement[]>();
+  for (const spot of placements) {
+    const key = sceneryCellKey(spot.x, spot.z);
+    cells.set(key, [...(cells.get(key) ?? []), spot]);
+  }
+  return [...cells.values()].flatMap((spots) => {
+    const first = spots[0];
+    if (!first) return [];
+    const hideBeyond = Math.max(...spots.map((spot) => sceneryViewDistance(spot.model))) + Math.max(...spots.map((spot) => Math.hypot(spot.x - first.x, spot.z - first.z)));
+    return [{ x: first.x, y: first.y, z: first.z, hideBeyond, spots }];
+  });
+}
+
+function bushShadowLods(placements: readonly BushPlacement[]): THREE.Group {
+  const group = new THREE.Group();
+  for (const cell of bushShadowCells(placements)) {
+    const shadows = shadowDecals(bushShadows(cell.spots), BEACH_BUSHES.shadowOpacity);
+    shadows.position.set(-cell.x, -cell.y, -cell.z);
+    const near = new THREE.Group().add(shadows);
+    const lod = new THREE.LOD();
+    lod.position.set(cell.x, cell.y, cell.z);
+    lod.addLevel(near, 0);
+    lod.addLevel(new THREE.Group(), cell.hideBeyond);
+    group.add(lod);
+  }
+  return group;
 }
 
 export const SHINGLE = {
@@ -211,8 +248,7 @@ function beachBushes(plants: readonly TintedBox[]): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Beachfront shrubs';
   const placements = bushPlacements(plants);
-  const shadows = shadowDecals(bushShadows(placements), BEACH_BUSHES.shadowOpacity);
-  group.add(sceneryModels(placements), shadows);
+  group.add(sceneryModels(placements), bushShadowLods(placements));
   return group;
 }
 
