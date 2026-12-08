@@ -21,6 +21,11 @@ export const ROADSIDE_SCRUB = {
   scale: [0.6, 1.15],
   followerScale: 0.8,
   patchMetres: 47,
+  patchBase: 0.5,
+  patchWave: 0.25,
+  patchWarpScale: 1.7,
+  patchDriftScale: 0.83,
+  patchCrossScale: 2.3,
   patchCutoff: 0.3,
   minDensity: 0.55,
   roadMargin: 2.2,
@@ -47,8 +52,8 @@ function pickModel(roll: number): ScrubModel {
 }
 
 function patchiness(x: number, z: number): number {
-  const p = ROADSIDE_SCRUB.patchMetres;
-  return 0.5 + 0.25 * Math.sin(x / p + Math.cos(z / (p * 1.7))) + 0.25 * Math.sin(z / (p * 0.83) - x / (p * 2.3));
+  const { patchMetres: p, patchBase, patchWave, patchWarpScale, patchDriftScale, patchCrossScale } = ROADSIDE_SCRUB;
+  return patchBase + patchWave * Math.sin(x / p + Math.cos(z / (p * patchWarpScale))) + patchWave * Math.sin(z / (p * patchDriftScale) - x / (p * patchCrossScale));
 }
 
 export function planRoadsideScrub(world: World): ScrubPlacement[] {
