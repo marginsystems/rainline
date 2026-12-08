@@ -175,6 +175,7 @@ async function boot(): Promise<void> {
     const tier = tierAt(governor.level);
     stage.applyTier(tier);
     active.sky.setShadowMapSize(tier.shadowMapSize);
+    active.sky.setClearSkyBlend?.(tier.clearSkyBlend);
     active.vehicleProbe?.setInterval(tier.vehicleReflectionInterval);
   }
   const chooseQuality = (choice: QualityChoice): void => { setManualLevel(governor, choice === 'auto' ? null : choice); applyQuality(); };

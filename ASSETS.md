@@ -78,6 +78,7 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/hdr/autumn_road_1k.hdr` | [Autumn Road](https://polyhaven.com/a/autumn_road), Sergej Majboroda via Poly Haven | 1k vehicle environment fallback | CC0 1.0 |
 | `public/hdr/city_night_1k.hdr` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night), Poly Haven | 1k | CC0 1.0 |
 | `public/hdr/kloofendal_overcast_puresky_2k.hdr` | [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) by Greg Zaal, Poly Haven | 2k, Malibu's daytime sky and ambient light | CC0 1.0 |
+| `public/hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven | 2k, Malibu's clear-weather daytime sky and ambient light | CC0 1.0 |
 | `public/textures/asphalt_diff.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/asphalt_diff.ktx2` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | ETC1S q210 with lower-left origin and full mip chain | CC0 1.0 |
 | `public/textures/asphalt_nor_gl.jpg` | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
