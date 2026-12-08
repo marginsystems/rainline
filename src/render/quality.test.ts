@@ -19,6 +19,7 @@ const gpuBound = (level: number): number => 34 - level * 6;
 test('each tier costs no more than the one above it', () => {
   for (let i = 1; i < QUALITY_TIERS.length; i++) {
     const above = tierAt(i - 1), below = tierAt(i);
+    assert.ok(below.hillCrownReach <= above.hillCrownReach && below.hillCrownReach >= 1);
     assert.ok(below.pixelBudget <= above.pixelBudget && below.msaaSamples <= above.msaaSamples && below.reflectionScale <= above.reflectionScale && below.shadowMapSize <= above.shadowMapSize);
     assert.ok(below.pixelBudget < above.pixelBudget || below.reflectionScale < above.reflectionScale || Number(below.ambientOcclusion) < Number(above.ambientOcclusion), `${below.name} lowers nothing`);
   }

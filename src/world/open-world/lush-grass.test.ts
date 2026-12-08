@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { roadSample } from '../../../sim/world/roads.ts';
 import { buildWorld, shoreAt } from '../../../sim/world/world.ts';
-import { bakeGrassField, grassMaskAt, gullyCount, HILL_EROSION, HILL_RIDGES, hillsHeightAt, LUSH_GRASS, MOUND_MESH, moundErosion, moundGeometry, moundRidge, moundSurfaceHeight } from './lush-grass.ts';
+import { FIELD_GLSL, fieldBareShare, fieldSoilShare, fieldTrailAt, HILL_TERRAIN } from './hill-terrain.ts';
+import { bakeGrassField, GRASS_VERT, grassMaskAt, gullyCount, HILL_EROSION, HILL_RIDGES, hillsHeightAt, LUSH_GRASS, MOUND_MESH, moundErosion, moundGeometry, moundRidge, moundSurfaceHeight } from './lush-grass.ts';
 
 const world = buildWorld(MALIBU);
 
@@ -98,12 +100,66 @@ test('hill meshes sit on the carved surface and tuck their rim under the field',
   assert.ok((moundGeometry(bigHill, 0.35).getIndex()?.count ?? 0) < (geometry.getIndex()?.count ?? 0));
 });
 
+test('grass thins out over the bare dirt patches the field shader paints', () => {
+  let bareSeen = 0;
+  for (let x = -1400; x <= 1400; x += 37) {
+    for (let z = -700; z <= 500; z += 41) {
+      const sample = grassMaskAt(world, x, z);
+      const bare = fieldBareShare(x, z, sample.height);
+      assert.ok(sample.density <= 1 - bare + 1e-9);
+      if (bare > 0.5) bareSeen++;
+    }
+  }
+  assert.ok(bareSeen > 0);
+});
+
+test('bare dirt keeps clumped tufts but roads and lots stay clear', () => {
+  let tufted = 0;
+  for (let x = -1400; x <= 1400; x += 37) {
+    for (let z = -700; z <= 500; z += 41) {
+      const sample = grassMaskAt(world, x, z);
+      assert.ok(sample.bare >= 0 && sample.bare <= 1);
+      if (sample.density === 0) assert.equal(sample.bare, 0);
+      if (sample.bare > 0.5) tufted++;
+    }
+  }
+  assert.ok(tufted > 0);
+  const [from, to] = LUSH_GRASS.bareTuft;
+  assert.ok(from > 0.5 && to > from && to < 1, 'only the densest clumps survive on bare dirt');
+  assert.ok(LUSH_GRASS.bareTuftGate[0] > 0 && LUSH_GRASS.bareTuftGate[1] < 0.5);
+  const alphas = bakeGrassField(world).halfData.filter((_, i) => i % 4 === 3);
+  assert.ok(alphas.some((value) => value === 0) && alphas.some((value) => value > 0), 'the baked field carries the bare share in alpha');
+});
+
 test('the near field is a dense mat of cured grass, not scattered tufts', () => {
   const nearPerSquareMetre = LUSH_GRASS.nearCount / LUSH_GRASS.nearTile ** 2;
   const farPerSquareMetre = LUSH_GRASS.farCount / LUSH_GRASS.farTile ** 2;
   assert.ok(nearPerSquareMetre >= 180, `near ${nearPerSquareMetre}`);
   assert.ok(farPerSquareMetre >= 10, `far ${farPerSquareMetre}`);
   assert.ok(LUSH_GRASS.nearScale >= 0.33);
+});
+
+test('filtered tuft alpha stays under the gate wherever the ground has no grass', () => {
+  const field = bakeGrassField(world);
+  const alpha = (col: number, row: number): number => THREE.DataUtils.fromHalfFloat(field.halfData[(row * field.width + col) * 4 + 3] ?? 0);
+  let checked = 0;
+  for (let x = field.minX; x < field.minX + field.spanX; x += 4.3) {
+    for (let z = field.minZ; z < field.minZ + field.spanZ; z += 5.9) {
+      const sample = grassMaskAt(world, x, z);
+      if (sample.density > 0 || fieldSoilShare(x, z, sample.height) >= 1) continue;
+      const u = ((x - field.minX) / field.spanX) * (field.width - 1);
+      const v = ((z - field.minZ) / field.spanZ) * (field.height - 1);
+      const col = Math.floor(u);
+      const row = Math.floor(v);
+      if (col + 1 >= field.width || row + 1 >= field.height) continue;
+      const fu = u - col;
+      const fv = v - row;
+      const filtered = alpha(col, row) * (1 - fu) * (1 - fv) + alpha(col + 1, row) * fu * (1 - fv) + alpha(col, row + 1) * (1 - fu) * fv + alpha(col + 1, row + 1) * fu * fv;
+      assert.ok(filtered < LUSH_GRASS.bareTuftGate[0], `tuft alpha ${filtered} at ${x}, ${z}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 1000);
 });
 
 test('tall hills rise to a lopsided ridge crest while the rim and low field mounds stay put', () => {
@@ -126,4 +182,29 @@ test('tall hills rise to a lopsided ridge crest while the rim and low field moun
   const low = MALIBU.mounds.find((mound) => mound.height < HILL_RIDGES.minHeight);
   assert.ok(low);
   assert.deepEqual(moundRidge(low, 0.3, 0.4), { radius: 0.5, summit: 1 });
+});
+
+test('grass thins out over the two-track rut lanes the field shader paints', () => {
+  const { gauge, rutCover, flat } = HILL_TERRAIN.field;
+  let lanes = 0;
+  for (let x = -1400; x < 1400; x += 0.37) {
+    for (let z = -700; z < 800; z += 23.1) {
+      const trail = fieldTrailAt(x, z);
+      if (trail.patch < 1 || Math.abs(trail.across - gauge / 2) > 0.05) continue;
+      const sample = grassMaskAt(world, x, z);
+      if (sample.height >= flat[0]) continue;
+      lanes++;
+      assert.ok(sample.density <= 1 - fieldSoilShare(x, z, sample.height) + 1e-9);
+      assert.ok(sample.density <= 1 - rutCover + 1e-9, `grass ${sample.density} in a rut at ${x}, ${z}`);
+    }
+  }
+  assert.ok(lanes > 20, `${lanes} rut lane points on flat ground`);
+});
+
+test('each grass blade drops out over the rut lane it stands on, since the baked field is too coarse to hold one', () => {
+  const texelMetres = (MALIBU.bounds.maxX - MALIBU.bounds.minX) / (LUSH_GRASS.fieldWidth - 1);
+  assert.ok(texelMetres > HILL_TERRAIN.field.rutHalfWidth * 4);
+  assert.ok(GRASS_VERT.includes(FIELD_GLSL));
+  assert.ok(GRASS_VERT.includes('fieldRutShare(fieldAcross(world), rutPatch,'));
+  assert.ok(GRASS_VERT.indexOf('coverage *= 1.0 - rut;') < GRASS_VERT.indexOf('float keep ='));
 });

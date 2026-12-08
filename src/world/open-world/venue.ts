@@ -24,7 +24,7 @@ import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront } from './beachfront.ts';
 import { BEACH_SAND_COMMON, TRAMPLED_NORMAL_FRAGMENT, trampledSandUniforms } from './beach-sand.ts';
 import { buildKelpWrack } from './kelp-wrack.ts';
-import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
+import { HILL_TERRAIN, hillTerrainMaterial, planarHillUvs, setHillCrownReach } from './hill-terrain.ts';
 import { buildRoadMarkers, planRoadMarkers, type RoadMarker } from './road-markers.ts';
 import { buildRoadShoulders } from './road-shoulders.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
@@ -226,7 +226,7 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   return { group, overlays, road: surface };
 }
 
-function buildGround(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[] } {
+function buildGround(world: World): { group: THREE.Group; overlays: readonly THREE.Object3D[]; setCrownReach(reach: number): void } {
   const look = OPEN_WORLD_LOOK;
   const group = new THREE.Group();
   const { minX, maxX } = world.map.bounds;
@@ -334,7 +334,7 @@ diffuseColor.rgb *= mix(1.02, 0.56, smoothstep(0.24, 0.83, vSandDampness));`)
   const sea = oceanSurface(look.seaSize, look.seaLevel, nearestShore + look.seaSize / 2 - 20);
   const kelp = buildKelpWrack(world);
   group.add(grass, sand, sea, wash, kelp);
-  return { group, overlays: [wash, kelp] };
+  return { group, overlays: [wash, kelp], setCrownReach: (reach) => setHillCrownReach(grassMaterial, reach) };
 }
 
 interface Backdrop {
@@ -400,13 +400,18 @@ interface HillTrees {
   update(x: number, z: number, detail: number, day: number, reach: number): void;
 }
 
+interface Hills extends HillTrees {
+  readonly overlays: THREE.Object3D[];
+  setCrownReach(reach: number): void;
+}
+
 function hillTrees(world: World, spots: readonly TreeSpot[], townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): HillTrees {
   if (assets) return buildTownTrees(hillOakSpots(spots, world.map.seed), assets);
   const forest = forestOf([...spots, ...townTrees], 61);
   return { group: forest.group, foliage: forest.foliage, update: (x, z, detail) => forest.update(x, z, detail) };
 }
 
-function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): HillTrees & { readonly overlays: THREE.Object3D[] } {
+function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): Hills {
   const look = OPEN_WORLD_LOOK;
   const random = seededRandom(world.map.seed + 3);
   const group = new THREE.Group();
@@ -454,7 +459,7 @@ function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTr
     sandRises.layers.set(UNREFLECTED_LAYER);
     group.add(sandRises);
   }
-  return { group, foliage: forest.foliage, overlays: [hillContacts], update: forest.update };
+  return { group, foliage: forest.foliage, overlays: [hillContacts], update: forest.update, setCrownReach: (reach) => setHillCrownReach(hillMaterial, reach) };
 }
 
 export function railRuns(world: World): (readonly [number, number, number, number])[] {
@@ -682,6 +687,9 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       ranges.update(view.x, view.z);
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres, atmosphere.day, view.hillOakMetres);
+      const crownReach = view.hillCrownReach ?? HILL_TERRAIN.chaparral.crownReach;
+      hills.setCrownReach(crownReach);
+      ground.setCrownReach(crownReach);
       townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
       grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere, view.viewportHeight);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);

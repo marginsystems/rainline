@@ -7,7 +7,7 @@ import { blocksNear, rampHeight, sandStartAt, shoreAt, type World } from '../../
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceUrl, tiledTexture } from '../surfaces.ts';
-import { HILL_TERRAIN } from './hill-terrain.ts';
+import { FIELD_GLSL, fieldBareShare, fieldSoilShare, HILL_TERRAIN } from './hill-terrain.ts';
 import { garageApronDistance } from './town-curbs.ts';
 
 export const MEADOW_GROUND = { tileMetres: HILL_TERRAIN.groundMetres, tint: 0xe8e2cc, surface: 'hill_grass' } as const;
@@ -53,12 +53,18 @@ export const LUSH_GRASS = {
   dayGroundStrength: 0.21,
   nightGroundStrength: 0.05,
   duskWarmth: 0.45,
+  bareTuft: [0.54, 0.7],
+  bareTuftGate: [0.08, 0.3],
+  bareTuftCover: 0.95,
+  bareBunch: [0.5, 0.68],
+  bareBunchPerMetre: 3.6,
 } as const;
 
 export interface GrassSample {
   readonly height: number;
   readonly density: number;
   readonly hillShare: number;
+  readonly bare: number;
 }
 
 export interface BakedGrassField {
@@ -238,22 +244,28 @@ export function hillsHeightAt(mounds: readonly MoundSpec[], x: number, z: number
   return height;
 }
 
+type SoilShare = (x: number, z: number, height: number) => number;
+
 export function grassMaskAt(world: World, x: number, z: number): GrassSample {
+  return maskWithSoil(world, x, z, fieldSoilShare);
+}
+
+function maskWithSoil(world: World, x: number, z: number, soilShare: SoilShare): GrassSample {
   const height = hillsHeightAt(world.mounds, x, z);
   const hillShare = clamp(height / 18, 0, 1);
   if (z >= shoreAt(world.map, x) - LUSH_GRASS.shoreMargin) {
-    return { height, density: 0, hillShare };
+    return { height, density: 0, hillShare, bare: 0 };
   }
   const sandEdge = sandStartAt(world, x) - LUSH_GRASS.sandMargin;
   let density = 1 - smoothstep(sandEdge - LUSH_GRASS.sandFeather, sandEdge, z);
-  if (density <= 0) return { height, density: 0, hillShare };
+  if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
 
   const roadHit = nearestRoad(world.index, x, z, LUSH_GRASS.roadQueryReach);
   if (roadHit) {
     const clearance = roadHit.road.kind === 'street' ? LUSH_GRASS.streetClearance : LUSH_GRASS.openRoadClearance;
     const edge = roadHit.road.halfWidth + clearance;
     density *= smoothstep(edge, edge + LUSH_GRASS.roadFeather, roadHit.distance);
-    if (density <= 0) return { height, density: 0, hillShare };
+    if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
   }
 
   for (const garage of world.garages) {
@@ -261,15 +273,15 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
     const padEdge = LUSH_GRASS.garagePadMargin;
     if (dist < padEdge + LUSH_GRASS.garageFeather) {
       density *= smoothstep(padEdge, padEdge + LUSH_GRASS.garageFeather, dist);
-      if (density <= 0) return { height, density: 0, hillShare };
+      if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
     }
   }
 
   for (const ramp of world.ramps) {
-    if (rampHeight(ramp, x, z) > 0) return { height, density: 0, hillShare };
+    if (rampHeight(ramp, x, z) > 0) return { height, density: 0, hillShare, bare: 0 };
     const dist = Math.hypot(x - ramp.x, z - ramp.z);
     if (dist < Math.max(ramp.length, ramp.width) * 0.55 + LUSH_GRASS.rampMargin) {
-      return { height, density: 0, hillShare };
+      return { height, density: 0, hillShare, bare: 0 };
     }
   }
 
@@ -282,11 +294,14 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
     const dist = Math.hypot(dx, dz);
     if (dist < LUSH_GRASS.blockMargin + LUSH_GRASS.blockFeather) {
       density *= smoothstep(LUSH_GRASS.blockMargin, LUSH_GRASS.blockMargin + LUSH_GRASS.blockFeather, dist);
-      if (density <= 0) return { height, density: 0, hillShare };
+      if (density <= 0) return { height, density: 0, hillShare, bare: 0 };
     }
   }
 
-  return { height, density: clamp(density, 0, 1), hillShare };
+  const soil = soilShare(x, z, height);
+  const bare = soil * clamp(density, 0, 1);
+  density *= 1 - soil;
+  return { height, density: clamp(density, 0, 1), hillShare, bare };
 }
 
 export function bakeGrassField(world: World): BakedGrassField {
@@ -296,20 +311,39 @@ export function bakeGrassField(world: World): BakedGrassField {
   const width = LUSH_GRASS.fieldWidth;
   const height = LUSH_GRASS.fieldHeight;
   const halfData = new Uint16Array(width * height * 4);
-  const one = THREE.DataUtils.toHalfFloat(1);
   for (let row = 0; row < height; row++) {
     const z = minZ + (row / (height - 1)) * spanZ;
     for (let col = 0; col < width; col++) {
       const x = minX + (col / (width - 1)) * spanX;
-      const sample = grassMaskAt(world, x, z);
+      const sample = maskWithSoil(world, x, z, fieldBareShare);
       const offset = (row * width + col) * 4;
       halfData[offset] = THREE.DataUtils.toHalfFloat(sample.height);
       halfData[offset + 1] = THREE.DataUtils.toHalfFloat(sample.density);
       halfData[offset + 2] = THREE.DataUtils.toHalfFloat(sample.hillShare);
-      halfData[offset + 3] = one;
+      halfData[offset + 3] = THREE.DataUtils.toHalfFloat(sample.bare);
     }
   }
+  clearBareBesideBareGround(halfData, width, height);
   return { width, height, minX, minZ, spanX, spanZ, halfData };
+}
+
+function clearBareBesideBareGround(halfData: Uint16Array, width: number, height: number): void {
+  const empty = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) empty[i] = THREE.DataUtils.fromHalfFloat(halfData[i * 4 + 1] ?? 0) <= 0 ? 1 : 0;
+  const zero = THREE.DataUtils.toHalfFloat(0);
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      let beside = false;
+      for (let dr = -1; dr <= 1 && !beside; dr++) {
+        for (let dc = -1; dc <= 1 && !beside; dc++) {
+          const r = row + dr;
+          const c = col + dc;
+          if (r >= 0 && r < height && c >= 0 && c < width && empty[r * width + c] === 1) beside = true;
+        }
+      }
+      if (beside) halfData[(row * width + col) * 4 + 3] = zero;
+    }
+  }
 }
 
 const GRASS_NOISE = `
@@ -331,10 +365,11 @@ const GRASS_NOISE = `
   }
 `;
 
-const GRASS_VERT = `
+export const GRASS_VERT = `
   #include <common>
   #include <fog_pars_vertex>
   ${GRASS_NOISE}
+  ${FIELD_GLSL}
   attribute vec4 rnd;
   uniform sampler2D uField;
   uniform vec4 uFieldBounds;
@@ -357,17 +392,22 @@ const GRASS_VERT = `
     vec2 tuv = (world - uFieldBounds.xy) / uFieldBounds.zw;
     float inBounds = step(0.0, tuv.x) * step(tuv.x, 1.0) * step(0.0, tuv.y) * step(tuv.y, 1.0);
     vec2 texels = vec2(textureSize(uField, 0));
-    vec3 hd = texture2D(uField, clamp((tuv * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0))).rgb;
+    vec4 hd = texture2D(uField, clamp((tuv * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0)));
     float dist = length(world - uCenter);
     float fade = 1.0 - smoothstep(uTile * 0.24, uTile * 0.49, dist);
     if (uInner > 0.0) fade *= smoothstep(uInner * 0.45, uInner, dist);
     float clump = gNoise(world * 0.32) * 0.66 + gNoise(world * 1.55) * 0.34;
     float field = gNoise(world * ${HILL_TERRAIN.canopy.fieldScale} + ${HILL_TERRAIN.canopy.fieldOffset.toFixed(1)});
     float tuft = smoothstep(0.18, 0.78, clump);
-    float coverage = hd.g * mix(0.42, 1.0, tuft);
+    float bareTuft = smoothstep(${LUSH_GRASS.bareTuftGate.join(', ')}, hd.a) * smoothstep(${LUSH_GRASS.bareTuft.join(', ')}, clump) * smoothstep(${LUSH_GRASS.bareBunch.join(', ')}, gNoise(world * ${LUSH_GRASS.bareBunchPerMetre.toFixed(2)} + 11.0));
+    float coverage = max(hd.g * mix(0.42, 1.0, tuft), bareTuft * ${LUSH_GRASS.bareTuftCover});
+    float rutFlat = 1.0 - smoothstep(${HILL_TERRAIN.field.flat.join(', ')}, hd.r);
+    float rutPatch = rutFlat > 0.0 ? fieldTrailPatch(world) : 0.0;
+    float rut = rutPatch > 0.0 ? fieldRutShare(fieldAcross(world), rutPatch, ${HILL_TERRAIN.field.rutFeather.toFixed(2)}) * rutFlat : 0.0;
+    coverage *= 1.0 - rut;
     float keep = inBounds * step(0.08 + fract(rnd.w * 7.31) * 0.87, coverage);
     float tall = (0.65 + 0.67 * tuft) * (1.0 + 0.35 * hd.b);
-    float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, smoothstep(0.12, 0.92, hd.g));
+    float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, max(smoothstep(0.12, 0.92, hd.g), bareTuft));
     float rootY = hd.r + (1.0 - step(0.014, hd.r)) * -0.03 - mix(0.016, 0.057, hd.b);
     vec3 viewZ = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
     float depth = -dot(viewZ, vec3(world.x, rootY, world.y)) - viewMatrix[3].z;
@@ -403,7 +443,7 @@ const GRASS_VERT = `
     vec3 wp = vec3(world.x + p.x, rootY + p.y, world.y + p.z);
     vWorld = wp;
     vRootAt = world;
-    vParams = vec4(h, xSide, field, mix(0.78, 1.02, clamp(s / uBaseScale, 0.0, 1.0)));
+    vParams = vec4(h, xSide, max(field, bareTuft), mix(0.78, 1.02, clamp(s / uBaseScale, 0.0, 1.0)));
 
     vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
     vec3 faceW = m * vec3(0.0, 0.0, 1.0);

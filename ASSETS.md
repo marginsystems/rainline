@@ -131,6 +131,8 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/road_shoulder_diff.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 2K diffuse map | CC0 1.0 |
 | `public/textures/road_shoulder_nor_gl.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
 | `public/textures/road_shoulder_rough.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 1K roughness map | CC0 1.0 |
+| `public/textures/field_soil_diff.jpg` | [Dry Mud Field 001](https://polyhaven.com/a/dry_mud_field_001) by Rob Tuytel and Rico Cilliers, Poly Haven | 2K diffuse map, recompressed | CC0 1.0 |
+| `public/textures/field_soil_nor_gl.jpg` | [Dry Mud Field 001](https://polyhaven.com/a/dry_mud_field_001) by Rob Tuytel and Rico Cilliers, Poly Haven | 1K OpenGL normal map | CC0 1.0 |
 | `public/models/scenery/fallen-log.glb` | [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) by Rob Tuytel, Poly Haven | `blender/bake_scan.py`: decimated to 2600 triangles, Cycles-baked normals from the scan and ambient occlusion into 1K WebP colour | CC0 1.0 |
 | `public/models/scenery/delineator.glb` | Flexible roadside delineator post modelled in `blender/bake_delineator.py` (this project) | 1.22 m channel-profile post; weathered plastic, base dirt splash and reflector sheeting Cycles-baked with ambient occlusion into a 64×512 WebP colour map | CC0 1.0 |
 | `public/models/scenery/fallen-log-shadow.png` | Baked from [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk), Poly Haven | `blender/bake_scan.py`: Cycles ambient-occlusion ground shadow, 256 px alpha | CC0 1.0 |
