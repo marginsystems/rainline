@@ -275,7 +275,7 @@ function buildAccessWays(world: World, group: THREE.Group, access: readonly Beac
     sign.rotation.y = Math.PI;
     group.add(sign);
   }
-  group.add(batch('Beach access sand verges', gravel, new THREE.MeshStandardMaterial({ ...surfaceMaps('beach_sand', 2, 7), roughness: 0.97 })));
+  group.add(batch('Beach access sand verges', gravel, new THREE.MeshStandardMaterial({ ...surfaceMaps('beach_sand', 2, 1), roughness: 0.97 })));
   const slabFinish = new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete'), roughness: 0.9 });
   slabFinish.color.setRGB(...ACCESS.slabLift);
   group.add(batch('Beach access slabs', walkway, slabFinish));
