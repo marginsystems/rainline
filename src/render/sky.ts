@@ -11,6 +11,7 @@ export interface Sky {
   follow(x: number, z: number): void;
   update(camera: THREE.Camera, seconds: number): void;
   setShadowMapSize(size: number): void;
+  setClearSkyBlend?(enabled: boolean): void;
   setShelter(amount: number): void;
   setActive(active: boolean): void;
   dispose(): void;
