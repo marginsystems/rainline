@@ -606,21 +606,21 @@ function buildRamps(world: World): { group: THREE.Group; overlays: THREE.Object3
 
 export { lampClearsCrossings } from '../../../sim/world/town-fixtures.ts';
 
-function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number): void } {
+function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number, rain: number): void } {
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
   const wiring: StreetLamps[] = [];
   for (const row of world.lampRows) {
-    const lamps = buildStreetLamps(roadTrack(row.road), row.lamps, row.lamps.map((lamp) => lamp.profile));
+    const lamps = buildStreetLamps(roadTrack(row.road), row.lamps, row.lamps.map((lamp) => lamp.profile), TOWN.curbHeight);
     group.add(lamps.group);
     overlays.push(...lamps.overlays);
     wiring.push(lamps);
   }
   return {
     group, overlays,
-    update(day, seconds) {
+    update(day, seconds, rain) {
       const night = 1 - day;
-      for (const lamps of wiring) lamps.setOutput(night, seconds);
+      for (const lamps of wiring) lamps.setOutput(night, seconds, rain);
     },
   };
 }
@@ -725,7 +725,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       }
       sky.setTownWeather(atmosphere);
       streets.update(seconds);
-      lamps.update(atmosphere.day, seconds);
+      lamps.update(atmosphere.day, seconds, atmosphere.rain);
       garages.setLight(atmosphere.day);
       return atmosphere.rain;
     },

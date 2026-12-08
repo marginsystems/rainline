@@ -22,6 +22,7 @@ export const COAST_LOOK = {
   coastLampBeyondWall: 1.2,
   bridgeLampEveryMetres: 70,
   bridgeLampAt: 11.3,
+  lampOutput: 0,
 } as const;
 
 export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
@@ -45,6 +46,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
     lampSpots.push({ index, lateral: (i % 2 === 0 ? -1 : 1) * COAST_LOOK.bridgeLampAt, base: BRIDGE.kerbHeight });
   });
   const lamps = buildStreetLamps(track, lampSpots);
+  lamps.setOutput(COAST_LOOK.lampOutput);
 
   const wires = thinLines(land.wires, LAND.wireColour);
   const steel = thinLines(span.lines, BRIDGE.lineColour);
