@@ -89,8 +89,8 @@ export function canyonRockPlacements(world: World, rocks: readonly CanyonRock[])
   }));
 }
 
-function shadowDecals(world: World, rocks: readonly CanyonRock[]): THREE.Group {
-  const group = new THREE.Group();
+function shadowDecals(world: World, rocks: readonly CanyonRock[]): THREE.InstancedMesh[] {
+  const decals: THREE.InstancedMesh[] = [];
   const loader = new THREE.TextureLoader();
   const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion(), position = new THREE.Vector3(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -99,24 +99,25 @@ function shadowDecals(world: World, rocks: readonly CanyonRock[]): THREE.Group {
     if (!spots.length) continue;
     const map = loader.load(`models/scenery/${model}-shadow.png`);
     const material = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: map, transparent: true, opacity: CANYON_ROCKS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const decals = new THREE.InstancedMesh(plane, material, spots.length);
+    const mesh = new THREE.InstancedMesh(plane, material, spots.length);
     spots.forEach((rock, index) => {
       const reach = CANYON_ROCKS.shadowReach[model] * rock.scale;
       position.set(rock.x, hillsHeightAt(world.mounds, rock.x, rock.z) + CANYON_ROCKS.shadowLift, rock.z);
       rotation.setFromAxisAngle(up, rock.yaw);
-      decals.setMatrixAt(index, matrix.compose(position, rotation, size.set(reach, 1, reach)));
+      mesh.setMatrixAt(index, matrix.compose(position, rotation, size.set(reach, 1, reach)));
     });
-    decals.computeBoundingSphere();
-    decals.layers.set(UNREFLECTED_LAYER);
-    group.add(decals);
+    mesh.computeBoundingSphere();
+    mesh.layers.set(UNREFLECTED_LAYER);
+    decals.push(mesh);
   }
-  return group;
+  return decals;
 }
 
-export function buildCanyonRocks(world: World): THREE.Group {
+export function buildCanyonRocks(world: World): { group: THREE.Group; overlays: THREE.InstancedMesh[] } {
   const rocks = planCanyonRocks(world);
   const group = new THREE.Group();
   group.name = 'Latigo roadside rocks';
-  group.add(sceneryModels(canyonRockPlacements(world, rocks)), shadowDecals(world, rocks));
-  return group;
+  const overlays = shadowDecals(world, rocks);
+  group.add(sceneryModels(canyonRockPlacements(world, rocks)), ...overlays);
+  return { group, overlays };
 }
