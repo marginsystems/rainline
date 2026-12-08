@@ -1,0 +1,13 @@
+Rainline coastal overlook lobby
+
+Generic Sport Coupé Car by MMC Works
+https://sketchfab.com/3d-models/generic-sport-coupe-car-820a13c4831c41959ce75e6c2014e882
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Rainline changed the body paint and glazing, positioned the model in a custom forecourt, and rendered the result in Blender Cycles.
+
+Sundowner Overlook by Dario Barresi, distributed by Poly Haven
+https://polyhaven.com/a/sundowner_overlook
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+Rainline reoriented the panorama and used it as the background and environment lighting.

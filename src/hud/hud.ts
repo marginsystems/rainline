@@ -3,9 +3,11 @@ import { formatLapTime } from '../../sim/race.ts';
 import type { CarTuneId } from '../../sim/tuning.ts';
 import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { QUALITY_TIERS } from '../render/quality.ts';
+import type { VenueId } from '../world/venue.ts';
 import { createAccountMenu } from './account-menu.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
 import { createHudIcon, type HudIconName } from './icons.ts';
+import { createLobbyBackdrop } from './lobby-backdrop.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
 import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
@@ -23,11 +25,12 @@ export interface PaintOption {
 
 export interface HudTracks {
   readonly options: readonly TrackOption[];
-  readonly current: string;
+  readonly current: VenueId;
   readonly tagline: string;
   readonly kicks: boolean;
   readonly paints?: readonly PaintOption[];
   readonly currentPaint?: string;
+  readonly showBackdrop?: boolean;
 }
 export type ToastTone = 'good' | 'best' | 'bad';
 
@@ -54,7 +57,7 @@ export interface HudView {
 }
 
 export interface HudVenueUpdate {
-  readonly current: string;
+  readonly current: VenueId;
   readonly tagline: string;
   readonly kicks?: boolean;
   readonly paints?: readonly PaintOption[];
@@ -176,6 +179,12 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   root.className = 'hud';
   root.dataset['mode'] = 'boot';
   root.dataset['loading'] = 'on';
+  const backdrop = tracks.showBackdrop
+    ? createLobbyBackdrop(root, tracks.current, tracks.currentPaint, (id) => {
+      markPaint(id);
+      for (const handler of paintHandlers) handler(id);
+    })
+    : null;
 
   const shade = make('div', 'shade');
   const swipe = make('div', 'venue-swipe');
@@ -199,6 +208,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const paintHandlers: ((id: string) => void)[] = [];
   const paintRow = make('div', 'paints');
   const paintButtons: { id: string; button: HTMLButtonElement }[] = [];
+  const markPaint = (id: string): void => {
+    for (const entry of paintButtons) entry.button.classList.toggle('active', entry.id === id);
+  };
   const fillPaints = (paints: readonly PaintOption[] | undefined, currentPaint: string | undefined): void => {
     paintButtons.length = 0;
     paintRow.replaceChildren();
@@ -216,7 +228,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       button.classList.toggle('active', paint.id === currentPaint);
       button.addEventListener('click', () => {
         button.blur();
-        for (const entry of paintButtons) entry.button.classList.toggle('active', entry.id === paint.id);
+        markPaint(paint.id);
+        backdrop?.setPaint(paint.id);
         for (const handler of paintHandlers) handler(paint.id);
       });
       paintButtons.push({ id: paint.id, button });
@@ -331,6 +344,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       startLabel.set('Enter');
     },
     setVenue(venue) {
+      backdrop?.setVenue(venue.current);
       picker.setCurrent(venue.current);
       tagline.set(venue.tagline);
       fillPaints(venue.paints, venue.currentPaint);

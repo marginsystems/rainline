@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
   let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY)).id;
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);
-  const hud = createHud(hudRoot, { options: VENUES, current: initialInfo.id, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint });
+  const hud = createHud(hudRoot, { options: VENUES, current: initialInfo.id, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint, showBackdrop: capture === null });
   const stage = createStage(element('#game', HTMLCanvasElement));
   const controls = createControls(window);
   const audio = createAudio();

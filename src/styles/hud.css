@@ -103,6 +103,64 @@ body:not([data-scene='shown']) #game {
 
 .hud[data-mode='boot'] .shade, .hud[data-mode='lobby'] .shade { opacity: 1; }
 
+.lobby-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hud[data-lobby-backdrop='ready']:is([data-mode='boot'], [data-mode='lobby']) .lobby-backdrop {
+  display: block;
+  animation: lobby-paint-reveal var(--spring-smooth-ms) var(--spring-smooth) both;
+}
+
+.lobby-backdrop img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 51%;
+}
+
+.lobby-backdrop-entering {
+  animation: lobby-paint-reveal var(--spring-smooth-ms) var(--spring-smooth) both;
+}
+
+@keyframes lobby-paint-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.hud[data-lobby-backdrop='ready']:is([data-mode='boot'], [data-mode='lobby']) .shade {
+  background:
+    linear-gradient(90deg, rgba(8, 12, 17, 0.59), rgba(8, 12, 17, 0.24) 33%, transparent 63%),
+    linear-gradient(0deg, rgba(5, 8, 12, 0.58), transparent 37%);
+}
+
+.hud[data-lobby-backdrop='ready']:is([data-mode='boot'], [data-mode='lobby']) .perf {
+  visibility: hidden;
+}
+
+@media (max-aspect-ratio: 4 / 3) {
+  .lobby-backdrop img { object-position: 85% 51%; }
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .lobby-backdrop { background: #0c1016; }
+  .lobby-backdrop img { height: 56%; }
+  .hud[data-lobby-backdrop='ready']:is([data-mode='boot'], [data-mode='lobby']) .shade {
+    background: linear-gradient(0deg, #0c1016 44%, transparent 61%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud[data-lobby-backdrop='ready']:is([data-mode='boot'], [data-mode='lobby']) .lobby-backdrop,
+  .lobby-backdrop-entering { animation: none; }
+}
+
 .lobby {
   position: absolute;
   left: clamp(24px, 6vw, 96px);
