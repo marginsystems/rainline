@@ -89,7 +89,7 @@ function pointAt(road: Road, metres: number, side: Side, offset: number): Spot {
   return { x: sample.x + sample.nx * lateral, z: sample.z + sample.nz * lateral };
 }
 
-function grade(world: World, x: number, z: number): number {
+export function grade(world: World, x: number, z: number): number {
   return Math.max(STREET_EDGE.gradeY, hillsHeightAt(world.mounds, x, z));
 }
 

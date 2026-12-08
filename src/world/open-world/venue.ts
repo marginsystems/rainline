@@ -29,16 +29,17 @@ import { buildRoadMarkers, planRoadMarkers, type RoadMarker } from './road-marke
 import { buildRoadShoulders } from './road-shoulders.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
-import { buildOpeningVerges } from './opening-verges.ts';
+import { buildOpeningVerges, grade as vergeGrade } from './opening-verges.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildDistantRanges } from './distant-ranges.ts';
+import { buildTreeContacts, crownRadius, type TreeContact } from './tree-contact.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetGaps, streetPavement } from './town-curbs.ts';
 import { buildTownTrees, STREET_TREES, type TownTreeAssets } from './town-trees.ts';
-import { buildTownPlanting, inPark } from './town-planting.ts';
+import { buildTownPlanting, grade, inPark } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { sceneryModels } from '../scenery-models.ts';
 import { streetProps } from './street-props.ts';
@@ -405,12 +406,13 @@ function hillTrees(world: World, spots: readonly TreeSpot[], townTrees: readonly
   return { group: forest.group, foliage: forest.foliage, update: (x, z, detail) => forest.update(x, z, detail) };
 }
 
-function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): HillTrees {
+function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTreeAssets | null): HillTrees & { readonly overlays: THREE.Object3D[] } {
   const look = OPEN_WORLD_LOOK;
   const random = seededRandom(world.map.seed + 3);
   const group = new THREE.Group();
   const pieces: THREE.BufferGeometry[] = [], sandDunes: THREE.BufferGeometry[] = [];
   const spots: TreeSpot[] = [];
+  const contacts: TreeContact[] = [];
   const foreground = world.mounds.map((mound) => {
     const planted = mound.z < sandStartAt(world, mound.x) ? look.treesPerGardenMound : 0;
     return { ...mound, trees: mound.height <= look.gardenMoundMaxHeight ? planted : look.treesPerMound };
@@ -431,7 +433,10 @@ function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTr
       const tx = mound.x + u * mound.rx, tz = mound.z + v * mound.rz;
       const height = moundSurfaceHeight(mound, tx, tz);
       const size = 0.8 + random() * 0.7;
-      if (!inPark(world, tx, tz)) spots.push({ x: tx, y: height - 0.35, z: tz, size });
+      if (inPark(world, tx, tz)) continue;
+      spots.push({ x: tx, y: height - 0.35, z: tz, size });
+      const radius = crownRadius({ x: tx, y: height, z: tz, size, canopyRadius: size * STREET_TREES.sizeToHeight * HILL_OAKS.canopyShare });
+      contacts.push({ x: tx, z: tz, radius, ground: (x, z) => moundSurfaceHeight(mound, x, z) });
     }
   }
   const hillMaterial = hillTerrainMaterial();
@@ -439,7 +444,8 @@ function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTr
   hills.receiveShadow = true;
   hills.castShadow = true;
   const forest = hillTrees(world, spots, townTrees, assets);
-  group.add(hills, forest.group);
+  const hillContacts = buildTreeContacts(contacts);
+  group.add(hills, forest.group, hillContacts);
   if (sandDunes.length) {
     const sandRises = new THREE.Mesh(mergeGeometries(sandDunes), new THREE.MeshStandardMaterial({
       ...surfaceMaps('beach_sand', 1.5, 1.5), color: look.sandColour, roughness: 0.91,
@@ -448,7 +454,7 @@ function buildHills(world: World, townTrees: readonly TreeSpot[], assets: TownTr
     sandRises.layers.set(UNREFLECTED_LAYER);
     group.add(sandRises);
   }
-  return { group, foliage: forest.foliage, update: forest.update };
+  return { group, foliage: forest.foliage, overlays: [hillContacts], update: forest.update };
 }
 
 export function railRuns(world: World): (readonly [number, number, number, number])[] {
@@ -632,6 +638,11 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const verges = buildOpeningVerges(world, crossings, existingTrees);
   const treeSpots = [...existingTrees, ...verges.trees];
   const townTrees = townTreeAssets ? buildTownTrees(treeSpots, townTreeAssets) : null;
+  const streetShade = buildTreeContacts([
+    ...planting.trees.map((spot) => ({ x: spot.x, z: spot.z, radius: crownRadius(spot), ground: (x: number, z: number) => grade(world, x, z) })),
+    ...verges.trees.map((spot) => ({ x: spot.x, z: spot.z, radius: crownRadius(spot), ground: (x: number, z: number) => vergeGrade(world, x, z) })),
+    ...latigo.trees.map((spot) => ({ x: spot.x, z: spot.z, radius: crownRadius(spot), ground: () => spot.y })),
+  ]);
   const hills = buildHills(world, townTrees ? [] : treeSpots, townTreeAssets);
   const grass = buildLushGrass(world);
   const ramps = buildRamps(world);
@@ -652,6 +663,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   const scenery = buildScenery(sceneries, { world, crossings, hideFromAo: (object) => stage.hideFromAo(object) });
   group.add(scenery.group);
+  group.add(streetShade);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -661,7 +673,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...(scenery.overlays ?? [])],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...hills.overlays, streetShade, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...(scenery.overlays ?? [])],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

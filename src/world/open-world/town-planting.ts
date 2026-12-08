@@ -143,7 +143,7 @@ function bedDistance(spot: GroundPoint, bed: Bed): number {
   return Math.hypot(Math.max(u, 0), Math.max(v, 0));
 }
 
-function grade(world: World, x: number, z: number): number {
+export function grade(world: World, x: number, z: number): number {
   const height = hillsHeightAt(world.mounds, x, z);
   return height > 0 ? height : STREET_EDGE.gradeY;
 }

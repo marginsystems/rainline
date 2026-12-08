@@ -143,6 +143,7 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/tiles_diff.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/tiles_nor_gl.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/tiles_rough.jpg` | [Long White Tiles](https://polyhaven.com/a/long_white_tiles), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
+| `public/textures/tree-contact.png` | Shadow-catcher bake of the scanned street and hill tree models (`public/models/malibu-small-tree.glb`, `public/models/malibu-island-tree.glb`) in `blender/bake_tree_contact.py` | Cycles sky occlusion under each crown on a white overcast dome, top-down, averaged over both trees, radially faded, 256 px alpha | CC0 1.0 |
 
 ## Sounds
 
