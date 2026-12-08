@@ -5,6 +5,7 @@ import { between, seededRandom } from '../random.ts';
 import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
 import { hillsHeightAt } from './lush-grass.ts';
 import { shadowDecals, type ShadowSpot } from './shadow-decals.ts';
+import { planUtilityPoles } from './utility-poles.ts';
 
 export const CANYON_ROCK_MODELS = ['boulder-a', 'boulder-b', 'boulder-c'] as const;
 
@@ -16,14 +17,17 @@ export const CANYON_ROCKS = {
   stationChance: 0.56,
   cluster: [1, 4],
   clusterSpread: 2.6,
+  clusterExtraScale: 0.7,
   edgeOffset: [1.6, 8.5],
   scale: [0.75, 1.65],
   sinkShare: 0.14,
   roadMargin: 1.2,
   blockMargin: 3.5,
+  poleClearance: 0.6,
   shadowOpacity: 0.62,
   shadowLift: 0.03,
   heights: { 'boulder-a': 0.883, 'boulder-b': 1.9, 'boulder-c': 0.538 },
+  footprints: { 'boulder-a': 1.41, 'boulder-b': 1.78, 'boulder-c': 0.78 },
   shadowReach: { 'boulder-a': 4.811, 'boulder-b': 4.792, 'boulder-c': 2.592 },
   weights: { 'boulder-a': 0.4, 'boulder-b': 0.15, 'boulder-c': 0.45 },
 } as const;
@@ -53,6 +57,7 @@ function insideBlock(world: World, x: number, z: number): boolean {
 export function planCanyonRocks(world: World): CanyonRock[] {
   const random = seededRandom(world.map.seed + CANYON_ROCKS.seed);
   const rocks: CanyonRock[] = [];
+  const poles = planUtilityPoles(world);
   for (const road of world.roads) {
     if (road.kind !== 'canyon') continue;
     for (let s = CANYON_ROCKS.stationMetres; s < road.length - CANYON_ROCKS.stationMetres; s += CANYON_ROCKS.stationMetres) {
@@ -67,9 +72,11 @@ export function planCanyonRocks(world: World): CanyonRock[] {
           const x = sample.x + sample.nx * (lateral + across) + sample.tx * along;
           const z = sample.z + sample.nz * (lateral + across) + sample.tz * along;
           const model = pickModel(random());
-          const scale = between(random, ...CANYON_ROCKS.scale) * (i === 0 ? 1 : 0.7);
+          const scale = between(random, ...CANYON_ROCKS.scale) * (i === 0 ? 1 : CANYON_ROCKS.clusterExtraScale);
           const yaw = random() * Math.PI * 2;
-          if (onAnyRoad(world.index, x, z, CANYON_ROCKS.roadMargin) || insideBlock(world, x, z)) continue;
+          if (onAnyRoad(world.index, x, z, CANYON_ROCKS.roadMargin + CANYON_ROCKS.footprints[model] * scale) || insideBlock(world, x, z)) continue;
+          const clearance = CANYON_ROCKS.poleClearance + CANYON_ROCKS.footprints[model] * scale;
+          if (poles.some((pole) => Math.hypot(pole.x - x, pole.z - z) < clearance)) continue;
           rocks.push({ model, x, z, yaw, scale });
         }
       }
@@ -100,10 +107,11 @@ export function canyonRockShadows(world: World, rocks: readonly CanyonRock[]): S
   }));
 }
 
-export function buildCanyonRocks(world: World): THREE.Group {
+export function buildCanyonRocks(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const rocks = planCanyonRocks(world);
   const group = new THREE.Group();
   group.name = 'Latigo roadside rocks';
-  group.add(sceneryModels(canyonRockPlacements(world, rocks)), shadowDecals(canyonRockShadows(world, rocks), CANYON_ROCKS.shadowOpacity));
-  return group;
+  const shadows = shadowDecals(canyonRockShadows(world, rocks), CANYON_ROCKS.shadowOpacity);
+  group.add(sceneryModels(canyonRockPlacements(world, rocks)), shadows);
+  return { group, overlays: [shadows] };
 }
