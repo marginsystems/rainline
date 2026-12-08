@@ -34,6 +34,8 @@ export const HILL_SHRUBS = {
   alphaTest: 0.42,
   normalScale: 0.6,
   blendBand: [0.3, 0.7],
+  anisotropy: 4,
+  tintRange: [0, 2],
 } as const;
 
 export interface HillShrub {
@@ -171,7 +173,7 @@ function frameFragment(source: string): string {
 function shrubTexture(url: string, colour: boolean, ready: (texture: THREE.Texture) => void): void {
   new THREE.TextureLoader().load(url, (texture) => {
     texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = HILL_SHRUBS.anisotropy;
     ready(texture);
   }, undefined, (error: unknown) => console.warn(`Could not load ${url}.`, error));
 }
@@ -230,7 +232,7 @@ export function shrubBatch(shrubs: readonly HillShrub[], materials: ShrubMateria
     const size = (look.frames[shrub.variant] ?? 1) * shrub.scale;
     matrix.makeScale(size, size, size).setPosition(shrub.x, shrub.y, shrub.z);
     mesh.setMatrixAt(index, matrix);
-    mesh.setColorAt(index, colour.setRGB(clamp(shrub.tint[0], 0, 2), clamp(shrub.tint[1], 0, 2), clamp(shrub.tint[2], 0, 2)));
+    mesh.setColorAt(index, colour.setRGB(clamp(shrub.tint[0], look.tintRange[0], look.tintRange[1]), clamp(shrub.tint[1], look.tintRange[0], look.tintRange[1]), clamp(shrub.tint[2], look.tintRange[0], look.tintRange[1])));
   });
   mesh.count = shrubs.length;
   mesh.frustumCulled = false;

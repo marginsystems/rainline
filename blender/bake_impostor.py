@@ -159,20 +159,30 @@ alpha = colour[..., 3].copy()
 rgb = colour[..., :3] * (alpha[..., None] > 0.02)
 known = (alpha > 0.02).astype(np.float32)
 nrgb = normal[..., :3] * known[..., None]
-for _ in range(24):
-    total = np.zeros_like(rgb); ntotal = np.zeros_like(nrgb); weight = np.zeros_like(known)
-    padded_rgb = np.pad(rgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
-    padded_normal = np.pad(nrgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
-    padded_known = np.pad(known, 1)
-    for dy, dx in ((1,0),(-1,0),(0,1),(0,-1)):
-        ys = slice(1 - dy, 1 - dy + H); xs = slice(1 - dx, 1 - dx + W)
-        total += padded_rgb[ys, xs]
-        ntotal += padded_normal[ys, xs]
-        weight += padded_known[ys, xs]
-    grow = (known == 0) & (weight > 0)
-    rgb[grow] = total[grow] / weight[grow][..., None]
-    nrgb[grow] = ntotal[grow] / weight[grow][..., None]
-    known = np.maximum(known, grow.astype(np.float32))
+
+
+def dilate(rgb: np.ndarray, nrgb: np.ndarray, known: np.ndarray) -> None:
+    h, w = known.shape
+    for _ in range(24):
+        total = np.zeros_like(rgb); ntotal = np.zeros_like(nrgb); weight = np.zeros_like(known)
+        padded_rgb = np.pad(rgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
+        padded_normal = np.pad(nrgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
+        padded_known = np.pad(known, 1)
+        for dy, dx in ((1,0),(-1,0),(0,1),(0,-1)):
+            ys = slice(1 - dy, 1 - dy + h); xs = slice(1 - dx, 1 - dx + w)
+            total += padded_rgb[ys, xs]
+            ntotal += padded_normal[ys, xs]
+            weight += padded_known[ys, xs]
+        grow = (known == 0) & (weight > 0)
+        rgb[grow] = total[grow] / weight[grow][..., None]
+        nrgb[grow] = ntotal[grow] / weight[grow][..., None]
+        known[grow] = 1.0
+
+
+for y0 in range(0, H, res):
+    for x0 in range(0, W, res):
+        cell = (slice(y0, y0 + res), slice(x0, x0 + res))
+        dilate(rgb[cell], nrgb[cell], known[cell])
 nrgb[known == 0] = (0.5, 0.5, 1.0)
 rgb[known == 0] = rgb[known > 0].mean(0)
 def save(name: str, data: np.ndarray, channels: int) -> None:
