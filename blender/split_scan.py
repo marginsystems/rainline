@@ -18,9 +18,8 @@ SPLIT_SCAN = {
 def cut_out(obj: bpy.types.Object, alpha_path: Path) -> None:
     mask = pixels(bpy.data.images.load(str(alpha_path)))[:, :, 0]
     cut: dict[str, bpy.types.Image] = {}
+    cut_nodes = 0
     slots = [slot for slot in obj.material_slots if slot.material.name.endswith(SPLIT_SCAN['cutout_suffixes'])]
-    if not slots:
-        raise ValueError(f'{obj.name} has no material ending in {SPLIT_SCAN["cutout_suffixes"]} to cut out')
     for slot in slots:
         tree = slot.material.node_tree
         principled = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
@@ -45,6 +44,9 @@ def cut_out(obj: bpy.types.Object, alpha_path: Path) -> None:
                 image.update()
                 cut[source.name] = image
             node.image = cut[source.name]
+            cut_nodes += 1
+    if not cut_nodes:
+        raise ValueError(f'{obj.name} has no alpha-textured material ending in {SPLIT_SCAN["cutout_suffixes"]} to cut out')
 
 
 def isolate(source: Path, name: str) -> bpy.types.Object:
