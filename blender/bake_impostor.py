@@ -1,6 +1,15 @@
 import bpy, sys, math, mathutils
 import numpy as np
 
+BAKE = {
+    'frame_margin': 1.03,
+    'camera_distance': 30,
+    'normal_samples_min': 8,
+    'normal_samples_divisor': 4,
+    'alpha_threshold': 0.02,
+    'dilate_passes': 24,
+}
+
 args = sys.argv[sys.argv.index('--') + 1:]
 src, outdir, views, res, samples = args[0], args[1], int(args[2]), int(args[3]), int(args[4])
 variants = args[5].split(',')
@@ -121,13 +130,13 @@ for variant in variants:
     for v in obj.data.vertices:
         w = obj.matrix_world @ v.co
         reach = max(reach, math.hypot(w.x - cx, w.y - cy))
-    size = max(high - low, reach * 2) * 1.03
+    size = max(high - low, reach * 2) * BAKE['frame_margin']
     camera_data.ortho_scale = size
     frames.append((variant, round(size, 4), round(cx, 4), round(cy, 4), round(low, 4)))
     for k in range(views):
         az = 2 * math.pi * k / views
         direction = mathutils.Vector((math.cos(az), math.sin(az), 0))
-        camera.location = mathutils.Vector((cx, cy, low + size / 2)) + direction * 30
+        camera.location = mathutils.Vector((cx, cy, low + size / 2)) + direction * BAKE['camera_distance']
         camera.rotation_euler = (-direction).to_track_quat('-Z', 'Y').to_euler()
         right = mathutils.Vector((-math.sin(az), math.cos(az), 0))
         for material in normals.values():
@@ -139,7 +148,7 @@ for variant in variants:
             for slot in obj.material_slots:
                 base = slot.material.name.replace('_normal', '')
                 slot.material = normals[base] if kind == 'normal' else originals[base]
-            scene.cycles.samples = samples if kind == 'colour' else max(8, samples // 4)
+            scene.cycles.samples = samples if kind == 'colour' else max(BAKE['normal_samples_min'], samples // BAKE['normal_samples_divisor'])
             scene.view_settings.view_transform = 'Standard' if kind == 'colour' else 'Raw'
             scene.render.filepath = f'{outdir}/{kind}_{variant}_{k:02d}.png'
             bpy.ops.render.render(write_still=True)
@@ -156,14 +165,14 @@ for row, v in enumerate(variants):
             y0 = H - (row + 1) * res
             target[y0:y0 + res, k * res:(k + 1) * res] = px
 alpha = colour[..., 3].copy()
-rgb = colour[..., :3] * (alpha[..., None] > 0.02)
-known = (alpha > 0.02).astype(np.float32)
+rgb = colour[..., :3] * (alpha[..., None] > BAKE['alpha_threshold'])
+known = (alpha > BAKE['alpha_threshold']).astype(np.float32)
 nrgb = normal[..., :3] * known[..., None]
 
 
 def dilate(rgb: np.ndarray, nrgb: np.ndarray, known: np.ndarray) -> None:
     h, w = known.shape
-    for _ in range(24):
+    for _ in range(BAKE['dilate_passes']):
         total = np.zeros_like(rgb); ntotal = np.zeros_like(nrgb); weight = np.zeros_like(known)
         padded_rgb = np.pad(rgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
         padded_normal = np.pad(nrgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
