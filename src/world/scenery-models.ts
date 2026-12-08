@@ -7,6 +7,7 @@ const VIEW_DISTANCE = {
   'mountain-road': 1200, 'beacon-reef': 960, 'night-building': 720, 'abandoned-building': 420,
   'brick-shop': 360, 'brno-saucer': 240, 'parked-sedan': 175, pine: 260,
   'ponderosa-mature': 260, 'ponderosa-young': 195, 'ponderosa-seedling': 100,
+  'boulder-a': 260, 'boulder-b': 320, 'boulder-c': 170,
   hydrant: 65, 'refuse-bin': 70, cone: 55, 'delivery-box': 45, register: 44,
 } as const;
 
@@ -15,6 +16,8 @@ export type SceneryModel = keyof typeof VIEW_DISTANCE;
 const UNREFLECTED_MODELS = new Set<SceneryModel>([
   'beacon-reef', 'pine', 'ponderosa-mature', 'ponderosa-young', 'ponderosa-seedling',
 ]);
+
+const SHADOW_CASTERS = new Set<SceneryModel>(['boulder-a', 'boulder-b', 'boulder-c']);
 
 export interface SceneryPlacement {
   readonly model: SceneryModel;
@@ -80,6 +83,7 @@ export function sceneryModels(placements: readonly SceneryPlacement[]): THREE.Gr
           matrices.forEach((placement, index) => batch.setMatrixAt(index, matrix.multiplyMatrices(placement, part.matrixWorld)));
           batch.computeBoundingSphere();
           batch.receiveShadow = true;
+          batch.castShadow = SHADOW_CASTERS.has(model);
           if (UNREFLECTED_MODELS.has(model)) batch.layers.set(UNREFLECTED_LAYER);
           detail.add(batch);
         });
