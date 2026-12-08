@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { coastGradedOutput } from './coast-grade.ts';
+import { coastGradedOutput, setGradeDaylight } from './coast-grade.ts';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -17,6 +17,10 @@ import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './qua
 import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, UNREFLECTED_LAYER } from './reflection.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 
+export function bloomThresholdFor(exposure: number): number {
+  return (RENDER.bloomThreshold * RENDER.exposure) / Math.max(exposure, RENDER.minExposure);
+}
+
 export const RENDER = {
   exposure: 1.15,
   near: 0.3,
@@ -24,6 +28,7 @@ export const RENDER = {
   bloomStrength: 0.36,
   bloomRadius: 0.56,
   bloomThreshold: 1.08,
+  minExposure: 0.05,
   aoIntensity: 0.9,
   aoScale: 0.5,
   aoSamples: 8,
@@ -132,8 +137,9 @@ export interface Stage {
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
-  setExposure(exposure: number): void;
+  setExposure(exposure: number, bloomFollowsExposure: boolean): void;
   setSaturation(saturation: number): void;
+  setDaylight(day: number): void;
   applyTier(tier: QualityTier): void;
   compile(object: THREE.Object3D): Promise<void>;
   primeNextFrame(): void;
@@ -166,7 +172,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   composer.addPass(scenePass);
   const ao = new SceneAoPass(scene, camera, 2, 2);
   ao.blendIntensity = RENDER.aoIntensity;
-  ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.6, scale: 1.25, samples: RENDER.aoSamples, screenSpaceRadius: false });
+  ao.updateGtaoMaterial({ radius: 1.8, distanceExponent: 1.4, thickness: 1.6, scale: 1.25, samples: RENDER.aoSamples, screenSpaceRadius: false });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: RENDER.aoDenoiseSamples });
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
@@ -262,8 +268,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_HEAT_STRENGTH, heat.strength);
     },
     setCoastalSun(sun) { coastalSun = sun; },
-    setExposure(exposure) { renderer.toneMappingExposure = exposure; },
+    setExposure(exposure, bloomFollowsExposure) {
+      renderer.toneMappingExposure = exposure;
+      bloom.threshold = bloomFollowsExposure ? bloomThresholdFor(exposure) : RENDER.bloomThreshold;
+    },
     setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
+    setDaylight(day) { setGradeDaylight(output, day); },
     applyTier,
     async compile(object) {
       const previous = renderer.getRenderTarget();

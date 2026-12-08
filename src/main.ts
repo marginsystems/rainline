@@ -175,6 +175,7 @@ async function boot(): Promise<void> {
     const tier = tierAt(governor.level);
     stage.applyTier(tier);
     active.sky.setShadowMapSize(tier.shadowMapSize);
+    active.sky.setClearSkyBlend?.(tier.clearSkyBlend);
     active.vehicleProbe?.setInterval(tier.vehicleReflectionInterval);
     active.venue.road.tarSeal.value = Number(tier.tarSeal);
   }
@@ -704,7 +705,8 @@ async function boot(): Promise<void> {
     active.carVisual.setDaylight?.(daylight);
     active.trafficView?.setDaylight?.(daylight);
     stage.setCoastalSun(active.sky.coastalSun);
-    stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));
+    stage.setDaylight(active.sky.daylight ?? 0);
+    stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter), active.sky.bloomFollowsExposure ?? false);
     stage.setLensDrops(exposedRain);
     const looking = controls.look();
     if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);
