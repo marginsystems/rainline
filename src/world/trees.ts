@@ -212,6 +212,7 @@ export interface TreeSpot {
   readonly size: number;
   readonly kind?: 'broadleaf' | 'broadleaf-compact';
   readonly canopyRadius?: number;
+  readonly tint?: readonly [number, number, number];
 }
 
 interface TreePlacement {

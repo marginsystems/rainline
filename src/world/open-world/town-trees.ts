@@ -149,6 +149,7 @@ export function buildTownTrees(spots: readonly TreeSpot[], assets: TownTreeAsset
       const position = new THREE.Vector3(spot.x, spot.y, spot.z);
       const transform = new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(across, tall, across));
       const colour = new THREE.Color().setScalar(between(random, ...STREET_TREES.shade));
+      if (spot.tint) colour.multiply(new THREE.Color(...spot.tint));
       return [{ spot, transform, colour }];
     });
     const meshes = PARTS.map((name) => {

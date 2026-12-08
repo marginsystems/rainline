@@ -111,3 +111,11 @@ test('grass thins out over the bare dirt patches the field shader paints', () =>
   }
   assert.ok(bareSeen > 0);
 });
+
+test('the near field is a dense mat of cured grass, not scattered tufts', () => {
+  const nearPerSquareMetre = LUSH_GRASS.nearCount / LUSH_GRASS.nearTile ** 2;
+  const farPerSquareMetre = LUSH_GRASS.farCount / LUSH_GRASS.farTile ** 2;
+  assert.ok(nearPerSquareMetre >= 180, `near ${nearPerSquareMetre}`);
+  assert.ok(farPerSquareMetre >= 10, `far ${farPerSquareMetre}`);
+  assert.ok(LUSH_GRASS.nearScale >= 0.33);
+});
