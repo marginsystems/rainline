@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TOWN_LAMPS } from '../../../sim/world/town-fixtures.ts';
 import { onAnyRoad, roadSample, type Road } from '../../../sim/world/roads.ts';
 import type { World } from '../../../sim/world/world.ts';
+import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
 import { thinLines, type LineSegment, type ThinLines } from '../coast/thin-line.ts';
@@ -119,6 +120,7 @@ export function buildUtilityPoles(world: World): { group: THREE.Group; lines: Th
   group.name = 'Utility poles';
   const wires = thinLines(wireLines(wireSpans(poles)), UTILITY_POLES.wireColour);
   wires.mesh.name = 'Utility wires';
+  wires.mesh.layers.set(UNREFLECTED_LAYER);
   group.add(sceneryModels(polePlacements(poles)), wires.mesh);
   return { group, lines: wires };
 }
