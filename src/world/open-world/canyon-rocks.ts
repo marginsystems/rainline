@@ -102,7 +102,7 @@ function shadowDecals(world: World, rocks: readonly CanyonRock[]): THREE.Instanc
     const spots = rocks.filter((rock) => rock.model === model);
     if (!spots.length) continue;
     const map = loader.load(`models/scenery/${model}-shadow.png`);
-    const material = new THREE.MeshBasicMaterial({ color: CANYON_ROCKS.shadowColour, alphaMap: map, transparent: true, opacity: CANYON_ROCKS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: CANYON_ROCKS.shadowPolygonFactor, polygonOffsetUnits: CANYON_ROCKS.shadowPolygonUnits });
+    const material = new THREE.MeshBasicMaterial({ color: CANYON_ROCKS.shadowColour, map, transparent: true, opacity: CANYON_ROCKS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: CANYON_ROCKS.shadowPolygonFactor, polygonOffsetUnits: CANYON_ROCKS.shadowPolygonUnits });
     const mesh = new THREE.InstancedMesh(plane, material, spots.length);
     spots.forEach((rock, index) => {
       const reach = CANYON_ROCKS.shadowReach[model] * rock.scale;
