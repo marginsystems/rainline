@@ -24,6 +24,7 @@ import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront, coveBeachAccess, drySandBase, publicBeachAccess } from './beachfront.ts';
 import { buildBeachDressing } from './beach-dressing.ts';
 import { buildCanyonRocks } from './canyon-rocks.ts';
+import { buildRoadsideScrub } from './roadside-scrub.ts';
 import { buildUtilityPoles } from './utility-poles.ts';
 import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
@@ -669,7 +670,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   group.add(sceneryModels(streetProps(world)));
   const canyonRocks = buildCanyonRocks(world);
   const utility = buildUtilityPoles(world);
-  group.add(canyonRocks.group, utility.group);
+  const scrub = buildRoadsideScrub(world);
+  group.add(canyonRocks.group, utility.group, scrub.group);
   const beachDressing = buildBeachDressing(world, { towels: coastPeople.towels, access: [...publicBeachAccess(world), ...coveBeachAccess(world)] }, OPEN_WORLD_LOOK.seaLevel);
   group.add(beachDressing.group);
   if (townTrees) group.add(townTrees.group);
@@ -681,7 +683,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, utility.lines.mesh, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...canyonRocks.overlays, ...beachDressing.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, utility.lines.mesh, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...canyonRocks.overlays, ...beachDressing.overlays, ...scrub.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

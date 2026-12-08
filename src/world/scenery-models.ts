@@ -10,6 +10,7 @@ const VIEW_DISTANCE = {
   'boulder-a': 260, 'boulder-b': 320, 'boulder-c': 170, 'pole-a': 420, 'pole-b': 420,
   'driftwood-a': 180, 'cobbles-a': 140, 'shore-rock-a': 360,
   'bush-a': 130, 'bush-b': 120, 'bush-c': 110, 'bush-d': 100,
+  'scrub-a': 150, 'scrub-b': 130, 'scrub-c': 100,
   hydrant: 65, 'refuse-bin': 70, cone: 55, 'delivery-box': 45, register: 44,
 } as const;
 
@@ -19,16 +20,18 @@ export const sceneryViewDistance = (model: SceneryModel): number => VIEW_DISTANC
 
 const UNREFLECTED_MODELS = new Set<SceneryModel>([
   'beacon-reef', 'pine', 'ponderosa-mature', 'ponderosa-young', 'ponderosa-seedling', 'bush-a', 'bush-b', 'bush-c', 'bush-d',
+  'scrub-a', 'scrub-b', 'scrub-c',
 ]);
 
-const SHADOW_CASTERS = new Set<SceneryModel>(['boulder-a', 'boulder-b', 'boulder-c', 'pole-a', 'pole-b', 'driftwood-a', 'cobbles-a', 'shore-rock-a', 'bush-a', 'bush-b', 'bush-c', 'bush-d']);
+const SHADOW_CASTERS = new Set<SceneryModel>(['boulder-a', 'boulder-b', 'boulder-c', 'pole-a', 'pole-b', 'driftwood-a', 'cobbles-a', 'shore-rock-a', 'bush-a', 'bush-b', 'bush-c', 'bush-d', 'scrub-a', 'scrub-b', 'scrub-c']);
 
-const CUTOUT_MODELS = new Set<SceneryModel>(['bush-a', 'bush-b', 'bush-c', 'bush-d']);
+const CUTOUT_MODELS = new Set<SceneryModel>(['bush-a', 'bush-b', 'bush-c', 'bush-d', 'scrub-a', 'scrub-b', 'scrub-c']);
 
 const CUTOUT_ALPHA_TEST = 0.12;
 
 function cutOut(material: THREE.Material | THREE.Material[]): void {
   for (const finish of Array.isArray(material) ? material : [material]) {
+    if (!finish.transparent) continue;
     finish.transparent = false;
     finish.alphaTest = CUTOUT_ALPHA_TEST;
     finish.alphaToCoverage = true;
