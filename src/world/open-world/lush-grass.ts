@@ -279,7 +279,27 @@ export function bakeGrassField(world: World): BakedGrassField {
       halfData[offset + 3] = THREE.DataUtils.toHalfFloat(sample.bare);
     }
   }
+  clearBareBesideBareGround(halfData, width, height);
   return { width, height, minX, minZ, spanX, spanZ, halfData };
+}
+
+function clearBareBesideBareGround(halfData: Uint16Array, width: number, height: number): void {
+  const empty = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) empty[i] = THREE.DataUtils.fromHalfFloat(halfData[i * 4 + 1] ?? 0) <= 0 ? 1 : 0;
+  const zero = THREE.DataUtils.toHalfFloat(0);
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      let beside = false;
+      for (let dr = -1; dr <= 1 && !beside; dr++) {
+        for (let dc = -1; dc <= 1 && !beside; dc++) {
+          const r = row + dr;
+          const c = col + dc;
+          if (r >= 0 && r < height && c >= 0 && c < width && empty[r * width + c] === 1) beside = true;
+        }
+      }
+      if (beside) halfData[(row * width + col) * 4 + 3] = zero;
+    }
+  }
 }
 
 const GRASS_NOISE = `
