@@ -1,6 +1,8 @@
 # Assets
 
-Every file under `public/` and every image under `blender/` and `docs/` is listed here with its source and licence. `test/assets.test.ts` fails when a file under `public/` has no row.
+Every file under `public/` and every image under `blender/` and `docs/` is listed here or in `credits/` with its source and licence. `test/assets.test.ts` fails when a file under `public/` has no row in either.
+
+A new feature puts its rows in its own file, `credits/<feature>.md`, with the table header `| File | Source | Licence |`. Do not add rows to this file: every PR that appends here collides with every other open PR.
 
 Shipped files are CC0 (public domain), CC BY 4.0 with the credit below, SIL Open Font License 1.1, or made for this project. Nothing in this repository is Splice, Mixamo or any other licence that forbids redistributing the file.
 

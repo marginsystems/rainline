@@ -21,6 +21,7 @@ import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
 import { loadTownTreeAssets, type TownTreeAssets } from './world/open-world/town-trees.ts';
+import { OPEN_WORLD_SCENERY } from './world/open-world/scenery-list.ts';
 import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
 import { loadRider, type Rider } from './world/rider.ts';
 import { prepareSurfaceScans } from './world/surfaces.ts';
@@ -168,7 +169,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean): CachedBackdrop => {
     const existing = backdrops.get(key);
     if (existing) return existing;
-    const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees) : null;
+    const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees, OPEN_WORLD_SCENERY) : null;
     const venue = openWorld?.venue ?? (key === 'city' ? buildCityVenue(venueInfo('city'), stage, initiallyActive) : buildCoastVenue(venueInfo('coast'), stage, initiallyActive));
     const rain = createRain(venue.rainColour, venue.rainDensity);
     rain.object.layers.set(UNREFLECTED_LAYER);

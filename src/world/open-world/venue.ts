@@ -34,11 +34,6 @@ import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
 import { buildDistantRanges } from './distant-ranges.ts';
-import { buildDelineators } from './delineators.ts';
-import { buildFallenLogs } from './fallen-logs.ts';
-import { buildHillOutcrops } from './hill-outcrops.ts';
-import { buildBeachSigns } from './beach-signs.ts';
-import { buildTrashBarrels } from './trash-barrels.ts';
 import { buildLushGrass, moundGeometry, moundSurfaceHeight } from './lush-grass.ts';
 import { sidewalkTraces } from './sidewalk-traces.ts';
 import { garageApron, STREET_EDGE, streetConcrete, streetGaps, streetPavement } from './town-curbs.ts';
@@ -47,9 +42,7 @@ import { buildTownPlanting, inPark } from './town-planting.ts';
 import { buildPavementWear } from './town-pavement.ts';
 import { sceneryModels } from '../scenery-models.ts';
 import { streetProps } from './street-props.ts';
-import { buildFacadeStreaks } from './facade-streaks.ts';
-import { buildFoundationStrips } from './foundation-strips.ts';
-import { buildRedCurbs } from './red-curbs.ts';
+import { buildScenery, type Scenery } from './scenery-piece.ts';
 import { buildTownStreets } from './town-streets.ts';
 
 export const OPEN_WORLD_LOOK = {
@@ -627,7 +620,7 @@ export interface OpenWorldVenue {
   gullCall(seconds: number, x: number, z: number, rightX: number, rightZ: number): GullCall | null;
 }
 
-export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActive = true, townTreeAssets: TownTreeAssets | null = null): OpenWorldVenue {
+export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActive = true, townTreeAssets: TownTreeAssets | null = null, sceneries: readonly Scenery[] = []): OpenWorldVenue {
   const world = buildWorld(MALIBU);
   const crossings = townCrossings(world);
   const sky = createNightSky(stage.scene, stage.renderer, initiallyActive, 'town');
@@ -655,22 +648,10 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const group = new THREE.Group();
   const ground = buildGround(world);
   const ranges = buildDistantRanges();
-  const fallenLogs = buildFallenLogs(world);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group, verges.group);
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
-  group.add(fallenLogs.group);
-  group.add(buildHillOutcrops(world));
-  const beachSigns = buildBeachSigns(world);
-  group.add(beachSigns.group);
-  const trashBarrels = buildTrashBarrels(world);
-  group.add(trashBarrels.group);
-  group.add(buildDelineators(world));
-  const facadeStreaks = buildFacadeStreaks(world);
-  group.add(facadeStreaks);
-  const foundationStrips = buildFoundationStrips(world);
-  group.add(foundationStrips);
-  const redCurbs = buildRedCurbs(world, crossings);
-  group.add(redCurbs.group);
+  const scenery = buildScenery(sceneries, { world, crossings, hideFromAo: (object) => stage.hideFromAo(object) });
+  group.add(scenery.group);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -680,7 +661,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...fallenLogs.overlays, ...beachSigns.overlays, ...trashBarrels.overlays, ...redCurbs.overlays, foundationStrips, facadeStreaks],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...(scenery.overlays ?? [])],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -699,11 +680,13 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       storefronts.update(view.x, view.z, detailReach, elapsed);
       latigo.update(view.x, view.z, detailReach);
       coastLife.update(view.x, view.z, elapsed, view.treeDetailMetres, atmosphere.day, atmosphere.rain, view.viewportWidth, view.viewportHeight);
+      scenery.update?.(view);
       return streets.shelter(view.x, view.z);
     },
     dispose() {
       grass.dispose();
       coastLife.dispose();
+      scenery.dispose?.();
     },
   };
   return {

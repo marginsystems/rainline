@@ -83,7 +83,7 @@ A track is a venue: a layout in `sim/track.ts` plus a builder that returns a `Ve
 
 ## Assets
 
-This repository is open source. Only commit files that may be redistributed: CC0, CC BY 4.0 with credit, or own work. Every file under `public/` has a row in [ASSETS.md](ASSETS.md) with its source and licence, and `test/assets.test.ts` checks it. Never use a real car brand, logo or livery.
+This repository is open source. Only commit files that may be redistributed: CC0, CC BY 4.0 with credit, or own work. Every file under `public/` has a row in [ASSETS.md](ASSETS.md) or in a `credits/<feature>.md` file with its source and licence, and `test/assets.test.ts` checks it. Never use a real car brand, logo or livery.
 
 Splice sounds live in the private `marginsystems/rainline-assets` repository. The game reads the manifest in the git-ignored `public/local/` folder (`src/local-assets.ts`). Every private sound has a CC0 stand-in of the same name in `public/audio/`. Portal builds (`npm run build:portal`) leave `public/local/` out.
 
@@ -100,6 +100,14 @@ Do not start a dev server, a browser, or anything that can play sound unless the
 ## Pull requests
 
 Never push to `main`. Every change goes on a branch and lands through a pull request. One feature per PR.
+
+## Avoiding merge conflicts
+
+Many PRs are open at once. A PR must not append to a shared list that every other PR also appends to.
+
+- New Malibu scenery is one builder file in `src/world/open-world/` plus one file in `src/world/open-world/scenery/` that exports `scenery: Scenery` (`scenery-piece.ts`). `scenery-list.ts` finds it with `import.meta.glob`. Do not edit `venue.ts` to add a prop. Per-frame work goes in the piece's `update`, AO-free overlays in its `overlays`.
+- Credits for new files under `public/` go in a new `credits/<feature>.md`, not in `ASSETS.md`.
+- If the same file keeps conflicting, split it so each PR adds a file instead of editing a shared one.
 
 ## Files and shell
 
