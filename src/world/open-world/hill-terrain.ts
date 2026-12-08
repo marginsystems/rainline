@@ -221,7 +221,7 @@ if (hillScrub > 0.0) {
   hillClump = mix(${glslFloat(HILL_TERRAIN.chaparral.crownAverage)}, hillClump, hillCrownSharp);
   float hillKind = fract(hillCrown.y * 7.31);
   vec3 hillFoliage = hillKind < ${glslFloat(HILL_TERRAIN.chaparral.rustShare)} ? vec3(${glslList(HILL_TERRAIN.chaparral.rust)}) : mix(vec3(${glslList(HILL_TERRAIN.chaparral.leaf)}), vec3(${glslList(HILL_TERRAIN.chaparral.grey)}), hillKind);
-  hillChaparral = mix(vec3(${glslList(HILL_TERRAIN.chaparral.shadow)}), hillFoliage, clamp(hillClump, 0.0, 1.4)) * mix(${glslList(HILL_TERRAIN.chaparral.textureShare)}, hillNearLight);
+  hillChaparral = mix(vec3(${glslList(HILL_TERRAIN.chaparral.shadow)}), hillFoliage, clamp(hillClump, 0.0, ${glslFloat(HILL_TERRAIN.chaparral.crownLight[1] * HILL_TERRAIN.chaparral.sideShade[1] * HILL_TERRAIN.chaparral.leafShade[1])})) * mix(${glslList(HILL_TERRAIN.chaparral.textureShare)}, hillNearLight);
 }
 float hillRockShare = smoothstep(${glslList(HILL_TERRAIN.rockSlope)}, hillSlope + (hillSpeckle - 0.5) * ${glslFloat(HILL_TERRAIN.rockNoise)});
 vec3 hillSurface = mix(hillGround, hillRockSample(vHillWorld, hillUp), hillRockShare);
