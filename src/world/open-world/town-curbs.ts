@@ -6,6 +6,7 @@ import { STREET_CROSSING, TOWN, type Crossing } from '../../../sim/world/town.ts
 import { WORLD, type Garage, type World } from '../../../sim/world/world.ts';
 import { between, seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
+import { SIDEWALK_WEAR, walkSeedOffset, WEAR_UNIFORMS_GLSL, wearGlsl, wearUniforms } from './sidewalk-wear.ts';
 
 export const STREET_EDGE = {
   gradeY: -0.034,
@@ -176,7 +177,7 @@ function curbSections(road: Road, side: number, rows: readonly (readonly EdgePoi
   return sections;
 }
 
-function streetRibbon(road: Road, side: number, rows: readonly ConcreteRow[], junctions: readonly StreetGap[]): THREE.BufferGeometry {
+function streetRibbon(road: Road, side: number, rows: readonly ConcreteRow[], junctions: readonly StreetGap[], shift = 0): THREE.BufferGeometry {
   const positions: number[] = [], uvs: number[] = [], shades: number[] = [], indices: number[] = [];
   const stride = rows[0]?.profile.length ?? 0;
   for (const [i, row] of rows.entries()) {
@@ -190,7 +191,7 @@ function streetRibbon(road: Road, side: number, rows: readonly ConcreteRow[], ju
       previous = point;
       const lateral = side * (road.halfWidth + out);
       positions.push(sample.x + sample.nx * lateral, height, sample.z + sample.nz * lateral);
-      uvs.push(across / STREET_EDGE.tileMetres, s / STREET_EDGE.tileMetres);
+      uvs.push(across / STREET_EDGE.tileMetres, (s + shift) / STREET_EDGE.tileMetres);
       shades.push(shade * row.shade, shade * row.shade, shade * row.shade);
     }
     const next = rows[i + 1];
@@ -211,7 +212,7 @@ export function streetPavement(road: Road, side: number, y: number, junctions: r
   const rows = Array.from({ length: count }, (_, i) => streetEdgeProfile(road, i * road.spacing, y, junctions, crossings, drives));
   return {
     curb: streetRibbon(road, side, curbSections(road, side, rows.map(({ curb }) => curb), junctions), junctions),
-    walk: streetRibbon(road, side, rows.map(({ walk }, i) => ({ distance: i * road.spacing, profile: walk, shade: 1, start: false })), junctions),
+    walk: streetRibbon(road, side, rows.map(({ walk }, i) => ({ distance: i * road.spacing, profile: walk, shade: 1, start: false })), junctions, walkSeedOffset(road, side)),
   };
 }
 
@@ -284,7 +285,7 @@ export function garageApron(garage: Garage, road: Road, at: number, side: number
         const reach = along === APRON_BACK ? back + across * shear : along;
         positions.push(garage.x + forward * reach + depth * across, y, garage.z + depth * reach - forward * across);
       }
-      uvs.push(across / STREET_EDGE.tileMetres, along / STREET_EDGE.tileMetres);
+      uvs.push((across + SIDEWALK_WEAR.apronShift) / STREET_EDGE.tileMetres, along / STREET_EDGE.tileMetres);
       const shade = (edge ? 0.76 : 1) * (along === mouthAlong ? STREET_EDGE.apronMouthShade : 1);
       shades.push(shade, shade, shade);
     }
@@ -309,8 +310,9 @@ export function streetConcrete(curb: boolean, wetness: THREE.IUniform<number>): 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uPavementWet = wetness;
     shader.uniforms.uPavementTint = { value: wetTint };
+    if (!curb) Object.assign(shader.uniforms, wearUniforms());
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uPavementWet;\nuniform vec3 uPavementTint;\n${PIXEL_STRIPE}`)
+      .replace('#include <common>', `#include <common>\nuniform float uPavementWet;\nuniform vec3 uPavementTint;\n${curb ? '' : WEAR_UNIFORMS_GLSL}\n${PIXEL_STRIPE}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 ${curb ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * ${STREET_EDGE.curbAggregateFloor.toFixed(3)}, 0.24);` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -319,7 +321,8 @@ float period = ${STREET_EDGE.walkJointMetres.toFixed(3)};
 float joint = abs(mod(along + period * 0.5, period) - period * 0.5);
 float pixel = max(fwidth(along), 0.001);
 float width = ${STREET_EDGE.jointWidth.toFixed(3)};
-float recess = stripeCoverage(joint, width, pixel) * (1.0 - smoothstep(0.06, 0.28, pixel));`}
+float recess = stripeCoverage(joint, width, pixel) * (1.0 - smoothstep(0.06, 0.28, pixel));
+${wearGlsl(STREET_EDGE.tileMetres, STREET_EDGE.walkJointMetres, TOWN.curbWidth)}`}
 diffuseColor.rgb *= mix(vec3(1.0), uPavementTint, uPavementWet) * (1.0 - recess * 0.37);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uPavementWet * 0.24;');
   };
