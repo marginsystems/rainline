@@ -28,6 +28,7 @@ export function speedLineStrength(forwardSpeed: number, tierScale: number): numb
 
 export const LENS_SPEED_LINES = 'uSpeedLines';
 const STREET_LENS = { narrowFov: 40, wideFov: 78, mildBarrel: 0.018, wideBarrel: 0.046 } as const;
+const EDGE_BLUR = { start: 0.26, full: 0.57, samples: 4 } as const;
 
 export function barrelStrength(verticalFov: number): number {
   return STREET_LENS.mildBarrel + (STREET_LENS.wideBarrel - STREET_LENS.mildBarrel) * smoothstep(STREET_LENS.narrowFov, STREET_LENS.wideFov, verticalFov);
@@ -55,7 +56,7 @@ export const LENS_DROPLETS = {
 } as const;
 export const GRADE = {
   saturation: 0.94,
-  grain: 0.023,
+  grain: 0.012,
   grainSeedWrapSeconds: 97,
 } as const;
 export const HDR_CEILING = 16;
@@ -88,8 +89,7 @@ uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.p
 uniform float uBarrel, uShutter;
 uniform mat4 uPreviousClip, uVehicleFromClip;
 uniform vec2 uScreenSize;
-vec2 shutterTrail(vec2 uv){
-  float depth = texture2D(uHeatDepth, uv).x;
+vec2 shutterTrail(vec2 uv, float depth){
   if(depth >= 1.0) return vec2(0.0);
   vec4 clip = vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
   vec4 previous = uPreviousClip * clip, local = uVehicleFromClip * clip;
@@ -172,40 +172,38 @@ void main(){
   vec2 sceneUv = 0.5 + centre * ((1.0 + uBarrel * radius2) / (1.0 + uBarrel));
   vec2 fromCentre = sceneUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
   if(uHeatCount > 0) fromCentre += heatDisplacement(sceneUv);
-  vec3 colour;
+  vec2 source = 0.5 + fromCentre;
+  vec3 colour = lensTap(source);
   if(uShutter > 0.0){
-    vec2 source = 0.5 + fromCentre;
-    vec2 trail = shutterTrail(source) * (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach);
-    trail -= fromCentre * (uBlur * reach * (1.0 - wet));
-    colour = lensTap(source);
+    float depth = texture2D(uHeatDepth, source).x;
+    vec2 trail = shutterTrail(source, depth) * (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach);
     if(length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){
-      float taps = uBlur > 0.0 ? ${SHUTTER.boostVelocitySamples.toFixed(1)} : ${SHUTTER.maxVelocitySamples.toFixed(1)};
-      for(int i = 1; i < ${SHUTTER.boostVelocitySamples}; i++){
-        if(float(i) >= taps) break;
-        colour += lensTap(clamp(source + trail * float(i) / (taps - 1.0), vec2(0.0), vec2(1.0)));
+      float centreZ = -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y);
+      float total = 1.0;
+      for(int i = 1; i < ${SHUTTER.velocitySamples}; i++){
+        vec2 tap = clamp(source + trail * float(i) / ${(SHUTTER.velocitySamples - 1).toFixed(1)}, vec2(0.0), vec2(1.0));
+        float tapDepth = texture2D(uHeatDepth, tap).x;
+        float tapZ = -perspectiveDepthToViewZ(tapDepth, uHeatClip.x, uHeatClip.y);
+        float difference = abs(tapZ - centreZ) / max(1.0, centreZ);
+        float weight = tapDepth < 1.0 ? 1.0 - smoothstep(${SHUTTER.depthTolerance.join(', ')}, difference) : 0.0;
+        if(weight > 0.0) colour += lensTap(tap) * weight;
+        total += weight;
       }
-      colour /= taps;
+      colour /= total;
     }
-  }else if(uBlur > 0.0){
-    colour = vec3(0.0);
-    float total = 0.0;
-    float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    for(int i = 0; i < 8; i++){
-      float t = (float(i) + jitter) / 8.0;
-      float weight = 1.0 - t * 0.5;
-      colour += lensTap(0.5 + fromCentre * (1.0 - uBlur * (1.0 - wet) * t * reach)) * weight;
-      total += weight;
+  }else if(uBlur > 0.0 && reach > ${EDGE_BLUR.start}){
+    vec2 stepUv = fromCentre * uBlur * (1.0 - wet) * smoothstep(${EDGE_BLUR.start}, ${EDGE_BLUR.full}, reach) / ${(EDGE_BLUR.samples - 1).toFixed(1)};
+    for(int i = 1; i < ${EDGE_BLUR.samples}; i++){
+      colour += lensTap(source - stepUv * float(i));
     }
-    colour /= total;
-  }else{
-    colour = lensTap(0.5 + fromCentre);
+    colour /= ${EDGE_BLUR.samples.toFixed(1)};
   }
   if(uAberration > 0.0){
     vec2 shift = fromCentre * reach * uAberration;
-    colour.r = mix(colour.r, lensTap(0.5 + fromCentre + shift).r, 0.5);
-    colour.b = mix(colour.b, lensTap(0.5 + fromCentre - shift).b, 0.5);
+    colour.r = mix(colour.r, lensTap(source + shift).r, 0.5);
+    colour.b = mix(colour.b, lensTap(source - shift).b, 0.5);
   }
-  if(uAirSteps > 0) colour += coastalScatter(0.5 + fromCentre);
+  if(uAirSteps > 0) colour += coastalScatter(source);
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));
   colour += ${LENS_DROPLETS.highlight.toFixed(2)} * wet * (1.0 - smoothstep(0.0, 0.35, length(drop.xy - vec2(-0.3, 0.35))));
   colour *= mix(1.0, 1.0 - smoothstep(0.3, 0.95, reach), uVignette);

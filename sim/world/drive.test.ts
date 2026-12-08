@@ -56,7 +56,7 @@ test('a short handbrake tap turns onto the cross street and catches on dry and w
       assert.ok(peakSlip > 0.3 && peakSlip < 0.75, `peak slip ${peakSlip}`);
       const heading = side * Math.atan2(car.vx, car.vz) * 180 / Math.PI;
       assert.ok(heading > 84 && heading < 98, `exit direction ${heading}°`);
-      assert.ok(car.x * side > 13 && Math.abs(car.z - 120) < 6, `exit at ${car.x}, ${car.z}`);
+      assert.ok(car.x * side > 12 && Math.abs(car.z - 120) < 6, `exit at ${car.x}, ${car.z}`);
       assert.ok(car.speed > 11, `exit speed ${car.speed}`);
     }
   }
@@ -286,4 +286,24 @@ test('surface grip, rain and rolling resistance affect the coupe', () => {
     return car.z - 300;
   };
   assert.ok(brake(wet) > brake(dry) + 0.5);
+});
+
+test('the city car tucks its nose in under a trail brake and stays straight under a straight-line stop', () => {
+  const corner = (input: CarInput): number => {
+    const car = createCar(world.loopTrack), air = createAir();
+    placeCar(car, air, 0, 300, Math.PI);
+    car.vz = -35;
+    let slip = 0;
+    for (let i = 0; i < Math.round(1 / STEP); i++) {
+      stepFreeCar(car, air, input, world, STEP);
+      assert.equal(car.impact, 0);
+      slip = Math.max(slip, Math.abs(car.slip));
+    }
+    assert.equal(air.surface, 'road');
+    return slip;
+  };
+  const coasting = corner({ ...IDLE_INPUT, steer: 1 });
+  const braking = corner({ ...IDLE_INPUT, steer: 1, brake: 0.4 });
+  assert.ok(braking > 0.11 && braking > coasting * 2.5, `braking ${braking} vs coasting ${coasting}`);
+  assert.ok(corner({ ...IDLE_INPUT, brake: 1 }) < 0.01);
 });

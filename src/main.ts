@@ -72,10 +72,6 @@ const FX = {
   wreckSmokeFromDamage: 0.45,
   wreckColour: [0.06, 0.06, 0.07],
   wreckAlpha: 0.4,
-  rushBlur: 0.075,
-  boostBlur: 0.035,
-  rushAberration: 0.004,
-  boostAberration: 0.0015,
   impactSoundFrom: 1.5,
   heavyImpact: 12,
   mediumImpact: 5,
@@ -285,6 +281,7 @@ async function boot(): Promise<void> {
 
   function startCountdown(): void {
     camera.setMode('chase', car);
+    stage.resetShutter();
     audio.music(active.rider ? 'meme' : 'radio');
     if (active.openWorld) { mode = 'racing'; hud.setMode('racing'); return; }
     mode = 'countdown';
@@ -632,6 +629,8 @@ async function boot(): Promise<void> {
       if (active.roam) active.roam.respawn(car);
       else resetToTrack(car, active.track);
       active.carVisual.resetRide?.();
+      camera.snapAfterRespawn(car);
+      stage.resetShutter();
       wrongWaySeconds = 0;
       previous = { x: car.x, z: car.z, yaw: car.yaw };
     }
@@ -700,12 +699,11 @@ async function boot(): Promise<void> {
     active.carVisual.setDaylight?.(daylight);
     active.trafficView?.setDaylight?.(daylight);
     stage.setCoastalSun(active.sky.coastalSun);
-    stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter));
+    stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter), active.sky.bloomFollowsExposure ?? false);
     stage.setLensDrops(exposedRain);
     const looking = controls.look();
     if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);
     camera.lookBack(mode === 'racing' && (looking.back || (!active.rider && looking.backKey)));
-    if (mode === 'racing' && car.boosting) camera.shake(dt * 0.9);
     camera.update(stage.camera, car, x, z, yaw, dt, active.carVisual.root.position.y);
     stage.camera.updateMatrixWorld();
     stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt);
@@ -714,7 +712,7 @@ async function boot(): Promise<void> {
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
-    stage.setLens(rush * FX.rushBlur, car.boosting ? FX.boostBlur : 0, rush * FX.rushAberration + (car.boosting ? FX.boostAberration : 0), lensSpeed, active.carVisual.root.matrixWorld, dt);
+    stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt);
 
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
     wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;

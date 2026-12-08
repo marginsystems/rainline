@@ -20,7 +20,9 @@ export const VIADUCT = {
   stairRun: 0.29,
   stairWidth: 1.58,
   fenceEvery: 1.54,
-  lampGain: 0.27,
+  poolGain: 0.045,
+  fixtureGain: 0.783,
+  fixtureUnlit: 0.048,
   railApproach: 63,
   postEvery: 3.85,
   edgeMarkerEvery: 15.4,
@@ -175,9 +177,9 @@ export function buildViaduct(bridge: Crossing): { group: THREE.Group; overlays: 
       const level = fixtureOutput(profile, seconds);
       if (last[i] === level) return;
       last[i] = level;
-      color.setRGB(...profile.colour).multiplyScalar(level * VIADUCT.lampGain);
+      color.setRGB(...profile.colour).multiplyScalar(level * VIADUCT.poolGain);
       glow.setColorAt(i, color);
-      color.multiplyScalar(2.9).addScalar(0.048);
+      color.setRGB(...profile.colour).multiplyScalar(level * VIADUCT.fixtureGain).addScalar(VIADUCT.fixtureUnlit);
       lit.setColorAt(i, color);
       if (glow.instanceColor) glow.instanceColor.needsUpdate = true;
       if (lit.instanceColor) lit.instanceColor.needsUpdate = true;

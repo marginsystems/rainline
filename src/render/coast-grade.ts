@@ -1,14 +1,14 @@
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 const COAST_GRADE = {
-  slate: [0.80, 1.015, 1.18],
-  amber: [1.08, 1.015, 0.88],
+  slate: [0.91, 1.0, 1.09],
+  amber: [1.055, 1.01, 0.92],
   shadowFade: [0.035, 0.30],
   warmRange: [0.04, 0.24],
   whiteFade: [0.50, 0.92],
   contrastRange: [0.04, 0.29],
-  contrastGain: [-0.42, 0.25],
-  saturation: 0.96,
+  contrastGain: [-0.22, 0.16],
+  saturation: 0.98,
 } as const;
 
 const grade = `vec3 coastGrade(vec3 rgb) {
@@ -20,7 +20,7 @@ const grade = `vec3 coastGrade(vec3 rgb) {
   tint *= mix(vec3(1.0), vec3(${COAST_GRADE.amber.join(', ')}), warm * (1.0 - smoothstep(${COAST_GRADE.whiteFade.join(', ')}, luma)));
   vec3 tinted = rgb * tint;
   float gain = mix(${COAST_GRADE.contrastGain.join(', ')}, smoothstep(${COAST_GRADE.contrastRange.join(', ')}, luma));
-  float level = luma + gain * luma * (1.0 - luma);
+  float level = luma + gain * luma * (1.0 - luma) * (1.0 - smoothstep(${COAST_GRADE.whiteFade.join(', ')}, luma));
   return clamp(mix(vec3(level), tinted * (level / max(dot(tinted, weights), 0.00001)), ${COAST_GRADE.saturation}), 0.0, 1.0);
 }`;
 

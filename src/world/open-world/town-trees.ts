@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { lerp } from '../../../sim/math.ts';
+import { filteredLeafAlpha, leafDepthMaterial } from '../../render/foliage-coverage.ts';
 import { createLodFade, lodNeeds, type LodSide } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
@@ -121,6 +122,7 @@ function leafMaterial(source: THREE.MeshStandardMaterial, wrap: THREE.IUniform<n
 vCrownLight = smoothstep(0.38, 0.97, position.y + 0.14 * normal.y);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uCanopyWrap;\nvarying float vCrownLight;');
+    shader.fragmentShader = filteredLeafAlpha(shader.fragmentShader);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `outgoingLight *= mix(${STREET_TREES.underleafShade}, 1.0, vCrownLight);
@@ -163,7 +165,7 @@ export function buildTownTrees(spots: readonly TreeSpot[], assets: TownTreeAsset
         fade.apply(material, side);
         mesh.layers.set(UNREFLECTED_LAYER);
         foliage.push(mesh);
-        const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: material.side, map: material.map, alphaTest: material.alphaTest });
+        const depth = leafDepthMaterial(material);
         fade.apply(depth, side);
         mesh.customDepthMaterial = depth;
       }

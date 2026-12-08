@@ -4,7 +4,7 @@ import { lerp, smoothstep } from '../../sim/math.ts';
 import type { TownWeather } from '../../sim/world/town-weather.ts';
 import { coastalSunStrength } from './coastal-air.ts';
 import { createShadowLight, type Sky } from './sky.ts';
-import { skyEnvironment } from './sky-environment.ts';
+import { photoEnvironment, skyEnvironment } from './sky-environment.ts';
 
 export const NIGHT = {
   moonDirection: [0.35, 0.5, -0.8],
@@ -53,9 +53,29 @@ const DAY = {
   stormDensity: 0.0028,
 } as const;
 
+const STARS = {
+  edgeSoftening: 0.23,
+  outerRadius: 0.48,
+  unresolvedPixel: [0.24, 0.88],
+  twinkleShare: 0.08,
+} as const;
+
+export const PHOTO_DAY = {
+  url: 'hdr/kloofendal_overcast_puresky_2k.hdr',
+  skyScale: 0.55,
+  environmentIntensity: 1.6,
+  stormLight: 0.55,
+  fillShare: 0.1,
+  sunShare: 0.7,
+  exposureShare: 0.75,
+  fogShare: 0.35,
+} as const;
+
 export interface NightSky extends Sky {
   setTownWeather(state: TownWeather): void;
 }
+
+const glslNumber = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
 const SKY_VERTEX = `varying vec3 vDirection;
 void main(){
@@ -65,6 +85,7 @@ void main(){
 
 const SKY_FRAGMENT = `uniform vec3 uMoon; uniform float uTime; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uDisc; uniform float uHalo;
 uniform vec3 uSun; uniform float uDay; uniform float uClouds; uniform float uTwilight; uniform float uTown;
+uniform sampler2D uPhoto; uniform float uPhotoMix; uniform float uPhotoScale;
 varying vec3 vDirection;
 float skyHash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skyHash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -96,8 +117,11 @@ void main(){
   vec3 grid = dir * 220.0;
   vec3 cell = floor(grid);
   float seed = skyHash3(cell);
-  float star = step(0.988, seed) * (1.0 - smoothstep(0.0, 0.4, length(fract(grid) - 0.5)));
-  float twinkle = 0.75 + 0.25 * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
+  float starPixel = max(length(dFdx(grid)), length(dFdy(grid)));
+  float starEdge = min(${STARS.outerRadius}, 0.4 + starPixel * ${STARS.edgeSoftening});
+  float coverage = 1.0 - smoothstep(${STARS.unresolvedPixel.join(', ')}, starPixel);
+  float star = step(0.988, seed) * (1.0 - smoothstep(0.0, starEdge, length(fract(grid) - 0.5))) * coverage;
+  float twinkle = 0.75 + ${STARS.twinkleShare} * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
   float cloudCover = mix(1.0, 1.0 - smoothstep(${DAY.starCloudFade[0]}, ${DAY.starCloudFade[1]}, uClouds), uTown);
   colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - uDay) * (1.0 - cloud) * cloudCover * smoothstep(0.03, 0.22, dir.y);
   float angle = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
@@ -110,10 +134,31 @@ void main(){
   float disc = 1.0 - smoothstep(0.03, 0.034, angle);
   float craters = 0.8 + 0.2 * skyNoise(dir.xy * 70.0 + dir.z * 31.0);
   colour += uDisc * disc * craters * moonVisible * (1.0 - cloud * 0.7);
+  if(uTown > 0.5 && uPhotoMix > 0.0) {
+    vec2 photoUv = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+    vec3 photo = texture2D(uPhoto, photoUv).rgb * uPhotoScale * mix(1.0, ${glslNumber(PHOTO_DAY.stormLight)}, smoothstep(0.6, 1.0, uClouds));
+    colour = mix(colour, photo, uDay * uPhotoMix);
+  }
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
 let nightPhoto: Promise<THREE.DataTexture | null> | undefined;
+let dayPhoto: Promise<THREE.DataTexture | null> | undefined;
+
+export function loadDayPhoto(): Promise<THREE.DataTexture | null> {
+  dayPhoto ??= new HDRLoader().loadAsync(PHOTO_DAY.url).then((photo) => {
+    photo.mapping = THREE.EquirectangularReflectionMapping;
+    photo.generateMipmaps = false;
+    photo.minFilter = THREE.LinearFilter;
+    photo.magFilter = THREE.LinearFilter;
+    return photo;
+  }).catch((error: unknown) => {
+    console.warn('Could not load the day sky photo.', error);
+    dayPhoto = undefined;
+    return null;
+  });
+  return dayPhoto;
+}
 
 export function loadNightPhoto(): Promise<THREE.DataTexture | null> {
   nightPhoto ??= new HDRLoader().loadAsync(NIGHT.environmentUrl).then((photo) => {
@@ -142,6 +187,9 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     uClouds: { value: 0 },
     uTwilight: { value: 0 },
     uTown: { value: 0 },
+    uPhoto: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) as THREE.Texture },
+    uPhotoMix: { value: 0 },
+    uPhotoScale: { value: PHOTO_DAY.skyScale as number },
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false, fog: false });
   const geometry = new THREE.SphereGeometry(1, 48, 24);
@@ -171,6 +219,8 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   }
   let nightIntensity: number = NIGHT.environmentIntensity;
   let probeDay = 0;
+  let photoDay = false;
+  let dayPhotoTexture: THREE.Texture | null = null;
   let probeClouds = 0;
   let active = initiallyActive;
   let disposed = false;
@@ -187,7 +237,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     const dayMix = dayEnv ? smoothstep(...DAY.probeBlend, probeDay) : 0;
     if (dayMix > 0 && dayEnv) {
       scene.environment = dayEnv;
-      const daylight = lerp(...DAY.probeIntensity, probeClouds);
+      const daylight = photoDay ? PHOTO_DAY.environmentIntensity * lerp(1, PHOTO_DAY.stormLight, probeClouds * probeClouds) : lerp(...DAY.probeIntensity, probeClouds);
       scene.environmentIntensity = daylight * dayMix;
     } else {
       scene.environment = nightEnv;
@@ -227,6 +277,19 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       pmrem.dispose();
     }
   });
+  if (lighting === 'town') {
+    void loadDayPhoto().then((photo) => {
+      if (!photo || disposed) return;
+      dayPhotoTexture = photo;
+      uniforms.uPhoto.value = photo;
+      uniforms.uPhotoMix.value = 1;
+      const previous = dayEnv;
+      dayEnv = photoEnvironment(renderer, photo);
+      photoDay = true;
+      applyEnvironment();
+      previous?.dispose();
+    });
+  }
   const moonColour = new THREE.Color(NIGHT.moonColour), sunColour = new THREE.Color(DAY.sunColour);
   const dayFog = new THREE.Color(DAY.fog), nightFog = new THREE.Color(NIGHT.fogColour), stormFog = new THREE.Color(DAY.stormFog);
   const dayFill = new THREE.Color(DAY.skyColour), nightFill = new THREE.Color(NIGHT.skyFillColour);
@@ -236,6 +299,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
 
   return {
     dome,
+    bloomFollowsExposure: lighting === 'town',
     ...(lighting === 'town' ? { coastalSun } : {}),
     get exposure() { return exposure; },
     setTownWeather(state) {
@@ -257,9 +321,17 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       fill.color.copy(nightFill).lerp(dayFill, state.day);
       daylightBounce.copy(dayBounce).lerp(stormBounce, state.clouds);
       fill.groundColor.copy(nightBounce).lerp(daylightBounce, state.day);
+      if (photoDay) {
+        fill.intensity *= lerp(1, PHOTO_DAY.fillShare, state.day);
+        moon.light.intensity *= lerp(1, PHOTO_DAY.sunShare, state.day);
+      }
       fog.color.copy(nightFog).lerp(dayFog, state.day).lerp(stormFog, state.rain * state.day);
       fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * (DAY.stormDensity - DAY.clearDensity);
       exposure = lerp(NIGHT.exposure, DAY.exposure, state.day);
+      if (photoDay) {
+        exposure *= lerp(1, PHOTO_DAY.exposureShare, state.day);
+        fog.density *= lerp(1, PHOTO_DAY.fogShare, state.day);
+      }
     },
     follow: moon.follow,
     update(camera, seconds) {
@@ -280,6 +352,8 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       nightEnv?.dispose();
       dayEnv?.dispose();
       nightEnv = dayEnv = null;
+      dayPhotoTexture?.dispose();
+      dayPhotoTexture = null;
       if (!pmremDisposed) {
         pmremDisposed = true;
         pmrem.dispose();

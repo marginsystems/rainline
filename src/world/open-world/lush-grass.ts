@@ -40,6 +40,7 @@ export const LUSH_GRASS = {
   farScale: 0.32,
   farWidth: 0.13,
   farSegments: 2,
+  bladePixels: [0.45, 0.95],
   farSkyNormal: 0.15,
   nearSkyNormal: 0.25,
   carRadius: 2.8,
@@ -78,7 +79,7 @@ export interface LushGrass {
   readonly cover: GrassCover;
   readonly group: THREE.Group;
   readonly overlays: readonly THREE.Object3D[];
-  update(x: number, z: number, seconds: number, density: number, weather: TownWeather): void;
+  update(x: number, z: number, seconds: number, density: number, weather: TownWeather, viewportHeight: number): void;
   dispose(): void;
 }
 
@@ -210,6 +211,7 @@ const GRASS_VERT = `
   uniform float uTime;
   uniform float uBaseScale;
   uniform float uWidth;
+  uniform float uViewportHeight;
   uniform vec2 uCenter;
   uniform vec3 uCar;
   varying vec4 vParams;
@@ -234,6 +236,11 @@ const GRASS_VERT = `
     float keep = inBounds * step(0.08 + fract(rnd.w * 7.31) * 0.87, coverage);
     float tall = (0.65 + 0.67 * tuft) * (1.0 + 0.35 * hd.b);
     float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, smoothstep(0.12, 0.92, hd.g));
+    float rootY = hd.r + (1.0 - step(0.014, hd.r)) * -0.03 - mix(0.016, 0.057, hd.b);
+    vec3 viewZ = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
+    float depth = -dot(viewZ, vec3(world.x, rootY, world.y)) - viewMatrix[3].z;
+    float bladePixels = 0.5 * uViewportHeight * projectionMatrix[1][1] * uWidth * s / max(depth, 0.1);
+    s *= smoothstep(${LUSH_GRASS.bladePixels.join(', ')}, bladePixels);
 
     float h = uv.y;
     float xSide = uv.x;
@@ -261,7 +268,6 @@ const GRASS_VERT = `
     vec3 n = mix(gRotY(0.9) * nFace, gRotY(-0.9) * nFace, xSide);
     vN = m * n;
 
-    float rootY = hd.r + (1.0 - step(0.014, hd.r)) * -0.03 - mix(0.016, 0.057, hd.b);
     vec3 wp = vec3(world.x + p.x, rootY + p.y, world.y + p.z);
     vWorld = wp;
     vRootAt = world;
@@ -369,6 +375,7 @@ const GRASS_PALETTE = {
 
 interface SharedGrassUniforms {
   uTime: THREE.IUniform<number>;
+  uViewportHeight: THREE.IUniform<number>;
   uWetness: THREE.IUniform<number>;
   uMeadowColour: THREE.IUniform<THREE.Texture>;
   uCenter: THREE.IUniform<THREE.Vector2>;
@@ -465,6 +472,7 @@ export function buildLushGrass(world: World): LushGrass {
   const bounds = new THREE.Vector4(baked.minX, baked.minZ, baked.spanX, baked.spanZ);
   const shared: SharedGrassUniforms = {
     uTime: { value: 0 },
+    uViewportHeight: { value: 1 },
     uWetness: { value: 0 },
     uMeadowColour: { value: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1) },
     uCenter: { value: new THREE.Vector2() },
@@ -495,7 +503,7 @@ export function buildLushGrass(world: World): LushGrass {
     group,
     cover: { texture: fieldTexture, bounds },
     overlays: [near.mesh, far.mesh],
-    update(x, z, seconds, density, weather) {
+    update(x, z, seconds, density, weather, viewportHeight) {
       const clamped = clamp(density, 0, 1);
       if (clamped !== lastDensity) {
         lastDensity = clamped;
@@ -508,6 +516,7 @@ export function buildLushGrass(world: World): LushGrass {
       if (clamped <= 0) return;
 
       shared.uTime.value = seconds;
+      shared.uViewportHeight.value = viewportHeight;
       shared.uWetness.value = weather.rain;
       shared.uCenter.value.set(x, z);
       shared.uCar.value.set(x, 0, z);
