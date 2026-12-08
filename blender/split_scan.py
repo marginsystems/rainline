@@ -11,6 +11,7 @@ from bake_scan import BAKE_SCAN, bake_shadow, extent, pixels, reset_scene, trian
 
 SPLIT_SCAN = {
     'no_alpha': '-',
+    'cutout_suffixes': ('_leaves', '_twigs'),
 }
 
 
@@ -18,13 +19,14 @@ def cut_out(obj: bpy.types.Object, alpha_path: Path) -> None:
     mask = pixels(bpy.data.images.load(str(alpha_path)))[:, :, 0]
     cut: dict[str, bpy.types.Image] = {}
     for slot in obj.material_slots:
+        if not slot.material.name.endswith(SPLIT_SCAN['cutout_suffixes']):
+            continue
         tree = slot.material.node_tree
         principled = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
         if not principled.inputs['Alpha'].links:
-            if slot.material.surface_render_method != 'BLENDED':
-                continue
             colour = next(link.from_node for link in principled.inputs['Base Color'].links if link.from_node.type == 'TEX_IMAGE')
             tree.links.new(colour.outputs['Alpha'], principled.inputs['Alpha'])
+        slot.material.surface_render_method = 'BLENDED'
         for link in principled.inputs['Alpha'].links:
             node = link.from_node
             if node.type != 'TEX_IMAGE' or node.image is None:
