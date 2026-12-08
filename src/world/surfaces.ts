@@ -7,7 +7,7 @@ export const SURFACES = {
   scanDeadlineMs: 6000,
 } as const;
 
-export type SurfaceName = 'asphalt' | 'beach_sand' | 'concrete' | 'gravel' | 'grass' | 'bark' | 'tiles' | 'rock' | 'guardrail' | 'facade' | 'stucco' | 'brick' | 'sidewalk' | 'kerb' | 'guardrail_post';
+export type SurfaceName = 'asphalt' | 'beach_sand' | 'concrete' | 'gravel' | 'grass' | 'bark' | 'tiles' | 'rock' | 'guardrail' | 'facade' | 'stucco' | 'brick' | 'sidewalk' | 'kerb' | 'hill_grass' | 'hill_rock' | 'guardrail_post';
 
 export interface SurfaceMaps {
   readonly map: THREE.Texture;

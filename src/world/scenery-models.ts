@@ -16,6 +16,8 @@ const VIEW_DISTANCE = {
 
 export type SceneryModel = keyof typeof VIEW_DISTANCE;
 
+export const sceneryViewDistance = (model: SceneryModel): number => VIEW_DISTANCE[model];
+
 const UNREFLECTED_MODELS = new Set<SceneryModel>([
   'beacon-reef', 'pine', 'ponderosa-mature', 'ponderosa-young', 'ponderosa-seedling', 'bush-a', 'bush-b', 'bush-c', 'bush-d',
   'scrub-a', 'scrub-b', 'scrub-c',
@@ -46,7 +48,7 @@ export interface SceneryPlacement {
   readonly width: number;
 }
 
-const CELL_METRES = 80;
+export const SCENERY_CELL_METRES = 80;
 const loader = new GLTFLoader();
 const assets = new Map<SceneryModel, Promise<THREE.Group>>();
 
@@ -66,6 +68,8 @@ function loadModel(model: SceneryModel): Promise<THREE.Group> {
   return loading;
 }
 
+export const sceneryCellKey = (x: number, z: number): string => Math.floor(x / SCENERY_CELL_METRES) + ',' + Math.floor(z / SCENERY_CELL_METRES);
+
 export function sceneryModels(placements: readonly SceneryPlacement[]): THREE.Group {
   const group = new THREE.Group();
   const models = new Map<SceneryModel, Map<string, SceneryPlacement[]>>();
@@ -75,7 +79,7 @@ export function sceneryModels(placements: readonly SceneryPlacement[]): THREE.Gr
       cells = new Map();
       models.set(spot.model, cells);
     }
-    const key = Math.floor(spot.x / CELL_METRES) + ',' + Math.floor(spot.z / CELL_METRES);
+    const key = sceneryCellKey(spot.x, spot.z);
     const spots = cells.get(key) ?? [];
     spots.push(spot);
     cells.set(key, spots);

@@ -26,13 +26,22 @@ export function decalMatrices(spots: readonly ShadowSpot[]): Map<string, THREE.M
   return byModel;
 }
 
+const shadowTextures = new Map<string, THREE.Texture>();
+
+function shadowTexture(model: string): THREE.Texture {
+  const cached = shadowTextures.get(model);
+  if (cached) return cached;
+  const texture = new THREE.TextureLoader().load(`models/scenery/${model}-shadow.png`);
+  shadowTextures.set(model, texture);
+  return texture;
+}
+
 export function shadowDecals(spots: readonly ShadowSpot[], opacity: number): THREE.Group {
   const group = new THREE.Group();
-  const loader = new THREE.TextureLoader();
   const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   for (const [model, matrices] of decalMatrices(spots)) {
     const material = new THREE.MeshBasicMaterial({
-      color: 0x000000, alphaMap: loader.load(`models/scenery/${model}-shadow.png`), transparent: true, opacity, depthWrite: false,
+      color: 0x000000, map: shadowTexture(model), transparent: true, opacity, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: SHADOW_DECALS.polygonOffset, polygonOffsetUnits: SHADOW_DECALS.polygonOffset,
     });
     const decals = new THREE.InstancedMesh(plane, material, matrices.length);

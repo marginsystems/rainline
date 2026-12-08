@@ -6,6 +6,7 @@ import { onAnyRoad } from '../../../sim/world/roads.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
 import { hillsHeightAt } from './lush-grass.ts';
 import { CANYON_ROCK_MODELS, CANYON_ROCKS, canyonRockPlacements, planCanyonRocks } from './canyon-rocks.ts';
+import { planUtilityPoles } from './utility-poles.ts';
 
 const world = buildWorld(MALIBU);
 
@@ -36,5 +37,13 @@ test('every boulder ships as a binary glTF with its baked ground shadow', () => 
     assert.equal(glb.subarray(0, 4).toString('ascii'), 'glTF');
     const shadow = readFileSync(new URL(`../../../public/models/scenery/${model}-shadow.png`, import.meta.url));
     assert.equal(shadow.subarray(1, 4).toString('ascii'), 'PNG');
+  }
+});
+
+test('no boulder sits on a utility pole base', () => {
+  const poles = planUtilityPoles(world);
+  for (const rock of planCanyonRocks(world)) {
+    const clearance = CANYON_ROCKS.poleClearance + CANYON_ROCKS.footprints[rock.model] * rock.scale;
+    for (const pole of poles) assert.ok(Math.hypot(pole.x - rock.x, pole.z - rock.z) >= clearance, `${rock.model} at ${rock.x}, ${rock.z}`);
   }
 });

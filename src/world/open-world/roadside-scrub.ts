@@ -27,6 +27,7 @@ export const ROADSIDE_SCRUB = {
   sinkShare: 0.04,
   shadowLift: 0.02,
   shadowOpacity: 0.6,
+  shadowRadius: 0.5,
   heights: { 'scrub-a': 3.239, 'scrub-b': 2.587, 'scrub-c': 1.936 },
   shadowReach: { 'scrub-a': 9.592, 'scrub-b': 6.793, 'scrub-c': 4.319 },
   weights: { 'scrub-a': 0.22, 'scrub-b': 0.33, 'scrub-c': 0.45 },
@@ -71,7 +72,7 @@ export function planRoadsideScrub(world: World): ScrubPlacement[] {
           const yaw = random() * Math.PI * 2;
           const model = pickModel(random());
           if (patchiness(x, z) < ROADSIDE_SCRUB.patchCutoff) continue;
-          if (onAnyRoad(world.index, x, z, ROADSIDE_SCRUB.roadMargin + ROADSIDE_SCRUB.shadowReach[model] * width * 0.25)) continue;
+          if (onAnyRoad(world.index, x, z, ROADSIDE_SCRUB.roadMargin + ROADSIDE_SCRUB.shadowReach[model] * width * ROADSIDE_SCRUB.shadowRadius)) continue;
           const ground = grassMaskAt(world, x, z);
           if (ground.density < ROADSIDE_SCRUB.minDensity) continue;
           scrub.push({ model, x, y: ground.height - ROADSIDE_SCRUB.heights[model] * width * ROADSIDE_SCRUB.sinkShare, z, yaw, width });
@@ -93,10 +94,11 @@ export function scrubShadows(scrub: readonly ScrubPlacement[]): ShadowSpot[] {
   }));
 }
 
-export function buildRoadsideScrub(world: World): THREE.Group {
+export function buildRoadsideScrub(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const scrub = planRoadsideScrub(world);
   const group = new THREE.Group();
+  const shadows = shadowDecals(scrubShadows(scrub), ROADSIDE_SCRUB.shadowOpacity);
   group.name = 'Malibu roadside scrub';
-  group.add(sceneryModels(scrub), shadowDecals(scrubShadows(scrub), ROADSIDE_SCRUB.shadowOpacity));
-  return group;
+  group.add(sceneryModels(scrub), shadows);
+  return { group, overlays: [...shadows.children] };
 }
