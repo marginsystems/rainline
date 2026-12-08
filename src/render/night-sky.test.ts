@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clearSkyShare, loadClearPhoto, loadDayPhoto, loadNightPhoto, PHOTO_DAY, photoTurn } from './night-sky.ts';
+import { clearSkyShare, loadClearPhoto, loadDayPhoto, loadNightPhoto, PHOTO_DAY, photoEnvironmentRotation, photoTurn } from './night-sky.ts';
 
 test('every night sky shares one load of the night photo', () => {
   assert.equal(loadNightPhoto(), loadNightPhoto());
@@ -32,5 +32,13 @@ test('the photo turns so its sun sits where the game sun lights the street', () 
     const offset = Math.atan2(seen.z, seen.x) - PHOTO_DAY.clearSunAzimuth;
     assert.ok(Math.abs(Math.atan2(Math.sin(offset), Math.cos(offset))) < 1e-9);
     assert.ok(Math.abs(seen.y - sun.y) < 1e-9);
+  }
+});
+
+test('the lit environment turns the photo the same way as the sky dome', () => {
+  for (const turn of [-2.4, -0.7, 0.3, 1.9]) {
+    const lit = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(photoEnvironmentRotation(turn))).transpose();
+    const dome = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(-turn));
+    lit.elements.forEach((value, i) => assert.ok(Math.abs(value - (dome.elements[i] ?? Number.NaN)) < 1e-12));
   }
 });
