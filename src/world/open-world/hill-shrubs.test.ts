@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MALIBU } from '../../../sim/world/malibu.ts';
@@ -84,4 +84,11 @@ test('each shrub sits in a baked contact shadow laid on the slope beneath it', (
     assert.ok(up.dot(groundNormal(world, shrub.x, shrub.z)) > 0.999);
   });
   assert.ok(sample.some((shrub) => groundNormal(world, shrub.x, shrub.z).y < 0.9));
+});
+
+test('the contact shadow bake covers the same reach the decals are drawn at', () => {
+  const bake = readFileSync(new URL('../../../blender/bake_contact.py', import.meta.url), 'utf8');
+  const pinned = /^CONTACT_REACH = ([\d.]+)$/m.exec(bake);
+  assert.ok(pinned, 'bake_contact.py pins CONTACT_REACH');
+  assert.equal(Number(pinned[1]), HILL_SHRUBS.contactReach);
 });

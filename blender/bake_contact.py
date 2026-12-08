@@ -2,8 +2,10 @@ import bpy, sys, math, mathutils
 import numpy as np
 
 args = sys.argv[sys.argv.index('--') + 1:]
-src, out, res, samples, reach = args[0], args[1], int(args[2]), int(args[3]), float(args[4])
-variants = args[5].split(',')
+src, out, res, samples = args[0], args[1], int(args[2]), int(args[3])
+variants = args[4].split(',')
+CONTACT_REACH = 1.3
+reach = CONTACT_REACH
 FADE = (0.7, 0.98)
 GAMMA = 0.6
 
