@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clearSkyShare, loadClearPhoto, loadDayPhoto, loadNightPhoto, gradeDaylight, PHOTO_DAY, photoTurn } from './night-sky.ts';
+import { clearSkyShare, gradeDaylight, loadClearPhoto, loadDayPhoto, loadNightPhoto, PHOTO_DAY, photoEnvironmentRotation, photoTurn } from './night-sky.ts';
 
 test('every night sky shares one load of the night photo', () => {
   assert.equal(loadNightPhoto(), loadNightPhoto());
@@ -40,4 +40,12 @@ test('the day grade stays off at sunset and fully on once the sun clears the hor
   assert.equal(gradeDaylight(0.8, 0.2), 0.8);
   assert.equal(gradeDaylight(1, 0.5), 1);
   assert.equal(gradeDaylight(0.6, -0.1), 0);
+});
+
+test('the lit environment turns the photo the same way as the sky dome', () => {
+  for (const turn of [-2.4, -0.7, 0.3, 1.9]) {
+    const lit = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(photoEnvironmentRotation(turn))).transpose();
+    const dome = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(-turn));
+    lit.elements.forEach((value, i) => assert.ok(Math.abs(value - (dome.elements[i] ?? Number.NaN)) < 1e-12));
+  }
 });

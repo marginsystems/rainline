@@ -193,6 +193,10 @@ export function photoTurn(sun: THREE.Vector3): number {
   return PHOTO_DAY.clearSunAzimuth - Math.atan2(sun.z, sun.x);
 }
 
+export function photoEnvironmentRotation(turn: number): THREE.Euler {
+  return new THREE.Euler(0, turn, 0);
+}
+
 export function loadNightPhoto(): Promise<THREE.DataTexture | null> {
   nightPhoto ??= new HDRLoader().loadAsync(NIGHT.environmentUrl).then((photo) => {
     photo.mapping = THREE.EquirectangularReflectionMapping;
@@ -278,7 +282,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     const dayMix = dayEnv ? smoothstep(...DAY.probeBlend, probeDay) : 0;
     if (dayMix > 0 && dayEnv) {
       scene.environment = dayEnv;
-      scene.environmentRotation.set(0, photoDay ? -turn : 0, 0);
+      scene.environmentRotation.copy(photoEnvironmentRotation(photoDay ? turn : 0));
       const daylight = photoDay ? PHOTO_DAY.environmentIntensity * lerp(1, PHOTO_DAY.stormLight, probeClouds * probeClouds) : lerp(...DAY.probeIntensity, probeClouds);
       scene.environmentIntensity = daylight * dayMix;
     } else {
