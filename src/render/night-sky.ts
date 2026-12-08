@@ -256,6 +256,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   let clearPhotoTexture: THREE.Texture | null = null;
   let photoBlend: PhotoBlendEnvironment | null = null;
   let clearShare = 0;
+  let clearBlendOn = true;
   let turn = 0;
   const turnMatrix = new THREE.Matrix4();
   let probeClouds = 0;
@@ -362,7 +363,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       uniforms.uTwilight.value = state.dusk;
       probeDay = state.day;
       probeClouds = state.clouds;
-      clearShare = photoBlend ? clearSkyShare(state.clouds) : 0;
+      clearShare = photoBlend && clearBlendOn ? clearSkyShare(state.clouds) : 0;
       uniforms.uPhotoClearShare.value = clearShare;
       photoBlend?.setShare(clearShare);
       turn = photoTurn(uniforms.uSun.value);
@@ -389,6 +390,9 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       }
     },
     follow: moon.follow,
+    setClearSkyBlend(enabled) {
+      clearBlendOn = enabled;
+    },
     update(camera, seconds) {
       dome.position.setFromMatrixPosition(camera.matrixWorld);
       uniforms.uTime.value = seconds;
