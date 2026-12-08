@@ -129,3 +129,11 @@ test('bare dirt keeps clumped tufts but roads and lots stay clear', () => {
   const alphas = bakeGrassField(world).halfData.filter((_, i) => i % 4 === 3);
   assert.ok(alphas.some((value) => value === 0) && alphas.some((value) => value > 0), 'the baked field carries the bare share in alpha');
 });
+
+test('the near field is a dense mat of cured grass, not scattered tufts', () => {
+  const nearPerSquareMetre = LUSH_GRASS.nearCount / LUSH_GRASS.nearTile ** 2;
+  const farPerSquareMetre = LUSH_GRASS.farCount / LUSH_GRASS.farTile ** 2;
+  assert.ok(nearPerSquareMetre >= 180, `near ${nearPerSquareMetre}`);
+  assert.ok(farPerSquareMetre >= 10, `far ${farPerSquareMetre}`);
+  assert.ok(LUSH_GRASS.nearScale >= 0.33);
+});

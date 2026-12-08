@@ -373,14 +373,23 @@ export const HILL_OAKS = {
   seed: 457,
   compactShare: 0.55,
   canopyShare: 0.75,
+  tint: [[0.72, 0.9, 0.46], [0.9, 1.02, 0.6]],
+  tintSeed: 461,
 } as const;
+
+export function oakTint(share: number): readonly [number, number, number] {
+  const [dark, light] = HILL_OAKS.tint;
+  return [dark[0] + (light[0] - dark[0]) * share, dark[1] + (light[1] - dark[1]) * share, dark[2] + (light[2] - dark[2]) * share];
+}
 
 export function hillOakSpots(spots: readonly TreeSpot[], seed: number): TreeSpot[] {
   const random = seededRandom(seed + HILL_OAKS.seed);
+  const shades = seededRandom(seed + HILL_OAKS.tintSeed);
   return spots.map((spot) => ({
     ...spot,
     kind: random() < HILL_OAKS.compactShare ? 'broadleaf-compact' : 'broadleaf',
     canopyRadius: spot.size * STREET_TREES.sizeToHeight * HILL_OAKS.canopyShare,
+    tint: oakTint(shades()),
   }));
 }
 

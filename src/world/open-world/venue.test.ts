@@ -62,3 +62,15 @@ test('hill trees become a stable mix of both scanned oaks with broad crowns', ()
     assert.ok(Math.abs((oak.canopyRadius ?? 0) - spot.size * STREET_TREES.sizeToHeight * HILL_OAKS.canopyShare) < 1e-9);
   }
 });
+
+test('hill oaks are tinted a warm olive that varies tree to tree', () => {
+  const spots = Array.from({ length: 60 }, (_, index) => ({ x: index * 10, y: 4, z: -300, size: 1 }));
+  const tints = hillOakSpots(spots, 17).map((oak) => oak.tint);
+  const distinct = new Set(tints.map((tint) => tint?.join(',')));
+  assert.ok(distinct.size > 30);
+  for (const tint of tints) {
+    assert.ok(tint);
+    const [red, green, blue] = tint;
+    assert.ok(blue < red && red < green && green <= HILL_OAKS.tint[1][1]);
+  }
+});

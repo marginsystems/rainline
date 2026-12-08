@@ -4,14 +4,12 @@ import { onAnyRoad, roadSample } from '../../../sim/world/roads.ts';
 import type { SceneryPlacement } from '../scenery-models.ts';
 import { garageApronDistance } from './town-curbs.ts';
 
-const CANYON_RIDGE = { model: 'mountain-road', x: -1690, z: 26, y: -22, width: 350, yaw: 1.08 } as const;
 const SHOP_DELIVERY = { boxWidth: 0.62, frontage: 0.36, doorClearance: 0.6 };
 
 const HYDRANTS = { every: 3, fromLamp: 3, setback: 1.8, width: 0.39, drivewayClearance: 2 };
 
 export function streetProps(world: World): SceneryPlacement[] {
   const spots: SceneryPlacement[] = [];
-  spots.push(CANYON_RIDGE);
   for (const block of world.blocks) {
     const building = block.streetBuilding;
     if (!building) continue;
