@@ -21,7 +21,8 @@ import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
-import { buildBeachfront } from './beachfront.ts';
+import { buildBeachfront, coveBeachAccess, publicBeachAccess } from './beachfront.ts';
+import { buildBeachDressing } from './beach-dressing.ts';
 import { buildCanyonRocks } from './canyon-rocks.ts';
 import { buildUtilityPoles } from './utility-poles.ts';
 import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
@@ -669,6 +670,8 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const canyonRocks = buildCanyonRocks(world);
   const utility = buildUtilityPoles(world);
   group.add(canyonRocks.group, utility.group);
+  const beachDressing = buildBeachDressing(world, { towels: coastPeople.towels, access: [...publicBeachAccess(world), ...coveBeachAccess(world)] }, OPEN_WORLD_LOOK.seaLevel);
+  group.add(beachDressing.group);
   if (townTrees) group.add(townTrees.group);
   const atmosphere: TownWeather = townWeather(0);
   let elapsed = 0;
@@ -678,7 +681,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, utility.lines.mesh, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...canyonRocks.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, utility.lines.mesh, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...canyonRocks.overlays, ...beachDressing.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
