@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { HILL_TERRAIN, patchHillShader, planarHillUvs, type HillShader } from './hill-terrain.ts';
+import { fieldBareShare, fieldHash, fieldNoise, HILL_TERRAIN, patchHillShader, planarHillUvs, type HillShader } from './hill-terrain.ts';
 
 test('hillsides are textured in world metres so every hill shares one ground scale', () => {
   const geometry = new THREE.BufferGeometry();
@@ -17,7 +17,7 @@ test('the hillside shader blends scanned ground and rock by slope', () => {
     vertexShader: '#include <common>\n#include <begin_vertex>',
     fragmentShader: '#include <common>\n#include <map_fragment>',
   };
-  patchHillShader(shader, new THREE.Texture());
+  patchHillShader(shader, new THREE.Texture(), new THREE.Texture());
   assert.ok('uHillRock' in shader.uniforms);
   assert.ok(shader.fragmentShader.includes('hillRockShare'));
   assert.ok(shader.vertexShader.includes('vHillNormal'));
@@ -29,7 +29,7 @@ function patched(): HillShader {
     vertexShader: '#include <common>\n#include <begin_vertex>',
     fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>',
   };
-  patchHillShader(shader, new THREE.Texture());
+  patchHillShader(shader, new THREE.Texture(), new THREE.Texture());
   return shader;
 }
 
@@ -56,4 +56,38 @@ test('crown detail fades before it drops below a pixel', () => {
   const [sharp, soft] = HILL_TERRAIN.chaparral.crownFade;
   assert.ok(sharp < soft && soft < 1);
   assert.ok(HILL_TERRAIN.chaparral.clumpMetres * soft < HILL_TERRAIN.chaparral.patchMetres);
+});
+
+test('the flat field gets bare dirt patches and two-track ruts from the soil scan', () => {
+  const shader = patched();
+  assert.ok('uHillSoil' in shader.uniforms);
+  const fragment = shader.fragmentShader;
+  const branch = fragment.indexOf('if (fieldFlat > 0.0) {');
+  assert.ok(branch > 0);
+  assert.ok(fragment.indexOf('fwidth(fieldLevel)') < branch, 'derivatives stay outside the branch');
+  assert.ok(fragment.indexOf('texture2D(uHillSoil') < branch, 'soil is sampled outside the branch');
+  assert.ok(fragment.indexOf('hillGround = mix(hillGround, fieldDirt, fieldSoil);') < fragment.indexOf('float hillScrub ='));
+  const { gauge, rutHalfWidth } = HILL_TERRAIN.field;
+  assert.ok(gauge / 2 > rutHalfWidth * 2, 'ruts leave a grassy crown between them');
+});
+
+test('the field noise is sine-free so the grass mask can mirror it', () => {
+  for (let i = 0; i < 500; i++) {
+    const value = fieldHash(i * 1.7 - 300, i * -2.3 + 41);
+    assert.ok(value >= 0 && value < 1);
+  }
+  assert.ok(Math.abs(fieldNoise(3, 7) - fieldHash(3, 7)) < 1e-12);
+});
+
+test('bare patches cover part of the flat field and none of the hills', () => {
+  let bare = 0, total = 0;
+  for (let x = -2000; x <= 2000; x += 13) {
+    for (let z = -2000; z <= 2000; z += 17) {
+      total++;
+      if (fieldBareShare(x, z, 0) > 0.4) bare++;
+      assert.equal(fieldBareShare(x, z, HILL_TERRAIN.field.flat[1] + 0.01), 0);
+    }
+  }
+  const share = bare / total;
+  assert.ok(share > 0.04 && share < 0.35, `bare share ${share}`);
 });

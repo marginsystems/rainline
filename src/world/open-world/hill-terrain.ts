@@ -37,7 +37,57 @@ export const HILL_TERRAIN = {
     rockShow: 0.45,
     textureShare: [0.65, 1.3],
   },
+  field: {
+    flat: [0.25, 0.9],
+    soilMetres: 3.2,
+    soilTint: [1.22, 1.12, 0.98],
+    bareMetres: 46,
+    bareDetailMetres: 11,
+    bareGrainMetres: 2.3,
+    bare: [0.63, 0.71],
+    bareCover: 0.82,
+    trailMetres: 62,
+    trailWiggleMetres: 9,
+    trailWiggle: 0.05,
+    trailPatchMetres: 160,
+    trailPatch: [0.4, 0.52],
+    gauge: 1.65,
+    rutHalfWidth: 0.26,
+    rutCover: 0.88,
+    crownCover: 0.25,
+  },
 } as const;
+
+const fract = (value: number): number => value - Math.floor(value);
+
+export function fieldHash(x: number, y: number): number {
+  let qx = fract(x * 0.1031), qy = fract(y * 0.1031), qz = fract(x * 0.1031);
+  const shift = qx * (qy + 33.33) + qy * (qz + 33.33) + qz * (qx + 33.33);
+  qx += shift; qy += shift; qz += shift;
+  return fract((qx + qy) * qz);
+}
+
+export function fieldNoise(x: number, y: number): number {
+  const cx = Math.floor(x), cy = Math.floor(y);
+  const fx = x - cx, fy = y - cy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const bottom = fieldHash(cx, cy) + (fieldHash(cx + 1, cy) - fieldHash(cx, cy)) * ux;
+  const top = fieldHash(cx, cy + 1) + (fieldHash(cx + 1, cy + 1) - fieldHash(cx, cy + 1)) * ux;
+  return bottom + (top - bottom) * uy;
+}
+
+const smooth = (edge0: number, edge1: number, value: number): number => {
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+};
+
+export function fieldBareShare(x: number, z: number, height: number): number {
+  const field = HILL_TERRAIN.field;
+  const bare = fieldNoise(x / field.bareMetres + 5.3, z / field.bareMetres + 5.3) * 0.62
+    + fieldNoise(x / field.bareDetailMetres + 2.1, z / field.bareDetailMetres + 2.1) * 0.26
+    + fieldNoise(x / field.bareGrainMetres + 8.7, z / field.bareGrainMetres + 8.7) * 0.12;
+  return smooth(field.bare[0], field.bare[1], bare) * field.bareCover * (1 - smooth(field.flat[0], field.flat[1], height));
+}
 
 export const HILL_TERRAIN_KEY = 'malibu-scanned-hillside';
 
@@ -56,6 +106,7 @@ export function planarHillUvs(geometry: THREE.BufferGeometry, metres: number = H
 
 const FRAGMENT_PARS = `#include <common>
 uniform sampler2D uHillRock;
+uniform sampler2D uHillSoil;
 varying vec3 vHillWorld;
 varying vec3 vHillNormal;
 float hillHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -63,6 +114,16 @@ float hillNoise(vec2 p) {
   vec2 cell = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hillHash(cell), hillHash(cell + vec2(1.0, 0.0)), f.x), mix(hillHash(cell + vec2(0.0, 1.0)), hillHash(cell + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fieldHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float fieldNoise(vec2 p) {
+  vec2 cell = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fieldHash(cell), fieldHash(cell + vec2(1.0, 0.0)), f.x), mix(fieldHash(cell + vec2(0.0, 1.0)), fieldHash(cell + vec2(1.0, 1.0)), f.x), f.y);
 }
 vec4 hillCrowns(vec2 p) {
   vec2 cell = floor(p), f = fract(p);
@@ -95,6 +156,19 @@ float hillSpeckle = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.speckleMe
 vec3 hillGround = mix(hillNear, hillBroad, mix(${glslList(HILL_TERRAIN.broadShare)}, hillPatch));
 hillGround *= mix(vec3(${glslList(HILL_TERRAIN.dryTint)}), vec3(${glslList(HILL_TERRAIN.lushTint)}), smoothstep(${glslList(HILL_TERRAIN.lushCover)}, hillPatch * 0.6 + hillSpeckle * 0.4));
 hillGround *= mix(${glslList(HILL_TERRAIN.shade)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.shadeMetres)} + 19.0));
+float fieldFlat = 1.0 - smoothstep(${glslList(HILL_TERRAIN.field.flat)}, vHillWorld.y);
+float fieldLevel = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailMetres)} + 91.0) + (hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailWiggleMetres)} + 13.0) - 0.5) * ${glslFloat(HILL_TERRAIN.field.trailWiggle)};
+float fieldFootprint = max(length(fwidth(vHillWorld.xz)), 0.0001);
+float fieldAcross = abs(fieldLevel - 0.5) / max(length(fwidth(fieldLevel)) / fieldFootprint, 0.00001);
+vec3 fieldDirt = texture2D(uHillSoil, vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.soilMetres)}).rgb * vec3(${glslList(HILL_TERRAIN.field.soilTint)});
+if (fieldFlat > 0.0) {
+  float fieldBare = fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareMetres)} + 5.3) * 0.62 + fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareDetailMetres)} + 2.1) * 0.26 + fieldNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.bareGrainMetres)} + 8.7) * 0.12;
+  float fieldRut = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} - fieldFootprint * 0.5, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth)} + fieldFootprint * 0.5, abs(fieldAcross - ${glslFloat(HILL_TERRAIN.field.gauge / 2)}));
+  float fieldCrown = 1.0 - smoothstep(${glslFloat(HILL_TERRAIN.field.gauge / 2 - HILL_TERRAIN.field.rutHalfWidth)}, ${glslFloat(HILL_TERRAIN.field.gauge / 2)}, fieldAcross);
+  float fieldTrail = smoothstep(${glslList(HILL_TERRAIN.field.trailPatch)}, hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.field.trailPatchMetres)} + 37.0)) * min(1.0, ${glslFloat(HILL_TERRAIN.field.rutHalfWidth * 2)} / fieldFootprint);
+  float fieldSoil = max(smoothstep(${glslList(HILL_TERRAIN.field.bare)}, fieldBare) * ${glslFloat(HILL_TERRAIN.field.bareCover)}, min(1.0, fieldRut * ${glslFloat(HILL_TERRAIN.field.rutCover)} + fieldCrown * ${glslFloat(HILL_TERRAIN.field.crownCover)}) * fieldTrail) * fieldFlat;
+  hillGround = mix(hillGround, fieldDirt, fieldSoil);
+}
 vec3 hillUp = normalize(vHillNormal);
 float hillSlope = 1.0 - clamp(hillUp.y, 0.0, 1.0);
 float hillScrubField = hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.patchMetres)} + 31.0) * 0.7 + hillNoise(vHillWorld.xz / ${glslFloat(HILL_TERRAIN.chaparral.detailMetres)} + 53.0) * 0.3;
@@ -128,8 +202,9 @@ export interface HillShader {
   fragmentShader: string;
 }
 
-export function patchHillShader(shader: HillShader, rock: THREE.Texture): void {
+export function patchHillShader(shader: HillShader, rock: THREE.Texture, soil: THREE.Texture): void {
   shader.uniforms['uHillRock'] = { value: rock };
+  shader.uniforms['uHillSoil'] = { value: soil };
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vHillWorld;\nvarying vec3 vHillNormal;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHillWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHillNormal = normalize(mat3(modelMatrix) * objectNormal);');
@@ -141,6 +216,7 @@ export function patchHillShader(shader: HillShader, rock: THREE.Texture): void {
 
 export function hillTerrainMaterial(): THREE.MeshStandardMaterial {
   const rock = tiledTexture(surfaceUrl('hill_rock', 'diff'), true, 1, 1);
+  const soil = tiledTexture(surfaceUrl('road_shoulder', 'diff'), true, 1, 1);
   const material = new THREE.MeshStandardMaterial({
     map: tiledTexture(surfaceUrl('hill_grass', 'diff'), true, 1, 1),
     normalMap: tiledTexture(surfaceUrl('hill_grass', 'nor_gl'), false, 1, 1),
@@ -149,6 +225,6 @@ export function hillTerrainMaterial(): THREE.MeshStandardMaterial {
     roughness: HILL_TERRAIN.roughness,
   });
   material.customProgramCacheKey = () => HILL_TERRAIN_KEY;
-  material.onBeforeCompile = (shader) => patchHillShader(shader, rock);
+  material.onBeforeCompile = (shader) => patchHillShader(shader, rock, soil);
   return material;
 }

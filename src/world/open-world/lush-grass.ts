@@ -7,7 +7,7 @@ import { blocksNear, rampHeight, sandStartAt, shoreAt, type World } from '../../
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceUrl, tiledTexture } from '../surfaces.ts';
-import { HILL_TERRAIN } from './hill-terrain.ts';
+import { fieldBareShare, HILL_TERRAIN } from './hill-terrain.ts';
 import { garageApronDistance } from './town-curbs.ts';
 
 export const MEADOW_GROUND = { tileMetres: HILL_TERRAIN.groundMetres, tint: 0xe8e2cc, surface: 'hill_grass' } as const;
@@ -249,6 +249,7 @@ export function grassMaskAt(world: World, x: number, z: number): GrassSample {
     }
   }
 
+  density *= 1 - fieldBareShare(x, z, height);
   return { height, density: clamp(density, 0, 1), hillShare };
 }
 
