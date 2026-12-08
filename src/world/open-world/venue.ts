@@ -25,6 +25,7 @@ import { buildBeachfront, coveBeachAccess, publicBeachAccess } from './beachfron
 import { buildBeachDressing } from './beach-dressing.ts';
 import { buildCanyonRocks } from './canyon-rocks.ts';
 import { buildUtilityPoles } from './utility-poles.ts';
+import { hillTerrainMaterial, planarHillUvs } from './hill-terrain.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
@@ -70,7 +71,6 @@ export const OPEN_WORLD_LOOK = {
   pilingDepth: 6,
   pilingMetres: 0.5,
   moundSegments: 36,
-  moundTint: 0x78a155,
   backdropStep: 230,
   backdropGap: 60,
   backdropRadius: [170, 260],
@@ -232,20 +232,19 @@ function buildRoads(world: World, stage: Stage, crossings: readonly Crossing[]):
   return { group, overlays, road: surface };
 }
 
-function applyMeadowShading(material: THREE.MeshStandardMaterial, hillside: boolean, cover?: GrassCover): void {
-  material.customProgramCacheKey = () => hillside ? 'malibu-hillside-meadow' : 'malibu-ground-meadow';
+function applyMeadowShading(material: THREE.MeshStandardMaterial, cover?: GrassCover): void {
+  material.customProgramCacheKey = () => 'malibu-ground-meadow';
   material.onBeforeCompile = (shader) => {
     if (cover) {
       shader.uniforms.uMeadowField = { value: cover.texture };
       shader.uniforms.uMeadowBounds = { value: cover.bounds };
     }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorld;\nvarying vec3 vMeadowNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 meadowWorld = modelMatrix * vec4(transformed, 1.0);\nvMeadowWorld = meadowWorld.xyz;\nvMeadowNormal = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 meadowWorld = modelMatrix * vec4(transformed, 1.0);\nvMeadowWorld = meadowWorld.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vMeadowWorld;
-varying vec3 vMeadowNormal;
 ${cover ? 'uniform sampler2D uMeadowField;\nuniform vec4 uMeadowBounds;' : ''}
 float meadowHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float meadowNoise(vec2 p){
@@ -272,12 +271,7 @@ vec2 texels = vec2(textureSize(uMeadowField, 0));
 float coverShare = texture2D(uMeadowField, clamp((meadowUV * (texels - 1.0) + 0.5) / texels, vec2(0.0), vec2(1.0))).g;
 float moss = smoothstep(0.09, 0.9, coverShare * mix(0.54, 1.13, scrubPatch));
 vec3 verge = mix(vec3(1.1, 0.94, 0.8), vec3(1.03, 1.08, 0.99), moss);
-diffuseColor.rgb *= mix(vec3(1.0), verge, 0.78 - 0.28 * groundCover);` : ''}
-${hillside ? `float steepRock = 1.0 - smoothstep(0.62, 0.86, vMeadowNormal.y);
-vec3 coastalRock = vec3(0.28, 0.26, 0.23) * (0.82 + 0.35 * meadowFine);
-diffuseColor.rgb = mix(diffuseColor.rgb, coastalRock, steepRock * 0.68);
-float ridgeSun = smoothstep(10.0, 48.0, vMeadowWorld.y);
-diffuseColor.rgb *= mix(0.92, 1.12, ridgeSun);` : ''}`);
+diffuseColor.rgb *= mix(vec3(1.0), verge, 0.78 - 0.28 * groundCover);` : ''}`);
   };
 }
 
@@ -291,7 +285,7 @@ function buildGround(world: World, cover: GrassCover): { group: THREE.Group; ove
     color: MEADOW_GROUND.tint,
     roughness: 0.96,
   });
-  applyMeadowShading(grassMaterial, false, cover);
+  applyMeadowShading(grassMaterial, cover);
   const field: number[] = [], fieldUvs: number[] = [], fieldIndices: number[] = [];
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [], sandDampness: number[] = [];
   const washPositions: number[] = [], washUvs: number[] = [], washIndices: number[] = [];
@@ -445,7 +439,12 @@ function buildHills(world: World, townTrees: readonly TreeSpot[]): { group: THRE
     }
     dome.computeVertexNormals();
     const onSand = mound.height <= look.gardenMoundMaxHeight && mound.z >= sandStartAt(world, mound.x);
-    (onSand ? sandDunes : pieces).push(dome);
+    if (onSand) {
+      sandDunes.push(dome);
+    } else {
+      planarHillUvs(dome);
+      pieces.push(dome);
+    }
     for (let i = 0; i < mound.trees; i++) {
       const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * 0.88;
       const u = Math.cos(angle) * r, v = Math.sin(angle) * r;
@@ -455,13 +454,7 @@ function buildHills(world: World, townTrees: readonly TreeSpot[]): { group: THRE
       if (!inPark(world, tx, tz)) spots.push({ x: tx, y: height - 0.35, z: tz, size });
     }
   }
-  const hillMaterial = new THREE.MeshStandardMaterial({
-    map: tiledTexture(surfaceUrl('grass', 'diff'), true, 22, 22),
-    normalMap: tiledTexture(surfaceUrl('rock', 'nor_gl'), false, 22, 22),
-    color: look.moundTint,
-    roughness: 0.96,
-  });
-  applyMeadowShading(hillMaterial, true);
+  const hillMaterial = hillTerrainMaterial();
   const hills = new THREE.Mesh(mergeGeometries(pieces), hillMaterial);
   hills.receiveShadow = true;
   hills.castShadow = true;
@@ -674,7 +667,9 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const ground = buildGround(world, grass.cover);
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
   group.add(sceneryModels(streetProps(world)));
-  group.add(buildCanyonRocks(world), buildUtilityPoles(world));
+  const canyonRocks = buildCanyonRocks(world);
+  const utility = buildUtilityPoles(world);
+  group.add(canyonRocks.group, utility.group);
   const beachDressing = buildBeachDressing(world, { towels: coastPeople.towels, access: [...publicBeachAccess(world), ...coveBeachAccess(world)] }, OPEN_WORLD_LOOK.seaLevel);
   group.add(beachDressing.group);
   if (townTrees) group.add(townTrees.group);
@@ -686,7 +681,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...beachDressing.overlays],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, utility.lines.mesh, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...canyonRocks.overlays, ...beachDressing.overlays],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
@@ -697,6 +692,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
       townTrees?.update(view.x, view.z, view.treeDetailMetres, atmosphere.day);
       grass.update(view.x, view.z, elapsed, view.grassDensity ?? 1, atmosphere, view.viewportHeight);
       rails.lines.setViewport(view.viewportWidth, view.viewportHeight);
+      utility.lines.setViewport(view.viewportWidth, view.viewportHeight);
       const detailReach = view.townDetailMetres ?? 120;
       buildings.update(view.x, view.z, detailReach, atmosphere.day);
       planting.update(view.x, view.z, detailReach);
