@@ -173,7 +173,7 @@ function shrubTexture(url: string, colour: boolean, ready: (texture: THREE.Textu
     texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     texture.anisotropy = 4;
     ready(texture);
-  }, undefined, () => {});
+  }, undefined, (error: unknown) => console.warn(`Could not load ${url}.`, error));
 }
 
 export interface ShrubMaterials {

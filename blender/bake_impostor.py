@@ -49,7 +49,7 @@ for o in meshes.values():
             originals[slot.material.name] = slot.material
 
 
-def normal_material(material):
+def normal_material(material: bpy.types.Material) -> bpy.types.Material:
     copy = material.copy()
     copy.name = material.name + '_normal'
     tree = copy.node_tree
@@ -161,17 +161,21 @@ known = (alpha > 0.02).astype(np.float32)
 nrgb = normal[..., :3] * known[..., None]
 for _ in range(24):
     total = np.zeros_like(rgb); ntotal = np.zeros_like(nrgb); weight = np.zeros_like(known)
+    padded_rgb = np.pad(rgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
+    padded_normal = np.pad(nrgb * known[..., None], ((1, 1), (1, 1), (0, 0)))
+    padded_known = np.pad(known, 1)
     for dy, dx in ((1,0),(-1,0),(0,1),(0,-1)):
-        total += np.roll(rgb * known[..., None], (dy, dx), (0, 1))
-        ntotal += np.roll(nrgb * known[..., None], (dy, dx), (0, 1))
-        weight += np.roll(known, (dy, dx), (0, 1))
+        ys = slice(1 - dy, 1 - dy + H); xs = slice(1 - dx, 1 - dx + W)
+        total += padded_rgb[ys, xs]
+        ntotal += padded_normal[ys, xs]
+        weight += padded_known[ys, xs]
     grow = (known == 0) & (weight > 0)
     rgb[grow] = total[grow] / weight[grow][..., None]
     nrgb[grow] = ntotal[grow] / weight[grow][..., None]
     known = np.maximum(known, grow.astype(np.float32))
 nrgb[known == 0] = (0.5, 0.5, 1.0)
 rgb[known == 0] = rgb[known > 0].mean(0)
-def save(name, data, channels):
+def save(name: str, data: np.ndarray, channels: int) -> None:
     img = bpy.data.images.new(name, W, H, alpha=channels == 4)
     img.colorspace_settings.name = 'Non-Color'
     img.pixels[:] = data.ravel()
