@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { roadSample } from '../../../sim/world/roads.ts';
 import { buildWorld, shoreAt } from '../../../sim/world/world.ts';
@@ -112,10 +113,50 @@ test('grass thins out over the bare dirt patches the field shader paints', () =>
   assert.ok(bareSeen > 0);
 });
 
+test('bare dirt keeps clumped tufts but roads and lots stay clear', () => {
+  let tufted = 0;
+  for (let x = -1400; x <= 1400; x += 37) {
+    for (let z = -700; z <= 500; z += 41) {
+      const sample = grassMaskAt(world, x, z);
+      assert.ok(sample.bare >= 0 && sample.bare <= 1);
+      if (sample.density === 0) assert.equal(sample.bare, 0);
+      if (sample.bare > 0.5) tufted++;
+    }
+  }
+  assert.ok(tufted > 0);
+  const [from, to] = LUSH_GRASS.bareTuft;
+  assert.ok(from > 0.5 && to > from && to < 1, 'only the densest clumps survive on bare dirt');
+  assert.ok(LUSH_GRASS.bareTuftGate[0] > 0 && LUSH_GRASS.bareTuftGate[1] < 0.5);
+  const alphas = bakeGrassField(world).halfData.filter((_, i) => i % 4 === 3);
+  assert.ok(alphas.some((value) => value === 0) && alphas.some((value) => value > 0), 'the baked field carries the bare share in alpha');
+});
+
 test('the near field is a dense mat of cured grass, not scattered tufts', () => {
   const nearPerSquareMetre = LUSH_GRASS.nearCount / LUSH_GRASS.nearTile ** 2;
   const farPerSquareMetre = LUSH_GRASS.farCount / LUSH_GRASS.farTile ** 2;
   assert.ok(nearPerSquareMetre >= 180, `near ${nearPerSquareMetre}`);
   assert.ok(farPerSquareMetre >= 10, `far ${farPerSquareMetre}`);
   assert.ok(LUSH_GRASS.nearScale >= 0.33);
+});
+
+test('filtered tuft alpha stays under the gate wherever the ground has no grass', () => {
+  const field = bakeGrassField(world);
+  const alpha = (col: number, row: number): number => THREE.DataUtils.fromHalfFloat(field.halfData[(row * field.width + col) * 4 + 3] ?? 0);
+  let checked = 0;
+  for (let x = field.minX; x < field.minX + field.spanX; x += 4.3) {
+    for (let z = field.minZ; z < field.minZ + field.spanZ; z += 5.9) {
+      if (grassMaskAt(world, x, z).density > 0) continue;
+      const u = ((x - field.minX) / field.spanX) * (field.width - 1);
+      const v = ((z - field.minZ) / field.spanZ) * (field.height - 1);
+      const col = Math.floor(u);
+      const row = Math.floor(v);
+      if (col + 1 >= field.width || row + 1 >= field.height) continue;
+      const fu = u - col;
+      const fv = v - row;
+      const filtered = alpha(col, row) * (1 - fu) * (1 - fv) + alpha(col + 1, row) * fu * (1 - fv) + alpha(col, row + 1) * (1 - fu) * fv + alpha(col + 1, row + 1) * fu * fv;
+      assert.ok(filtered < LUSH_GRASS.bareTuftGate[0], `tuft alpha ${filtered} at ${x}, ${z}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 1000);
 });
