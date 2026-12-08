@@ -16,12 +16,16 @@ export const CANYON_ROCKS = {
   stationChance: 0.56,
   cluster: [1, 4],
   clusterSpread: 2.6,
+  clusterExtraScale: 0.7,
   edgeOffset: [1.6, 8.5],
   scale: [0.75, 1.65],
   sinkShare: 0.14,
   roadMargin: 1.2,
   blockMargin: 3.5,
   shadowOpacity: 0.62,
+  shadowColour: 0x000000,
+  shadowPolygonFactor: -4,
+  shadowPolygonUnits: -4,
   shadowLift: 0.03,
   heights: { 'boulder-a': 0.883, 'boulder-b': 1.9, 'boulder-c': 0.538 },
   shadowReach: { 'boulder-a': 4.811, 'boulder-b': 4.792, 'boulder-c': 2.592 },
@@ -67,7 +71,7 @@ export function planCanyonRocks(world: World): CanyonRock[] {
           const x = sample.x + sample.nx * (lateral + across) + sample.tx * along;
           const z = sample.z + sample.nz * (lateral + across) + sample.tz * along;
           const model = pickModel(random());
-          const scale = between(random, ...CANYON_ROCKS.scale) * (i === 0 ? 1 : 0.7);
+          const scale = between(random, ...CANYON_ROCKS.scale) * (i === 0 ? 1 : CANYON_ROCKS.clusterExtraScale);
           const yaw = random() * Math.PI * 2;
           if (onAnyRoad(world.index, x, z, CANYON_ROCKS.roadMargin) || insideBlock(world, x, z)) continue;
           rocks.push({ model, x, z, yaw, scale });
@@ -98,7 +102,7 @@ function shadowDecals(world: World, rocks: readonly CanyonRock[]): THREE.Instanc
     const spots = rocks.filter((rock) => rock.model === model);
     if (!spots.length) continue;
     const map = loader.load(`models/scenery/${model}-shadow.png`);
-    const material = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: map, transparent: true, opacity: CANYON_ROCKS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const material = new THREE.MeshBasicMaterial({ color: CANYON_ROCKS.shadowColour, alphaMap: map, transparent: true, opacity: CANYON_ROCKS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: CANYON_ROCKS.shadowPolygonFactor, polygonOffsetUnits: CANYON_ROCKS.shadowPolygonUnits });
     const mesh = new THREE.InstancedMesh(plane, material, spots.length);
     spots.forEach((rock, index) => {
       const reach = CANYON_ROCKS.shadowReach[model] * rock.scale;
