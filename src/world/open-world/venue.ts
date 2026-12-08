@@ -21,7 +21,7 @@ import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
-import { buildBeachfront, coveBeachAccess, publicBeachAccess } from './beachfront.ts';
+import { buildBeachfront, coveBeachAccess, drySandBase, publicBeachAccess } from './beachfront.ts';
 import { buildBeachDressing } from './beach-dressing.ts';
 import { buildCanyonRocks } from './canyon-rocks.ts';
 import { buildUtilityPoles } from './utility-poles.ts';
@@ -304,7 +304,7 @@ function buildGround(world: World, cover: GrassCover): { group: THREE.Group; ove
       const z = from + (shore - 6 - from) * t;
       const patch = beachHeightAt(world, x, z, verge, shore);
       const road = patch > 0 && onAnyRoad(world.index, x, z);
-      positions.push(x, -0.015 - t * 0.025 + (road ? 0 : patch), z);
+      positions.push(x, drySandBase(z, verge, shore) + (road ? 0 : patch), z);
       uvs.push(x / look.sandTileMetres, z / look.sandTileMetres);
       sandDampness.push(t * 0.27);
     }
