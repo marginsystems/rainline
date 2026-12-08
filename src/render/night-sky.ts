@@ -31,13 +31,13 @@ export const NIGHT = {
 } as const;
 
 const DAY = {
-  exposure: 0.86,
-  sunColour: 0xffe8cc,
-  sunIntensity: 2.84,
+  exposure: 0.89,
+  sunColour: 0xffedda,
+  sunIntensity: 3.14,
   stormSunIntensity: 0.89,
-  skyColour: 0xc5dbef,
-  skyFill: 0.66,
-  groundBounce: 0x676454,
+  skyColour: 0xcaddec,
+  skyFill: 0.63,
+  groundBounce: 0x77715e,
   stormGroundBounce: 0x48494a,
   stormFill: 0.83,
   streetShadowHalfExtent: 52,
@@ -45,6 +45,7 @@ const DAY = {
   streetShadowBias: -0.00025,
   streetNormalBias: 0.031,
   streetShadowRadius: [0.9, 1.6],
+  starTwilight: [0.26, 0.67],
   starCloudFade: [0.43, 0.91],
   probeClouds: 0.49,
   probeDirection: [0.25, 0.86, -0.43],
@@ -53,7 +54,8 @@ const DAY = {
   probeIntensity: [0.39, 0.24],
   fog: 0x87979c,
   stormFog: 0x686e78,
-  clearDensity: 0.00128,
+  clearDensity: 0.00077,
+  nightRainDensityGain: 0.00152,
   stormDensity: 0.0028,
 } as const;
 
@@ -113,7 +115,8 @@ void main(){
   float star = step(0.988, seed) * (1.0 - smoothstep(0.0, starEdge, length(fract(grid) - 0.5))) * coverage;
   float twinkle = 0.75 + ${STARS.twinkleShare} * sin(uTime * (1.0 + seed * 4.0) + seed * 60.0);
   float cloudCover = mix(1.0, 1.0 - smoothstep(${DAY.starCloudFade[0]}, ${DAY.starCloudFade[1]}, uClouds), uTown);
-  colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * (1.0 - uDay) * (1.0 - cloud) * cloudCover * smoothstep(0.03, 0.22, dir.y);
+  float darkEnoughForStars = 1.0 - smoothstep(${DAY.starTwilight.join(', ')}, uDay);
+  colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * darkEnoughForStars * (1.0 - cloud) * cloudCover * smoothstep(0.03, 0.22, dir.y);
   float angle = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
   float moonVisible = mix(1.0, smoothstep(-0.06, 0.05, uMoon.y), uTown) * (1.0 - uDay);
   float halo = exp(-angle * 9.0);
@@ -281,7 +284,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       daylightBounce.copy(dayBounce).lerp(stormBounce, state.clouds);
       fill.groundColor.copy(nightBounce).lerp(daylightBounce, state.day);
       fog.color.copy(nightFog).lerp(dayFog, state.day).lerp(stormFog, state.rain * state.day);
-      fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * (DAY.stormDensity - DAY.clearDensity);
+      fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * lerp(DAY.nightRainDensityGain, DAY.stormDensity - DAY.clearDensity, state.day);
       exposure = lerp(NIGHT.exposure, DAY.exposure, state.day);
     },
     follow: moon.follow,

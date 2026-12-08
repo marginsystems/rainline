@@ -2,7 +2,7 @@ import { clamp, lerp, mod, smoothstep } from '../math.ts';
 
 export const TOWN_WEATHER = {
   daySeconds: 16 * 60,
-  startingHour: 16.7,
+  startingHour: 15.35,
   cloudSeconds: 187,
   firstBandOffset: 0.72,
   cloudBandSeconds: 329,

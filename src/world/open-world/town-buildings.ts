@@ -122,6 +122,43 @@ const palette = (kind: Exclude<BlockKind, 'roadside'>, tone: number): number => 
   return colours[Math.min(colours.length - 1, Math.floor(tone * colours.length))] ?? colours[0];
 };
 
+const HARBOR_WORKSHOPS = {
+  reach: 94, route: [346, 895], eave: 0.48, ridge: 1.72, narrowRidge: 1.3,
+  awning: { width: 0.77, reach: 2.15, height: 4.69, thickness: 0.19, return: 0.14 },
+  base: 0.07, crownBands: [-1, 0, 1], roofTints: [0x686968, 0x7d8180],
+} as const;
+
+function workshopFacingHarbor(world: World, x: number, z: number): boolean {
+  const hit = nearestRoad(world.index, x, z, HARBOR_WORKSHOPS.reach);
+  if (!hit || hit.road.id !== 'harbor') return false;
+  const s = roadSample(hit.road, hit.index).s;
+  const [start, end] = HARBOR_WORKSHOPS.route;
+  return s >= start && s <= end;
+}
+
+function workshopRoof(shell: ReturnType<typeof empty>, x: number, z: number, w: number, d: number, height: number, face: number, form: number): void {
+  const { eave, ridge, narrowRidge, crownBands, base, awning, roofTints } = HARBOR_WORKSHOPS;
+  const sine = Math.sin(face), cosine = Math.cos(face);
+  const side = Math.abs(sine) > 0.5;
+  const width = side ? d : w, depth = side ? w : d;
+  const tint = roofTints[form % roofTints.length] ?? roofTints[0];
+  if (form % 2 === 0) {
+    const bay = width / crownBands.length;
+    for (const lane of crownBands) {
+      const u = bay * lane;
+      shell['shed-roof'].push({ kind: 'shed-roof', x: x + cosine * u, z: z - sine * u, y: height - base, yaw: face, size: [bay + eave, narrowRidge, depth + eave], tint });
+    }
+  } else {
+    shell.roof.push({ kind: 'roof', x, z, y: height - base, yaw: face, size: [width + eave, ridge, depth + eave], tint });
+  }
+  const projection = depth / 2 + awning.reach / 2;
+  const offer = (v: number, y: number, dim: Piece['size']): void => {
+    shell.metal.push({ kind: 'metal', x: x + sine * v, z: z + cosine * v, y, yaw: face, size: dim, tint });
+  };
+  offer(projection, awning.height, [width * awning.width, awning.thickness, awning.reach]);
+  offer(projection + awning.reach / 2, awning.height - awning.return / 2, [width * awning.width, awning.thickness + awning.return, awning.return]);
+}
+
 function facingRoad(world: World, x: number, z: number): number {
   const hit = nearestRoad(world.index, x, z, BUILDINGS.broadReach);
   if (!hit) return 0;
@@ -441,7 +478,8 @@ export function buildTownBuildings(world: World) {
       const [rise, shedRise, margin] = BUILDINGS.cafeRoof;
       const style = form % 2 === 0 ? 'roof' : 'shed-roof';
       shell[style].push({ kind: style, x, z, y: height, yaw: 0, size: [w + margin, style === 'roof' ? rise : shedRise, d + margin], tint: BUILDINGS.cafeRoofTints[style === 'roof' ? 0 : 1] });
-    } else if (kind === 'warehouse' && tone > 0.44) shell.roof.push({ kind: 'roof', x, y: height - 0.08, z, yaw: w > d ? Math.PI / 2 : 0, size: [Math.min(w, d) + 0.55, BUILDINGS.warehouseRoof, Math.max(w, d) + 0.55], tint: BUILDINGS.roof });
+    } else if (kind === 'warehouse' && workshopFacingHarbor(world, x, z)) workshopRoof(shell, x, z, w, d, height, face, form);
+    else if (kind === 'warehouse' && tone > 0.44) shell.roof.push({ kind: 'roof', x, y: height - 0.08, z, yaw: w > d ? Math.PI / 2 : 0, size: [Math.min(w, d) + 0.55, BUILDINGS.warehouseRoof, Math.max(w, d) + 0.55], tint: BUILDINGS.roof });
     else {
       shell.metal.push({ kind: 'metal', x, y: height - 0.02, z, yaw: 0, size: [w + 0.34, 0.28, d + 0.34], tint: BUILDINGS.roof });
       const roofRandom = seededRandom(Math.round(x * 131 + z * 977) ^ Math.round(tone * 0x9e3779b1));

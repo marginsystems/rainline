@@ -3,7 +3,7 @@ import { smoothstep } from '../../sim/math.ts';
 
 export const COASTAL_AIR = {
   horizon: [0, 0.19],
-  highSun: [0.26, 0.58],
+  highSun: [0.24, 0.425],
   overcast: [0.52, 0.88],
   maxMetres: 58,
   density: 0.0017,

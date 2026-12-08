@@ -11,6 +11,7 @@ import type { CoastalPose, CoastalVisitor } from './coastal-people.ts';
 import { COFFEE_LIGHT_LAYOUT, COFFEE_PARKING } from './latigo-coffee-layout.ts';
 import { coffeeAmbientBake } from './latigo-coffee-light.ts';
 import { roofGeometry, type Roof } from './town-architecture.ts';
+import { businessSign } from './town-sign.ts';
 import { townMasonry } from './town-masonry.ts';
 
 const FRONTAGE = {
@@ -20,8 +21,18 @@ const FRONTAGE = {
   nearVisitorReach: 80,
   lowVisitorReach: 53,
   roofEave: 0.48,
+  ranch: {
+    eaves: 0.64, wallTint: [0xc9c1a9, 0xd5b895, 0xabb7a1],
+    windows: {
+      centre: [-3.66, -0.95, 4.22], width: 1.73, height: 1.22, level: 1.71, frame: 0.11, sill: 0.18,
+      sideStations: [0.29, 0.68], backLights: [-0.23, 0.22], reveal: [0.041, 0.105, 0.18], sideScale: 0.86,
+    },
+    fascia: [0.34, 0.19],
+    porch: { centre: 1.72, width: 4.53, height: 2.5, reach: 1.68, fascia: 0.22, posts: [-0.35, 3.77], post: 0.17 },
+    bench: { x: -3.2, y: 0.52, z: 1.32, size: [2.1, 0.13, 0.49], support: 0.72 },
+    officeSignSize: [4.52, 0.71],
+  },
   access: { roadReach: 28, shoulder: 1.22, vergeY: 0.017, apronOverlap: 0.03, mouthFlare: 0.58 },
-  sign: { width: 512, height: 128, title: 55, subhead: 20, baseline: 65, subheadAt: 105, maxText: 480 },
   colours: {
     cream: 0xe6d7b8, plaster: 0x9caa9a, olive: 0x52654d, lining: 0x927358,
     ink: 0x3f4a42, bark: 0x7b563b, deck: 0x99978c, roof: 0x656761,
@@ -45,29 +56,6 @@ function batch(material: THREE.Material, parts: readonly Piece[], castsShadow = 
 
 function finish(colour: number, roughness = 0.8): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color: colour, roughness });
-}
-
-function sign(name: string, detail: string, enamel: string, ink: string, width: number, height: number) {
-  const spec = FRONTAGE.sign;
-  const canvas = document.createElement('canvas');
-  canvas.width = spec.width;
-  canvas.height = spec.height;
-  const paint = canvas.getContext('2d');
-  const texture = new THREE.CanvasTexture(canvas);
-  if (paint) {
-    paint.fillStyle = enamel;
-    paint.fillRect(0, 0, spec.width, spec.height);
-    paint.textAlign = 'center';
-    paint.fillStyle = ink;
-    paint.font = `bold ${spec.title}px Georgia, serif`;
-    paint.fillText(name, spec.width / 2, spec.baseline, spec.maxText);
-    paint.font = `bold ${spec.subhead}px sans-serif`;
-    paint.fillText(detail, spec.width / 2, spec.subheadAt, spec.maxText);
-  }
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.82 }));
-  mesh.receiveShadow = true;
-  return mesh;
 }
 
 function shell(lot: OpeningLot): Piece[] {
@@ -104,9 +92,9 @@ function coffee(lot: OpeningLot, group: THREE.Group, near: THREE.Group, far: THR
   group.add(awning, patio, batch(gravel, [COFFEE_PARKING.pad]), batch(paving, COFFEE_PARKING.stops),
     sceneryModels([{ model: 'parked-sedan', x, y, z, yaw, width: length }], true));
   near.add(batch(wood, COFFEE_LIGHT_LAYOUT.tables, true), batch(finish(F.patioChair), COFFEE_LIGHT_LAYOUT.chairs, true));
-  const plate = sign('LATIGO COFFEE', 'COFFEE  /  PIE  /  TO GO', '#e2cfa4', '#344337', 5.6, 0.66);
+  const plate = businessSign('LATIGO COFFEE', 'COFFEE  /  PIE  /  TO GO', '#e2cfa4', '#344337', 5.6, 0.66);
   plate.position.set(-0.62, 3.43, 0.165);
-  const returnSign = sign('LATIGO COFFEE', 'ESPRESSO  /  BAKERY', '#657059', '#f5e3bc', 5.15, 1.13);
+  const returnSign = businessSign('LATIGO COFFEE', 'ESPRESSO  /  BAKERY', '#657059', '#f5e3bc', 5.15, 1.13);
   returnSign.position.set(lot.width / 2 + 0.025, 2.49, -2.85);
   returnSign.rotation.y = Math.PI / 2;
   group.add(plate, returnSign);
@@ -157,7 +145,7 @@ function repair(lot: OpeningLot, group: THREE.Group, near: THREE.Group): void {
       [5.81, 1.08, 0.24, 0.71, 0.46, 0.35], [-4.1, 1.17, 0.227, 0.09, 0.36, 0.11],
       [-6.3, 0.27, 1.6, 0.87, 0.39, 0.38],
     ]));
-  const plate = sign('LATIGO REPAIR', 'TIRES  /  ALIGNMENT', '#334a4c', '#e0d2b1', 5.91, 0.88);
+  const plate = businessSign('LATIGO REPAIR', 'TIRES  /  ALIGNMENT', '#334a4c', '#e0d2b1', 5.91, 0.88);
   plate.position.set(1.64, 3.44, 0.04);
   group.add(plate);
 }
@@ -177,6 +165,108 @@ function cottage(lot: OpeningLot, group: THREE.Group, near: THREE.Group): void {
     batch(finish(F.olive), [[-4.98, 1.0, 1.87, 0.47, 0.34, 0.5], [4.53, 0.31, 1.92, 0.45, 0.49, 0.52]]));
 }
 
+type RanchPart = BoxPlacement & { readonly tint: number };
+type RanchFinish = 'stucco' | 'siding' | 'roof' | 'hip-roof' | 'shed-roof' | 'porch' | 'stone' | 'trim' | 'glass' | 'paving';
+type RanchBatches = Record<RanchFinish, RanchPart[]>;
+
+function addRanchParts(batches: RanchBatches, lot: OpeningLot, key: RanchFinish, tint: number, pieces: readonly Piece[]): void {
+  const facing = lot.facing ?? 1;
+  for (const [u, y, depth, width, height, span] of pieces) {
+    batches[key].push({ ...openingFrontPoint(lot, u, depth), y, yaw: facing * LATIGO_FRONTAGE.yaw, tint, size: [width, height, span] });
+  }
+}
+
+function ranchMeshes(batches: RanchBatches, paving: THREE.Material): THREE.Object3D[] {
+  const tiles = new THREE.MeshStandardMaterial({ ...surfaceMaps('tiles', 3, 2), roughness: 0.89 });
+  const metal = new THREE.MeshStandardMaterial({ ...surfaceMaps('guardrail', 3, 2), roughness: 0.89 });
+  const materials: Record<RanchFinish, THREE.Material> = {
+    stucco: townMasonry(4, 'stucco'), siding: townMasonry(3.6, 'facade'), roof: tiles, 'hip-roof': tiles,
+    'shed-roof': metal, porch: finish(0xffffff), stone: finish(0xffffff),
+    trim: finish(0xffffff), glass: finish(0xffffff, 0.44), paving,
+  };
+  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3(), colour = new THREE.Color();
+  const box = new THREE.BoxGeometry();
+  const roofs = { roof: roofGeometry('roof'), 'hip-roof': roofGeometry('hip-roof'), 'shed-roof': roofGeometry('shed-roof') };
+  return (Object.keys(batches) as RanchFinish[]).flatMap((key) => {
+    const placements = batches[key];
+    if (!placements.length) return [];
+    const roof = key === 'roof' || key === 'hip-roof' || key === 'shed-roof';
+    const mesh = new THREE.InstancedMesh(roof ? roofs[key] : box, materials[key], placements.length);
+    for (const [index, place] of placements.entries()) {
+      matrix.makeRotationY(place.yaw).scale(scale.set(...place.size)).setPosition(place.x, place.y, place.z);
+      mesh.setMatrixAt(index, matrix);
+      mesh.setColorAt(index, colour.setHex(place.tint));
+    }
+    mesh.receiveShadow = true;
+    mesh.castShadow = roof || key === 'stucco' || key === 'siding' || key === 'porch';
+    mesh.computeBoundingSphere();
+    mesh.name = `Latigo ranch ${key}`;
+    return [mesh];
+  });
+}
+
+function ranch(lot: OpeningLot, group: THREE.Group, placements: RanchBatches): void {
+  const ranch = FRONTAGE.ranch;
+  const office = lot.use === 'trail-office';
+  const tone = Math.abs(Math.round(lot.x + lot.z)) % ranch.wallTint.length;
+  const wallTint = office ? 0xb4ac95 : ranch.wallTint[tone] ?? ranch.wallTint[0];
+  const timber = office ? 0x4a6056 : F.bark;
+  const base = LATIGO_FRONTAGE.slabY;
+  const { walls, apron } = LATIGO_FRONTAGE.lots[lot.use];
+  const roof = office ? 'shed-roof' : lot.facing === -1 ? 'roof' : 'hip-roof';
+  const add = (key: RanchFinish, tint: number, pieces: readonly Piece[]): void => addRanchParts(placements, lot, key, tint, pieces);
+  add(roof, office ? F.roof : F.red, [[0, base + lot.wallHeight, -lot.depth / 2, lot.width + ranch.eaves, lot.roofRise, lot.depth + ranch.eaves]]);
+  add(office ? 'siding' : 'stucco', wallTint, [...shell(lot), [0, base + lot.wallHeight / 2, -walls / 2, lot.width, lot.wallHeight, walls]]);
+  add('paving', 0xffffff, [[0, base / 2, apron / 2 - 0.04, lot.width, base, apron + 0.08]]);
+  const { centre, width, height, level, frame, reveal, sideStations, backLights, sideScale } = ranch.windows;
+  const glass: Piece[] = centre.map((x): Piece => [x, level, reveal[1], width, height, frame]);
+  const trim: Piece[] = centre.flatMap((x): Piece[] => [
+    [x, level, reveal[0], width + frame, height + frame, frame],
+    [x, level, reveal[2], frame, height, frame],
+    [x, level - height / 2, reveal[2], width + frame, frame, ranch.windows.sill],
+  ]);
+  const porch = ranch.porch;
+  const [footHeight, footDepth] = ranch.fascia;
+  const sillY = base + footHeight / 2;
+  const footings: Piece[] = [
+    [0, sillY, footDepth / 2, lot.width, footHeight, footDepth],
+    [0, sillY, -lot.depth, lot.width, footHeight, footDepth],
+  ];
+  for (const side of [-1, 1]) {
+    const edge = side * lot.width / 2;
+    footings.push([edge, sillY, -lot.depth / 2, footDepth, footHeight, lot.depth]);
+    for (const station of sideStations) {
+      const z = -lot.depth * station;
+      trim.push([edge + side * reveal[0], level, z, frame, height + frame, width * sideScale + frame]);
+      glass.push([edge + side * reveal[1], level, z, frame, height, width * sideScale]);
+    }
+  }
+  for (const fraction of backLights) {
+    const x = lot.width * fraction;
+    trim.push([x, level, -lot.depth - reveal[0], width + frame, height + frame, frame]);
+    glass.push([x, level, -lot.depth - reveal[1], width, height, frame]);
+  }
+  add('stone', F.deck, footings);
+  add('trim', F.white, trim);
+  add('glass', 0x3d4b4b, glass);
+  add('porch', timber, [
+    [porch.centre, porch.height, porch.reach / 2, porch.width, porch.fascia, porch.reach],
+    ...porch.posts.map((x): Piece => [x, porch.height / 2, porch.reach - porch.post, porch.post, porch.height, porch.post]),
+    [porch.centre, 1.14, 0.053, 1.1, 2.08, 0.13],
+  ]);
+  if (office) {
+    const sign = businessSign('LATIGO TRAILS', 'MAPS  /  WATER  /  INFORMATION', '#46594e', '#eadfc7', ...ranch.officeSignSize);
+    sign.position.set(-1.75, 3.06, 0.065);
+    group.add(sign);
+    const bench = ranch.bench;
+    add('porch', timber, [
+      [bench.x, bench.y, bench.z, ...bench.size],
+      ...[-1, 1].map((side): Piece => [bench.x + bench.support * side, bench.y / 2, bench.z, 0.14, bench.y, 0.35]),
+      [bench.x, bench.y + 0.35, bench.z - 0.2, bench.size[0], 0.29, 0.11],
+    ]);
+  }
+}
+
 function accessPath(
   world: World, lot: OpeningLot, material: THREE.Material,
   { apron, entry, accessWidth, startY = LATIGO_FRONTAGE.slabY }:
@@ -192,7 +282,7 @@ function accessPath(
   const offset = Math.sign(lateral) * (road.halfWidth + shoulder);
   const corners = [-1, 1].flatMap((side) => {
     const edge = roadPointAt(road, sample.s + side * (accessWidth / 2 + mouthFlare));
-    const threshold = openingFrontPoint(lot, entry - side * along * accessWidth / 2, apron - apronOverlap);
+    const threshold = openingFrontPoint(lot, entry - side * along * (lot.facing ?? 1) * accessWidth / 2, apron - apronOverlap);
     return [threshold.x, startY, threshold.z,
       edge.x + offset * edge.nx, vergeY, edge.z + offset * edge.nz];
   });
@@ -212,20 +302,23 @@ export function buildLatigoFrontage(world: World) {
   const lots = world.blocks.flatMap(({ openingLot }) => openingLot ? [openingLot] : []);
   const paved = new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 3, 1), color: F.deck, roughness: 0.91, side: THREE.DoubleSide });
   const gravel = new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', 2, 2), color: F.parking, roughness: 0.98, side: THREE.DoubleSide });
+  const ranches: RanchBatches = {
+    stucco: [], siding: [], roof: [], 'hip-roof': [], 'shed-roof': [], porch: [], stone: [], trim: [], glass: [], paving: [],
+  };
   const entries = lots.map((lot) => {
     const building = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group();
     const edge = LATIGO_FRONTAGE.lots[lot.use];
     const front = openingFrontPoint(lot, 0, 0);
     building.name = `Latigo ${lot.use}`;
     building.position.set(front.x, 0, front.z);
-    building.rotation.y = LATIGO_FRONTAGE.yaw;
+    building.rotation.y = LATIGO_FRONTAGE.yaw * (lot.facing ?? 1);
     building.add(near, far);
     if (lot.use === 'coffee') overlays.push(...coffee(lot, building, near, far, paved, gravel));
-    else {
+    else if (lot.use === 'cottage' || lot.use === 'repair') {
       building.add(batch(paved, [[0, LATIGO_FRONTAGE.slabY / 2, edge.apron / 2 - 0.04, lot.width, LATIGO_FRONTAGE.slabY, edge.apron + 0.08]]));
       if (lot.use === 'repair') repair(lot, building, near);
       else cottage(lot, building, near);
-    }
+    } else ranch(lot, building, ranches);
     const path = accessPath(world, lot, paved);
     const parkingMouth = lot.use === 'coffee' ? accessPath(world, lot, gravel, COFFEE_PARKING.access) : null;
     group.add(building);
@@ -233,6 +326,7 @@ export function buildLatigoFrontage(world: World) {
     if (parkingMouth) group.add(parkingMouth);
     return { lot, building, near, far, path, parkingMouth };
   });
+  group.add(...ranchMeshes(ranches, paved));
   const customers = entries.flatMap(({ lot }) => LATIGO_VISITORS.filter(({ use }) => use === lot.use).map((visitor) => ({ lot, visitor })));
   const trees: TreeSpot[] = entries.length ? LATIGO_FRONTAGE.planting.map(([x, z, size]) => ({ x, y: 0, z, size, kind: 'broadleaf-compact' })) : [];
   const pose: CoastalPose = { x: 0, y: LATIGO_FRONTAGE.slabY, z: 0, yaw: 0, stride: 0, walking: false, waiting: false };
@@ -264,7 +358,7 @@ export function buildLatigoFrontage(world: World) {
         const point = openingFrontPoint(lot, lerp(u, toU, t), lerp(depth, toDepth, t));
         pose.x = point.x;
         pose.z = point.z;
-        pose.yaw = Math.atan2(toDepth - depth, u - toU) + (returning ? Math.PI : 0);
+        pose.yaw = Math.atan2(toDepth - depth, u - toU) + (returning !== (lot.facing === -1) ? Math.PI : 0);
         pose.stride = fraction * stride;
         pose.walking = phase < walk;
         pose.waiting = !pose.walking;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
-import { clamp, damp } from '../../sim/math.ts';
+import { clamp, damp, lerp } from '../../sim/math.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
@@ -56,6 +56,7 @@ export const CAR_LOOK = {
   roughnessFloor: 0.22,
   glassRoughnessFloor: 0.08,
   coatRoughnessFloor: 0.24,
+  sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.39 },
   headlampIntensity: 46,
   headlampReach: 90,
   headlampDecay: 1,
@@ -224,17 +225,29 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material.emissiveIntensity = 0;
   }
   const paintMaterials = named('Paint');
+  const glazedMaterials = named('Glass').map((material) => ({ material, roughness: material.roughness }));
+  const clearcoat = [...paintMaterials, ...glazedMaterials.map(({ material }) => material)].flatMap(material =>
+    material instanceof THREE.MeshPhysicalMaterial ? [{ material, roughness: material.clearcoatRoughness }] : []);
+  let daylightFinish = 0;
+  let paintRoughness: number = CAR_LOOK.roughnessFloor;
+  const tuneSunHighlights = (): void => {
+    const sun = CAR_LOOK.sunRoughness;
+    for (const material of paintMaterials) material.roughness = lerp(paintRoughness, Math.max(paintRoughness, sun.paint), daylightFinish);
+    for (const { material, roughness } of glazedMaterials) material.roughness = lerp(roughness, Math.max(roughness, sun.glass), daylightFinish);
+    for (const { material, roughness } of clearcoat) material.clearcoatRoughness = lerp(roughness, Math.max(roughness, sun.coat), daylightFinish);
+  };
   const setCarbonSpoiler = carbonSpoilerFinish(hatch?.pivot, paintMaterials[0]);
   const panelGaps = named('PanelGap');
   const debrisPaint = new THREE.Color(CAR_LOOK.fallbackPaint);
   const applyPaint = (id: string | null): void => {
     const preset = paintById(id);
     debrisPaint.setHex(preset.colour);
+    paintRoughness = Math.max(preset.roughness, CAR_LOOK.roughnessFloor);
     for (const material of paintMaterials) {
       material.color.setHex(preset.colour);
       material.metalness = preset.metalness;
-      material.roughness = Math.max(preset.roughness, CAR_LOOK.roughnessFloor);
     }
+    tuneSunHighlights();
     for (const material of panelGaps) {
       material.color.setHex(CAR_LOOK.panelGapBase).lerp(debrisPaint, CAR_LOOK.panelGapPaintShare);
     }
@@ -340,6 +353,10 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     },
     setDaylight(day) {
       daylightBeam = headlightShare(day, HEADLIGHT_DAY.beamShare);
+      if (daylightFinish !== day) {
+        daylightFinish = day;
+        tuneSunHighlights();
+      }
     },
     setHatchOpen(open) {
       hatch?.setOpen(open);

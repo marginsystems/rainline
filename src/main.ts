@@ -207,6 +207,8 @@ async function boot(): Promise<void> {
   let countdown = 0;
   let countdownShown = 0;
   let seconds = 0;
+  let malibuWeatherTime = seconds;
+  let malibuDriveStarted = false;
   let rainTarget: number | null = active.openWorld ? null : 1;
   let rainStrength = active.openWorld ? 0 : 1;
   const storm = createStorm();
@@ -596,6 +598,8 @@ async function boot(): Promise<void> {
       return;
     }
     seconds += dt;
+    malibuDriveStarted ||= Boolean(active.openWorld) && mode === 'racing';
+    if (malibuDriveStarted) malibuWeatherTime += dt;
     active.openWorld?.activity.step(seconds, dt, car);
 
     const parked = capture === 'wreck' && seconds > CAPTURE.wreckParkSeconds;
@@ -677,7 +681,7 @@ async function boot(): Promise<void> {
     active.carVisual.update(car, driving, wallAhead, dt, active.roam?.rideAt(active.carVisual.root, active.carVisual.wheels));
     active.carVisual.damage.update(dt);
     active.carVisual.root.updateMatrixWorld(true);
-    rainStrength = damp(rainStrength, active.openWorld?.weather(seconds, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
+    rainStrength = damp(rainStrength, active.openWorld?.weather(malibuWeatherTime, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
     const weather = stepStorm(storm, rainStrength, dt);
     const liveRain = clamp(rainStrength * weather.rainScale * active.venue.rainAmount, 0, 1.15);
     active.venue.road.updateRain(liveRain, dt);

@@ -29,6 +29,7 @@ import { buildRoadMarkers, planRoadMarkers, type RoadMarker } from './road-marke
 import { buildRoadShoulders } from './road-shoulders.ts';
 import { buildTownActivity, type TownActivity } from './town-activity.ts';
 import { buildStorefronts } from './storefronts.ts';
+import { buildOpeningVerges } from './opening-verges.ts';
 import { buildLatigoFrontage } from './latigo-frontage.ts';
 import { buildGarages } from './town-garages.ts';
 import { buildTownBuildings } from './town-buildings.ts';
@@ -634,7 +635,9 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const wear = buildPavementWear(world.pavement, roads.road.wetness);
   const planting = buildTownPlanting(world, crossings);
   const latigo = buildLatigoFrontage(world);
-  const treeSpots = [...planting.trees, ...latigo.trees];
+  const existingTrees = [...planting.trees, ...latigo.trees];
+  const verges = buildOpeningVerges(world, crossings, existingTrees);
+  const treeSpots = [...existingTrees, ...verges.trees];
   const townTrees = townTreeAssets ? buildTownTrees(treeSpots, townTreeAssets) : null;
   const hills = buildHills(world, townTrees ? [] : treeSpots, townTreeAssets);
   const grass = buildLushGrass(world);
@@ -653,7 +656,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const ground = buildGround(world);
   const ranges = buildDistantRanges();
   const fallenLogs = buildFallenLogs(world);
-  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group);
+  group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group, verges.group);
   group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
   group.add(fallenLogs.group);
   group.add(buildHillOutcrops(world));
@@ -677,7 +680,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     sky,
     road: roads.road,
     group,
-    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...fallenLogs.overlays, ...beachSigns.overlays, ...trashBarrels.overlays, ...redCurbs.overlays, foundationStrips, facadeStreaks],
+    overlays: [...ground.overlays, ...roads.overlays, ...wear.overlays, ...hills.foliage, ...(townTrees?.foliage ?? []), ...grass.overlays, ...storefronts.overlays, ...buildings.overlays, ...beachfront.overlays, ...ramps.overlays, ...garages.overlays, ...planting.foliage, ...lamps.overlays, ...rails.overlays, ...streets.overlays, ...coastLife.overlays, ...latigo.overlays, ...verges.foliage, ...fallenLogs.overlays, ...beachSigns.overlays, ...trashBarrels.overlays, ...redCurbs.overlays, foundationStrips, facadeStreaks],
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,

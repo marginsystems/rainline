@@ -26,6 +26,7 @@ test('the first half-minute opens under broken cloud before rain can roll in', (
   for (let second = 0; second <= 30; second++) {
     const weather = townWeather(second);
     assert.equal(weather.rain, 0);
+    assert.equal(weather.day, 1);
     assert.ok(weather.clouds < TOWN_WEATHER.rain[0]);
   }
   assert.ok(Array.from({ length: 100 }, (_, second) => townWeather(second + 30).rain).some((rain) => rain > 0));
