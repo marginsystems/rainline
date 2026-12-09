@@ -3,9 +3,9 @@ import { lerp } from '../../../sim/math.ts';
 import { nearestRoad, onAnyRoad, roadSample, ROADS } from '../../../sim/world/roads.ts';
 import { TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { blocksNear, sandStartAt, type Block, type World } from '../../../sim/world/world.ts';
-import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
-import { shrubGeometry, shrubMaterial } from '../shrubs.ts';
+import { sceneryModels } from '../scenery-models.ts';
+import { bushPlacements } from './beachfront.ts';
 import type { TreeSpot } from '../trees.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { hillsHeightAt } from './lush-grass.ts';
@@ -33,15 +33,14 @@ const PLANTING = {
   bedFrame: 0.12,
   mulch: 0x64513f,
   concrete: [0xb4b0a1, 0x97998f, 0x837a67],
-  shrubs: [0x949f77, 0x879169, 0xa1a684, 0x778e70, 0x8b9272],
   shrubScale: [0.43, 0.83],
   walkingStrip: 1.5,
   commercialEntrance: 2.1,
   shrubRows: [-0.29, 0.035, 0.29],
   shrubSpread: 0.32,
-  shrubLift: 0.38,
-  shrubWidth: 2,
-  shrubDepth: 1.58,
+  shrubLift: 0.5,
+  shrubWidth: 1.45,
+  shrubDepth: 1.22,
   shrubMix: 0.31,
   binLabelHeight: 0.8,
   garageTreeSetback: 5.9,
@@ -282,8 +281,9 @@ export function planTownPlanting(world: World, crossings: readonly Crossing[]): 
   return { trees, beds, bins };
 }
 
-function renderParts(world: World, yard: Yard): { stone: Part[]; steel: Part[]; plants: Part[] } {
-  const stone: Part[] = [], steel: Part[] = [], plants: Part[] = [];
+function renderParts(world: World, yard: Yard): { stone: Part[]; steel: Part[]; plants: (Site & Pick<Part, 'y' | 'size'>)[] } {
+  const stone: Part[] = [], steel: Part[] = [];
+  const plants: (Site & Pick<Part, 'y' | 'size'>)[] = [];
   const add = (batch: Part[], site: Site, y: number, size: Part['size'], tint: number, reach = Infinity): void => {
     batch.push({ ...site, y, size, tint, reach });
   };
@@ -302,8 +302,10 @@ function renderParts(world: World, yard: Yard): { stone: Part[]; steel: Part[]; 
       const patch = (bed.shade + (i + 1) * PLANTING.shrubMix) % 1;
       const shrub = lerp(...PLANTING.shrubScale, patch);
       const spot = along(bed, fraction * bed.width, (patch - 0.5) * depth * PLANTING.shrubSpread);
-      const colour = PLANTING.shrubs[Math.floor(patch * PLANTING.shrubs.length)] ?? PLANTING.shrubs[0];
-      add(plants, { ...spot, yaw: spot.yaw + patch * Math.PI }, top + shrub * PLANTING.shrubLift, [shrub * PLANTING.shrubWidth, shrub, shrub * PLANTING.shrubDepth], colour);
+      plants.push({
+        ...spot, yaw: spot.yaw + patch * Math.PI, y: top + shrub * PLANTING.shrubLift - frame * 0.3,
+        size: [shrub * PLANTING.shrubWidth, shrub, shrub * PLANTING.shrubDepth],
+      });
     }
   }
   for (const bin of yard.bins) {
@@ -330,7 +332,6 @@ export function buildTownPlanting(world: World, crossings: readonly Crossing[]) 
   const batches = [
     { name: 'planters', parts: parts.stone, material: new THREE.MeshStandardMaterial({ ...surfaceMaps('facade'), roughness: 0.96 }), geometry: new THREE.BoxGeometry() },
     { name: 'service bins', parts: parts.steel, material: metal, geometry: new THREE.BoxGeometry() },
-    { name: 'planter shrubs', parts: parts.plants, material: shrubMaterial(), geometry: shrubGeometry() },
   ].map(({ name, parts, material, geometry }) => {
     const mesh = new THREE.InstancedMesh(geometry, material, parts.length);
     mesh.name = `Malibu ${name}`;
@@ -340,11 +341,12 @@ export function buildTownPlanting(world: World, crossings: readonly Crossing[]) 
     group.add(mesh);
     return { parts, mesh };
   });
-  const foliage = batches.flatMap((batch) => batch.parts === parts.plants ? [batch.mesh] : []);
-  for (const mesh of foliage) mesh.layers.set(UNREFLECTED_LAYER);
+  const shrubs = sceneryModels(bushPlacements(parts.plants));
+  shrubs.name = 'Planter shrub scans';
+  group.add(shrubs);
   let lastX = Infinity, lastZ = Infinity, lastRange = -1;
   return {
-    group, foliage, trees: yard.trees,
+    group, foliage: [shrubs], trees: yard.trees,
     update(x: number, z: number, range: number): void {
       if (range === lastRange && Math.hypot(x - lastX, z - lastZ) < PLANTING.refresh) return;
       lastX = x; lastZ = z; lastRange = range;

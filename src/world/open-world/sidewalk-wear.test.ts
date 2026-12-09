@@ -24,7 +24,7 @@ test('apron shift clears every sidewalk width so aprons skip the edge bands', ()
 });
 
 test('wear shader samples both baked maps with explicit gradients', () => {
-  const glsl = wearGlsl(STREET_EDGE.tileMetres, STREET_EDGE.walkJointMetres, 0.22);
+  const glsl = wearGlsl(STREET_EDGE.tileMetres, 0.22);
   assert.match(glsl, /textureGrad\(uWearAtlas/);
   assert.match(glsl, /textureGrad\(uWearEdges/);
   assert.ok(existsSync(`public/${SIDEWALK_WEAR.atlasUrl}`));

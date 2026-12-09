@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
+import { TOWN } from '../../../sim/world/town.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { townCrossings } from '../../../sim/world/town.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
@@ -43,7 +44,7 @@ test('the painted strip follows the curb profile just proud of the concrete', ()
   const position = geometry.getAttribute('position');
   let top = -Infinity;
   for (let i = 0; i < position.count; i++) top = Math.max(top, position.getY(i));
-  assert.ok(top > 0.1 && top < 0.15);
+  assert.ok(top > TOWN.curbHeight && top < TOWN.curbHeight + 0.02);
   assert.ok((geometry.getIndex()?.count ?? 0) > 0);
 });
 

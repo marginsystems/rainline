@@ -3,13 +3,13 @@ import { LATIGO_FRONTAGE, openingFrontPoint } from '../../../sim/world/latigo-op
 import { onAnyRoad, roadPointAt, type Road } from '../../../sim/world/roads.ts';
 import { TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { blocksNear, sandStartAt, type World } from '../../../sim/world/world.ts';
-import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
 import { between, seededRandom } from '../random.ts';
 import { sceneryModels, type SceneryPlacement } from '../scenery-models.ts';
-import { shrubGeometry, shrubMaterial } from '../shrubs.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import type { TreeSpot } from '../trees.ts';
+import { BEACH_BUSHES, bushPlacements, bushShadow } from './beachfront.ts';
+import { lodShadowDecals } from './shadow-decals.ts';
 import { hillsHeightAt } from './lush-grass.ts';
 import { garageApronDistance, STREET_EDGE } from './town-curbs.ts';
 
@@ -237,16 +237,10 @@ export function buildOpeningVerges(world: World, crossings: readonly Crossing[],
     prop.computeBoundingSphere();
     prop.frustumCulled = true;
   }
-  const shrubs = new THREE.InstancedMesh(shrubGeometry(), shrubMaterial(), plan.shrubs.length);
-  const matrix = new THREE.Matrix4(), tint = new THREE.Color();
-  for (const [index, plant] of plan.shrubs.entries()) {
-    matrix.makeRotationY(plant.yaw).scale(new THREE.Vector3(...plant.size)).setPosition(plant.x, plant.y, plant.z);
-    shrubs.setMatrixAt(index, matrix);
-    shrubs.setColorAt(index, tint.setHex(plant.tint));
-  }
-  shrubs.layers.set(UNREFLECTED_LAYER);
-  shrubs.receiveShadow = true;
-  shrubs.computeBoundingSphere();
-  group.add(wood, steel, pads, shrubs, sceneryModels(plan.cars, true));
-  return { group, trees: plan.trees, foliage: [shrubs] };
+  const plants = bushPlacements(plan.shrubs);
+  const shrubs = sceneryModels(plants);
+  shrubs.name = 'Roadside shrub scans';
+  const contacts = lodShadowDecals(plants.map((placement) => ({ placement, shadow: bushShadow(placement) })), BEACH_BUSHES.shadowOpacity);
+  group.add(wood, steel, pads, shrubs, contacts.group, sceneryModels(plan.cars, true));
+  return { group, trees: plan.trees, foliage: [shrubs, contacts.group] };
 }

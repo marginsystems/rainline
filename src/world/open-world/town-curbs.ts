@@ -12,9 +12,10 @@ export const STREET_EDGE = {
   gradeY: -0.034,
   toeBelowRoad: 0.014,
   loweredLip: 0.019,
-  gutterLean: 0.025,
-  rollRadius: 0.052,
-  topLength: 0.084,
+  gutterLean: 0.012,
+  faceShare: 0.82,
+  rollRadius: 0.032,
+  topLength: 0.061,
   backfall: 0.024,
   grassShoulder: 0.36,
   landingMetres: 1.26,
@@ -101,7 +102,7 @@ export function streetEdgeProfile(road: Road, s: number, y: number, junctions: r
   return {
     curb: [
       [0, toe, 0.66],
-      [STREET_EDGE.gutterLean, lerp(toe, crest, 0.66), 0.83],
+      [STREET_EDGE.gutterLean, lerp(toe, crest, STREET_EDGE.faceShare), 0.75],
       [STREET_EDGE.rollRadius, lerp(toe, crest, 0.92), 0.96],
       [STREET_EDGE.topLength, crest, 1],
       [TOWN.curbWidth, crest, 0.95],
@@ -318,11 +319,15 @@ ${curb ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * ${STREET_EDGE.curbA
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${curb ? 'float recess = 0.0;' : `float along = vMapUv.y * ${STREET_EDGE.tileMetres.toFixed(3)};
 float period = ${STREET_EDGE.walkJointMetres.toFixed(3)};
-float joint = abs(mod(along + period * 0.5, period) - period * 0.5);
+float jointRow = floor(along / period + 0.5);
+float jointOffset = (sidewalkHash(jointRow) - 0.5) * ${SIDEWALK_WEAR.jointWander.toFixed(3)};
+float jointTilt = (sidewalkHash(jointRow + 371.0) - 0.5) * ${SIDEWALK_WEAR.jointTilt.toFixed(3)};
+float across = mod(vMapUv.x * ${STREET_EDGE.tileMetres.toFixed(3)}, ${SIDEWALK_WEAR.apronShift.toFixed(3)});
+float joint = abs(along - jointRow * period - jointOffset - across * jointTilt);
 float pixel = max(fwidth(along), 0.001);
-float width = ${STREET_EDGE.jointWidth.toFixed(3)};
+float width = ${STREET_EDGE.jointWidth.toFixed(3)} * mix(0.75, 1.7, sidewalkHash(jointRow + 531.0));
 float recess = stripeCoverage(joint, width, pixel) * (1.0 - smoothstep(0.06, 0.28, pixel));
-${wearGlsl(STREET_EDGE.tileMetres, STREET_EDGE.walkJointMetres, TOWN.curbWidth)}`}
+${wearGlsl(STREET_EDGE.tileMetres, TOWN.curbWidth)}`}
 diffuseColor.rgb *= mix(vec3(1.0), uPavementTint, uPavementWet) * (1.0 - recess * 0.37);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - uPavementWet * 0.24;');
   };
