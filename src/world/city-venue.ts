@@ -4,6 +4,7 @@ import { buildTrack } from '../../sim/track.ts';
 import { createNightSky } from '../render/night-sky.ts';
 import type { Stage } from '../render/stage.ts';
 import { boxes } from './coast/ribbon.ts';
+import { buildCircuitBuildings, planCircuitBuildings } from './circuit-buildings.ts';
 import { circuitLots } from './circuit-lots.ts';
 import { sceneryModels } from './scenery-models.ts';
 import { surfaceMaps } from './surfaces.ts';
@@ -26,17 +27,19 @@ export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = 
   const scenery = buildScenery(track);
   const skyline = planSkyline(track);
   const lots = circuitLots(skyline.streetBlocks);
+  const buildings = planCircuitBuildings(lots.remaining);
+  const fronts = buildCircuitBuildings(buildings);
   const slabs = boxes(lots.paving, new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete'), roughness: 0.86, color: 0x858588 }));
   const forest = forestOf(circuitTreeSpots(track).filter((spot) => !streetBuildingOccupies(skyline.streetBlocks, spot.x, spot.z)), 7);
   const group = new THREE.Group();
-  group.add(meshes.group, scenery.group, forest.group, buildSkyline({ ...skyline, streetBlocks: lots.remaining }), slabs, sceneryModels(lots.placements));
+  group.add(meshes.group, scenery.group, forest.group, buildSkyline({ ...skyline, streetBlocks: buildings.upper }, undefined, 'circuit'), fronts.group, slabs, sceneryModels(lots.placements));
   return {
     info,
     track,
     sky,
     road: meshes.road,
     group,
-    overlays: [...meshes.overlays, ...scenery.overlays, ...forest.foliage],
+    overlays: [...meshes.overlays, ...scenery.overlays, ...forest.foliage, ...fronts.overlays],
     rainColour: CITY.rainColour,
     rainAmount: CITY.rainAmount,
     rainDensity: CITY.rainDensity,

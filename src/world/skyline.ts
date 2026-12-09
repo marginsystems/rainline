@@ -2,9 +2,8 @@ import { PIXEL_STRIPE } from '../render/pixel-stripe.ts';
 import * as THREE from 'three';
 import { TOWN_SUN } from '../../sim/world/town-weather.ts';
 import { locate, sampleAt, type Track } from '../../sim/track.ts';
-import { boxes, type BoxPlacement } from './coast/ribbon.ts';
 import { between, seededRandom, type Random } from './random.ts';
-import { surfaceMaps, surfaceUrl, tiledTexture } from './surfaces.ts';
+import { surfaceUrl, tiledTexture } from './surfaces.ts';
 import { bannerTexture } from './textures.ts';
 import { WINDOW_ACTIVITY_GLSL } from './window-activity.ts';
 
@@ -22,10 +21,6 @@ export const SKYLINE = {
   streetDepth: [12, 20],
   streetHeight: [9, 26],
   streetPadding: 7,
-  roofHousing: [5.2, 1.95, 4.4],
-  canopySize: [6.4, 0.34, 2.34],
-  canopyHeight: 3.4,
-  roofTin: 0x686b68,
   litShare: 0.15,
   officeFloorBoost: 1.9,
   officeShare: 0.45,
@@ -51,6 +46,21 @@ export const SKYLINE = {
   billboardSize: [34, 13],
   billboardGain: 2.6,
   billboardWords: ['KALDERA', 'RAINLINE', 'NOVA', 'DRIFT 24H'],
+} as const;
+
+const CIRCUIT_TOWERS = {
+  tiers: [
+    [[0.78, 0.91], [0.48, 0.75]],
+    [[0.91, 0.67], [0.68, 0.52]],
+    [[0.69, 0.83], [0.60, 0.47]],
+    [[0.87, 0.86], [0.46, 0.65]],
+  ],
+  nightGlass: [[0.019, 0.026, 0.035], [0.086, 0.104, 0.135]],
+  reflectionHeight: [-0.1, 0.53],
+  occupiedFloorShare: 0.58,
+  quieterFloorGain: 0.46,
+  streetWindowGain: 1.24,
+  ambientWall: [0.88, 1.21],
 } as const;
 
 export interface TowerBox {
@@ -167,6 +177,11 @@ void main(){
   float office = max(officeMix * 0.65, step(0.24, vOpening.w));
   float floorSeed = towerHash(vec2(cell.y * 3.1, vSeed * 13.0));
   float floorOn = step(uDarkFloors, floorSeed);
+  #ifdef CIRCUIT_TOWERS
+    float occupiedFloor = towerHash(vec2(floor(cell.y / 3.0), vSeed * 29.0));
+    float occupiedWing = step(1.0 - ${CIRCUIT_TOWERS.occupiedFloorShare}, occupiedFloor);
+    floorOn *= mix(${CIRCUIT_TOWERS.quieterFloorGain}, 1.0, max(occupiedWing, vStreet));
+  #endif
   float share = uLit * mix(1.0, uOfficeBoost, office * step(0.48, floorSeed));
   float wingWidth = mix(2.0, 4.0, step(1.5, vFacadeStyle));
   float wing = floor((cell.x + floor(vSeed * 7.0)) / wingWidth);
@@ -235,6 +250,16 @@ void main(){
   wall *= mix(1.0, ${SKYLINE_REVEAL.sillLight.toFixed(2)}, sillLip * facade);
   vec3 glass = uGlass * skin * (0.45 + vRise + 0.17 * floorSeed) * (1.0 - lit * 0.65) * mullion;
   glass *= mix(1.0, 0.55, blind) * lintel;
+  #ifdef CIRCUIT_TOWERS
+    vec3 eye = normalize(vToCamera);
+    vec3 reflectedNight = reflect(-eye, vNormalWorld);
+    float skyShare = smoothstep(${CIRCUIT_TOWERS.reflectionHeight.join(', ')}, reflectedNight.y);
+    float edge = 1.0 - clamp(dot(eye, vNormalWorld), 0.0, 1.0);
+    vec3 skyGlint = mix(vec3(${CIRCUIT_TOWERS.nightGlass[0].join(', ')}), vec3(${CIRCUIT_TOWERS.nightGlass[1].join(', ')}), skyShare);
+    glass += skyGlint * (0.18 + 0.82 * edge * edge) * mix(0.64, 1.0, roomSeed) * (1.0 - lit * 0.73) * (1.0 - blind * 0.72);
+    wall *= mix(${CIRCUIT_TOWERS.ambientWall.join(', ')}, max(dot(vNormalWorld, vec3(-0.58, 0.42, 0.69)), 0.0));
+    panes *= mix(1.0, ${CIRCUIT_TOWERS.streetWindowGain}, vStreet);
+  #endif
   vec3 colour = mix(wall, glass, glaze * facade) + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
   float crown = (1.0 - smoothstep(uCrownMetres - 0.2, uCrownMetres + 0.2, vBelowTop)) * (1.0 - vRoof);
   colour += vCrown * uCrownGain * crown;
@@ -341,7 +366,17 @@ export function planSkyline(track: Track): SkylinePlan {
     const signed = far < 0.25 && plan.billboards.length < SKYLINE.billboards;
     const facing = Math.atan2(SKYLINE.centre[0] - x, SKYLINE.centre[1] - z);
     const yaw = signed ? facing : random() * Math.PI;
-    plan.boxes.push(...stack(random, x, z, yaw, height, width, depth));
+    const form = towerFacadeStyle(x, z);
+    const tiers = CIRCUIT_TOWERS.tiers[form] ?? CIRCUIT_TOWERS.tiers[0];
+    const tower = stack(random, x, z, yaw, height, width, depth);
+    for (const [index, tier] of tower.entries()) {
+      const footprint = tiers[index - 1];
+      plan.boxes.push({
+        ...tier, facadeForm: form, punched: form === 0 || form === 2,
+        width: footprint ? width * footprint[0] : tier.width,
+        depth: footprint ? depth * footprint[1] : tier.depth,
+      });
+    }
     if (signed) plan.billboards.push({ x: x + Math.sin(facing) * (depth / 2 + 0.8), z: z + Math.cos(facing) * (depth / 2 + 0.8), y: Math.min(height * 0.5, 46), yaw: facing });
     if (height > 150 && random() < SKYLINE.spireShare) plan.spires.push({ x, z, base: height, height: between(random, 18, 44) });
     towers++;
@@ -349,7 +384,7 @@ export function planSkyline(track: Track): SkylinePlan {
   return plan;
 }
 
-export function buildSkyline(plan: SkylinePlan, bake?: TowerBake): THREE.Group {
+export function buildSkyline(plan: SkylinePlan, bake?: TowerBake, look?: 'circuit'): THREE.Group {
   const group = new THREE.Group();
   const lightReady = { value: 0 };
   const light = bake ? new THREE.TextureLoader().load(bake.filename, () => { lightReady.value = 1; }) : null;
@@ -368,7 +403,7 @@ export function buildSkyline(plan: SkylinePlan, bake?: TowerBake): THREE.Group {
         uTowerSeconds: { value: 0 }, uTowerClouds: { value: 0 },
       } : {}),
     },
-    defines: bake ? { MALIBU_TOWERS: 1 } : {},
+    defines: { ...(look === 'circuit' ? { CIRCUIT_TOWERS: 1 } : {}), ...(bake ? { MALIBU_TOWERS: 1 } : {}) },
     vertexShader: TOWER_VERTEX,
     fragmentShader: TOWER_FRAGMENT,
     fog: true,
@@ -418,18 +453,6 @@ export function buildSkyline(plan: SkylinePlan, bake?: TowerBake): THREE.Group {
   spires.frustumCulled = false;
   beacons.frustumCulled = false;
   group.add(towers, spires, beacons);
-
-  const buildingDetails: BoxPlacement[] = [];
-  for (const block of plan.streetBlocks) {
-    const reach = block.depth / 2 + SKYLINE.canopySize[2] / 3;
-    buildingDetails.push(
-      { x: block.x, z: block.z, y: block.height + SKYLINE.roofHousing[1] / 2, yaw: block.yaw, size: SKYLINE.roofHousing },
-      { x: block.x + Math.sin(block.yaw) * reach, z: block.z + Math.cos(block.yaw) * reach, y: SKYLINE.canopyHeight, yaw: block.yaw, size: SKYLINE.canopySize },
-    );
-  }
-  const fittings = boxes(buildingDetails, new THREE.MeshStandardMaterial({ ...surfaceMaps('facade'), color: SKYLINE.roofTin, roughness: 0.92 }));
-  fittings.receiveShadow = true;
-  group.add(fittings);
 
   const board = new THREE.PlaneGeometry(...SKYLINE.billboardSize);
   const tints: readonly (readonly [number, number, number])[] = SKYLINE.crownColours;
