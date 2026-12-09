@@ -1,21 +1,11 @@
 import * as THREE from 'three';
-import { indexRoads, onAnyRoad, type Road, type RoadIndex } from '../../../sim/world/roads.ts';
+import { CANYON_RAIL, railBeamLift, railEndShare, railFlareHeight, type GuardrailRun } from '../../../sim/world/guardrails.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { HIGHWAY, RAIL_PROFILE } from '../coast/road.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 
 export const GUARDRAILS = {
-  minCurvature: 1 / 70,
-  turnReachSamples: 3,
-  leadMetres: 18,
-  minRunMetres: 30,
-  offset: 0.55,
-  blockMargin: 1.5,
-  roadMargin: 1,
-  endFlareMetres: 7.6,
-  endFlareOut: 0.9,
-  endDrop: 0.18,
-  flareFloor: 0.35,
+  ...CANYON_RAIL,
   postMinShare: 0.5,
   postClearance: 0.05,
   postEveryMetres: 1.905,
@@ -31,79 +21,6 @@ export const GUARDRAILS = {
   postRoughness: 0.95,
 } as const;
 
-export interface GuardrailRun {
-  readonly road: Road;
-  readonly side: -1 | 1;
-  readonly from: number;
-  readonly to: number;
-}
-
-function outsideOfTurn(road: Road, i: number): -1 | 1 | 0 {
-  const reach = GUARDRAILS.turnReachSamples;
-  const before = road.samples[Math.max(0, i - reach)];
-  const after = road.samples[Math.min(road.samples.length - 1, i + reach)];
-  const here = road.samples[i];
-  if (!before || !after || !here || Math.abs(here.curvature) < GUARDRAILS.minCurvature) return 0;
-  const bend = (after.tx - before.tx) * here.nx + (after.tz - before.tz) * here.nz;
-  if (bend === 0) return 0;
-  return bend > 0 ? -1 : 1;
-}
-
-function clear(world: World, others: RoadIndex, x: number, z: number): boolean {
-  const margin = GUARDRAILS.blockMargin;
-  if (world.blocks.some((block) => x > block.minX - margin && x < block.maxX + margin && z > block.minZ - margin && z < block.maxZ + margin)) return false;
-  return onAnyRoad(others, x, z, GUARDRAILS.roadMargin) === null;
-}
-
-export function railPoint(road: Road, side: -1 | 1, i: number): { x: number; z: number } | null {
-  const sample = road.samples[i];
-  if (!sample) return null;
-  const lateral = side * (road.halfWidth + GUARDRAILS.offset);
-  return { x: sample.x + sample.nx * lateral, z: sample.z + sample.nz * lateral };
-}
-
-export function planGuardrails(world: World): GuardrailRun[] {
-  const runs: GuardrailRun[] = [];
-  for (const road of world.roads) {
-    if (road.kind !== 'canyon') continue;
-    const others = indexRoads(world.roads.filter((other) => other !== road));
-    const lead = Math.round(GUARDRAILS.leadMetres / road.spacing);
-    const minRun = Math.round(GUARDRAILS.minRunMetres / road.spacing);
-    for (const side of [-1, 1] as const) {
-      const wanted = new Array<boolean>(road.samples.length).fill(false);
-      road.samples.forEach((_, i) => {
-        if (outsideOfTurn(road, i) !== side) return;
-        for (let j = Math.max(0, i - lead); j <= Math.min(road.samples.length - 1, i + lead); j++) wanted[j] = true;
-      });
-      let start = -1;
-      for (let i = 0; i <= road.samples.length; i++) {
-        const point = i < road.samples.length ? railPoint(road, side, i) : null;
-        const keep = wanted[i] === true && point !== null && clear(world, others, point.x, point.z);
-        if (keep && start < 0) start = i;
-        if (!keep && start >= 0) {
-          if (i - start >= minRun) runs.push({ road, side, from: start, to: i - 1 });
-          start = -1;
-        }
-      }
-    }
-  }
-  return runs;
-}
-
-function endShare(run: GuardrailRun, i: number): number {
-  const metres = Math.min(i - run.from, run.to - i) * run.road.spacing;
-  const t = Math.min(1, metres / GUARDRAILS.endFlareMetres);
-  return t * t * (3 - 2 * t);
-}
-
-function flareHeight(share: number): number {
-  return GUARDRAILS.flareFloor + (1 - GUARDRAILS.flareFloor) * share;
-}
-
-function beamLift(share: number): number {
-  return HIGHWAY.railLow * share - GUARDRAILS.endDrop * (1 - share);
-}
-
 export function beamGeometry(runs: readonly GuardrailRun[]): THREE.BufferGeometry {
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
   const rows = RAIL_PROFILE.length;
@@ -113,13 +30,13 @@ export function beamGeometry(runs: readonly GuardrailRun[]): THREE.BufferGeometr
     for (let i = run.from; i <= run.to; i++) {
       const sample = run.road.samples[i];
       if (!sample) continue;
-      const share = endShare(run, i);
+      const share = railEndShare(run, i);
       const out = (1 - share) * GUARDRAILS.endFlareOut;
-      const lift = beamLift(share);
+      const lift = railBeamLift(share);
       if (i > run.from) along += run.road.spacing;
       for (const [offset, height] of RAIL_PROFILE) {
         const lateral = run.side * (run.road.halfWidth + GUARDRAILS.offset + out + offset);
-        positions.push(sample.x + sample.nx * lateral, lift + height * flareHeight(share), sample.z + sample.nz * lateral);
+        positions.push(sample.x + sample.nx * lateral, lift + height * railFlareHeight(share), sample.z + sample.nz * lateral);
         uvs.push(height * HIGHWAY.railUScale, along * HIGHWAY.railVScale);
       }
     }
@@ -159,7 +76,7 @@ export function guardrailPosts(runs: readonly GuardrailRun[]): GuardrailPost[] {
       if (reached === bay) continue;
       bay = reached;
       const sample = run.road.samples[i];
-      const share = endShare(run, i);
+      const share = railEndShare(run, i);
       if (!sample || share < GUARDRAILS.postMinShare) continue;
       const beam = run.road.halfWidth + GUARDRAILS.offset + (1 - share) * GUARDRAILS.endFlareOut;
       const block = run.side * (beam + GUARDRAILS.blockSize[2] / 2 + GUARDRAILS.postClearance);
@@ -189,8 +106,8 @@ function timber(posts: readonly GuardrailPost[], material: THREE.Material, kind:
       at.set(post.x, post.top - height / 2, post.z);
       size.set(1, height, 1);
     } else {
-      const flare = flareHeight(post.share);
-      at.set(post.bx, beamLift(post.share) + HIGHWAY.railHeight * GUARDRAILS.blockCentre * flare, post.bz);
+      const flare = railFlareHeight(post.share);
+      at.set(post.bx, railBeamLift(post.share) + HIGHWAY.railHeight * GUARDRAILS.blockCentre * flare, post.bz);
       size.set(1, flare, 1);
     }
     mesh.setMatrixAt(index, matrix.compose(at, turn, size));
@@ -201,7 +118,7 @@ function timber(posts: readonly GuardrailPost[], material: THREE.Material, kind:
 }
 
 export function buildCanyonGuardrails(world: World): THREE.Group {
-  const runs = planGuardrails(world);
+  const runs = world.guardrailRuns;
   const normalMap = tiledTexture(surfaceUrl('guardrail', 'nor_gl'), false, 1, 1);
   const roughnessMap = tiledTexture(surfaceUrl('guardrail', 'rough'), false, 1, 1);
   const metal = new THREE.MeshStandardMaterial({

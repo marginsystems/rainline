@@ -1,5 +1,6 @@
 import { beachRelief } from './beach-profile.ts';
 import { clamp } from '../math.ts';
+import { guardrailBarriers, planGuardrails, sweepRailBarrier, type GuardrailRun, type RailBarrier, type RailHit, type RailSweep } from './guardrails.ts';
 import type { Track } from '../track.ts';
 import { hullReach, obbOverlap, type Footprint } from './vehicle-contact.ts';
 import { highwaySignSample, HIGHWAY_GUIDES, planTownLamps, TOWN_LAMPS, type LampRow, type TownLamp } from './town-fixtures.ts';
@@ -52,6 +53,9 @@ export interface World {
   readonly loop: Road;
   readonly loopTrack: Track;
   readonly blocks: readonly Block[];
+  readonly guardrailRuns: readonly GuardrailRun[];
+  readonly guardrails: readonly RailBarrier[];
+  readonly railCells: ReadonlyMap<number, readonly number[]>;
   readonly facades: ReadonlyMap<Block, FacadeIdentity>;
   readonly homes: ReadonlyMap<Block, HomeLayout>;
   readonly storefronts: ReadonlyMap<Block, Storefront>;
@@ -313,7 +317,9 @@ export function buildWorld(map: WorldMap): World {
   const facades = planFacades(blocks, roadsidePairs(blocks, index));
   const homes = new Map<Block, HomeLayout>();
   for (const block of blocks) if (block.kind === 'house') homes.set(block, layoutHome(block, index, facades.get(block)?.form ?? 0));
-  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, facades, homes, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
+  const guardrailRuns = planGuardrails({ roads, blocks });
+  const guardrails = guardrailBarriers(guardrailRuns);
+  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, guardrailRuns, guardrails, railCells: indexBlocks(guardrails), facades, homes, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
 }
 
 export function sandStartAt(world: World, x: number): number {
@@ -381,6 +387,26 @@ export interface Push {
 const ROAD_SEARCH_REACHES: readonly number[] = [40, 160, 600, 3000];
 const seenBlocks = new Set<number>();
 
+export function firstGuardrailHit(world: World, sweep: RailSweep, body: Footprint, height: number): RailHit | null {
+  const reach = Math.hypot(body.halfWidth, body.halfLength);
+  const minCx = Math.floor((Math.min(sweep.fromX, sweep.toX) - reach) / WORLD.cellMetres);
+  const maxCx = Math.floor((Math.max(sweep.fromX, sweep.toX) + reach) / WORLD.cellMetres);
+  const minCz = Math.floor((Math.min(sweep.fromZ, sweep.toZ) - reach) / WORLD.cellMetres);
+  const maxCz = Math.floor((Math.max(sweep.fromZ, sweep.toZ) + reach) / WORLD.cellMetres);
+  let first: RailHit | null = null;
+  for (let cx = minCx; cx <= maxCx; cx++) for (let cz = minCz; cz <= maxCz; cz++) {
+    const indices = world.railCells.get(blockCellKey(cx, cz));
+    if (!indices) continue;
+    for (const i of indices) {
+      const rail = world.guardrails[i];
+      if (!rail) continue;
+      const hit = sweepRailBarrier(rail, sweep, body, height);
+      if (hit && (!first || hit.time < first.time)) first = hit;
+    }
+  }
+  return first;
+}
+
 export function pushOutOfBlocks(world: World, x: number, z: number, radius: number, bottom = 0, height = 0, body?: Footprint): Push | null {
   let best: Push | null = null;
   const consider = (push: Push | null): void => {
@@ -427,6 +453,12 @@ export function pushOutOfBlocks(world: World, x: number, z: number, radius: numb
     if (!singleCell) seenBlocks.clear();
   };
   visit(world.blockCells, considerBlock);
+  if (body) visit(world.railCells, (i) => {
+    const rail = world.guardrails[i];
+    if (!rail || bottom >= rail.maxY || bottom + height <= rail.minY) return;
+    consider(pushFromOverlap(obbOverlap(x, z, body.yaw, body.halfWidth, body.halfLength,
+      rail.x, rail.z, rail.yaw, rail.halfWidth, rail.halfLength)));
+  });
   if (bottom < TOWN_LAMPS.height) visit(world.lampCells, (i) => {
     const post = world.lampPosts[i];
     if (!post) return;

@@ -3,7 +3,7 @@ import { clamp, damp, lerp, wrapAngle } from '../math.ts';
 import { CAR_TUNES, type CarTune } from '../tuning.ts';
 import { STOREFRONT, type Storefront } from './storefront.ts';
 import { hullReach, VEHICLES } from './vehicle-contact.ts';
-import { groundHeight, pushOutOfBlocks, surfaceAt, type Push, type Surface, type World } from './world.ts';
+import { firstGuardrailHit, groundHeight, pushOutOfBlocks, surfaceAt, type Push, type Surface, type World } from './world.ts';
 
 export interface Air {
   y: number;
@@ -38,6 +38,7 @@ export const DRIVE = {
   bodyOffsets: [1.25, -1.25],
   bodyRadius: 1.05,
   contactPasses: 3,
+  railSkin: 0.002,
   wallRestitution: 0.25,
   wallScrub: 0.02,
   spinFromImpact: 0.05,
@@ -224,6 +225,16 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
   const targetPitch = clamp(-climb * DRIVE.pitchPerClimb, -DRIVE.maxPitch, DRIVE.maxPitch);
   air.pitch = damp(air.pitch, targetPitch, DRIVE.pitchDampRate, dt);
   const shattered = strikeStorefront(car, world, x0, z0, yaw0, y0, air.y);
+  const rail = firstGuardrailHit(world, { fromX: x0, fromZ: z0, fromY: y0, toX: car.x, toZ: car.z, toY: air.y }, { ...VEHICLES.coupe, yaw: car.yaw }, VEHICLES.coupe.height);
+  if (rail) {
+    car.x = lerp(x0, car.x, rail.time);
+    car.z = lerp(z0, car.z, rail.time);
+    car.wallNx = -rail.nx;
+    car.wallNz = -rail.nz;
+    bounce(car, { ...rail, x: rail.nx * DRIVE.railSkin, z: rail.nz * DRIVE.railSkin, depth: DRIVE.railSkin });
+    car.x += car.vx * dt * (1 - rail.time);
+    car.z += car.vz * dt * (1 - rail.time);
+  }
   collideCar(car, world, air.y);
   air.waterSeconds = air.surface === 'water' && !air.airborne ? air.waterSeconds + dt : 0;
   const hint = Math.abs(car.lateral) < DRIVE.loopReach ? car.trackIndex : null;

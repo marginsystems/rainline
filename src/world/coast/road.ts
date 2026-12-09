@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RAIL_BEAM } from '../../../sim/world/guardrails.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { createRoadSurface, ROAD, roadPaint, type RoadSurface } from '../road-material.ts';
@@ -20,8 +21,8 @@ export const HIGHWAY = {
   laneLineAt: 4.6,
   dashMetres: 3,
   dashEveryMetres: 12,
-  railLow: 0.46,
-  railHeight: 0.345,
+  railLow: RAIL_BEAM.low,
+  railHeight: RAIL_BEAM.height,
   railColour: 0xaeb3b4,
   postEveryMetres: 4,
   postSize: [0.11, 0.82, 0.15],

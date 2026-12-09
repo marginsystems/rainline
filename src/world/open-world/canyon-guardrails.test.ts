@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MALIBU } from '../../../sim/world/malibu.ts';
+import { railPoint } from '../../../sim/world/guardrails.ts';
 import { onAnyRoad } from '../../../sim/world/roads.ts';
 import { buildWorld } from '../../../sim/world/world.ts';
 import { HIGHWAY } from '../coast/road.ts';
-import { beamGeometry, GUARDRAILS, guardrailPosts, planGuardrails, railPoint } from './canyon-guardrails.ts';
+import { beamGeometry, GUARDRAILS, guardrailPosts } from './canyon-guardrails.ts';
 
 const world = buildWorld(MALIBU);
-const runs = planGuardrails(world);
+const runs = world.guardrailRuns;
 
 test('guardrails line the canyon bends on both sides of the road', () => {
   assert.ok(runs.length >= 4);
