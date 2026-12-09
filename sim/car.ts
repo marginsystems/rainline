@@ -187,6 +187,10 @@ export const CAR = {
   launchRevSpeed: 4,
   launchRevBoost: 0.48,
   nearZero: 1e-4,
+  handbrakePull: 2.4,
+  handbrakePullLateralLimit: 30,
+  driftCarveRate: 0.4,
+  driftCarveLateralLimit: 20,
 } as const;
 
 export const STOCK_HANDLING: CarHandling = {
@@ -422,14 +426,28 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
     forward *= scale;
     lateral *= scale;
   }
+  if (input.handbrake && car.drifting && forward > 0 && speed > CAR.driftMinSpeed) {
+    const travel = Math.hypot(forward, lateral);
+    const slipNow = Math.atan2(lateral, forward);
+    const pull = Math.min(CAR.handbrakePull * Math.abs(slipNow), CAR.handbrakePullLateralLimit / Math.max(speed, 1)) * dt;
+    const pulled = slipNow - Math.sign(slipNow) * Math.min(Math.abs(slipNow), pull);
+    forward = travel * Math.cos(pulled);
+    lateral = travel * Math.sin(pulled);
+  }
+  const carveSlip = Math.atan2(lateral, Math.abs(forward));
+  const carving = car.drifting && !input.handbrake && forward > 0 && speed > CAR.driftMinSpeed && Math.abs(carveSlip) > CAR.driftExitSlip;
+  const carveTurn = carving ? -Math.sign(carveSlip) * Math.min(CAR.driftCarveRate, CAR.driftCarveLateralLimit / Math.max(speed, 1)) * sustaining * dt : 0;
   const baseDrag = vehicle ? vehicle.dragFactor * speed : CAR.drag;
   const dragScale = Math.exp(-(baseDrag + (offRoad ? options.roughDrag ?? CAR.offRoadDrag : 0)) * dt);
   if (vehicle) forward -= Math.sign(forward) * Math.min(Math.abs(forward), vehicle.rollingAcceleration * dt);
   forward *= dragScale;
   lateral *= dragScale;
 
-  car.vx = fx * forward + lx * lateral;
-  car.vz = fz * forward + lz * lateral;
+  const bodyVx = fx * forward + lx * lateral;
+  const bodyVz = fz * forward + lz * lateral;
+  const carveCos = Math.cos(carveTurn), carveSin = Math.sin(carveTurn);
+  car.vx = bodyVx * carveCos + bodyVz * carveSin;
+  car.vz = bodyVz * carveCos - bodyVx * carveSin;
 
   const direction = forward < -0.5 ? -1 : 1;
   const kinematicYaw = (speed * Math.tan(vehicle?.steerAngle ?? CAR.maxSteerAngle)) / (vehicle?.wheelbase ?? CAR.wheelbase);
@@ -446,7 +464,7 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
   if (forward > 0 && !powerOver) yawTarget += slip * CAR.selfAlign * (1 - traction);
   if (!car.drifting) yawTarget = clamp(yawTarget, -gripYaw, gripYaw);
   car.yawRate = damp(car.yawRate, yawTarget, lerp(CAR.driftYawResponse, CAR.yawResponse, traction), dt);
-  car.yaw = wrapAngle(car.yaw + car.yawRate * dt);
+  car.yaw = wrapAngle(car.yaw + car.yawRate * dt + carveTurn);
 
   car.x += car.vx * dt;
   car.z += car.vz * dt;

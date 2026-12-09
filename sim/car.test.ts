@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAR, carWallReach, createCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState } from './car.ts';
+import { CAR, carWallReach, createCar, driveCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState, type StepCarOptions } from './car.ts';
+import { CITY_HANDLING, cityGrip } from './world/drive.ts';
 import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
 
 const track = buildTrack(DUSK_CIRCUIT);
@@ -48,6 +49,30 @@ test('a handbrake turn breaks traction into a held slide and earns boost', () =>
   assert.ok(car.boost > boostBefore);
   assert.ok(car.speed > 12, `the slide scrubbed speed to ${car.speed}`);
   assert.ok(finite(car));
+});
+
+function heldHandbrakeTurn(speed: number, options: StepCarOptions): { heading: number; peakYawRate: number; peakSlip: number } {
+  const car = createCar(track);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = speed;
+  let peakYawRate = 0, peakSlip = 0;
+  const input = { ...IDLE_INPUT, steer: 1, handbrake: true };
+  for (let i = 0; i < Math.round(1.8 / DT); i++) {
+    finishCarStep(car, input, false, driveCar(car, input, false, DT, options), DT);
+    peakYawRate = Math.max(peakYawRate, Math.abs(car.yawRate));
+    peakSlip = Math.max(peakSlip, Math.abs(car.slip));
+  }
+  return { heading: Math.abs(Math.atan2(car.vx, car.vz)), peakYawRate, peakSlip };
+}
+
+test('holding the handbrake with full steering swings the car round a right angle instead of sliding straight on', () => {
+  for (const options of [{}, { handling: CITY_HANDLING, vehicleGrip: cityGrip('road', 0) }]) {
+    const turn = heldHandbrakeTurn(30, options);
+    assert.ok(turn.heading > 1.5, `heading ${turn.heading}`);
+    assert.ok(turn.peakSlip < 0.8, `the car spun to ${turn.peakSlip}`);
+    assert.ok(turn.peakYawRate < 1.88, `yaw rate ${turn.peakYawRate}`);
+  }
 });
 
 test('steering straight after a slide brings the grip back', () => {
