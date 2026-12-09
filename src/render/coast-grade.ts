@@ -10,10 +10,10 @@ export const COAST_GRADE = {
   whiteFade: [0.50, 0.92],
   contrastRange: [0.04, 0.29],
   contrastGain: [-0.22, 0.16],
-  dayContrastGain: [-0.9, 0.55],
+  dayContrastGain: [-0.3, 0.4],
   saturation: 0.98,
   daySaturation: 0.86,
-  dayGamma: 1.25,
+  dayGamma: 1.05,
 } as const;
 
 export const GRADE_DAY_UNIFORM = 'uGradeDay';

@@ -22,5 +22,5 @@ test('daylight moves the grade toward the day curve and stays in range', () => {
 test('every grade constant reaches GLSL as a float', () => {
   const shader = coastGradedOutput().material.fragmentShader;
   assert.ok(!/mix\(1, /.test(shader));
-  assert.ok(shader.includes('mix(1.0, 1.25,'));
+  assert.ok(shader.includes('mix(1.0, 1.05,'));
 });
