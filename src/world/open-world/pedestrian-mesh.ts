@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
+import { PEDESTRIAN_RIG } from '../../../sim/world/pedestrian-ragdoll.ts';
 import { FAR_HEAD, HEAD_UNITS, NEAR_HEAD } from './pedestrian-head-data.ts';
 import { GAIT } from './town-gait.ts';
 
 export const PERSON = {
   hipX: 0.093,
   shoulderX: 0.199,
-  shoulderY: 0.443,
-  upperArm: 0.296,
+  shoulderY: PEDESTRIAN_RIG.shoulderHeight,
+  upperArm: PEDESTRIAN_RIG.upperArm,
   neckY: 0.557,
   ankleY: -GAIT.femur - GAIT.shin,
   triangles: { near: 2340, far: 700 },

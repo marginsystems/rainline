@@ -2,6 +2,7 @@ import { strikeCar, type CarState } from '../car.ts';
 import { clamp, dampAngle, lerp, mod, smoothstep } from '../math.ts';
 import { DRIVE } from './drive.ts';
 import { MALIBU_OVERPASS } from './malibu.ts';
+import { createPedestrianRagdoll, ragdollOrigin, stepPedestrianRagdoll, type PedestrianRagdoll } from './pedestrian-ragdoll.ts';
 import { roadIndexAt, roadSample, type Road } from './roads.ts';
 import { exchangeMomentum, obbOverlap, VEHICLES } from './vehicle-contact.ts';
 import { pushOutOfBlocks, type World } from './world.ts';
@@ -34,7 +35,6 @@ export const TOWN = {
   impactFloor: 0.85,
   impulseShare: 0.16,
   maxImpulse: 4.5,
-  fallDamping: 4.8,
   carImpactLoss: 0.095,
   carApproach: 50,
   vehicleSpeed: 12,
@@ -116,6 +116,7 @@ export interface Pedestrian {
   readonly speed: number;
   x: number; z: number; y: number; yaw: number; stride: number; walking: boolean; waiting: boolean;
   next: number; crossingStarted: boolean; down: number; grace: number; vx: number; vz: number;
+  ragdoll: PedestrianRagdoll | null;
 }
 
 export function crossingPoint(crossing: Crossing, lateral: number, longitudinal: number): { x: number; z: number } {
@@ -137,24 +138,34 @@ export function createPedestrian(crossing: Crossing, index: number): Pedestrian 
     crossing, route: [near, far, end, { ...far, needsWalk: false }, { ...near, needsWalk: true }, start],
     speed: TOWN.walkSpeed + (index % 2) * TOWN.paceVariation, ...start,
     yaw: Math.atan2(near.x - start.x, near.z - start.z), stride: 0, walking: false, waiting: false,
-    next: 0, crossingStarted: false, down: 0, grace: 0, vx: 0, vz: 0,
+    next: 0, crossingStarted: false, down: 0, grace: 0, vx: 0, vz: 0, ragdoll: null,
   };
+}
+
+function pedestrianGround(ped: Pedestrian, x: number, z: number, goal: WalkPoint | undefined): number {
+  const c = ped.crossing;
+  const lateral = Math.abs((x - c.x) * c.nx + (z - c.z) * c.nz);
+  const along = Math.abs((x - c.x) * c.tx + (z - c.z) * c.tz);
+  const ramp = smoothstep(STREET_CROSSING.halfWidth, STREET_CROSSING.halfWidth + STREET_CROSSING.taper, along);
+  const walkY = c.road.kind === 'street' ? lerp(STREET_CROSSING.landingY, STREET_CROSSING.walkY, ramp) : goal?.y ?? TOWN.curbHeight;
+  return lerp(STREET_CROSSING.roadY, walkY, smoothstep(c.road.halfWidth - TOWN.curbRampMetres / 2, c.road.halfWidth + TOWN.curbRampMetres / 2, lateral));
 }
 
 export function stepPedestrian(ped: Pedestrian, signal: SignalState, dt: number): void {
   ped.grace = Math.max(0, ped.grace - dt);
   ped.walking = false;
   ped.waiting = false;
-  if (ped.down > 0) {
+  const goal = ped.route[ped.next];
+  if (ped.ragdoll) {
+    stepPedestrianRagdoll(ped.ragdoll, Math.min(dt, ped.down), (x, z) => pedestrianGround(ped, x, z, goal));
+    const { x, z } = ragdollOrigin(ped.ragdoll);
+    ped.x = x;
+    ped.z = z;
+    ped.y = pedestrianGround(ped, x, z, goal);
     ped.down = Math.max(0, ped.down - dt);
-    const decay = Math.exp(-TOWN.fallDamping * dt);
-    ped.vx *= decay;
-    ped.vz *= decay;
-    ped.x += ped.vx * dt;
-    ped.z += ped.vz * dt;
+    if (ped.down === 0) ped.ragdoll = null;
     return;
   }
-  const goal = ped.route[ped.next];
   if (!goal) return;
   const dx = goal.x - ped.x, dz = goal.z - ped.z;
   const distance = Math.hypot(dx, dz);
@@ -174,12 +185,7 @@ export function stepPedestrian(ped: Pedestrian, signal: SignalState, dt: number)
     ped.stride += step;
     ped.walking = true;
   }
-  const c = ped.crossing;
-  const lateral = Math.abs((ped.x - c.x) * c.nx + (ped.z - c.z) * c.nz);
-  const along = Math.abs((ped.x - c.x) * c.tx + (ped.z - c.z) * c.tz);
-  const ramp = smoothstep(STREET_CROSSING.halfWidth, STREET_CROSSING.halfWidth + STREET_CROSSING.taper, along);
-  const walkY = c.road.kind === 'street' ? lerp(STREET_CROSSING.landingY, STREET_CROSSING.walkY, ramp) : goal.y;
-  ped.y = lerp(STREET_CROSSING.roadY, walkY, smoothstep(c.road.halfWidth - TOWN.curbRampMetres / 2, c.road.halfWidth + TOWN.curbRampMetres / 2, lateral));
+  ped.y = pedestrianGround(ped, ped.x, ped.z, goal);
   if (step === distance) {
     ped.next = (ped.next + 1) % ped.route.length;
     ped.crossingStarted = false;
@@ -204,6 +210,8 @@ export function bumpPedestrian(ped: Pedestrian, car: CarState, fromX: number, fr
   const impulse = Math.min(TOWN.maxImpulse, speed * TOWN.impulseShare);
   ped.vx = car.vx / speed * impulse;
   ped.vz = car.vz / speed * impulse;
+  ped.ragdoll = createPedestrianRagdoll(ped.x, ped.y, ped.z, ped.vx, ped.vz);
+  ped.yaw = ped.ragdoll.yaw;
   ped.down = TOWN.fallSeconds;
   ped.grace = TOWN.fallSeconds + TOWN.recoverGrace;
   car.vx *= 1 - TOWN.carImpactLoss;

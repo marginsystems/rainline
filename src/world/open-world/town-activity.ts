@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CarState } from '../../../sim/car.ts';
 import { damp, smoothstep } from '../../../sim/math.ts';
+import { ragdollPose } from '../../../sim/world/pedestrian-ragdoll.ts';
 import { bumpPedestrian, bumpTownTraffic, createPedestrian, createTownTraffic, signalAt, stepPedestrian, stepTownTraffic, TOWN, type Crossing } from '../../../sim/world/town.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { GAIT } from './town-gait.ts';
@@ -15,7 +16,7 @@ const LIFE = {
   bodyModel: 'models/traffic/sedan.glb',
   vehicleReach: 240,
   getUpSeconds: 0.52,
-  fallInSeconds: 0.34,
+  fallInSeconds: 0.07,
 } as const;
 
 export interface TownActivity {
@@ -85,7 +86,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
         const fallen = ped.down > 0 ? smoothstep(0, LIFE.fallInSeconds, fallAge) * smoothstep(0, LIFE.getUpSeconds, ped.down) : 0;
         const pace = damp(movements[index] ?? 0, ped.walking ? 1 : 0, GAIT.stopDamping, dt);
         movements[index] = pace;
-        walkers.add(ped, index, seconds, pace, fallen, 'street', distance, detail);
+        walkers.add(ped, index, seconds, pace, fallen, 'street', distance, detail, ped.ragdoll ? ragdollPose(ped.ragdoll) : undefined);
       });
       visitors?.((person, seed, style, key) => {
         const visitorPace = damp(visitorPaces[key] ?? 0, person.walking ? 1 : 0, GAIT.stopDamping, dt);
@@ -105,11 +106,7 @@ export function buildTownActivity(world: World, crossings: readonly Crossing[], 
     bump(car, fromX, fromZ, bottom) {
       let pedestrian = false, impact = 0;
       for (const person of people) {
-        if ((person.x - car.x) ** 2 + (person.z - car.z) ** 2 > 25) continue;
-        if (bumpPedestrian(person, car, fromX, fromZ, bottom)) {
-          person.yaw = Math.atan2(person.vx, person.vz);
-          pedestrian = true;
-        }
+        if (bumpPedestrian(person, car, fromX, fromZ, bottom)) pedestrian = true;
       }
       for (const vehicle of cars) impact = Math.max(impact, bumpTownTraffic(car, vehicle, bottom));
       return { pedestrian, impact };

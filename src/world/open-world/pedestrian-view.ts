@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { smoothstep } from '../../../sim/math.ts';
+import { lerp, smoothstep } from '../../../sim/math.ts';
+import { blendRagdollAngles, type RagdollAngles, type RagdollPose } from '../../../sim/world/pedestrian-ragdoll.ts';
 import { createLodFade, type LodSide } from '../../render/lod-fade.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { CoastalPose } from './coastal-people.ts';
@@ -18,8 +19,6 @@ const PEOPLE = {
   cullRadius: 1.08,
   uprightHip: GAIT.hipHeight,
   seatedHip: 0.27,
-  downHip: 0.205,
-  fall: 1.48,
   shoulderSwing: 0.38,
   restingElbow: 0.17,
   strideDrop: 0.013,
@@ -142,7 +141,7 @@ export function buildPedestrianView(capacity: number) {
       frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const object of objects) object.count = 0;
     },
-    add(ped: CoastalPose, seed: number, time: number, pace: number, fallen: number, style: VisitorStyle, distanceSquared: number, detail: number) {
+    add(ped: CoastalPose, seed: number, time: number, pace: number, fallen: number, style: VisitorStyle, distanceSquared: number, detail: number, ragdoll?: RagdollPose) {
       const beach = style === 'seated' || style === 'beach';
       const seated = style === 'seated';
       const packed = Math.imul(seed + 0x521b, 0x5bd1e995) >>> 0;
@@ -153,32 +152,38 @@ export function buildPedestrianView(capacity: number) {
       const bob = seated ? 0 : (Math.abs(Math.sin(spin)) * GAIT.bounce - PEOPLE.strideDrop) * pace
         + PEOPLE.standingRise * (1 - pace);
       const hip = (seated ? PEOPLE.seatedHip : PEOPLE.uprightHip) + bob;
-      const elevation = ped.y + (hip * (1 - fallen) + PEOPLE.downHip * fallen) * stature;
+      const upright = ped.y + hip * stature;
+      const elevation = ragdoll ? lerp(upright, ragdoll.y, fallen) : upright;
       point.set(ped.x, elevation, ped.z);
       if (!frustum.intersectsSphere(body)) return;
       bodyFade.setEnds(pedestrianDetailEnd(detail));
       const distance = Math.sqrt(distanceSquared);
       const sides = pedestrianSides(distance, bodyFade.extent.low.x, bodyFade.extent.high.x);
       turn.setFromAxisAngle(yAxis, ped.yaw);
-      turn.multiply(fall.setFromAxisAngle(xAxis, -fallen * PEOPLE.fall));
-      actor.compose(point.set(ped.x, elevation, ped.z), turn, scale.set(shoulders * stature, stature, depth * stature));
+      if (ragdoll) turn.multiply(fall.setFromAxisAngle(xAxis, fallen * ragdoll.pitch));
+      actor.compose(point.set(ped.x, elevation, ped.z), turn, scale.set(shoulders * stature, lerp(stature, 1, fallen), depth * stature));
       walkingFoot(ped.stride, -1, pace, bob, left);
       walkingFoot(ped.stride, 1, pace, bob, right);
       if (seated) {
         left.kneeY = 0.092; left.kneeZ = 0.417; left.y = -0.206; left.z = 0.71;
         right.kneeY = 0.025; right.kneeZ = 0.426; right.y = -0.212; right.z = 0.772;
       }
+      let legs: RagdollAngles = [Math.atan2(-left.kneeZ, -left.kneeY), Math.atan2(left.kneeZ - left.z, left.kneeY - left.y),
+        Math.atan2(-right.kneeZ, -right.kneeY), Math.atan2(right.kneeZ - right.z, right.kneeY - right.y)];
+      const armSwing = Math.sin(spin) * pace * PEOPLE.shoulderSwing;
+      const idle = ped.waiting ? Math.sin(time * 1.46 + seed) * 0.07 : 0;
+      const leftArm = seated ? -0.63 : armSwing + idle;
+      const rightArm = seated ? -0.45 : -armSwing - idle;
+      let arms: RagdollAngles = [leftArm, leftArm - (seated ? 0.67 : PEOPLE.restingElbow), rightArm, rightArm - (seated ? 0.76 : PEOPLE.restingElbow)];
+      if (ragdoll) {
+        legs = blendRagdollAngles(legs, ragdoll.legs, fallen);
+        arms = blendRagdollAngles(arms, ragdoll.arms, fallen);
+      }
       const write = (batch: Batch): void => {
         const index = batch.mesh.count++;
         batch.mesh.setMatrixAt(index, actor);
-        batch.legs.setXYZW(index, Math.atan2(-left.kneeZ, -left.kneeY), Math.atan2(left.kneeZ - left.z, left.kneeY - left.y),
-          Math.atan2(-right.kneeZ, -right.kneeY), Math.atan2(right.kneeZ - right.z, right.kneeY - right.y));
-        const armSwing = Math.sin(spin) * pace * PEOPLE.shoulderSwing;
-        const idle = ped.waiting ? Math.sin(time * 1.46 + seed) * 0.07 : 0;
-        const leftArm = seated ? -0.63 : armSwing + fallen * 0.47 + idle;
-        const rightArm = seated ? -0.45 : -armSwing + fallen * 0.61 - idle;
-        batch.arms.setXYZW(index, leftArm, leftArm - (seated ? 0.67 : PEOPLE.restingElbow),
-          rightArm, rightArm - (seated ? 0.76 : PEOPLE.restingElbow));
+        batch.legs.setXYZW(index, ...legs);
+        batch.arms.setXYZW(index, ...arms);
         const gaze = ped.waiting ? Math.sin(time * 1.45 + (packed & 63)) * PEOPLE.waitLook : armSwing * 0.14;
         batch.look.setXYZW(index, gaze, beach ? 1 : 0, (packed & 255) / 255, (packed >>> 23) / 511);
         paint(batch.top, index, tintAt(beach ? PEOPLE.beach : PEOPLE.jackets, packed >>> 8));

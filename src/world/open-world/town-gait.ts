@@ -1,4 +1,5 @@
 import { lerp, mod, smoothstep } from '../../../sim/math.ts';
+import { PEDESTRIAN_RIG } from '../../../sim/world/pedestrian-ragdoll.ts';
 
 export const GAIT = {
   stride: 1.37,
@@ -6,9 +7,9 @@ export const GAIT = {
   ankleMetres: 0.066,
   stepLift: 0.12,
   halfTravel: 0.269,
-  hipHeight: 0.875,
-  femur: 0.427,
-  shin: 0.418,
+  hipHeight: PEDESTRIAN_RIG.hipHeight,
+  femur: PEDESTRIAN_RIG.femur,
+  shin: PEDESTRIAN_RIG.shin,
   bounce: 0.019,
   stopDamping: 12,
 } as const;

@@ -69,12 +69,14 @@ test('a moving car sweeps its contact shape, gives the pedestrian an impulse and
   assert.equal(bumpPedestrian(walker, car, walker.x - 4, car.z, 4), false);
   assert.equal(bumpPedestrian(walker, car, walker.x - 4, car.z, 0), true);
   assert.ok(walker.vx > 0 && walker.down > 0 && car.vx < 22);
+  assert.ok(walker.ragdoll);
   assert.equal(bumpPedestrian(walker, car, walker.x - 4, car.z, 0), false);
   const before = walker.x;
   stepPedestrian(walker, signalAt(0, 0), 0.1);
   assert.ok(walker.x > before);
   stepPedestrian(walker, signalAt(0, 0), TOWN.fallSeconds);
   assert.equal(walker.down, 0);
+  assert.equal(walker.ragdoll, null);
 });
 
 test('ambient cars brake before the crosswalk, hold through walk and roll smoothly again on green', () => {
