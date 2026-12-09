@@ -6,8 +6,8 @@ export const DISTANT_RANGES = {
   segments: 960,
   rows: 36,
   baseDrop: -28,
-  frontHeight: 55,
-  backHeight: 175,
+  frontHeight: 100,
+  backHeight: 350,
   riseShare: 0.6,
   backFall: [0.72, 1],
   ridgeMetres: 620,
@@ -23,7 +23,8 @@ export const DISTANT_RANGES = {
   dryGrass: [0.3, 0.27, 0.19],
   rock: [0.26, 0.25, 0.23],
   grassSlope: [0.62, 0.86],
-  rockHeight: [0.7, 0.95],
+  rockMetres: [122, 166],
+  rockJitterMetres: 52,
   patchMetres: 240,
   curvatureGain: 0.16,
   curvatureShade: [0.55, 1.35],
@@ -64,15 +65,17 @@ export function landShare(angle: number): number {
   return 1 - smoothstep(DISTANT_RANGES.seaSide[0], DISTANT_RANGES.seaSide[1], Math.sin(angle));
 }
 
+export function rangeCrest(x: number, z: number): number {
+  return ridged(x / DISTANT_RANGES.ridgeMetres, z / DISTANT_RANGES.ridgeMetres);
+}
+
 export function rangeHeight(angle: number, depth: number): number {
   const [inner, outer] = DISTANT_RANGES.radius;
   const radius = lerp(inner, outer, depth);
-  const seaSeam = (((angle - Math.PI / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-  const along = seaSeam * radius;
-  const across = radius;
+  const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
   const rise = lerp(DISTANT_RANGES.frontHeight, DISTANT_RANGES.backHeight, smoothstep(0, DISTANT_RANGES.riseShare, depth));
-  const massif = lerp(DISTANT_RANGES.massif[0], DISTANT_RANGES.massif[1], rangeNoise(along / DISTANT_RANGES.massifMetres + 3.1, 0.5));
-  const crest = ridged(along / DISTANT_RANGES.ridgeMetres, across / DISTANT_RANGES.ridgeMetres);
+  const massif = lerp(DISTANT_RANGES.massif[0], DISTANT_RANGES.massif[1], rangeNoise(x / DISTANT_RANGES.massifMetres + 3.1, z / DISTANT_RANGES.massifMetres + 0.5));
+  const crest = rangeCrest(x, z);
   const shaped = rise * massif * (1 - DISTANT_RANGES.ridgeShare + DISTANT_RANGES.ridgeShare * crest * 1.6);
   const foot = smoothstep(0, 0.12, depth) * (1 - smoothstep(DISTANT_RANGES.backFall[0], DISTANT_RANGES.backFall[1], depth));
   return DISTANT_RANGES.baseDrop + (shaped - DISTANT_RANGES.baseDrop) * foot * landShare(angle);
@@ -126,7 +129,7 @@ export function distantRangeGeometry(): THREE.BufferGeometry {
     const flat = normals.getY(v);
     const patch = rangeNoise(x / DISTANT_RANGES.patchMetres + 11.0, z / DISTANT_RANGES.patchMetres - 4.0);
     const grass = smoothstep(DISTANT_RANGES.grassSlope[0], DISTANT_RANGES.grassSlope[1], flat + (patch - 0.5) * 0.35);
-    const bare = smoothstep(DISTANT_RANGES.rockHeight[0], DISTANT_RANGES.rockHeight[1], y / DISTANT_RANGES.backHeight + (patch - 0.5) * 0.3);
+    const bare = smoothstep(DISTANT_RANGES.rockMetres[0], DISTANT_RANGES.rockMetres[1], y + (patch - 0.5) * DISTANT_RANGES.rockJitterMetres);
     colour.copy(chaparral).lerp(dry, grass).lerp(rock, bare * 0.6).multiplyScalar(curvatureShade(positions, v));
     colours[v * 3] = colour.r;
     colours[v * 3 + 1] = colour.g;

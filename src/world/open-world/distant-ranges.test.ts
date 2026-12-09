@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { buildDistantRanges, curvatureShade, DISTANT_RANGES, distantRangeGeometry, landShare, RANGE_HAZE, rangeHeight } from './distant-ranges.ts';
+import { buildDistantRanges, curvatureShade, DISTANT_RANGES, distantRangeGeometry, landShare, RANGE_HAZE, rangeCrest, rangeHeight } from './distant-ranges.ts';
 
 const NORTH = -Math.PI / 2;
 const SOUTH = Math.PI / 2;
@@ -57,4 +57,28 @@ test('haze replaces the fog chunk and follows the camera', () => {
   const ranges = buildDistantRanges();
   ranges.update(120, -340);
   assert.deepEqual(ranges.group.position.toArray(), new THREE.Vector3(120, 0, -340).toArray());
+});
+
+test('ridge crests run across the view as well as toward it, so the far slopes do not flute into vertical streaks', () => {
+  const [inner, outer] = DISTANT_RANGES.radius;
+  const step = 10;
+  for (const centre of [NORTH - 0.6, NORTH, NORTH + 0.6]) {
+    let radial = 0, tangential = 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      const angle = centre + (i / SAMPLES - 0.5) * 0.5;
+      for (const depth of [0.3, 0.45, 0.6]) {
+        const radius = inner + (outer - inner) * depth;
+        const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        const crest = rangeCrest(x, z);
+        radial += Math.abs(rangeCrest(x + Math.cos(angle) * step, z + Math.sin(angle) * step) - crest);
+        tangential += Math.abs(rangeCrest(x - Math.sin(angle) * step, z + Math.cos(angle) * step) - crest);
+      }
+    }
+    assert.ok(radial / tangential < 1.4 && tangential / radial < 1.4, `at ${centre.toFixed(2)} crests change ${(radial / tangential).toFixed(2)}x faster toward the camera`);
+  }
+});
+
+test('bare rock starts at a fixed height in metres, not a share of the tallest ridge', () => {
+  assert.ok(DISTANT_RANGES.rockMetres[0] < DISTANT_RANGES.backHeight / 2);
+  assert.ok(DISTANT_RANGES.rockMetres[1] > DISTANT_RANGES.rockMetres[0]);
 });
