@@ -341,7 +341,7 @@ export function buildTownPlanting(world: World, crossings: readonly Crossing[]) 
     group.add(mesh);
     return { parts, mesh };
   });
-  const shrubs = sceneryModels(bushPlacements(parts.plants));
+  const shrubs = sceneryModels(bushPlacements(parts.plants, true));
   shrubs.name = 'Planter shrub scans';
   group.add(shrubs);
   let lastX = Infinity, lastZ = Infinity, lastRange = -1;

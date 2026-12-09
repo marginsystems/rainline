@@ -237,7 +237,7 @@ export function buildOpeningVerges(world: World, crossings: readonly Crossing[],
     prop.computeBoundingSphere();
     prop.frustumCulled = true;
   }
-  const plants = bushPlacements(plan.shrubs);
+  const plants = bushPlacements(plan.shrubs, true);
   const shrubs = sceneryModels(plants);
   shrubs.name = 'Roadside shrub scans';
   const contacts = lodShadowDecals(plants.map((placement) => ({ placement, shadow: bushShadow(placement) })), BEACH_BUSHES.shadowOpacity);

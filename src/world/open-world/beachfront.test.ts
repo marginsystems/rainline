@@ -43,3 +43,15 @@ test('every scanned bush ships with its baked ground shadow', () => {
   }
 });
 
+
+test('scaled verge scans stay within the planned height and preserve their planting base', () => {
+  const plants = Array.from({ length: 20 }, (_, i) => ({ x: i, y: 0.65, z: 0, yaw: 0, size: [2.6, 0.7, 2.3] as const }));
+  const fitted = bushPlacements(plants, true);
+  const unfitted = bushPlacements(plants);
+  assert.equal(new Set(fitted.map((plant) => plant.model)).size, BEACH_BUSH_MODELS.length);
+  for (const [i, plant] of fitted.entries()) {
+    assert.ok(plant.width * BEACH_BUSHES.heights[plant.model] <= 0.7 + Number.EPSILON);
+    assert.ok(plant.width < (unfitted[i]?.width ?? 0));
+    assert.ok(Math.abs(plant.y - 0.3) < 1e-6);
+  }
+});

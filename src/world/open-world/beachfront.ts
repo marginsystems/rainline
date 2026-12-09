@@ -14,6 +14,7 @@ export type BeachBushModel = typeof BEACH_BUSH_MODELS[number];
 
 export const BEACH_BUSHES = {
   widths: { 'bush-a': 0.843, 'bush-b': 0.524, 'bush-c': 0.472, 'bush-d': 0.384 },
+  heights: { 'bush-a': 0.54, 'bush-b': 0.542, 'bush-c': 0.449, 'bush-d': 0.42 },
   shadowReach: { 'bush-a': 1.603, 'bush-b': 0.996, 'bush-c': 0.897, 'bush-d': 0.729 },
   shadowOpacity: 0.5,
   shadowLift: 0.02,
@@ -27,10 +28,20 @@ export function bushModel(index: number): BeachBushModel {
 
 export type BushPlacement = SceneryPlacement & { readonly model: BeachBushModel };
 
-export function bushPlacements(plants: readonly { readonly x: number; readonly y: number; readonly z: number; readonly size: readonly [number, number, number]; readonly yaw: number }[]): BushPlacement[] {
+interface BushSite {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly size: readonly [number, number, number];
+  readonly yaw: number;
+}
+
+export function bushPlacements(plants: readonly BushSite[], fitHeight = false): BushPlacement[] {
   return plants.map((plant, index) => {
     const model = bushModel(index);
-    return { model, x: plant.x, y: plant.y - plant.size[1] / 2, z: plant.z, yaw: plant.yaw + index, width: Math.max(plant.size[0], plant.size[2]) / BEACH_BUSHES.widths[model] };
+    const width = Math.max(plant.size[0], plant.size[2]) / BEACH_BUSHES.widths[model];
+    const scale = fitHeight ? Math.min(width, plant.size[1] / BEACH_BUSHES.heights[model]) : width;
+    return { model, x: plant.x, y: plant.y - plant.size[1] / 2, z: plant.z, yaw: plant.yaw + index, width: scale };
   });
 }
 
