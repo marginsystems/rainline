@@ -1,0 +1,23 @@
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { FloatType } from 'three';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { SKY_PHOTO } from '../src/render/sky-photo.ts';
+
+const [source, target, targetWidth] = process.argv.slice(2);
+if (!source || !target) throw new Error('Usage: node tools/bake-sky-photo.ts source.hdr target.webp [width]');
+const bytes = readFileSync(source);
+const { data, width, height } = new HDRLoader().setDataType(FloatType).parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+if (!data || !width || !height) throw new Error(`Invalid Radiance sky photo ${source}`);
+const pixels = Buffer.alloc(width * height * 3);
+for (let texel = 0; texel < width * height; texel++) {
+  for (let channel = 0; channel < 3; channel++) {
+    const value = data[texel * 4 + channel] ?? 0;
+    const encoded = Math.log2(1 + SKY_PHOTO.encodeGain * Math.max(0, value)) / SKY_PHOTO.encodeStops;
+    pixels[texel * 3 + channel] = Math.round(Math.min(1, encoded) * 255);
+  }
+}
+const header = Buffer.from(`P6\n${width} ${height}\n255\n`);
+const resize = targetWidth ? ['-resize', targetWidth, '0'] : [];
+const result = spawnSync('cwebp', ['-quiet', '-near_lossless', '90', '-m', '6', ...resize, '-o', target, '--', '-'], { input: Buffer.concat([header, pixels]), stdio: ['pipe', 'inherit', 'inherit'] });
+if (result.error || result.status !== 0) throw result.error ?? new Error(`cwebp exited with status ${result.status}`);
