@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fixtureBox, registerFixture } from '../../../sim/world/roadside-impacts.ts';
 import { TOWN_LAMPS } from '../../../sim/world/town-fixtures.ts';
 import { onAnyRoad, roadSample, type Road } from '../../../sim/world/roads.ts';
 import type { World } from '../../../sim/world/world.ts';
@@ -18,6 +19,8 @@ export const UTILITY_POLES = {
   jitter: 4,
   beyondRoad: 3.4,
   scale: 1.75,
+  colliderWidth: 0.39,
+  colliderHeight: 6.5,
   lampClearance: 6,
   roadMargin: 1.5,
   blockMargin: 2.5,
@@ -118,6 +121,10 @@ export function buildUtilityPoles(world: World): { group: THREE.Group; lines: Th
   const poles = planUtilityPoles(world);
   const group = new THREE.Group();
   group.name = 'Utility poles';
+  for (const pole of poles) {
+    const collider = fixtureBox(pole.x, pole.y, pole.z, pole.yaw, UTILITY_POLES.colliderWidth, UTILITY_POLES.colliderHeight);
+    registerFixture(world.roadside, 'support', [collider]);
+  }
   const wires = thinLines(wireLines(wireSpans(poles)), UTILITY_POLES.wireColour);
   wires.mesh.name = 'Utility wires';
   wires.mesh.layers.set(UNREFLECTED_LAYER);

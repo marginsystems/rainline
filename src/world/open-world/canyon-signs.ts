@@ -3,6 +3,7 @@ import { onAnyRoad, roadSample, type Road } from '../../../sim/world/roads.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
+import { bindFixtureInstance, breakawayPost } from './fixture-view.ts';
 import { hillsHeightAt } from './lush-grass.ts';
 
 export const CANYON_SIGNS = {
@@ -172,6 +173,15 @@ export function buildCanyonSigns(world: World): THREE.Group {
   const { sign: size, plaque, signCentre, plaqueCentre, postSize, postSink, postGap, backGap } = CANYON_SIGNS;
   const at = (sign: CurveSign, y: number, z: number, turn = 0): THREE.Matrix4 =>
     frame(sign).multiply(new THREE.Matrix4().makeTranslation(0, y, z)).multiply(new THREE.Matrix4().makeRotationY(turn));
+  const height = signCentre + size * 0.3 + postSink;
+  const fixtures = new Map(signs.map((sign) => [sign, breakawayPost(world.roadside, sign, postSize[0], height - postSink, size, size, signCentre - size / 2)]));
+  const add = (members: readonly CurveSign[], mesh: THREE.InstancedMesh): void => {
+    members.forEach((sign, index) => {
+      const pair = fixtures.get(sign);
+      if (pair) bindFixtureInstance(pair.fixture, pair.part, mesh, index);
+    });
+    group.add(mesh);
+  };
   const fronts = (right: boolean): CurveSign[] => signs.filter((sign) => sign.right === right);
   const curveMap = panelTexture(CANYON_SIGNS.curveUrl);
   const speedMap = panelTexture(CANYON_SIGNS.speedUrl);
@@ -179,13 +189,12 @@ export function buildCanyonSigns(world: World): THREE.Group {
     const chosen = fronts(right);
     if (!chosen.length) continue;
     const face = new THREE.PlaneGeometry(size, size);
-    group.add(batch(right ? face : mirrored(face), panelMaterial(curveMap), chosen.map((sign) => at(sign, signCentre, postGap)), chosen.map((sign) => sign.fade)));
+    add(chosen, batch(right ? face : mirrored(face), panelMaterial(curveMap), chosen.map((sign) => at(sign, signCentre, postGap)), chosen.map((sign) => sign.fade)));
   }
-  group.add(batch(new THREE.PlaneGeometry(plaque, plaque), panelMaterial(speedMap), signs.map((sign) => at(sign, plaqueCentre, postGap)), signs.map((sign) => sign.fade)));
-  group.add(batch(new THREE.PlaneGeometry(size, size), backMaterial(curveMap), signs.map((sign) => at(sign, signCentre, postGap - backGap, Math.PI))));
-  group.add(batch(new THREE.PlaneGeometry(plaque, plaque), backMaterial(speedMap), signs.map((sign) => at(sign, plaqueCentre, postGap - backGap, Math.PI))));
-  const height = signCentre + size * 0.3 + postSink;
+  add(signs, batch(new THREE.PlaneGeometry(plaque, plaque), panelMaterial(speedMap), signs.map((sign) => at(sign, plaqueCentre, postGap)), signs.map((sign) => sign.fade)));
+  add(signs, batch(new THREE.PlaneGeometry(size, size), backMaterial(curveMap), signs.map((sign) => at(sign, signCentre, postGap - backGap, Math.PI))));
+  add(signs, batch(new THREE.PlaneGeometry(plaque, plaque), backMaterial(speedMap), signs.map((sign) => at(sign, plaqueCentre, postGap - backGap, Math.PI))));
   const post = new THREE.BoxGeometry(postSize[0], height, postSize[1]).translate(0, height / 2 - postSink, 0);
-  group.add(batch(post, new THREE.MeshStandardMaterial({ color: CANYON_SIGNS.postColour, metalness: 0.6, roughness: 0.5 }), signs.map((sign) => frame(sign))));
+  add(signs, batch(post, new THREE.MeshStandardMaterial({ color: CANYON_SIGNS.postColour, metalness: 0.6, roughness: 0.5 }), signs.map((sign) => frame(sign))));
   return group;
 }

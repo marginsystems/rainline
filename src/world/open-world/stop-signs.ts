@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { indexRoads, nearestRoad, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { STREET_CROSSING } from '../../../sim/world/town.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
+import { bindFixtureInstance, breakawayPost } from './fixture-view.ts';
 
 export const STOP_SIGNS = {
+  postWidth: 0.09,
+  panelWidth: 0.72,
   url: 'models/scenery/stop-signs.glb',
   shadowUrl: 'models/scenery/stop-sign-shadow.png',
   bladesUrl: 'textures/street-blades.webp',
@@ -135,12 +137,16 @@ export function buildStopSigns(world: World): { group: THREE.Group; overlays: TH
   const group = new THREE.Group();
   group.name = 'Stop signs';
   if (!signs.length) return { group, overlays: [] };
+  const groundShadows = new Map<StopSign, { mesh: THREE.InstancedMesh; index: number }>();
   const matrix = new THREE.Matrix4();
   const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
     color: 0x000000, map: new THREE.TextureLoader().load(STOP_SIGNS.shadowUrl), transparent: true,
     opacity: STOP_SIGNS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   }), signs.length);
-  signs.forEach((sign, index) => shadows.setMatrixAt(index, placement(sign, matrix, STOP_SIGNS.sink + STOP_SIGNS.shadowLift, STOP_SIGNS.shadowReach)));
+  signs.forEach((sign, index) => {
+    shadows.setMatrixAt(index, placement(sign, matrix, STOP_SIGNS.sink + STOP_SIGNS.shadowLift, STOP_SIGNS.shadowReach));
+    groundShadows.set(sign, { mesh: shadows, index });
+  });
   shadows.computeBoundingSphere();
   shadows.layers.set(UNREFLECTED_LAYER);
   group.add(shadows);
@@ -149,33 +155,58 @@ export function buildStopSigns(world: World): { group: THREE.Group; overlays: TH
   atlas.anisotropy = 8;
   const bladeMaterial = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.45 });
   const cells = chunkSigns(signs);
-  for (const cell of cells) {
-    const blades = cell.flatMap((sign) => sign.blades.map(([row, yaw], level) => bladeGeometry(row)
-      .applyMatrix4(new THREE.Matrix4().makeRotationY(yaw))
-      .translate(sign.x, sign.y + STOP_SIGNS.poleTop + (STOP_SIGNS.bladeLift[level] ?? 0), sign.z)));
-    const merged = blades.length ? mergeGeometries(blades) : null;
-    if (!merged) continue;
-    const mesh = new THREE.Mesh(merged, bladeMaterial);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
   const byVariant = Array.from({ length: STOP_SIGNS.variants }, (_, variant) => cells.map((cell) => cell.filter((sign) => sign.variant === variant)).filter((cell) => cell.length));
   void new GLTFLoader().loadAsync(STOP_SIGNS.url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
     const placed = new THREE.Matrix4();
+    const fixtures = new Map<StopSign, ReturnType<typeof breakawayPost>>();
+    const fixtureFor = (sign: StopSign) => {
+      let pair = fixtures.get(sign);
+      if (!pair) {
+        pair = breakawayPost(world.roadside, sign, STOP_SIGNS.postWidth, STOP_SIGNS.poleTop, STOP_SIGNS.panelWidth);
+        fixtures.set(sign, pair);
+        const shadow = groundShadows.get(sign);
+        if (shadow) bindFixtureInstance(pair.fixture, null, shadow.mesh, shadow.index);
+      }
+      return pair;
+    };
+
     scene.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const owner = part.parent && /StopPost\d$/.test(part.parent.name) ? part.parent.name : part.name;
       for (const members of byVariant[Number(/(\d+)$/.exec(owner)?.[1] ?? '-1')] ?? []) {
         const batch = new THREE.InstancedMesh(part.geometry, part.material, members.length);
-        members.forEach((sign, index) => batch.setMatrixAt(index, placed.multiplyMatrices(placement(sign, matrix), part.matrixWorld)));
+        members.forEach((sign, index) => {
+          batch.setMatrixAt(index, placed.multiplyMatrices(placement(sign, matrix), part.matrixWorld));
+          const { fixture, part: body } = fixtureFor(sign);
+          bindFixtureInstance(fixture, body, batch, index);
+        });
         batch.computeBoundingSphere();
         batch.castShadow = true;
         batch.receiveShadow = true;
         group.add(batch);
       }
     });
+    const blades = new Map<number, { sign: StopSign; yaw: number; level: number }[]>();
+    for (const sign of signs) {
+      sign.blades.forEach(([row, yaw], level) => {
+        const placements = blades.get(row) ?? [];
+        placements.push({ sign, yaw, level });
+        blades.set(row, placements);
+      });
+    }
+    for (const [row, placements] of blades) {
+      const mesh = new THREE.InstancedMesh(bladeGeometry(row), bladeMaterial, placements.length);
+      placements.forEach(({ sign, yaw, level }, index) => {
+        const y = sign.y + STOP_SIGNS.poleTop + (STOP_SIGNS.bladeLift[level] ?? 0);
+        mesh.setMatrixAt(index, placed.makeRotationY(yaw).setPosition(sign.x, y, sign.z));
+        const { fixture, part } = fixtureFor(sign);
+        bindFixtureInstance(fixture, part, mesh, index);
+      });
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   }).catch((error: unknown) => console.warn('Could not load stop signs.', error));
   return { group, overlays: [shadows] };
 }

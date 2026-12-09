@@ -5,8 +5,12 @@ import { sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import { sandSurfaceHeight } from './kelp-wrack.ts';
+import { bindFixtureInstance, breakawayPost } from './fixture-view.ts';
 
 export const BEACH_SIGNS = {
+  postWidth: 0.1,
+  postHeight: 2.65,
+  panelWidth: 0.62,
   url: 'models/scenery/beach-signs.glb',
   shadowUrl: 'models/scenery/beach-sign-shadow.png',
   seed: 1747,
@@ -99,6 +103,7 @@ export function buildBeachSigns(world: World): { group: THREE.Group; overlays: T
   group.name = 'Beach rule signs';
   const overlays: THREE.Object3D[] = [];
   if (!signs.length) return { group, overlays };
+  const groundShadows = new Map<BeachSign, { mesh: THREE.InstancedMesh; index: number }>();
   const matrix = new THREE.Matrix4();
   const byVariant = Array.from({ length: BEACH_SIGNS.variants }, (_, variant) => signs.filter((sign) => sign.variant === variant));
   const shadowMaterial = new THREE.MeshBasicMaterial({
@@ -112,6 +117,7 @@ export function buildBeachSigns(world: World): { group: THREE.Group; overlays: T
     members.forEach((sign, index) => {
       const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sign.yaw);
       shadows.setMatrixAt(index, matrix.compose(new THREE.Vector3(sign.x, sign.y + BEACH_SIGNS.sink + BEACH_SIGNS.shadowLift, sign.z), spin, new THREE.Vector3(reach, 1, reach)));
+      groundShadows.set(sign, { mesh: shadows, index });
     });
     shadows.computeBoundingSphere();
     shadows.layers.set(UNREFLECTED_LAYER);
@@ -121,13 +127,29 @@ export function buildBeachSigns(world: World): { group: THREE.Group; overlays: T
   void new GLTFLoader().loadAsync(BEACH_SIGNS.url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
     const placed = new THREE.Matrix4();
+    const fixtures = new Map<BeachSign, ReturnType<typeof breakawayPost>>();
+    const fixtureFor = (sign: BeachSign) => {
+      let pair = fixtures.get(sign);
+      if (!pair) {
+        pair = breakawayPost(world.roadside, sign, BEACH_SIGNS.postWidth, BEACH_SIGNS.postHeight, BEACH_SIGNS.panelWidth);
+        fixtures.set(sign, pair);
+        const shadow = groundShadows.get(sign);
+        if (shadow) bindFixtureInstance(pair.fixture, null, shadow.mesh, shadow.index);
+      }
+      return pair;
+    };
+
     scene.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const owner = part.parent && /SignPost\d$/.test(part.parent.name) ? part.parent.name : part.name;
       const members = byVariant[Number(/(\d+)$/.exec(owner)?.[1] ?? '-1')];
       if (!members?.length) return;
       const batch = new THREE.InstancedMesh(part.geometry, part.material, members.length);
-      members.forEach((sign, index) => batch.setMatrixAt(index, placed.multiplyMatrices(signMatrix(sign, matrix), part.matrixWorld)));
+      members.forEach((sign, index) => {
+        batch.setMatrixAt(index, placed.multiplyMatrices(signMatrix(sign, matrix), part.matrixWorld));
+        const { fixture, part: body } = fixtureFor(sign);
+        bindFixtureInstance(fixture, body, batch, index);
+      });
       batch.computeBoundingSphere();
       batch.castShadow = true;
       batch.receiveShadow = true;

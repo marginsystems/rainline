@@ -107,7 +107,7 @@ export function lampPoolMaterial(colour: readonly [number, number, number], inst
   });
 }
 
-export function lampFrameGeometry(): THREE.BufferGeometry {
+export function lampFrameGeometry(separateHead = false): THREE.BufferGeometry {
   const height = STREET_LAMP.height;
   const [foot, collar, top] = STREET_LAMP.poleRadius;
   const bendStart = height - STREET_LAMP.bendMetres;
@@ -127,14 +127,18 @@ export function lampFrameGeometry(): THREE.BufferGeometry {
   ));
   path.add(new THREE.LineCurve3(new THREE.Vector3(STREET_LAMP.bendMetres, crown, 0), new THREE.Vector3(armEnd, height, 0)));
   const arm = new THREE.TubeGeometry(path, STREET_LAMP.armSegments, STREET_LAMP.armRadius, STREET_LAMP.armSides, false);
-  const housing = new THREE.LatheGeometry(STREET_LAMP.housing.map(([radius, along]) => new THREE.Vector2(radius, along)), STREET_LAMP.housingSides)
-    .rotateZ(-Math.PI / 2)
-    .scale(1, STREET_LAMP.housingSquash, 1)
-    .translate(armEnd - STREET_LAMP.armRadius, height - STREET_LAMP.armRadius, 0);
-  const parts = [pole, arm, housing].map((part) => part.index ? part.toNonIndexed() : part);
+  const geometry = separateHead ? [pole, arm] : [pole, arm, lampHousingGeometry()];
+  const parts = geometry.map((part) => part.index ? part.toNonIndexed() : part);
   const merged = mergeGeometries(parts);
   if (!merged) throw new Error('lamp frame parts do not merge');
   return merged;
+}
+
+function lampHousingGeometry(): THREE.BufferGeometry {
+  return new THREE.LatheGeometry(STREET_LAMP.housing.map(([radius, along]) => new THREE.Vector2(radius, along)), STREET_LAMP.housingSides)
+    .rotateZ(-Math.PI / 2)
+    .scale(1, STREET_LAMP.housingSquash, 1)
+    .translate(STREET_LAMP.armMetres - STREET_LAMP.housingSetback - STREET_LAMP.armRadius, STREET_LAMP.height - STREET_LAMP.armRadius, 0);
 }
 
 export function lampYaw(nx: number, nz: number, inward: number): number {
@@ -153,7 +157,14 @@ export interface StreetLamps {
   setOutput(amount: number, seconds?: number, haze?: number): void;
 }
 
-export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profiles?: readonly LampProfile[], poolLift = 0): StreetLamps {
+export interface LampHeads {
+  readonly housing: THREE.InstancedMesh;
+  readonly lenses: THREE.InstancedMesh;
+  readonly pools: THREE.InstancedMesh;
+  readonly cones: THREE.InstancedMesh;
+}
+
+export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profiles?: readonly LampProfile[], poolLift = 0, onHeads?: (heads: LampHeads) => void): StreetLamps {
   const group = new THREE.Group();
   const heads: BoxPlacement[] = [], repairDoors: BoxPlacement[] = [];
   const frameAt: { x: number; y: number; z: number; yaw: number }[] = [];
@@ -182,12 +193,18 @@ export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profi
     overlay.frustumCulled = false;
     overlay.layers.set(UNREFLECTED_LAYER);
   }
-  const frames = new THREE.InstancedMesh(lampFrameGeometry(), new THREE.MeshStandardMaterial({ color: STREET_LAMP.postColour, metalness: STREET_LAMP.postMetalness, roughness: STREET_LAMP.postRoughness }), frameAt.length);
+  const frameMaterial = new THREE.MeshStandardMaterial({ color: STREET_LAMP.postColour, metalness: STREET_LAMP.postMetalness, roughness: STREET_LAMP.postRoughness });
+  const frames = new THREE.InstancedMesh(lampFrameGeometry(!!onHeads), frameMaterial, frameAt.length);
+  const housings = onHeads ? new THREE.InstancedMesh(lampHousingGeometry(), frameMaterial, frameAt.length) : null;
   const weather = new THREE.Color(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), unit = new THREE.Vector3(1, 1, 1);
   frameAt.forEach((frame, i) => {
-    frames.setMatrixAt(i, matrix.compose(place.set(frame.x, frame.y, frame.z), turn.setFromAxisAngle(up, frame.yaw), unit));
+    matrix.compose(place.set(frame.x, frame.y, frame.z), turn.setFromAxisAngle(up, frame.yaw), unit);
+    frames.setMatrixAt(i, matrix);
+    housings?.setMatrixAt(i, matrix);
     const [low, high] = STREET_LAMP.weathering;
-    frames.setColorAt(i, weather.setScalar(low + (high - low) * (0.5 + 0.5 * Math.sin(i * 12.9898 + frame.x * 0.071))));
+    const shade = weather.setScalar(low + (high - low) * (0.5 + 0.5 * Math.sin(i * 12.9898 + frame.x * 0.071)));
+    frames.setColorAt(i, shade);
+    housings?.setColorAt(i, shade);
   });
   frames.instanceMatrix.needsUpdate = true;
   frames.frustumCulled = false;
@@ -197,6 +214,11 @@ export function buildStreetLamps(track: Track, spots: readonly LampSpot[], profi
   const lit = boxes(heads, headMaterial);
   if (repairDoors.length > 0) group.add(boxes(repairDoors, new THREE.MeshStandardMaterial({ color: 0x626461, metalness: 0.42, roughness: 0.71 })));
   group.add(frames, lit, pools, cones);
+  if (housings) {
+    housings.castShadow = housings.receiveShadow = true;
+    group.add(housings);
+    onHeads?.({ housing: housings, lenses: lit, pools, cones });
+  }
   const previous = Array.from({ length: spots.length }, () => -1);
   const tint = new THREE.Color();
   const colored = [lit, pools, cones];

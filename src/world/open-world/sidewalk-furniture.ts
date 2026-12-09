@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { vec } from '../../../sim/body.ts';
+import { fixtureBox, registerFixture, type Fixture, type FixturePart } from '../../../sim/world/roadside-impacts.ts';
 import { indexRoads, onAnyRoad, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { STREET_CROSSING, TOWN, townCrossings } from '../../../sim/world/town.ts';
 import type { World } from '../../../sim/world/world.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
+import { bindFixtureInstance, fixturePart } from './fixture-view.ts';
 import { garageApronDistance, STREET_EDGE } from './town-curbs.ts';
 
 export type FurnitureKind = 'bench' | 'racks';
@@ -17,6 +20,7 @@ export const SIDEWALK_FURNITURE = {
     bench: { variant: 0, spacing: [55, 110], fromCurb: 2.85, footprint: 1, facesRoad: true },
     racks: { variant: 1, spacing: [70, 150], fromCurb: 0.95, footprint: 0.8, facesRoad: false },
   },
+  mass: { bench: 49, racks: 29 },
   variants: 2,
   junctionClearance: 4,
   crossingClearance: 9,
@@ -117,6 +121,7 @@ export function buildSidewalkFurniture(world: World): { group: THREE.Group; over
   const overlays: THREE.Object3D[] = [];
   if (!items.length) return { group, overlays };
   const matrix = new THREE.Matrix4();
+  const shadowsByItem = new Map<Furniture, { mesh: THREE.InstancedMesh; index: number }>();
   const byVariant = (['bench', 'racks'] as const).map((kind) => items.filter((item) => item.kind === kind));
   const shadowMaterial = new THREE.MeshBasicMaterial({
     color: 0x000000, map: new THREE.TextureLoader().load(SIDEWALK_FURNITURE.shadowUrl), transparent: true,
@@ -126,7 +131,10 @@ export function buildSidewalkFurniture(world: World): { group: THREE.Group; over
   chunks.forEach((groups, variant) => {
     for (const members of groups) {
       const shadows = new THREE.InstancedMesh(furnitureShadowGeometry(variant), shadowMaterial, members.length);
-      members.forEach((item, index) => shadows.setMatrixAt(index, placement(item, matrix, SIDEWALK_FURNITURE.sink + SIDEWALK_FURNITURE.shadowLift, SIDEWALK_FURNITURE.shadowReach)));
+      members.forEach((item, index) => {
+        shadows.setMatrixAt(index, placement(item, matrix, SIDEWALK_FURNITURE.sink + SIDEWALK_FURNITURE.shadowLift, SIDEWALK_FURNITURE.shadowReach));
+        shadowsByItem.set(item, { mesh: shadows, index });
+      });
       shadows.computeBoundingSphere();
       shadows.layers.set(UNREFLECTED_LAYER);
       group.add(shadows);
@@ -136,13 +144,34 @@ export function buildSidewalkFurniture(world: World): { group: THREE.Group; over
   void new GLTFLoader().loadAsync(SIDEWALK_FURNITURE.url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
     const placed = new THREE.Matrix4();
+    const fixtures = new Map<Furniture, { fixture: Fixture; body: FixturePart }>();
     scene.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const owner = part.parent && /Furniture\d$/.test(part.parent.name) ? part.parent.name : part.name;
       const groups = chunks[Number(/(\d+)$/.exec(owner)?.[1] ?? '-1')];
-      for (const members of groups ?? []) {
+      if (!groups?.length) return;
+      part.geometry.computeBoundingBox();
+      const bounds = part.geometry.boundingBox?.clone().applyMatrix4(part.matrixWorld);
+      if (!bounds) return;
+      const centre = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      for (const members of groups) {
         const batch = new THREE.InstancedMesh(part.geometry, part.material, members.length);
-        members.forEach((item, index) => batch.setMatrixAt(index, placed.multiplyMatrices(placement(item, matrix), part.matrixWorld)));
+        members.forEach((item, index) => {
+          batch.setMatrixAt(index, placed.multiplyMatrices(placement(item, matrix), part.matrixWorld));
+          let binding = fixtures.get(item);
+          if (!binding) {
+            const position = centre.clone().applyMatrix4(matrix);
+            const shape = fixtureBox(position.x, position.y - size.y / 2, position.z, item.yaw, size.x, size.y, size.z);
+            const fixture = registerFixture(world.roadside, 'furniture', [shape]);
+            const body = fixturePart(fixture, vec(position.x, position.y, position.z), vec(size.x / 2, size.y / 2, size.z / 2), item.yaw, SIDEWALK_FURNITURE.mass[item.kind]);
+            binding = { fixture, body };
+            fixtures.set(item, binding);
+            const shadow = shadowsByItem.get(item);
+            if (shadow) bindFixtureInstance(fixture, null, shadow.mesh, shadow.index);
+          }
+          bindFixtureInstance(binding.fixture, binding.body, batch, index);
+        });
         batch.computeBoundingSphere();
         batch.castShadow = true;
         batch.receiveShadow = true;

@@ -1,3 +1,4 @@
+import { createRoadsideFixtures, type RoadsideFixtures } from './roadside-impacts.ts';
 import { beachRelief } from './beach-profile.ts';
 import { clamp } from '../math.ts';
 import { guardrailBarriers, planGuardrails, sweepRailBarrier, type GuardrailRun, type RailBarrier, type RailHit, type RailSweep } from './guardrails.ts';
@@ -48,6 +49,7 @@ export type Surface = 'road' | 'sand' | 'grass' | 'water';
 
 export interface World {
   readonly map: WorldMap;
+  readonly roadside: RoadsideFixtures;
   readonly roads: readonly Road[];
   readonly index: RoadIndex;
   readonly loop: Road;
@@ -319,7 +321,7 @@ export function buildWorld(map: WorldMap): World {
   for (const block of blocks) if (block.kind === 'house') homes.set(block, layoutHome(block, index, facades.get(block)?.form ?? 0));
   const guardrailRuns = planGuardrails({ roads, blocks });
   const guardrails = guardrailBarriers(guardrailRuns);
-  return { map, roads, index, loop, loopTrack: roadAsTrack(loop), blocks, guardrailRuns, guardrails, railCells: indexBlocks(guardrails), facades, homes, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
+  return { map, roadside: createRoadsideFixtures(), roads, index, loop, loopTrack: roadAsTrack(loop), blocks, guardrailRuns, guardrails, railCells: indexBlocks(guardrails), facades, homes, storefronts: planStorefronts(map.id === MALIBU.id ? blocks : []), garages, ramps: map.ramps, mounds: map.mounds, overpassSupports, pavement: planPavement(roads, map.id === MALIBU.id), lampRows, lampPosts, lampCells: indexBlocks(lampPosts), blockCells: indexBlocks(blocks), beachLine, beachFromX };
 }
 
 export function sandStartAt(world: World, x: number): number {

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { vec } from '../../../sim/body.ts';
+import { fixtureBox, registerFixture, type Fixture, type FixturePart, type RoadsideFixtures } from '../../../sim/world/roadside-impacts.ts';
 import type { Road } from '../../../sim/world/roads.ts';
 import { crossingPoint, signalAt, STREET_CROSSING, TOWN, type Crossing } from '../../../sim/world/town.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { boxes, type BoxPlacement } from '../coast/ribbon.ts';
 import { roadPaint } from '../road-material.ts';
+import { bindFixtureInstance, bindFixtureMesh, fixturePart } from './fixture-view.ts';
 import { crossingBands, pedestrianIndicator } from './town-crossing-paint.ts';
 import { buildViaduct, highwayApproaches, VIADUCT } from './town-viaduct.ts';
 import { between, seededRandom } from '../random.ts';
@@ -14,6 +17,9 @@ const STREET = {
   housing: 0x252725,
   pole: 0x67716c,
   signalHeight: 4.75,
+  signalMass: 68,
+  pedestrianSignalMass: 19,
+  boardMass: 52,
   signalReach: 5.4,
   signalLens: 0.175,
   signalSpacing: 0.39,
@@ -167,35 +173,74 @@ function facingPlanes(geometry: THREE.BufferGeometry, poses: readonly BoxPlaceme
   return mesh;
 }
 
-function signalFaces(point: Crossing, poles: BoxPlacement[], heads: BoxPlacement[], visors: BoxPlacement[], buttons: BoxPlacement[], group: THREE.Group, overlays: THREE.Object3D[], walking: readonly THREE.Material[], lensMaterials: readonly THREE.Material[], digits: readonly THREE.Material[]): SignalFaces {
+interface FixtureBinding {
+  readonly fixture: Fixture;
+  readonly body: FixturePart;
+}
+
+function colliderAt(pose: BoxPlacement) {
+  return fixtureBox(pose.x, pose.y - pose.size[1] / 2, pose.z, pose.yaw, ...pose.size);
+}
+
+function signalFixture(registry: RoadsideFixtures, mast: BoxPlacement, mass: number, ...mounted: BoxPlacement[]): FixtureBinding {
+  const fixture = registerFixture(registry, 'signal', [mast, ...mounted].map(colliderAt));
+  return {
+    fixture,
+    body: fixturePart(fixture, vec(mast.x, mast.y, mast.z), vec(mast.size[0] / 2, mast.size[1] / 2, mast.size[2] / 2), mast.yaw, mass),
+  };
+}
+
+function bindStreetBatch(poses: readonly BoxPlacement[], mesh: THREE.InstancedMesh, bindings: ReadonlyMap<BoxPlacement, FixtureBinding>): void {
+  poses.forEach((pose, index) => {
+    const binding = bindings.get(pose);
+    if (binding) bindFixtureInstance(binding.fixture, binding.body, mesh, index);
+  });
+}
+
+function signalFaces(point: Crossing, poles: BoxPlacement[], heads: BoxPlacement[], visors: BoxPlacement[], buttons: BoxPlacement[], group: THREE.Group, overlays: THREE.Object3D[], walking: readonly THREE.Material[], lensMaterials: readonly THREE.Material[], digits: readonly THREE.Material[], registry: RoadsideFixtures, bindings: Map<BoxPlacement, FixtureBinding>): SignalFaces {
   const lenses: BoxPlacement[][] = [[], [], []];
   const pedestrian: BoxPlacement[] = [], timers: BoxPlacement[] = [];
+  const signals: FixtureBinding[] = [], crossings: FixtureBinding[] = [];
+  const add = (batch: BoxPlacement[], pose: BoxPlacement, binding: FixtureBinding): void => {
+    batch.push(pose);
+    bindings.set(pose, binding);
+  };
   for (const side of [-1, 1]) {
     const vergeSide = -side;
     const verge = (point.road.halfWidth + 1.05) * vergeSide;
     const facing = side > 0 ? Math.PI : 0;
     const s = side * TOWN.stopOffset;
     const arm = Math.min(STREET.signalReach, point.road.halfWidth * 0.82);
-    poles.push(part(point, verge, s, STREET.signalHeight / 2, [0.18, STREET.signalHeight, 0.18]));
-    poles.push(part(point, verge - vergeSide * arm / 2, s, STREET.signalHeight, [arm, 0.16, 0.16]));
+    const mast = part(point, verge, s, STREET.signalHeight / 2, [0.18, STREET.signalHeight, 0.18]);
+    const crossarm = part(point, verge - vergeSide * arm / 2, s, STREET.signalHeight, [arm, 0.16, 0.16]);
+    const trafficHead = part(point, verge - arm * vergeSide, s, STREET.signalHeight - 0.48, [0.57, 1.41, 0.4]);
+    const trafficLight = signalFixture(registry, mast, STREET.signalMass, crossarm, trafficHead);
+    signals.push(trafficLight);
+    add(poles, mast, trafficLight);
+    add(poles, crossarm, trafficLight);
     poles.push(part(point, verge, s, 0.16, [0.34, 0.32, 0.34]));
-    heads.push(part(point, verge - arm * vergeSide, s, STREET.signalHeight - 0.48, [0.57, 1.41, 0.4]));
+    add(heads, trafficHead, trafficLight);
     const walkFacing = vergeSide > 0 ? -Math.PI / 2 : Math.PI / 2;
-    heads.push(part(point, verge, -vergeSide * 0.55, 1.93, [0.75, 0.49, 0.38], Math.PI / 2));
-    poles.push(part(point, verge, -vergeSide * 0.75, 0.92, [0.12, 1.84, 0.12]));
+    const walkPost = part(point, verge, -vergeSide * 0.75, 0.92, [0.12, 1.84, 0.12]);
+    const walkHead = part(point, verge, -vergeSide * 0.55, 1.93, [0.75, 0.49, 0.38], Math.PI / 2);
+    const walkLight = signalFixture(registry, walkPost, STREET.pedestrianSignalMass, walkHead);
+    crossings.push(walkLight);
+    add(heads, walkHead, walkLight);
+    add(poles, walkPost, walkLight);
     pedestrian.push(part(point, verge - vergeSide * 0.21, -vergeSide * 0.75, 1.93, [1, 1, 1], walkFacing));
     timers.push(part(point, verge - vergeSide * 0.21, -vergeSide * 0.39, 1.93, [1, 1, 1], walkFacing));
-    heads.push(part(point, verge - vergeSide * 0.085, -vergeSide * 0.75, STREET.buttonHeight, [0.12, 0.24, 0.185]));
-    buttons.push(part(point, verge - vergeSide * 0.17, -vergeSide * 0.75, STREET.buttonHeight, [0.047, 0.113, 0.106]));
+    add(heads, part(point, verge - vergeSide * 0.085, -vergeSide * 0.75, STREET.buttonHeight, [0.12, 0.24, 0.185]), walkLight);
+    add(buttons, part(point, verge - vergeSide * 0.17, -vergeSide * 0.75, STREET.buttonHeight, [0.047, 0.113, 0.106]), walkLight);
     for (let i = 0; i < STREET.signalColour.length; i++) {
       const y = STREET.signalHeight - 0.08 - i * STREET.signalSpacing;
       lenses[i]?.push(part(point, verge - arm * vergeSide, s - side * 0.212, y, [1, 1, 1], facing));
-      visors.push(part(point, verge - arm * vergeSide, s - side * 0.212, y, [1, 1, 1], facing));
+      add(visors, part(point, verge - arm * vergeSide, s - side * 0.212, y, [1, 1, 1], facing), trafficLight);
     }
   }
   const light = lenses.map((poses, index) => {
     const mesh = facingPlanes(new THREE.CircleGeometry(STREET.signalLens, 20), poses, lensMaterials[index] ?? new THREE.MeshBasicMaterial());
     const tint = new THREE.Color();
+    signals.forEach(({ fixture }, index) => bindFixtureInstance(fixture, null, mesh, index));
     poses.forEach((_, side) => mesh.setColorAt(side, tint.setScalar(0.86 + (side + (point.offset % 4)) * 0.048)));
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     overlays.push(mesh);
@@ -205,13 +250,16 @@ function signalFaces(point: Crossing, poles: BoxPlacement[], heads: BoxPlacement
   const viewer = walking.map((material) => facingPlanes(new THREE.PlaneGeometry(0.33, 0.37), pedestrian, material));
   const digit = digits[0] ?? new THREE.MeshBasicMaterial();
   const countdown = facingPlanes(new THREE.PlaneGeometry(0.29, 0.36), timers, digit);
+  for (const mesh of [...viewer, countdown]) {
+    crossings.forEach(({ fixture }, index) => bindFixtureInstance(fixture, null, mesh, index));
+  }
   countdown.visible = false;
   group.add(...viewer, countdown);
   overlays.push(...viewer, countdown);
   return { light, pedestrian: viewer, countdown };
 }
 
-export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossing | null, highway?: Road): {
+export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossing | null, registry: RoadsideFixtures, highway?: Road): {
   group: THREE.Group; overlays: THREE.Object3D[];
   detail(x: number, z: number, range: number): void;
   update(seconds: number): void; shelter(x: number, z: number): number;
@@ -221,6 +269,7 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
   const overlays: THREE.Object3D[] = [];
   const utility: BoxPlacement[] = [], visors: BoxPlacement[] = [], buttons: BoxPlacement[] = [], tactile: BoxPlacement[] = [];
   const drains: BoxPlacement[] = [];
+  const bindings = new Map<BoxPlacement, FixtureBinding>();
   const walking = [false, true].map((walk) => new THREE.MeshBasicMaterial({ map: walkTexture(walk), toneMapped: false }));
   const digits = Array.from({ length: TOWN.clearSeconds + 1 }, (_, digit) => countdownMaterial(digit));
   const signalColours = STREET.signalColour.map((colour) => ({
@@ -241,19 +290,28 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
     board.rotation.y = yawAt(point) + turn;
     board.name = name;
     const backing = along - approach * STREET.signBackingDepth * 0.58;
-    sheet.push(part(point, lateral, backing, y, [STREET.signWidth, STREET.signHeight, STREET.signBackingDepth], turn));
+    const signBack = part(point, lateral, backing, y, [STREET.signWidth, STREET.signHeight, STREET.signBackingDepth], turn);
+    sheet.push(signBack);
     if (isGreen) {
       const mount: BoxPlacement[] = [], random = seededRandom(seed);
       const rear = backing - approach * (STREET.signBackingDepth / 2 + STREET.railStandOff);
       const mast = along - approach * STREET.postStandOff;
       const levels = STREET.railLevels.map(offset => y + offset + between(random, -STREET.mountingOffset, STREET.mountingOffset));
       for (const level of levels) mount.push(part(point, lateral, rear, level, [STREET.signWidth * STREET.railWidth, STREET.railHeight, 2 * STREET.railStandOff]));
+      const posts: BoxPlacement[] = [];
       for (const offset of supports) {
         const top = y + STREET.signHeight * STREET.postTopFraction;
-        mount.push(part(point, lateral + offset, mast, top / 2, [STREET.postWidth, top, STREET.postWidth]));
+        const post = part(point, lateral + offset, mast, top / 2, [STREET.postWidth, top, STREET.postWidth]);
+        posts.push(post);
+        mount.push(post);
         mount.push(part(point, lateral + offset, mast, STREET.foot[1] / 2, STREET.foot));
         for (const level of levels) mount.push(part(point, lateral + offset, mast, level, STREET.collar));
       }
+      const fixture = registerFixture(registry, 'sign', posts.map(colliderAt));
+      const body = fixturePart(fixture, vec(signBack.x, (y + STREET.signHeight / 2) / 2, signBack.z), vec(STREET.signWidth / 2, (y + STREET.signHeight / 2) / 2, STREET.signBackingDepth / 2), signBack.yaw, STREET.boardMass);
+      const binding = { fixture, body };
+      for (const pose of [signBack, ...mount]) bindings.set(pose, binding);
+      bindFixtureMesh(fixture, body, board);
       attachments.push(mount);
     }
     signs.push(board);
@@ -284,7 +342,7 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
       const destination = index === 0 ? 'HARBOR DISTRICT' : index === 1 ? 'DOWNTOWN' : 'CIVIC CENTER';
       signage(point, point.road.name.toUpperCase(), destination, border, s, STREET.signY, STREET.streetSupports);
     }
-    return signalFaces(point, poles, heads, visors, buttons, group, overlays, walking, signalColours.map((colour) => colour.dark), digits);
+    return signalFaces(point, poles, heads, visors, buttons, group, overlays, walking, signalColours.map((colour) => colour.dark), digits, registry, bindings);
   });
   const viaduct = bridge ? buildViaduct(bridge) : null;
   if (bridge && viaduct) {
@@ -316,10 +374,15 @@ export function buildTownStreets(crossings: readonly Crossing[], bridge: Crossin
   const covers = boxes(utility, new THREE.MeshStandardMaterial({ color: STREET.utilityCover, roughness: 0.78, metalness: 0.4 }));
   const frames = boxes([...poles, ...sheet, ...(approach?.rails ?? [])], streetMetal);
   const housings = boxes(heads, new THREE.MeshStandardMaterial({ color: STREET.housing, roughness: 0.52 }));
+  bindStreetBatch([...poles, ...sheet], frames, bindings);
+  bindStreetBatch(heads, housings, bindings);
+  bindStreetBatch(visors, visorBatch, bindings);
+  bindStreetBatch(buttons, fittings, bindings);
   frames.castShadow = frames.receiveShadow = true;
   housings.castShadow = housings.receiveShadow = true;
   const mounts = attachments.map(parts => {
     const mesh = boxes(parts, streetMetal);
+    bindStreetBatch(parts, mesh, bindings);
     mesh.computeBoundingSphere();
     mesh.frustumCulled = true;
     mesh.castShadow = true;

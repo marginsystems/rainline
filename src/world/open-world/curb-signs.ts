@@ -7,8 +7,12 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import { streetProps } from './street-props.ts';
 import { garageApronDistance } from './town-curbs.ts';
+import { bindFixtureInstance, breakawayPost } from './fixture-view.ts';
 
 export const CURB_SIGNS = {
+  postWidth: 0.09,
+  postHeight: 2.9,
+  panelWidth: 0.61,
   url: 'models/scenery/curb-signs.glb',
   shadowUrl: 'models/scenery/curb-sign-shadow.png',
   seed: 0xc5b,
@@ -101,6 +105,7 @@ export function buildCurbSigns(world: World): { group: THREE.Group; overlays: TH
   group.name = 'Curbside signs';
   const overlays: THREE.Object3D[] = [];
   if (!signs.length) return { group, overlays };
+  const groundShadows = new Map<CurbSign, { mesh: THREE.InstancedMesh; index: number }>();
   const matrix = new THREE.Matrix4();
   const cells = chunkSigns(signs);
   const shadowMaterial = new THREE.MeshBasicMaterial({
@@ -110,7 +115,10 @@ export function buildCurbSigns(world: World): { group: THREE.Group; overlays: TH
   const shadowGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   for (const cell of cells) {
     const shadows = new THREE.InstancedMesh(shadowGeometry, shadowMaterial, cell.length);
-    cell.forEach((sign, index) => shadows.setMatrixAt(index, placement(sign, matrix, true, CURB_SIGNS.sink + CURB_SIGNS.shadowLift, CURB_SIGNS.shadowReach)));
+    cell.forEach((sign, index) => {
+      shadows.setMatrixAt(index, placement(sign, matrix, true, CURB_SIGNS.sink + CURB_SIGNS.shadowLift, CURB_SIGNS.shadowReach));
+      groundShadows.set(sign, { mesh: shadows, index });
+    });
     shadows.computeBoundingSphere();
     shadows.layers.set(UNREFLECTED_LAYER);
     group.add(shadows);
@@ -120,12 +128,28 @@ export function buildCurbSigns(world: World): { group: THREE.Group; overlays: TH
   void new GLTFLoader().loadAsync(CURB_SIGNS.url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
     const placed = new THREE.Matrix4();
+    const fixtures = new Map<CurbSign, ReturnType<typeof breakawayPost>>();
+    const fixtureFor = (sign: CurbSign) => {
+      let pair = fixtures.get(sign);
+      if (!pair) {
+        pair = breakawayPost(world.roadside, sign, CURB_SIGNS.postWidth, CURB_SIGNS.postHeight, CURB_SIGNS.panelWidth);
+        fixtures.set(sign, pair);
+        const shadow = groundShadows.get(sign);
+        if (shadow) bindFixtureInstance(pair.fixture, null, shadow.mesh, shadow.index);
+      }
+      return pair;
+    };
+
     scene.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const owner = part.parent && /CurbPost\d$/.test(part.parent.name) ? part.parent.name : part.name;
       for (const members of byVariant[Number(/(\d+)$/.exec(owner)?.[1] ?? '-1')] ?? []) {
         const batch = new THREE.InstancedMesh(part.geometry, part.material, members.length);
-        members.forEach((sign, index) => batch.setMatrixAt(index, placed.multiplyMatrices(placement(sign, matrix, false), part.matrixWorld)));
+        members.forEach((sign, index) => {
+          batch.setMatrixAt(index, placed.multiplyMatrices(placement(sign, matrix, false), part.matrixWorld));
+          const { fixture, part: body } = fixtureFor(sign);
+          bindFixtureInstance(fixture, body, batch, index);
+        });
         batch.computeBoundingSphere();
         batch.castShadow = true;
         batch.receiveShadow = true;

@@ -1,17 +1,18 @@
 import * as THREE from 'three';
+import { FLAT_TERRAIN, vec } from '../../../sim/body.ts';
+import { fixtureBox, registerFixture } from '../../../sim/world/roadside-impacts.ts';
+import { TOWN_LAMPS, type LampRow } from '../../../sim/world/town-fixtures.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLAT_TERRAIN } from '../../../sim/body.ts';
 import type { Track } from '../../../sim/track.ts';
 import { MALIBU } from '../../../sim/world/malibu.ts';
 import { onAnyRoad, ROADS, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { townBridge, townCrossings, STREET_CROSSING, TOWN, type Crossing } from '../../../sim/world/town.ts';
-import { TOWN_LAMPS } from '../../../sim/world/town-fixtures.ts';
 import { townWeather, type TownWeather } from '../../../sim/world/town-weather.ts';
 import { beachHeightAt, buildWorld, sandStartAt, shoreAt, type World } from '../../../sim/world/world.ts';
 import { createNightSky } from '../../render/night-sky.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
-import { buildStreetLamps, type StreetLamps } from '../coast/lamps.ts';
+import { buildStreetLamps, STREET_LAMP, type LampHeads, type StreetLamps } from '../coast/lamps.ts';
 import { type LineSegment, type ThinLines, thinLines } from '../coast/thin-line.ts';
 import { OCEAN, oceanSurface, oceanWash } from '../ocean.ts';
 import { seededRandom } from '../random.ts';
@@ -19,6 +20,7 @@ import { createRoadSurface, ROAD, roadPaint } from '../road-material.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { forestOf, type Forest, type TreeSpot } from '../trees.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
+import { bindFixtureInstance, fixturePart, updateFixtureViews } from './fixture-view.ts';
 import { buildCoastalLife, type GullCall } from './coastal-life.ts';
 import { buildCoastalPeople, type CoastalVisitor } from './coastal-people.ts';
 import { buildBeachfront, coveBeachAccess, drySandBase, publicBeachAccess } from './beachfront.ts';
@@ -605,12 +607,28 @@ function buildRamps(world: World): { group: THREE.Group; overlays: THREE.Object3
 
 export { lampClearsCrossings } from '../../../sim/world/town-fixtures.ts';
 
+const LAMP_BREAKAGE = { mass: 9, half: [0.38, 0.12, 0.18] } as const;
+
+function bindLampHeads(world: World, row: LampRow, heads: LampHeads): void {
+  const matrix = new THREE.Matrix4(), location = new THREE.Vector3();
+  for (const [index, lamp] of row.lamps.entries()) {
+    const shape = fixtureBox(lamp.x, lamp.base, lamp.z, lamp.yaw, TOWN_LAMPS.baseWidth, STREET_LAMP.height);
+    const fixture = registerFixture(world.roadside, 'streetlight', [shape]);
+    heads.housing.getMatrixAt(index, matrix);
+    location.set(STREET_LAMP.armMetres, STREET_LAMP.height - STREET_LAMP.armRadius, 0).applyMatrix4(matrix);
+    const yaw = Math.atan2(-(matrix.elements[2] ?? 0), matrix.elements[0] ?? 1);
+    const body = fixturePart(fixture, vec(location.x, location.y, location.z), vec(...LAMP_BREAKAGE.half), yaw, LAMP_BREAKAGE.mass);
+    bindFixtureInstance(fixture, body, heads.housing, index);
+    for (const mesh of [heads.lenses, heads.pools, heads.cones]) bindFixtureInstance(fixture, null, mesh, index);
+  }
+}
+
 function buildLamps(world: World): { group: THREE.Group; overlays: THREE.Object3D[]; update(day: number, seconds: number, rain: number): void } {
   const group = new THREE.Group();
   const overlays: THREE.Object3D[] = [];
   const wiring: StreetLamps[] = [];
   for (const row of world.lampRows) {
-    const lamps = buildStreetLamps(roadTrack(row.road), row.lamps, row.lamps.map((lamp) => lamp.profile), TOWN.curbHeight);
+    const lamps = buildStreetLamps(roadTrack(row.road), row.lamps, row.lamps.map((lamp) => lamp.profile), TOWN.curbHeight, (heads) => bindLampHeads(world, row, heads));
     group.add(lamps.group);
     overlays.push(...lamps.overlays);
     wiring.push(lamps);
@@ -659,7 +677,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const buildings = buildTownBuildings(world);
   const storefronts = buildStorefronts(world.storefronts);
   const beachfront = buildBeachfront(world);
-  const streets = buildTownStreets(crossings, townBridge(world), world.loop);
+  const streets = buildTownStreets(crossings, townBridge(world), world.roadside, world.loop);
   const lamps = buildLamps(world);
   const coastPeople = buildCoastalPeople(world, [...buildings.balconies, ...storefronts.balconies]);
   const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels, stage.renderer);
@@ -689,6 +707,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     rainDensity: 1,
     terrain: FLAT_TERRAIN,
     update(view) {
+      updateFixtureViews(world.roadside.broken);
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres, atmosphere.day, view.hillOakMetres);
       const crownReach = view.hillCrownReach ?? HILL_TERRAIN.chaparral.crownReach;

@@ -1,3 +1,4 @@
+import { breakFixture, firstFixtureHit, fixtureOverlap, hitFixtureDebris, stepFixtureBodies } from './roadside-impacts.ts';
 import { CAR, COASTING, driveCar, finishCarStep, followTrack, strikeCar, type CarDrive, type CarHandling, type CarInput, type CarState, type VehicleGrip } from '../car.ts';
 import { clamp, damp, lerp, wrapAngle } from '../math.ts';
 import { CAR_TUNES, type CarTune } from '../tuning.ts';
@@ -129,7 +130,9 @@ export function collideCar(car: CarState, world: World, bottom: number): void {
   const body = { ...VEHICLES.coupe, yaw: car.yaw };
   const reach = Math.hypot(body.halfWidth, body.halfLength);
   for (let pass = 0; pass < DRIVE.contactPasses; pass++) {
-    const push = pushOutOfBlocks(world, car.x, car.z, reach, bottom, body.height, body);
+    const fixture = fixtureOverlap(world.roadside, car.x, car.z, bottom, body, body.height);
+    const scenery = pushOutOfBlocks(world, car.x, car.z, reach, bottom, body.height, body);
+    const push = fixture && (!scenery || fixture.depth > scenery.depth) ? fixture : scenery;
     if (!push) break;
     car.wallNx = -push.nx;
     car.wallNz = -push.nz;
@@ -225,17 +228,34 @@ export function stepFreeCar(car: CarState, air: Air, input: CarInput, world: Wor
   const climb = car.speed > 1 ? air.vy / Math.max(car.speed, 1) : 0;
   const targetPitch = clamp(-climb * DRIVE.pitchPerClimb, -DRIVE.maxPitch, DRIVE.maxPitch);
   air.pitch = damp(air.pitch, targetPitch, DRIVE.pitchDampRate, dt);
-  const shattered = strikeStorefront(car, world, x0, z0, yaw0, y0, air.y);
-  const rail = firstGuardrailHit(world, { fromX: x0, fromZ: z0, fromY: y0, toX: car.x, toZ: car.z, toY: air.y }, { ...VEHICLES.coupe, yaw: car.yaw }, VEHICLES.coupe.height);
-  if (rail) {
-    car.x = lerp(x0, car.x, rail.time);
-    car.z = lerp(z0, car.z, rail.time);
-    car.wallNx = -rail.nx;
-    car.wallNz = -rail.nz;
-    bounce(car, { ...rail, x: rail.nx * DRIVE.railSkin, z: rail.nz * DRIVE.railSkin, depth: DRIVE.railSkin });
-    car.x += car.vx * dt * (1 - rail.time);
-    car.z += car.vz * dt * (1 - rail.time);
+  const sweep = { fromX: x0, fromZ: z0, fromY: y0, toX: car.x, toZ: car.z, toY: air.y };
+  const footprint = { ...VEHICLES.coupe, yaw: car.yaw };
+  const rail = firstGuardrailHit(world, sweep, footprint, footprint.height);
+  const fixture = firstFixtureHit(world.roadside, sweep, footprint, footprint.height);
+  const fixtureFirst = fixture && (!rail || fixture.time < rail.time) ? fixture : null;
+  const hit = fixtureFirst ?? rail;
+  if (hit) {
+    car.x = lerp(x0, car.x, hit.time);
+    car.z = lerp(z0, car.z, hit.time);
   }
+  const shattered = strikeStorefront(car, world, x0, z0, yaw0, y0, air.y);
+  if (hit) {
+    const closing = -(car.vx * hit.nx + car.vz * hit.nz);
+    const loss = fixtureFirst ? breakFixture(world.roadside, fixtureFirst, closing) : null;
+    if (loss !== null) {
+      car.vx += hit.nx * loss;
+      car.vz += hit.nz * loss;
+      strikeCar(car, loss, -hit.nx, -hit.nz);
+    } else {
+      car.wallNx = -hit.nx;
+      car.wallNz = -hit.nz;
+      bounce(car, { ...hit, x: hit.nx * DRIVE.railSkin, z: hit.nz * DRIVE.railSkin, depth: DRIVE.railSkin });
+    }
+    car.x += car.vx * dt * (1 - hit.time);
+    car.z += car.vz * dt * (1 - hit.time);
+  }
+  if (world.roadside.falling.size) stepFixtureBodies(world.roadside, { height: (z, x) => groundHeight(world, x, z), barrier: () => null }, dt);
+  hitFixtureDebris(world.roadside, car, air.y, (loss, nx, nz) => strikeCar(car, loss, nx, nz));
   collideCar(car, world, air.y);
   air.waterSeconds = air.surface === 'water' && !air.airborne ? air.waterSeconds + dt : 0;
   const hint = Math.abs(car.lateral) < DRIVE.loopReach ? car.trackIndex : null;

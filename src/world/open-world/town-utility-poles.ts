@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { fixtureBox, registerFixture } from '../../../sim/world/roadside-impacts.ts';
 import { lampClearsCrossings } from '../../../sim/world/town-fixtures.ts';
 import { onAnyRoad, roadSample, type Road } from '../../../sim/world/roads.ts';
 import { STREET_CROSSING, TOWN, townCrossings } from '../../../sim/world/town.ts';
@@ -14,6 +15,8 @@ export const TOWN_POLES = {
   url: 'models/scenery/town-utility-poles.glb',
   seed: 0x9013,
   variants: 3,
+  colliderWidth: 0.33,
+  colliderHeight: 6.4,
   spacing: [36, 44],
   start: [6, 20],
   endClearance: 6,
@@ -218,7 +221,11 @@ export function buildTownPoles(world: World): TownPoles {
       if (!part) continue;
       const geometry = part.geometry.clone().applyMatrix4(part.matrixWorld);
       const mesh = new THREE.InstancedMesh(geometry, part.material, members.length);
-      members.forEach((pole, i) => mesh.setMatrixAt(i, poleMatrix(pole, matrix)));
+      members.forEach((pole, i) => {
+        mesh.setMatrixAt(i, poleMatrix(pole, matrix));
+        const collider = fixtureBox(pole.x, pole.y, pole.z, 0, TOWN_POLES.colliderWidth, TOWN_POLES.colliderHeight);
+        registerFixture(world.roadside, 'support', [collider]);
+      });
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
       mesh.castShadow = true;

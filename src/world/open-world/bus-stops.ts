@@ -1,3 +1,6 @@
+import { vec } from '../../../sim/body.ts';
+import { registerFixture, type Fixture } from '../../../sim/world/roadside-impacts.ts';
+import { bindFixtureInstance, breakawayPost, fixturePart, localFixtureBox } from './fixture-view.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { indexRoads, onAnyRoad, roadIndexAt, roadSample, type Road } from '../../../sim/world/roads.ts';
@@ -34,6 +37,24 @@ export const BUS_STOPS = {
   glassColour: 0x6d7573,
   glassRoughness: 0.08,
   chunkMetres: 200,
+  frameHeight: 2.45,
+  postAt: [-1.8, 1.8],
+  frontPost: 0.5,
+  backPost: -0.65,
+  postWidth: 0.22,
+  glazingStart: 1.15,
+  glazingHeight: 1.22,
+  roofSplit: 2.385,
+  poleHeight: 2.92,
+  poleWidth: 0.13,
+  panelWidth: 0.46,
+  panelHeight: 0.73,
+  benchStart: 0.42,
+  benchWidth: 2.52,
+  benchDepth: 0.52,
+  frameMass: 180,
+  roofMass: 42,
+  glassMass: 31,
 } as const;
 
 export interface BusStopPart {
@@ -130,22 +151,64 @@ function glassMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
+function shelterFixture(world: World, stop: BusStopPart): Fixture {
+  const b = BUS_STOPS;
+  const posts = b.postAt.flatMap((x) => [b.frontPost, b.backPost].map((z) =>
+    localFixtureBox(stop, x, 0, z, b.postWidth, b.frameHeight, b.postWidth)));
+  return registerFixture(world.roadside, 'shelter', [
+    ...posts,
+    localFixtureBox(stop, 0, b.glazingStart, b.backPost, b.postAt[1] * 2, b.glazingHeight, b.postWidth),
+    localFixtureBox(stop, b.postAt[0], b.glazingStart, (b.frontPost + b.backPost) / 2, b.postWidth, b.glazingHeight, b.frontPost - b.backPost),
+    localFixtureBox(stop, 0, 0, b.backPost + b.benchDepth / 2, b.benchWidth, b.benchStart, b.benchDepth),
+  ]);
+}
+
+function splitShelter(geometry: THREE.BufferGeometry, worldMatrix: THREE.Matrix4): THREE.BufferGeometry[] {
+  const baked = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  baked.applyMatrix4(worldMatrix);
+  const points = baked.getAttribute('position');
+  const subsets: number[][] = [[], []];
+  for (let i = 0; i < points.count; i += 3) {
+    const y = (points.getY(i) + points.getY(i + 1) + points.getY(i + 2)) / 3;
+    const subset = subsets[y >= BUS_STOPS.roofSplit ? 1 : 0];
+    subset?.push(i, i + 1, i + 2);
+  }
+  const pieces = subsets.filter((vertices) => vertices.length > 0).map((vertices) => {
+    const result = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(baked.attributes)) {
+      const values = new Float32Array(vertices.length * attribute.itemSize);
+      for (const [index, vertex] of vertices.entries()) {
+        for (let item = 0; item < attribute.itemSize; item++) values[index * attribute.itemSize + item] = attribute.getComponent(vertex, item);
+      }
+      result.setAttribute(name, new THREE.BufferAttribute(values, attribute.itemSize));
+    }
+    result.computeBoundingBox();
+    return result;
+  });
+  baked.dispose();
+  return pieces;
+}
+
 export function buildBusStops(world: World): { group: THREE.Group; overlays: THREE.Object3D[] } {
   const stops = planBusStops(world);
   const group = new THREE.Group();
   group.name = 'Bus stops';
   const overlays: THREE.Object3D[] = [];
   if (!stops.length) return { group, overlays };
-  const matrix = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4(), transform = new THREE.Matrix4();
   const byVariant = [stops.map((stop) => stop.shelter), stops.map((stop) => stop.pole)].map((parts) => chunkParts(parts));
   const shadowMaterial = new THREE.MeshBasicMaterial({
     color: 0x000000, map: new THREE.TextureLoader().load(BUS_STOPS.shadowUrl), transparent: true,
     opacity: BUS_STOPS.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
+  const groundShadows = new Map<BusStopPart, { mesh: THREE.InstancedMesh; index: number }>();
   byVariant.forEach((cells, variant) => {
     for (const members of cells) {
       const shadows = new THREE.InstancedMesh(busShadowGeometry(variant), shadowMaterial, members.length);
-      members.forEach((part, index) => shadows.setMatrixAt(index, placement(part, matrix, BUS_STOPS.sink + BUS_STOPS.shadowLift, BUS_STOPS.shadowReach)));
+      members.forEach((part, index) => {
+        shadows.setMatrixAt(index, placement(part, matrix, BUS_STOPS.sink + BUS_STOPS.shadowLift, BUS_STOPS.shadowReach));
+        groundShadows.set(part, { mesh: shadows, index });
+      });
       shadows.computeBoundingSphere();
       shadows.layers.set(UNREFLECTED_LAYER);
       group.add(shadows);
@@ -155,18 +218,56 @@ export function buildBusStops(world: World): { group: THREE.Group; overlays: THR
   const glass = glassMaterial();
   void new GLTFLoader().loadAsync(BUS_STOPS.url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
-    const placed = new THREE.Matrix4();
+    const shelters = new Map<BusStopPart, Fixture>();
+    const signs = new Map<BusStopPart, ReturnType<typeof breakawayPost>>();
     scene.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const owner = part.parent && /BusStop\d$/.test(part.parent.name) ? part.parent.name : part.name;
+      const variant = Number(/(\d+)$/.exec(owner)?.[1] ?? '-1');
       const glazed = owner.startsWith('BusGlass');
-      for (const members of byVariant[Number(/(\d+)$/.exec(owner)?.[1] ?? '-1')] ?? []) {
-        const batch = new THREE.InstancedMesh(part.geometry, glazed ? glass : part.material, members.length);
-        members.forEach((stop, index) => batch.setMatrixAt(index, placed.multiplyMatrices(placement(stop, matrix), part.matrixWorld)));
-        batch.computeBoundingSphere();
-        batch.castShadow = !glazed;
-        batch.receiveShadow = !glazed;
-        group.add(batch);
+      if (!byVariant[variant]?.length) return;
+      const split = variant === 0 && !glazed;
+      const pieces = split ? splitShelter(part.geometry, part.matrixWorld) : [part.geometry];
+      const bodyLocal = split ? new THREE.Matrix4() : part.matrixWorld;
+      for (const members of byVariant[variant] ?? []) {
+        for (const [pieceIndex, geometry] of pieces.entries()) {
+          const batch = new THREE.InstancedMesh(geometry, glazed ? glass : part.material, members.length);
+          if (!geometry.boundingBox) geometry.computeBoundingBox();
+          const bounds = geometry.boundingBox;
+          if (!bounds) continue;
+          members.forEach((stop, index) => {
+            placement(stop, matrix);
+            batch.setMatrixAt(index, transform.multiplyMatrices(matrix, bodyLocal));
+            if (variant === 1) {
+              let sign = signs.get(stop);
+              if (!sign) {
+                sign = breakawayPost(world.roadside, stop, BUS_STOPS.poleWidth, BUS_STOPS.poleHeight, BUS_STOPS.panelWidth, BUS_STOPS.panelHeight);
+                signs.set(stop, sign);
+                const shadow = groundShadows.get(stop);
+                if (shadow) bindFixtureInstance(sign.fixture, null, shadow.mesh, shadow.index);
+              }
+              bindFixtureInstance(sign.fixture, sign.part, batch, index);
+            } else {
+              let fixture = shelters.get(stop);
+              if (!fixture) {
+                fixture = shelterFixture(world, stop);
+                shelters.set(stop, fixture);
+                const shadow = groundShadows.get(stop);
+                if (shadow) bindFixtureInstance(fixture, null, shadow.mesh, shadow.index);
+              }
+              const local = bounds.clone().applyMatrix4(bodyLocal);
+              const centre = local.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
+              const half = local.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+              const mass = glazed ? BUS_STOPS.glassMass : pieceIndex === 0 ? BUS_STOPS.frameMass : BUS_STOPS.roofMass;
+              const fragment = fixturePart(fixture, vec(centre.x, centre.y, centre.z), vec(half.x, half.y, half.z), stop.yaw, mass);
+              bindFixtureInstance(fixture, fragment, batch, index);
+            }
+          });
+          batch.computeBoundingSphere();
+          batch.castShadow = !glazed;
+          batch.receiveShadow = !glazed;
+          group.add(batch);
+        }
       }
     });
   }).catch((error: unknown) => {
