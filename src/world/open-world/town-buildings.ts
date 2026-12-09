@@ -73,7 +73,11 @@ export const BUILDINGS = {
   occupiedShare: 0.34,
   retailLightShare: 0.73,
   cornerDamageShare: 0.042,
-  graffitiShare: 0.21,
+  graffitiShare: 0.52,
+  graffitiTint: [0xffffff, 0xd1aa8c, 0xa3bac1, 0xa8ba9e],
+  industrialTagSize: [5.8, 1.52],
+  skylineWidths: [[1, 0.92, 0.82], [1, 0.86, 0.54], [1, 0.76, 0.64], [1, 0.92, 0.71]],
+  skylineDepths: [[1, 0.80, 0.64], [1, 0.94, 0.78], [1, 0.83, 0.51], [1, 0.66, 0.55]],
   graffitiOutset: 0.018,
   graffitiHeight: 0.87,
   graffitiWidth: 2.6,
@@ -82,7 +86,7 @@ export const BUILDINGS = {
   storeMarkSideShare: -0.27,
   crackSize: [0.55, 0.5],
   crackOffset: [-0.17, -0.22, 0.111],
-  decal: { mark: { opacity: 0.72, fade: [20, 39] }, crack: { opacity: 0.85, fade: [13, 26] } },
+  decal: { mark: { opacity: 0.85, fade: [34, 72] }, 'throw-up': { opacity: 0.84, fade: [40, 80] }, crack: { opacity: 0.85, fade: [13, 26] } },
   paneWidthRange: [0.93, 1.05],
   paneHeightRange: [0.9, 1.06],
   paneVerticalVariation: 0.19,
@@ -115,7 +119,7 @@ interface BuildingDetail {
   readonly near: readonly Piece[];
 }
 type Pieces = Record<MaterialKey, Piece[]>;
-const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], sign: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [] });
+const empty = (): Pieces => ({ wall: [], stucco: [], brick: [], sign: [], metal: [], glass: [], lit: [], roof: [], 'hip-roof': [], 'shed-roof': [], window: [], paving: [], crack: [], mark: [], 'throw-up': [] });
 
 const palette = (kind: Exclude<BlockKind, 'roadside'>, tone: number): number => {
   const colours = BUILDINGS.walls[kind];
@@ -197,9 +201,15 @@ function facade(
   };
   if (front && home) timberEaves(add, home, span, appliedHeight);
   if (!home || !front) band(0.32, 0.09, 0.64, 0.24, fascia);
-  if ((entryWidth > 0 || (!front && (kind === 'warehouse' || kind === 'tower' || kind === 'office') && random() < BUILDINGS.graffitiShare)) && span > BUILDINGS.bayWidth) {
-    const tagU = span * (entryWidth > 0 ? BUILDINGS.storeMarkSideShare : BUILDINGS.graffitiSideShare);
-    addNear('mark', tagU, BUILDINGS.graffitiY, BUILDINGS.graffitiOutset, [BUILDINGS.graffitiWidth, BUILDINGS.graffitiHeight, 1], 0xffffff);
+  const painted = seededRandom(Math.round(x * 7049 + z * 15013) ^ Math.round(yaw * 5171));
+  const wideWall = !front && kind === 'warehouse';
+  const serviceWall = face === 'rear' && (kind === 'tower' || kind === 'office' || kind === 'shop');
+  if ((entryWidth > 0 || ((wideWall || serviceWall) && painted() < BUILDINGS.graffitiShare)) && span > BUILDINGS.bayWidth) {
+    const tagU = span * (entryWidth > 0 ? BUILDINGS.storeMarkSideShare : BUILDINGS.graffitiSideShare * (painted() < 0.5 ? -1 : 1));
+    const tint = BUILDINGS.graffitiTint[Math.floor(painted() * BUILDINGS.graffitiTint.length)] ?? BUILDINGS.graffitiTint[0];
+    const [wide, high] = BUILDINGS.industrialTagSize;
+    add(wideWall ? 'throw-up' : 'mark', tagU, wideWall ? high : BUILDINGS.graffitiY, BUILDINGS.graffitiOutset,
+      [wideWall ? Math.min(wide, span * 0.3) : BUILDINGS.graffitiWidth, wideWall ? high : BUILDINGS.graffitiHeight, 1], tint);
   }
   if (kind === 'warehouse') {
     const bays = front ? Math.min(BUILDINGS.warehouseBays, Math.max(2, Math.round(span / (6.4 + form * 1.4)))) : 0;
@@ -450,14 +460,20 @@ export function buildTownBuildings(world: World) {
       const footprint = profile.upperFootprint;
       const upper = stack(random, x, z, 0, block.height - height, w * footprint, d * footprint);
       const punched = facadeCharacter(kind, tone) === 'punched';
-      const placed = upper.map((box) => ({
-        ...box,
-        x: x + (w - box.width) * profile.setbackOffset,
-        z: z - (d - box.depth) * profile.setbackOffset,
-        base: box.base + height,
-        facadeForm: form,
-        punched,
-      }));
+      const widths = BUILDINGS.skylineWidths[form] ?? BUILDINGS.skylineWidths[0];
+      const depths = BUILDINGS.skylineDepths[form] ?? BUILDINGS.skylineDepths[0];
+      const placed = upper.map((box, tier) => {
+        const width = w * footprint * (widths[tier] ?? widths[0]);
+        const depth = d * footprint * (depths[tier] ?? depths[0]);
+        return {
+          ...box, width, depth,
+          x: x + (w - width) * profile.setbackOffset,
+          z: z - (d - depth) * profile.setbackOffset,
+          base: box.base + height,
+          facadeForm: form,
+          punched,
+        };
+      });
       plan.boxes.push(...placed);
       const [base] = placed;
       if (base) reserved = { x: base.x, z: base.z, width: base.width, depth: base.depth };
@@ -584,16 +600,17 @@ vGlassNormal = normalize(mat3(modelMatrix) * glassNorm);`);
       .replace('#include <common>', '#include <common>\nvarying vec2 vGlassUv;\nvarying vec3 vGlassWorld;\nvarying vec3 vGlassNormal;\nvarying vec3 vGlassCentre;\nvarying vec2 vPaneMetres;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 glassView = normalize(cameraPosition - vGlassWorld);
-float fresnel = pow(max(1.0 - abs(dot(normalize(vGlassNormal), glassView)), 0.0), 2.4);
+float glassFacing = clamp(abs(dot(normalize(vGlassNormal), glassView)), 0.0, 1.0);
+float fresnel = 0.04 + 0.96 * pow(max(1.0 - glassFacing, 0.0), 5.0);
 vec2 edgeDistance = min(vGlassUv, 1.0 - vGlassUv);
 vec2 glassFootprint = fwidth(vGlassUv);
 float glassSoftening = smoothstep(${BUILDINGS.paneFootprint.join(', ')}, max(glassFootprint.x, glassFootprint.y));
 float frameEdge = smoothstep(0.0, 0.08, min(edgeDistance.x, edgeDistance.y));
 vec3 skyTint = mix(vec3(0.14, 0.22, 0.28), vec3(0.42, 0.54, 0.64), smoothstep(0.1, 0.95, vGlassUv.y));
-vec3 paneTone = mix(diffuseColor.rgb * 0.7, skyTint, 0.2 + 0.52 * fresnel);
+vec3 paneTone = mix(diffuseColor.rgb * 0.7, skyTint, 0.08 + 0.76 * fresnel);
 float shadeStyle = fract(sin(dot(vGlassCentre, vec3(14.1, 57.3, 83.7))) * 12515.3);
 float treatment = fract(shadeStyle * 8.31);
-float reveal = smoothstep(0.85, 1.5, min(vPaneMetres.x, vPaneMetres.y)) * (1.0 - fresnel) * (1.0 - glassSoftening);
+float reveal = smoothstep(0.42, 1.15, min(vPaneMetres.x, vPaneMetres.y)) * (1.0 - fresnel) * (1.0 - glassSoftening);
 if (reveal > 0.0 && abs(vGlassNormal.y) < 0.5) {
   vec3 paneRight = normalize(cross(vec3(0.0, 1.0, 0.0), vGlassNormal));
   vec2 acrossPane = vec2(dot(glassView, paneRight), glassView.y);
@@ -601,8 +618,12 @@ if (reveal > 0.0 && abs(vGlassNormal.y) < 0.5) {
   vec2 feather = max(glassFootprint * 1.5, vec2(0.009));
   vec2 backWall = smoothstep(-feather, feather, rearUv) * (1.0 - smoothstep(1.0-feather, 1.0+feather, rearUv));
   vec3 jamb = mix(vec3(0.13, 0.112, 0.09), vec3(0.24, 0.23, 0.20), smoothstep(0.08, 0.88, rearUv.y));
-  vec3 inside = mix(jamb, vec3(0.105, 0.122, 0.13) * mix(0.8, 1.3, treatment), backWall.x * backWall.y);
-  paneTone = mix(paneTone, inside, reveal * 0.55);
+  float ceiling = smoothstep(0.76 - feather.y, 0.84 + feather.y, rearUv.y);
+  float shelf = smoothstep(0.28 - feather.y, 0.28 + feather.y, rearUv.y) * (1.0 - smoothstep(0.39 - feather.y, 0.39 + feather.y, rearUv.y));
+  float fitting = shelf * smoothstep(0.13 - feather.x, 0.13 + feather.x, rearUv.x) * (1.0 - smoothstep(0.73 - feather.x, 0.73 + feather.x, rearUv.x));
+  vec3 room = mix(vec3(0.102, 0.085, 0.07), vec3(0.224, 0.214, 0.18), ceiling) * mix(0.69, 1.17, treatment) * (1.0 - fitting * 0.63);
+  vec3 inside = mix(jamb, room, backWall.x * backWall.y);
+  paneTone = mix(paneTone, inside, reveal * 0.88);
 }
 if (shadeStyle < 0.36) {
   float bottomBar = mix(0.22, 0.83, treatment);
@@ -644,7 +665,7 @@ roughnessFactor = mix(roughnessFactor, ${BUILDINGS.glassRoughness[1]}, glassSoft
     lit,
     roof: roofing, 'hip-roof': roofing, 'shed-roof': roofing,
     window: new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.26, depthWrite: false, roughness: 0.16, metalness: 0.28 }),
-    crack: makeDecal('crack'), mark: makeDecal('mark'),
+    crack: makeDecal('crack'), mark: makeDecal('mark'), 'throw-up': makeDecal('throw-up'),
     paving: new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk'), roughness: 0.88 }),
   };
   const box = new THREE.BoxGeometry(), decal = new THREE.PlaneGeometry();
@@ -660,7 +681,7 @@ roughnessFactor = mix(roughnessFactor, ${BUILDINGS.glassRoughness[1]}, glassSoft
   };
   const detailMats = new Map<MaterialKey, THREE.Material>();
   const make = (kind: MaterialKey, count: number, distant: boolean): THREE.InstancedMesh => {
-    const isDecal = kind === 'crack' || kind === 'mark';
+    const isDecal = kind === 'crack' || kind === 'mark' || kind === 'throw-up';
     const shared = kind === 'roof' || kind === 'hip-roof' || kind === 'shed-roof' ? roofs[kind] : isDecal || kind === 'sign' ? decal : box;
     const geometry = distant ? shared : shared.clone();
     let material = mats[kind];

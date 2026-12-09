@@ -32,16 +32,19 @@ export const LUSH_GRASS = {
   ridgeAmplitude: 0.22,
   nearCount: 260_000,
   nearTile: 36,
-  nearScale: 0.36,
+  nearScale: 0.34,
   nearWidth: 0.077,
   nearSegments: 3,
   farCount: 180_000,
   farTile: 120,
   farInner: 14,
-  farScale: 0.32,
-  farWidth: 0.13,
+  farScale: 0.25,
+  farWidth: 0.11,
   farSegments: 2,
-  bladePixels: [0.45, 0.95],
+  bladePixels: [0.58, 1.26],
+  colonyMetres: 0.14,
+  colonyCoverage: [0.14, 0.91],
+  colonyHeight: [0.58, 0.98],
   farSkyNormal: 0.15,
   nearSkyNormal: 0.25,
   carRadius: 2.8,
@@ -400,13 +403,14 @@ export const GRASS_VERT = `
     float field = gNoise(world * ${HILL_TERRAIN.canopy.fieldScale} + ${HILL_TERRAIN.canopy.fieldOffset.toFixed(1)});
     float tuft = smoothstep(0.18, 0.78, clump);
     float bareTuft = smoothstep(${LUSH_GRASS.bareTuftGate.join(', ')}, hd.a) * smoothstep(${LUSH_GRASS.bareTuft.join(', ')}, clump) * smoothstep(${LUSH_GRASS.bareBunch.join(', ')}, gNoise(world * ${LUSH_GRASS.bareBunchPerMetre.toFixed(2)} + 11.0));
-    float coverage = max(hd.g * mix(0.42, 1.0, tuft), bareTuft * ${LUSH_GRASS.bareTuftCover});
+    float colony = smoothstep(0.23, 0.78, gNoise(world * ${LUSH_GRASS.colonyMetres} + 8.7) * 0.72 + clump * 0.28);
+    float coverage = max(hd.g * mix(${LUSH_GRASS.colonyCoverage.join(', ')}, colony), bareTuft * ${LUSH_GRASS.bareTuftCover});
     float rutFlat = 1.0 - smoothstep(${HILL_TERRAIN.field.flat.join(', ')}, hd.r);
     float rutPatch = rutFlat > 0.0 ? fieldTrailPatch(world) : 0.0;
     float rut = rutPatch > 0.0 ? fieldRutShare(fieldAcross(world), rutPatch, ${HILL_TERRAIN.field.rutFeather.toFixed(2)}) * rutFlat : 0.0;
     coverage *= 1.0 - rut;
     float keep = inBounds * step(0.08 + fract(rnd.w * 7.31) * 0.87, coverage);
-    float tall = (0.65 + 0.67 * tuft) * (1.0 + 0.35 * hd.b);
+    float tall = mix(${LUSH_GRASS.colonyHeight.join(', ')}, colony) * (0.72 + 0.49 * tuft) * (1.0 + 0.35 * hd.b);
     float s = (0.68 + rnd.w * 0.58) * tall * fade * keep * uBaseScale * mix(0.29, 1.0, max(smoothstep(0.12, 0.92, hd.g), bareTuft));
     float rootY = hd.r + (1.0 - step(0.014, hd.r)) * -0.03 - mix(0.016, 0.057, hd.b);
     vec3 viewZ = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);

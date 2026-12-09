@@ -14,6 +14,12 @@ const WEAR = {
   paintWidth: 4.8,
   loosePaintWidth: 1.8,
   abrasionPasses: 280,
+  throwUp: [
+    [[31, 67], [24, 62], [26, 48], [34, 28], [44, 24], [52, 32], [54, 56], [48, 67], [31, 67]],
+    [[57, 31], [68, 26], [88, 53], [94, 29], [107, 29], [102, 66], [90, 69], [69, 51], [67, 66], [54, 64], [57, 31]],
+    [[112, 54], [109, 40], [119, 28], [134, 25], [148, 31], [155, 43], [151, 59], [141, 67], [124, 69], [112, 54]],
+    [[157, 64], [163, 34], [175, 26], [191, 26], [206, 35], [202, 47], [191, 53], [212, 59], [205, 68], [181, 57], [173, 69], [157, 64]],
+  ],
   letters: [
     [[28, 28], [25, 64], [53, 62]],
     [[72, 62], [62, 55], [65, 37], [78, 28], [87, 38], [85, 54], [72, 62]],
@@ -27,7 +33,7 @@ const WEAR = {
 } as const;
 
 type Stroke = ReadonlyArray<readonly [number, number]>;
-export type FacadeWear = 'crack' | 'mark';
+export type FacadeWear = 'crack' | 'mark' | 'throw-up';
 
 function stroke(context: CanvasRenderingContext2D, points: Stroke): void {
   context.beginPath();
@@ -59,13 +65,26 @@ export function facadeWearTexture(kind: FacadeWear): THREE.CanvasTexture {
       stroke(context, [middle, [middle[0] + dx * WEAR.branchAlong - dy * WEAR.branchAcross, middle[1] + dy * WEAR.branchAlong + dx * WEAR.branchAcross]]);
     }
   } else {
-    context.strokeStyle = 'rgba(203,199,176,0.87)';
-    context.lineWidth = WEAR.paintWidth;
-    for (const line of WEAR.letters) stroke(context, line);
-    context.strokeStyle = 'rgba(147,158,137,0.78)';
-    context.lineWidth = WEAR.loosePaintWidth;
-    stroke(context, [[14, 55], [11, 67], [16, 66]]);
-    stroke(context, [[181, 61], [180, 69]]);
+    if (kind === 'throw-up') {
+      for (const line of WEAR.throwUp) {
+        context.beginPath();
+        line.forEach(([x, y], i) => i === 0 ? context.moveTo(x, y) : context.lineTo(x, y));
+        context.closePath();
+        context.fillStyle = '#b2b4a4';
+        context.fill();
+        context.strokeStyle = '#4b5550';
+        context.lineWidth = WEAR.paintWidth;
+        context.stroke();
+      }
+    } else {
+      context.strokeStyle = 'rgba(203,199,176,0.87)';
+      context.lineWidth = WEAR.paintWidth;
+      for (const line of WEAR.letters) stroke(context, line);
+      context.strokeStyle = 'rgba(147,158,137,0.78)';
+      context.lineWidth = WEAR.loosePaintWidth;
+      stroke(context, [[14, 55], [11, 67], [16, 66]]);
+      stroke(context, [[181, 61], [180, 69]]);
+    }
     context.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < WEAR.abrasionPasses; i++) {
       context.fillStyle = `rgba(0,0,0,${0.3 + random() * 0.66})`;
