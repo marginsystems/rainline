@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { faultyLamp, townWeather, TOWN_WEATHER } from './town-weather.ts';
+import { faultyLamp, townWeather, TOWN_SUN, TOWN_WEATHER } from './town-weather.ts';
 
-test('Malibu starts before dusk and cycles through night, dawn and daylight', () => {
-  const daylight = (hour: number): number => {
-    const seconds = (hour - TOWN_WEATHER.startingHour) / 24 * TOWN_WEATHER.daySeconds;
-    return townWeather(seconds).day;
-  };
-  assert.ok(townWeather(0).day > 0.7);
-  assert.equal(daylight(1), 0);
-  assert.ok(daylight(6) > 0 && daylight(6) < 1);
-  assert.equal(daylight(12), 1);
-  assert.ok(Math.abs(townWeather(0).day - townWeather(TOWN_WEATHER.daySeconds).day) < 1e-10);
+test('Malibu holds the same afternoon sun as the weather changes', () => {
+  const angle = townWeather(0).angle;
+  assert.ok(Math.abs(Math.hypot(...TOWN_SUN) - 1) < 1e-10);
+  assert.ok(TOWN_SUN[1] > 0.5);
+  for (const seconds of [0, 87, 375, 960, 3700]) {
+    const weather = townWeather(seconds);
+    assert.equal(weather.day, 1);
+    assert.equal(weather.dusk, 0);
+    assert.equal(weather.angle, angle);
+  }
 });
 
 test('clouds bring intermittent rain and a faulty light is steady between short dropouts', () => {

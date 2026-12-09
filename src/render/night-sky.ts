@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { lerp, smoothstep } from '../../sim/math.ts';
-import { townSunZ, type TownWeather } from '../../sim/world/town-weather.ts';
+import { TOWN_SUN, type TownWeather } from '../../sim/world/town-weather.ts';
 import { coastalSunStrength } from './coastal-air.ts';
 import { createShadowLight, type Sky } from './sky.ts';
 import { photoBlendEnvironment, photoEnvironment, skyEnvironment, type PhotoBlendEnvironment } from './sky-environment.ts';
@@ -454,7 +454,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     setTownWeather(state) {
       uniforms.uTown.value = 1;
       sunElevation = Math.sin(state.angle);
-      uniforms.uSun.value.set(-Math.cos(state.angle), Math.sin(state.angle) * 0.82, townSunZ(state.day)).normalize();
+      uniforms.uSun.value.set(...TOWN_SUN);
       coastalSun.strength = coastalSunStrength(uniforms.uSun.value.y, state.clouds, state.rain);
       uniforms.uMoon.value.copy(uniforms.uSun.value).negate();
       uniforms.uDay.value = state.day;
@@ -468,8 +468,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       turn = photoTurn(uniforms.uSun.value);
       uniforms.uPhotoTurn.value.setFromMatrix4(turnMatrix.makeRotationY(-turn));
       applyEnvironment();
-      const sun = uniforms.uSun.value, blend = state.day * 2 - 1;
-      moon.direction.set(sun.x * blend, Math.max(Math.abs(sun.y), 0.2), sun.z * blend - (1 - Math.abs(blend)) * 0.5).normalize();
+      moon.direction.copy(uniforms.uSun.value);
       const light = townLighting(state.day, state.clouds, state.rain);
       moon.light.intensity = light.sun;
       moon.light.color.copy(moonColour).lerp(sunColour, state.day);
