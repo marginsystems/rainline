@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clearSkyShare, gradeDaylight, loadClearPhoto, loadDayPhoto, loadNightPhoto, NIGHT, PHOTO_DAY, photoEnvironmentRotation, photoTurn, townLighting } from './night-sky.ts';
+import { circuitPhotoMix, clearSkyShare, gradeDaylight, loadClearPhoto, loadDayPhoto, loadNightPhoto, NIGHT, PHOTO_DAY, photoEnvironmentRotation, photoTurn, townLighting } from './night-sky.ts';
 
 test('every night sky shares one load of the night photo', () => {
   assert.equal(loadNightPhoto(), loadNightPhoto());
@@ -60,4 +60,13 @@ test('sheltered Malibu streets retain diffuse daylight in both clear and storm w
   assert.ok(storm.fogDensity > clear.fogDensity);
   assert.equal(townLighting(0, 0, 0).fill, NIGHT.skyFill);
   assert.equal(townLighting(0, 0, 0).exposure, NIGHT.exposure);
+});
+
+test('the circuit panorama fades in after it is first shown', () => {
+  assert.equal(circuitPhotoMix(12, 11), 0);
+  assert.equal(circuitPhotoMix(12, 12), 0);
+  const early = circuitPhotoMix(12, 12.15);
+  const late = circuitPhotoMix(12, 12.4);
+  assert.ok(early > 0 && late > early && late < 1);
+  assert.equal(circuitPhotoMix(12, 13), 1);
 });

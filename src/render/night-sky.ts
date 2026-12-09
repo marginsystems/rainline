@@ -31,6 +31,16 @@ export const NIGHT = {
   exposure: 1.15,
 } as const;
 
+const CIRCUIT_PHOTO = {
+  fadeSeconds: 0.64,
+  horizon: [-0.075, 0.075],
+  spill: 0.24,
+} as const;
+
+export function circuitPhotoMix(started: number, seconds: number): number {
+  return smoothstep(0, CIRCUIT_PHOTO.fadeSeconds, seconds - started);
+}
+
 export const GRADE_DAYLIGHT = {
   sunRise: [0.02, 0.12],
 } as const;
@@ -110,7 +120,7 @@ void main(){
 const SKY_FRAGMENT = `uniform vec3 uMoon; uniform float uTime; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uDisc; uniform float uHalo;
 uniform vec3 uSun; uniform float uDay; uniform float uClouds; uniform float uTwilight; uniform float uTown;
 uniform sampler2D uPhoto; uniform sampler2D uPhotoClear; uniform float uPhotoClearShare; uniform mat3 uPhotoTurn; uniform float uPhotoMix; uniform float uPhotoScale;
-uniform sampler2D uNightPhoto; uniform float uNightPhotoReady; uniform float uDetailedDay; uniform float uDetailedClear;
+uniform sampler2D uNightPhoto; uniform float uNightPhotoReady; uniform float uCircuitPhotoMix; uniform float uDetailedDay; uniform float uDetailedClear;
 varying vec3 vDirection;
 float skyHash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skyHash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -186,6 +196,13 @@ void main(){
     if(uDetailedClear > 0.0) clear = decodeSkyPhoto(clear);
     vec3 photo = mix(overcast, clear, uPhotoClearShare) * uPhotoScale * mix(1.0, ${glslNumber(PHOTO_DAY.stormLight)}, smoothstep(0.6, 1.0, uClouds));
     colour = mix(colour, photo, uDay * uPhotoMix);
+  }
+  if(uCircuitPhotoMix > 0.0) {
+    vec3 night = decodeSkyPhoto(sampleSkyPhoto(uNightPhoto, skyPhotoUv(dir))) * ${glslNumber(SKY_PHOTO.nightExposure)};
+    vec3 citySpill = uGlow * pow(max(low, 0.0), 12.0) * ${glslNumber(CIRCUIT_PHOTO.spill)};
+    float aboveHorizon = smoothstep(${CIRCUIT_PHOTO.horizon.join(', ')}, dir.y);
+    vec3 backdrop = mix(uHorizon * ${glslNumber(CIRCUIT_PHOTO.spill)}, night, aboveHorizon) + citySpill;
+    colour = mix(colour, backdrop, uCircuitPhotoMix);
   }
   gl_FragColor = vec4(colour, 1.0);
 }`;
@@ -263,6 +280,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     uPhotoClear: { value: blank as THREE.Texture },
     uNightPhoto: { value: blank as THREE.Texture },
     uNightPhotoReady: { value: 0 },
+    uCircuitPhotoMix: { value: 0 },
     uDetailedDay: { value: 0 },
     uDetailedClear: { value: 0 },
     uPhotoClearShare: { value: 0 },
@@ -416,9 +434,9 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       previous?.dispose();
     });
   };
-  if (lighting === 'town') {
+  requestBackdrop(SKY_PHOTO.night, uniforms.uNightPhoto, uniforms.uNightPhotoReady);
+  if (town) {
     requestBackdrop(SKY_PHOTO.overcast, uniforms.uPhoto, uniforms.uDetailedDay);
-    requestBackdrop(SKY_PHOTO.night, uniforms.uNightPhoto, uniforms.uNightPhotoReady);
     requestClearBackdrop();
     void loadDayPhoto().then(async (photo) => {
       if (!photo || disposed) return;
@@ -442,6 +460,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   const nightBounce = new THREE.Color(NIGHT.groundFillColour), daylightBounce = new THREE.Color();
   let exposure: number = NIGHT.exposure;
   let sunElevation = 0;
+  let circuitPhotoStarted: number | null = null;
 
   return {
     dome,
@@ -490,6 +509,10 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     update(camera, seconds) {
       dome.position.setFromMatrixPosition(camera.matrixWorld);
       uniforms.uTime.value = seconds;
+      if (!town && uniforms.uNightPhotoReady.value && uniforms.uCircuitPhotoMix.value < 1) {
+        circuitPhotoStarted ??= seconds;
+        uniforms.uCircuitPhotoMix.value = circuitPhotoMix(circuitPhotoStarted, seconds);
+      }
     },
     setShadowMapSize: moon.setMapSize,
     setShelter() {
