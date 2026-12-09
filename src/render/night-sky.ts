@@ -40,12 +40,12 @@ export function gradeDaylight(day: number, elevation: number): number {
 }
 
 const DAY = {
-  exposure: 0.89,
+  exposure: 0.76,
   sunColour: 0xffedda,
-  sunIntensity: 3.14,
-  stormSunIntensity: 0.89,
+  sunIntensity: 2.4,
+  stormSunIntensity: 0.68,
   skyColour: 0xcaddec,
-  skyFill: 0.63,
+  skyFill: 0.66,
   groundBounce: 0x77715e,
   stormGroundBounce: 0x48494a,
   stormFill: 0.83,
@@ -60,13 +60,22 @@ const DAY = {
   probeDirection: [0.25, 0.86, -0.43],
   probeSigma: 0.12,
   probeBlend: [0.55, 0.94],
-  probeIntensity: [0.39, 0.24],
   fog: 0x87979c,
   stormFog: 0x686e78,
-  clearDensity: 0.00077,
+  clearDensity: 0.00046,
   nightRainDensityGain: 0.00152,
-  stormDensity: 0.0028,
+  stormDensity: 0.0015,
 } as const;
+
+export function townLighting(day: number, clouds: number, rain: number): { fill: number; sun: number; exposure: number; fogDensity: number } {
+  const overcast = clouds * clouds;
+  return {
+    fill: lerp(NIGHT.skyFill, lerp(DAY.skyFill, DAY.stormFill, overcast), day),
+    sun: lerp(NIGHT.moonIntensity * (1 - clouds * 0.5), lerp(DAY.sunIntensity, DAY.stormSunIntensity, overcast), day),
+    exposure: lerp(NIGHT.exposure, DAY.exposure, day),
+    fogDensity: lerp(NIGHT.fogDensity, DAY.clearDensity, day) + rain * lerp(DAY.nightRainDensityGain, DAY.stormDensity - DAY.clearDensity, day),
+  };
+}
 
 const STARS = {
   edgeSoftening: 0.23,
@@ -81,14 +90,9 @@ export const PHOTO_DAY = {
   clearSunAzimuth: 0.5967,
   clearClouds: [0.22, 0.55],
   environmentStep: 0.1,
-  clearSunShare: 1,
   skyScale: 0.55,
-  environmentIntensity: 1.6,
+  environmentIntensity: 0.58,
   stormLight: 0.55,
-  fillShare: 0.1,
-  sunShare: 0.7,
-  exposureShare: 0.75,
-  fogShare: 0.35,
 } as const;
 
 export interface NightSky extends Sky {
@@ -160,7 +164,8 @@ void main(){
   colour += vec3(0.9, 0.95, 1.0) * star * twinkle * 4.0 * darkEnoughForStars * (1.0 - cloud) * cloudCover * smoothstep(0.03, 0.22, dir.y) * (1.0 - uTown);
   if(uTown > 0.5 && uNightPhotoReady > 0.0) {
     vec3 night = decodeSkyPhoto(sampleSkyPhoto(uNightPhoto, skyPhotoUv(dir))) * ${glslNumber(SKY_PHOTO.nightExposure)};
-    float photoShare = (1.0 - uDay) * (1.0 - smoothstep(${SKY_PHOTO.cloudFade.join(', ')}, uClouds));
+    float overcast = smoothstep(${SKY_PHOTO.cloudFade.join(', ')}, uClouds);
+    float photoShare = (1.0 - uDay) * mix(1.0, ${glslNumber(SKY_PHOTO.overcastNightPhotoShare)}, overcast);
     colour = mix(colour, night, photoShare);
   }
   float angle = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
@@ -329,7 +334,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
     if (dayMix > 0 && dayEnv) {
       scene.environment = dayEnv;
       scene.environmentRotation.copy(photoEnvironmentRotation(photoDay ? turn : 0));
-      const daylight = photoDay ? PHOTO_DAY.environmentIntensity * lerp(1, PHOTO_DAY.stormLight, probeClouds * probeClouds) : lerp(...DAY.probeIntensity, probeClouds);
+      const daylight = PHOTO_DAY.environmentIntensity * lerp(1, PHOTO_DAY.stormLight, probeClouds * probeClouds);
       scene.environmentIntensity = daylight * dayMix;
     } else {
       scene.environment = nightEnv;
@@ -465,24 +470,17 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
       applyEnvironment();
       const sun = uniforms.uSun.value, blend = state.day * 2 - 1;
       moon.direction.set(sun.x * blend, Math.max(Math.abs(sun.y), 0.2), sun.z * blend - (1 - Math.abs(blend)) * 0.5).normalize();
-      moon.light.intensity = lerp(NIGHT.moonIntensity * (1 - state.clouds * 0.5), lerp(DAY.sunIntensity, DAY.stormSunIntensity, state.clouds * state.clouds), state.day);
+      const light = townLighting(state.day, state.clouds, state.rain);
+      moon.light.intensity = light.sun;
       moon.light.color.copy(moonColour).lerp(sunColour, state.day);
       moon.light.shadow.radius = lerp(...DAY.streetShadowRadius, state.clouds * state.clouds);
-      fill.intensity = lerp(NIGHT.skyFill, lerp(DAY.skyFill, DAY.stormFill, state.clouds * state.clouds), state.day);
+      fill.intensity = light.fill;
       fill.color.copy(nightFill).lerp(dayFill, state.day);
       daylightBounce.copy(dayBounce).lerp(stormBounce, state.clouds);
       fill.groundColor.copy(nightBounce).lerp(daylightBounce, state.day);
-      if (photoDay) {
-        fill.intensity *= lerp(1, PHOTO_DAY.fillShare, state.day);
-        moon.light.intensity *= lerp(1, lerp(PHOTO_DAY.sunShare, PHOTO_DAY.clearSunShare, clearShare), state.day);
-      }
       fog.color.copy(nightFog).lerp(dayFog, state.day).lerp(stormFog, state.rain * state.day);
-      fog.density = lerp(NIGHT.fogDensity, DAY.clearDensity, state.day) + state.rain * lerp(DAY.nightRainDensityGain, DAY.stormDensity - DAY.clearDensity, state.day);
-      exposure = lerp(NIGHT.exposure, DAY.exposure, state.day);
-      if (photoDay) {
-        exposure *= lerp(1, PHOTO_DAY.exposureShare, state.day);
-        fog.density *= lerp(1, PHOTO_DAY.fogShare, state.day);
-      }
+      fog.density = light.fogDensity;
+      exposure = light.exposure;
     },
     follow: moon.follow,
     setClearSkyBlend(enabled) {

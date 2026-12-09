@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clearSkyShare, gradeDaylight, loadClearPhoto, loadDayPhoto, loadNightPhoto, PHOTO_DAY, photoEnvironmentRotation, photoTurn } from './night-sky.ts';
+import { clearSkyShare, gradeDaylight, loadClearPhoto, loadDayPhoto, loadNightPhoto, NIGHT, PHOTO_DAY, photoEnvironmentRotation, photoTurn, townLighting } from './night-sky.ts';
 
 test('every night sky shares one load of the night photo', () => {
   assert.equal(loadNightPhoto(), loadNightPhoto());
@@ -48,4 +48,16 @@ test('the lit environment turns the photo the same way as the sky dome', () => {
     const dome = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(-turn));
     lit.elements.forEach((value, i) => assert.ok(Math.abs(value - (dome.elements[i] ?? Number.NaN)) < 1e-12));
   }
+});
+
+test('sheltered Malibu streets retain diffuse daylight in both clear and storm weather', () => {
+  const clear = townLighting(1, 0, 0);
+  const storm = townLighting(1, 1, 1);
+  assert.ok(clear.fill * clear.exposure > 0.45);
+  assert.ok(storm.fill * storm.exposure > clear.fill * clear.exposure);
+  assert.ok(storm.sun < clear.sun);
+  assert.equal(storm.exposure, clear.exposure);
+  assert.ok(storm.fogDensity > clear.fogDensity);
+  assert.equal(townLighting(0, 0, 0).fill, NIGHT.skyFill);
+  assert.equal(townLighting(0, 0, 0).exposure, NIGHT.exposure);
 });
