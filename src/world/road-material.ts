@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { finiteRgb } from '../render/lens-pass.ts';
 import type { PlanarReflection } from '../render/reflection.ts';
 import { standingWater } from './road-water.ts';
+import { lerp } from '../../sim/math.ts';
 import { surfaceMaps } from './surfaces.ts';
 
 export const ROAD = {
@@ -15,6 +16,9 @@ export const ROAD = {
   rippleFootprint: [0.16, 0.85],
   puddleMip: [0.40, 1.65],
   asphaltMip: 3.1,
+  wornTileMetres: 2,
+  wornPatch: [0.54, 0.74],
+  wornBlendSeconds: 0.58,
   puddleRoughness: [0.22, 0.35],
 } as const;
 
@@ -114,9 +118,19 @@ diffuseColor.rgb *= binder * mix(1.04, 0.69, damp)
   * (1.0 - wheelPath * 0.07 - puddle * 0.15 - pavingJoin * 0.18)
   * mix(0.93, 1.09, aggregate);`;
 
+const WORN_MAPS = `uniform sampler2D tWornColour;
+uniform sampler2D tWornNormal;
+uniform sampler2D tWornRoughness;
+uniform float uWornReady;`;
+
 const MALIBU_ASPHALT = `
+vec2 wornUv = vRoadWorld.xz / ${glsl(ROAD.wornTileMetres)};
+float wornShare = smoothstep(${ROAD.wornPatch.join(', ')}, resurfacing) * uWornReady;
 vec4 scan = texture2D(roughnessMap, vRoughnessMapUv);
 float gutter = 1.0 - smoothstep(0.2, 2.05, abs(roadEdge - acrossRoad));
+vec3 wornColour = texture2D(tWornColour, wornUv).rgb * vec3(0.56, 0.59, 0.61) * mix(1.03, 0.69, damp);
+diffuseColor.rgb = mix(diffuseColor.rgb, wornColour, wornShare);
+scan.g = mix(scan.g, texture2D(tWornRoughness, wornUv).g, wornShare);
 float basin = 0.56 * drainage + 0.24 * resurfacing + 0.13 * aggregate + 0.24 * gutter + 0.055 * wheelPath;
 float depression = basin + (0.49 - scan.r) * 0.23;
 float level = depression - mix(1.12, 0.59, uStandingWater);
@@ -160,6 +174,8 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
   const wetness: THREE.IUniform<number> = { value: 1 };
   const tarSeal: THREE.IUniform<number> = { value: 1 };
   const retained = { value: 0 };
+  const worn = wornMalibu ? surfaceMaps('worn_asphalt') : null;
+  const wornReady = { value: 0 };
   const material = new THREE.MeshStandardMaterial({
     ...surfaceMaps('asphalt', wornMalibu ? ROAD.tileMetres / ROAD.scannedTileMetres : 1),
     color: ROAD.tint,
@@ -181,21 +197,33 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.uniforms['uMirrorGain'] = { value: mirrorGain };
     shader.uniforms['uLaneWidth'] = { value: laneWidth };
     shader.uniforms['uRoadEdge'] = { value: edge };
+    if (worn) {
+      shader.uniforms.tWornColour = { value: worn.map };
+      shader.uniforms.tWornNormal = { value: worn.normalMap };
+      shader.uniforms.tWornRoughness = { value: worn.roughnessMap };
+      shader.uniforms.uWornReady = wornReady;
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform mat4 uReflectionMatrix;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;' + profile + profileAttribute)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 roadWorld = modelMatrix * vec4(transformed, 1.0);\nvRoadWorld = roadWorld.xyz;\nvReflectionCoord = uReflectionMatrix * roadWorld;' + assignProfile);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${ROAD_PARS}${profile}`)
+      .replace('#include <common>', `#include <common>\n${ROAD_PARS}${profile}${worn ? '\n' + WORN_MAPS : ''}`)
       .replace('#include <map_fragment>', asphalt(wornMalibu) + (wornMalibu ? MALIBU_ASPHALT : ''))
       .replace('#include <roughnessmap_fragment>', (wornMalibu ? `float roughnessFactor = mix(roughness * scan.g, ${glsl(TAR_SNAKES.roughness)}, tarSeal);` : '#include <roughnessmap_fragment>') + `\nfloat wetRoughness = mix(${ROAD.puddleRoughness.join(', ')}, distanceFilter);
 roughnessFactor = clamp(mix(roughnessFactor * mix(1.0, 0.72, damp) + shoulder * 0.1, wetRoughness, puddle), ${ROAD.puddleRoughness[0]}, 1.0);`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(puddle * 0.9, distanceFilter)));')
+      .replace('#include <normal_fragment_maps>', (worn ? THREE.ShaderChunk.normal_fragment_maps.replace(
+        'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+        'vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(tWornNormal, wornUv).xyz, wornShare) * 2.0 - 1.0;',
+      ) : '#include <normal_fragment_maps>') + '\nnormal = normalize(mix(normal, nonPerturbedNormal, max(puddle * 0.9, distanceFilter)));')
       .replace('#include <opaque_fragment>', `${roadReflection(wornMalibu)}\n#include <opaque_fragment>`);
   };
   return { material, wetness, tarSeal, updateRain(rain, seconds) {
     const amount = Math.max(0, Math.min(1, rain));
     wetness.value = THREE.MathUtils.lerp(ROAD.dryWetness, 1, amount);
     if (wornMalibu) retained.value = standingWater(retained.value, amount, seconds);
+    if (worn && worn.map.image && worn.normalMap.image && worn.roughnessMap.image) {
+      wornReady.value = lerp(wornReady.value, 1, Math.min(1, seconds / ROAD.wornBlendSeconds));
+    }
   } };
 }
 

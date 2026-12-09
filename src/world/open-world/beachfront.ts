@@ -96,9 +96,11 @@ const LOT = {
   duneScatter: 7,
   duneMaxHeight: 1.3,
   scrubClusters: 16,
-  scrubPerCluster: 6,
+  scrubPerCluster: [4, 10],
   scrubScatter: 4.2,
-  scrubSize: [0.38, 1.18],
+  scrubSize: [0.27, 1.12],
+  scrubClusterWidth: [0.65, 2.1],
+  scrubSeawardFraction: 0.73,
   saltbush: [0x929d77, 0xb2a878, 0x858e73, 0x998e6e],
 } as const;
 
@@ -456,13 +458,20 @@ export function buildBeachfront(world: World): { group: THREE.Group; overlays: T
       if (access.some((route) => Math.abs(x - route.x) < route.width + LOT.scrubScatter && z > route.from && z < route.to)) continue;
       if (world.blocks.some((block) => x + LOT.scrubScatter > block.minX && x - LOT.scrubScatter < block.maxX
         && z + LOT.scrubScatter > block.minZ && z - LOT.scrubScatter < block.maxZ)) continue;
-      for (let j = 0; j < LOT.scrubPerCluster; j++) {
-        const px = x + (random() - 0.5) * LOT.scrubScatter;
-        const pz = z + (random() - 0.5) * LOT.scrubScatter * 0.72;
-        const spread = between(random, ...LOT.scrubSize);
+      const count = Math.round(between(random, ...LOT.scrubPerCluster));
+      const clusterWidth = LOT.scrubScatter * between(random, ...LOT.scrubClusterWidth);
+      for (let j = 0; j < count; j++) {
+        const px = x + (random() - 0.5) * clusterWidth;
+        const pz = z + (random() - 0.5) * LOT.scrubScatter * LOT.scrubSeawardFraction;
+        const verge = sandStartAt(world, px), shore = shoreAt(world.map, px);
+        const spread = between(random, ...LOT.scrubSize) * (1 - j / count * 0.35);
+        if (pz < verge + ACCESS.vergeBuffer || pz > shore - LOT.shoreBuffer) continue;
+        if (access.some((route) => Math.abs(px - route.x) < route.width + spread && pz > route.from && pz < route.to)) continue;
+        if (world.blocks.some((block) => px + spread > block.minX && px - spread < block.maxX
+          && pz + spread > block.minZ && pz - spread < block.maxZ)) continue;
         const colour = LOT.saltbush[(i + j) % LOT.saltbush.length] ?? LOT.saltbush[0];
-        const height = beachHeightAt(world, px, pz);
-        item(plants, px, height + spread * 0.24, pz, [spread * 1.83, spread * 0.59, spread * 1.27], colour, random() * Math.PI);
+        const height = drySandBase(pz, verge, shore) + beachHeightAt(world, px, pz);
+        item(plants, px, height + spread * 0.224, pz, [spread * 1.88, spread * 0.49, spread * 1.18], colour, random() * Math.PI);
       }
     }
   }

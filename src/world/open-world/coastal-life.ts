@@ -6,6 +6,7 @@ import { thinLines } from '../coast/thin-line.ts';
 import { seededRandom } from '../random.ts';
 import type { BeachTowel } from './coastal-people.ts';
 import { boatModel, gullBody, gullWing, propPlane } from './coastal-models.ts';
+import { coastalYachts } from './coastal-yacht.ts';
 
 const LIFE = {
   gullsPerFlock: [3, 4, 5, 3],
@@ -79,7 +80,7 @@ export function coastalBatch(name: string, geometry: THREE.BufferGeometry, count
   return mesh;
 }
 
-export function buildCoastalLife(world: World, sea: number, towels: readonly BeachTowel[]) {
+export function buildCoastalLife(world: World, sea: number, towels: readonly BeachTowel[], renderer: THREE.WebGLRenderer) {
   const group = new THREE.Group();
   group.name = 'Malibu coastal activity';
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.79, side: THREE.DoubleSide });
@@ -98,6 +99,7 @@ export function buildCoastalLife(world: World, sea: number, towels: readonly Bea
   const bodies = make('Western gulls', gullBody(), gulls.length, material, true);
   const right = make('Gull right wings', gullWing(1), gulls.length), left = make('Gull left wings', gullWing(-1), gulls.length);
   const boats = [make('Offshore cabin boats', boatModel(false), LIFE.fleet.length, material, true), make('Offshore sailing boats', boatModel(true), LIFE.fleet.length, material, true)];
+  const yachts = coastalYachts(renderer, group, LIFE.fleet.filter((entry) => entry[2] === 1).length);
   const wakeMaterial = new THREE.MeshBasicMaterial({ color: LIFE.wakeTint, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide });
   wakeMaterial.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -166,6 +168,7 @@ diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0)
     overlays: [...batches, planeModel, banner, tow.mesh],
     update(px: number, pz: number, seconds: number, detail: number, day: number, rain: number, width: number, height: number) {
       for (const mesh of batches) mesh.count = 0;
+      yachts.reset();
       distance = Number.POSITIVE_INFINITY;
       const tier = detail >= 70 ? 1 : 0;
       for (const [index, gull] of gulls.entries()) {
@@ -200,7 +203,7 @@ diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0)
         scratch.scale.setScalar(1);
         scratch.updateMatrix();
         const model = boats[entry.style];
-        if (model) {
+        if (model && (entry.style === 0 || !yachts.add(scratch.matrix))) {
           model.setMatrixAt(model.count, scratch.matrix);
           model.setColorAt(model.count++, tint.setHex(entry.tint));
         }
@@ -234,6 +237,7 @@ diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0)
         banner.rotation.x = Math.sin(t * 5.1) * 0.12;
       }
       updateCounts();
+      yachts.finish();
     },
     gullCall(seconds: number, x: number, z: number, rightX: number, rightZ: number, rain: number): GullCall | null {
       if (seconds < nextCall || distance >= LIFE.callDistance || rain > 0.82) return null;
@@ -243,6 +247,7 @@ diffuseColor.rgb *= 0.96 + 0.045 * sin(vTowel.x * 148.0) * sin(vTowel.y * 183.0)
         rate: lerp(...LIFE.callRate, random()), pan };
     },
     dispose() {
+      yachts.dispose();
       for (const batch of batches) {
         batch.geometry.dispose();
         batch.dispose();

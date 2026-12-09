@@ -1,119 +1,62 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
+import { MALIBU } from '../../../sim/world/malibu.ts';
+import { shoreAt } from '../../../sim/world/world.ts';
+import { ELEVATION, ELEVATION_DATA } from './malibu-elevation-data.ts';
 
 export const DISTANT_RANGES = {
-  radius: [1180, 1480],
-  segments: 960,
-  rows: 36,
-  baseDrop: -28,
-  frontHeight: 100,
-  backHeight: 350,
-  riseShare: 0.6,
-  backFall: [0.72, 1],
-  ridgeMetres: 620,
-  ridgeOctaves: 4,
-  ridgeSharpness: 1.3,
-  ridgeGain: 0.5,
-  ridgeLacunarity: 2.03,
-  ridgeShare: 0.7,
-  massifMetres: 1900,
-  massif: [0.45, 1.25],
-  seaSide: [0.05, 0.5],
-  chaparral: [0.075, 0.085, 0.055],
-  dryGrass: [0.3, 0.27, 0.19],
-  rock: [0.26, 0.25, 0.23],
-  grassSlope: [0.62, 0.86],
-  rockMetres: [122, 166],
-  rockJitterMetres: 52,
-  patchMetres: 240,
-  curvatureGain: 0.16,
-  curvatureShade: [0.55, 1.35],
-  hazeMetres: 680,
-  hazeFloor: 0.15,
-  lowHaze: 0.18,
-  lowHazeMetres: 140,
-  seed: 0.37,
+  across: [-2850, 2880],
+  along: [-2040, 643],
+  skirt: 260,
+  cityClearance: 22,
+  foothillFeather: 255,
+  coastalFeather: 95,
+  heightScale: 0.63,
+  belowGrade: -12,
+  chaparral: [0.098, 0.101, 0.070],
+  dryGrass: [0.27, 0.227, 0.148],
+  exposedRock: [0.224, 0.202, 0.173],
+  grassSlope: [0.76, 0.96],
+  rockSlope: [0.38, 0.75],
+  heightDryness: [110, 265],
+  gullyShade: [0.76, 1.15],
+  gullyGain: 0.052,
+  hazeFloor: 0.11,
+  hazeDepth: [360, 1400],
+  lowHaze: 0.17,
+  lowHazeMetres: 180,
 } as const;
 
-const hash = (x: number, z: number): number => {
-  const s = Math.sin(x * 127.1 + z * 311.7 + DISTANT_RANGES.seed * 74.7) * 43758.5453;
-  return s - Math.floor(s);
-};
+const elevations = atob(ELEVATION_DATA);
 
-export function rangeNoise(x: number, z: number): number {
-  const cx = Math.floor(x), cz = Math.floor(z);
-  const fx = x - cx, fz = z - cz;
-  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
-  return lerp(lerp(hash(cx, cz), hash(cx + 1, cz), ux), lerp(hash(cx, cz + 1), hash(cx + 1, cz + 1), ux), uz);
+export function elevationAt(column: number, row: number): number {
+  return elevations.charCodeAt(row * ELEVATION.columns + column) * ELEVATION.metresPerLevel;
 }
 
-function ridged(x: number, z: number): number {
-  let sum = 0, amplitude = 1, frequency = 1, total = 0, weight = 1;
-  for (let octave = 0; octave < DISTANT_RANGES.ridgeOctaves; octave++) {
-    const crest = 1 - Math.abs(rangeNoise(x * frequency + octave * 17.3, z * frequency - octave * 9.1) * 2 - 1);
-    const sharp = crest ** DISTANT_RANGES.ridgeSharpness * weight;
-    weight = clamp(sharp * 1.6, 0, 1);
-    sum += sharp * amplitude;
-    total += amplitude;
-    amplitude *= DISTANT_RANGES.ridgeGain;
-    frequency *= DISTANT_RANGES.ridgeLacunarity;
-  }
-  return sum / total;
+export function backdropHeight(x: number, z: number, sourceMetres: number): number {
+  const { minX, maxX, minZ } = MALIBU.bounds;
+  const look = DISTANT_RANGES;
+  const outside = Math.max(minX - x, x - maxX, minZ - z);
+  const inland = 1 - smoothstep(shoreAt(MALIBU, x) - look.coastalFeather, shoreAt(MALIBU, x), z);
+  const edge = Math.min(x - look.across[0], look.across[1] - x, z - look.along[0], look.along[1] - z);
+  const boundary = smoothstep(look.cityClearance, look.cityClearance + look.foothillFeather, outside) * smoothstep(0, look.skirt, edge);
+  return lerp(look.belowGrade, sourceMetres * look.heightScale, boundary * inland);
 }
-
-export function landShare(angle: number): number {
-  return 1 - smoothstep(DISTANT_RANGES.seaSide[0], DISTANT_RANGES.seaSide[1], Math.sin(angle));
-}
-
-export function rangeCrest(x: number, z: number): number {
-  return ridged(x / DISTANT_RANGES.ridgeMetres, z / DISTANT_RANGES.ridgeMetres);
-}
-
-export function rangeHeight(angle: number, depth: number): number {
-  const [inner, outer] = DISTANT_RANGES.radius;
-  const radius = lerp(inner, outer, depth);
-  const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
-  const rise = lerp(DISTANT_RANGES.frontHeight, DISTANT_RANGES.backHeight, smoothstep(0, DISTANT_RANGES.riseShare, depth));
-  const massif = lerp(DISTANT_RANGES.massif[0], DISTANT_RANGES.massif[1], rangeNoise(x / DISTANT_RANGES.massifMetres + 3.1, z / DISTANT_RANGES.massifMetres + 0.5));
-  const crest = rangeCrest(x, z);
-  const shaped = rise * massif * (1 - DISTANT_RANGES.ridgeShare + DISTANT_RANGES.ridgeShare * crest * 1.6);
-  const foot = smoothstep(0, 0.12, depth) * (1 - smoothstep(DISTANT_RANGES.backFall[0], DISTANT_RANGES.backFall[1], depth));
-  return DISTANT_RANGES.baseDrop + (shaped - DISTANT_RANGES.baseDrop) * foot * landShare(angle);
-}
-
-export function curvatureShade(positions: Float32Array, vertex: number): number {
-  const stride = DISTANT_RANGES.segments + 1;
-  const row = Math.floor(vertex / stride), segment = vertex % stride;
-  if (row === 0 || row === DISTANT_RANGES.rows || segment === 0 || segment === DISTANT_RANGES.segments) return 1;
-  const height = (index: number): number => positions[index * 3 + 1] ?? 0;
-  const around = (height(vertex - 1) + height(vertex + 1) + height(vertex - stride) + height(vertex + stride)) / 4;
-  return clamp(1 + (height(vertex) - around) * DISTANT_RANGES.curvatureGain, ...DISTANT_RANGES.curvatureShade);
-}
-
-const linear = ([r, g, b]: readonly [number, number, number]): THREE.Color => new THREE.Color(r, g, b);
 
 export function distantRangeGeometry(): THREE.BufferGeometry {
-  const { segments, rows } = DISTANT_RANGES;
-  const [inner, outer] = DISTANT_RANGES.radius;
-  const positions = new Float32Array((segments + 1) * (rows + 1) * 3);
-  for (let row = 0; row <= rows; row++) {
-    const depth = row / rows;
-    const radius = lerp(inner, outer, depth);
-    for (let segment = 0; segment <= segments; segment++) {
-      const angle = (segment / segments) * Math.PI * 2;
-      const i = (row * (segments + 1) + segment) * 3;
-      positions[i] = Math.cos(angle) * radius;
-      positions[i + 1] = rangeHeight(angle, depth);
-      positions[i + 2] = Math.sin(angle) * radius;
-    }
-  }
+  const { columns, rows } = ELEVATION;
+  const look = DISTANT_RANGES;
+  const positions = new Float32Array(columns * rows * 3);
   const indices: number[] = [];
   for (let row = 0; row < rows; row++) {
-    for (let segment = 0; segment < segments; segment++) {
-      const a = row * (segments + 1) + segment, b = a + 1, c = a + segments + 1, d = c + 1;
-      const angle = ((segment + 0.5) / segments) * Math.PI * 2;
-      if (landShare(angle) <= 0) continue;
-      indices.push(a, b, c, b, d, c);
+    const z = lerp(...look.along, row / (rows - 1));
+    for (let column = 0; column < columns; column++) {
+      const x = lerp(...look.across, column / (columns - 1));
+      const index = row * columns + column;
+      positions.set([x, backdropHeight(x, z, elevationAt(column, row)), z], index * 3);
+      if (column + 1 < columns && row + 1 < rows) {
+        indices.push(index, index + columns, index + 1, index + 1, index + columns, index + columns + 1);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -122,45 +65,42 @@ export function distantRangeGeometry(): THREE.BufferGeometry {
   geometry.computeVertexNormals();
   const normals = geometry.getAttribute('normal');
   const colours = new Float32Array(positions.length);
-  const chaparral = linear(DISTANT_RANGES.chaparral), dry = linear(DISTANT_RANGES.dryGrass), rock = linear(DISTANT_RANGES.rock);
+  const chaparral = new THREE.Color(...look.chaparral), dry = new THREE.Color(...look.dryGrass), rock = new THREE.Color(...look.exposedRock);
   const colour = new THREE.Color();
-  for (let v = 0; v < positions.length / 3; v++) {
-    const x = positions[v * 3] ?? 0, y = positions[v * 3 + 1] ?? 0, z = positions[v * 3 + 2] ?? 0;
-    const flat = normals.getY(v);
-    const patch = rangeNoise(x / DISTANT_RANGES.patchMetres + 11.0, z / DISTANT_RANGES.patchMetres - 4.0);
-    const grass = smoothstep(DISTANT_RANGES.grassSlope[0], DISTANT_RANGES.grassSlope[1], flat + (patch - 0.5) * 0.35);
-    const bare = smoothstep(DISTANT_RANGES.rockMetres[0], DISTANT_RANGES.rockMetres[1], y + (patch - 0.5) * DISTANT_RANGES.rockJitterMetres);
-    colour.copy(chaparral).lerp(dry, grass).lerp(rock, bare * 0.6).multiplyScalar(curvatureShade(positions, v));
-    colours[v * 3] = colour.r;
-    colours[v * 3 + 1] = colour.g;
-    colours[v * 3 + 2] = colour.b;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const vertex = row * columns + column;
+      const height = elevationAt(column, row);
+      const flat = normals.getY(vertex);
+      const ridge = row > 0 && row < rows - 1 && column > 0 && column < columns - 1
+        ? height - (elevationAt(column - 1, row) + elevationAt(column + 1, row) + elevationAt(column, row - 1) + elevationAt(column, row + 1)) / 4 : 0;
+      const dryness = smoothstep(...look.heightDryness, height);
+      const grass = smoothstep(...look.grassSlope, flat) * lerp(0.35, 0.88, dryness);
+      const bare = 1 - smoothstep(...look.rockSlope, flat);
+      colour.copy(chaparral).lerp(dry, grass).lerp(rock, bare).multiplyScalar(clamp(1 + ridge * look.gullyGain, ...look.gullyShade));
+      colours.set([colour.r, colour.g, colour.b], vertex * 3);
+    }
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   return geometry;
 }
 
-const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
-
 export const RANGE_HAZE = `#ifdef USE_FOG
 #ifdef FOG_EXP2
-float rangeFog = fogDensity * ${glsl(DISTANT_RANGES.hazeMetres)};
+float rangeFog = fogDensity * vFogDepth;
 float rangeHaze = 1.0 - exp(-rangeFog * rangeFog);
 #else
-float rangeHaze = smoothstep(fogNear, fogFar, ${glsl(DISTANT_RANGES.hazeMetres)});
+float rangeHaze = smoothstep(fogNear, fogFar, vFogDepth);
 #endif
-rangeHaze = mix(${glsl(DISTANT_RANGES.hazeFloor)}, 1.0, rangeHaze);
-rangeHaze += (1.0 - rangeHaze) * ${glsl(DISTANT_RANGES.lowHaze)} * (1.0 - smoothstep(0.0, ${glsl(DISTANT_RANGES.lowHazeMetres)}, vRangeHeight));
+float rangeDistanceHaze = smoothstep(${DISTANT_RANGES.hazeDepth.map((value) => value.toFixed(1)).join(', ')}, vFogDepth);
+rangeHaze = mix(${DISTANT_RANGES.hazeFloor}, 1.0, rangeHaze) + rangeDistanceHaze * (1.0 - rangeHaze) * 0.13;
+rangeHaze += (1.0 - rangeHaze) * ${DISTANT_RANGES.lowHaze} * (1.0 - smoothstep(0.0, ${DISTANT_RANGES.lowHazeMetres.toFixed(1)}, vRangeHeight));
 gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, rangeHaze);
 #endif`;
 
-export interface DistantRanges {
-  readonly group: THREE.Group;
-  update(x: number, z: number): void;
-}
-
-export function buildDistantRanges(): DistantRanges {
+export function buildDistantRanges(): THREE.Mesh {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  material.customProgramCacheKey = () => 'distant-ranges';
+  material.customProgramCacheKey = () => 'malibu-surveyed-range';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vRangeHeight;')
@@ -170,17 +110,6 @@ export function buildDistantRanges(): DistantRanges {
       .replace('#include <fog_fragment>', RANGE_HAZE);
   };
   const mesh = new THREE.Mesh(distantRangeGeometry(), material);
-  mesh.name = 'Malibu distant ranges';
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  const group = new THREE.Group();
-  group.name = 'Malibu distant ranges';
-  group.add(mesh);
-  return {
-    group,
-    update(x, z) {
-      group.position.set(x, 0, z);
-    },
-  };
+  mesh.name = 'Malibu surveyed mountain backdrop';
+  return mesh;
 }

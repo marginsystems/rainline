@@ -10,28 +10,75 @@ export const OCEAN = {
   foamLight: 0.22,
   washRows: 12,
   swellLift: 0.14,
+  pacific: {
+    nearColour: 0x346d79,
+    deepColour: 0x275880,
+    depthRun: [8, 124],
+    indexOfRefraction: 1.333,
+    roughness: 0.36,
+    reflectionIntensity: 0.75,
+    samples: 192,
+  },
 } as const;
 
 const oceanClock = () => performance.now() / 1000;
 
-export function oceanSurface(size: number, level: number, centreZ = 0): THREE.Mesh {
+export interface ShoreProfile {
+  readonly minX: number;
+  readonly maxX: number;
+  at(x: number): number;
+}
+
+export function shoreSamples(shore: ShoreProfile, count: number): Float32Array {
+  return Float32Array.from({ length: count }, (_, i) => shore.at(shore.minX + (shore.maxX - shore.minX) * i / (count - 1)));
+}
+
+export function oceanSurface(size: number, level: number, centreZ = 0, shore?: ShoreProfile): THREE.Mesh {
   const clock = { value: 0 };
-  const material = new THREE.MeshStandardMaterial({ color: OCEAN.offshoreColour, roughness: OCEAN.waterRoughness, metalness: OCEAN.waterMetalness });
-  material.customProgramCacheKey = () => 'coast-open-ocean';
+  const pacific = OCEAN.pacific;
+  const material = shore ? new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: pacific.roughness, metalness: 0, ior: pacific.indexOfRefraction,
+    envMapIntensity: pacific.reflectionIntensity,
+  }) : new THREE.MeshStandardMaterial({ color: OCEAN.offshoreColour, roughness: OCEAN.waterRoughness, metalness: OCEAN.waterMetalness });
+  const depths = shore ? shoreSamples(shore, pacific.samples) : null;
+  const minDepth = depths ? Math.min(...depths) : 0;
+  const span = depths ? Math.max(1, Math.max(...depths) - minDepth) : 1;
+  const bytes = depths ? Uint8Array.from(depths, (depth) => Math.round((depth - minDepth) / span * 255)) : null;
+  const shoreline = bytes ? new THREE.DataTexture(bytes, pacific.samples, 1, THREE.RedFormat) : null;
+  if (shoreline) {
+    shoreline.magFilter = THREE.LinearFilter;
+    shoreline.minFilter = THREE.LinearFilter;
+    shoreline.needsUpdate = true;
+  }
+  material.customProgramCacheKey = () => shore ? 'malibu-pacific-surface' : 'coast-open-ocean';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOceanTime = clock;
+    const shoreUniforms = shore && shoreline
+      ? '\nuniform sampler2D tShore;\nuniform vec4 uShoreBounds;\nuniform vec3 uNearBlue;\nuniform vec3 uDeepBlue;'
+      : '';
+    if (shore && shoreline) {
+      shader.uniforms.tShore = { value: shoreline };
+      shader.uniforms.uShoreBounds = { value: new THREE.Vector4(shore.minX, shore.maxX - shore.minX, minDepth, span) };
+      shader.uniforms.uNearBlue = { value: new THREE.Color(pacific.nearColour) };
+      shader.uniforms.uDeepBlue = { value: new THREE.Color(pacific.deepColour) };
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vOcean;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOcean = (modelMatrix * vec4(transformed, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vOcean;\nuniform float uOceanTime;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vOcean;\nuniform float uOceanTime;' + shoreUniforms)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float oceanScale = length(fwidth(vOcean));
 float swellA = dot(vOcean, vec2(0.098, 0.24)) + uOceanTime * 0.85;
 float swellB = dot(vOcean, vec2(-0.28, 0.39)) - uOceanTime * 1.26;
 float swellVisible = 1.0 - smoothstep(0.30, 2.4, oceanScale);
 float oceanTone = 0.94 + (sin(swellA) * 0.075 + sin(swellB) * 0.045) * swellVisible;
-diffuseColor.rgb *= oceanTone;`)
+diffuseColor.rgb *= oceanTone;
+${shoreUniforms ? `float shoreU = clamp((vOcean.x - uShoreBounds.x) / max(uShoreBounds.y, 1.0), 0.0, 1.0);
+shoreU = (shoreU * ${(pacific.samples - 1).toFixed(1)} + 0.5) / ${pacific.samples.toFixed(1)};
+float shoreZ = uShoreBounds.z + uShoreBounds.w * texture2D(tShore, vec2(shoreU, 0.5)).r;
+float offshore = smoothstep(${pacific.depthRun.map((n) => n.toFixed(1)).join(', ')}, vOcean.y - shoreZ + sin(swellA) * swellVisible * 2.1);
+diffuseColor.rgb *= mix(uNearBlue, uDeepBlue, offshore);` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec2 wave = vec2(0.054, 0.142) * cos(swellA) + vec2(-0.053, 0.063) * cos(swellB);
 float rippleVisible = 1.0 - smoothstep(0.09, 0.74, oceanScale);

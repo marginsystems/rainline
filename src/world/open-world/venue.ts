@@ -332,7 +332,9 @@ diffuseColor.rgb *= mix(1.02, 0.56, smoothstep(0.24, 0.83, vSandDampness));`)
   washGeometry.setIndex(washIndices);
   washGeometry.computeVertexNormals();
   const wash = oceanWash(washGeometry);
-  const sea = oceanSurface(look.seaSize, look.seaLevel, nearestShore + look.seaSize / 2 - 20);
+  const sea = oceanSurface(look.seaSize, look.seaLevel, nearestShore + look.seaSize / 2 - 20, {
+    minX: minX - reach, maxX: maxX + reach, at: (x) => shoreAt(world.map, x),
+  });
   const kelp = buildKelpWrack(world);
   group.add(grass, sand, sea, wash, kelp);
   return { group, overlays: [wash, kelp], setCrownReach: (reach) => setHillCrownReach(grassMaterial, reach) };
@@ -660,13 +662,13 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
   const streets = buildTownStreets(crossings, townBridge(world), world.loop);
   const lamps = buildLamps(world);
   const coastPeople = buildCoastalPeople(world, [...buildings.balconies, ...storefronts.balconies]);
-  const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels);
+  const coastLife = buildCoastalLife(world, OPEN_WORLD_LOOK.seaLevel, coastPeople.towels, stage.renderer);
   const activity = buildTownActivity(world, crossings, (object) => stage.hideFromAo(object), (object) => stage.compile(object), coastPeople.maxVisitors + latigo.maxVisitors);
   const group = new THREE.Group();
   const ground = buildGround(world);
   const ranges = buildDistantRanges();
   group.add(ground.group, roads.group, wear.group, hills.group, grass.group, buildings.group, storefronts.group, beachfront.group, ramps.group, garages.group, planting.group, lamps.group, rails.group, streets.group, activity.group, coastLife.group, latigo.group, verges.group);
-  group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges.group);
+  group.add(sceneryModels(streetProps(world)), buildRoadShoulders(world), ranges);
   const scenery = buildScenery(sceneries, { world, crossings, hideFromAo: (object) => stage.hideFromAo(object) });
   group.add(scenery.group);
   group.add(streetShade);
@@ -687,7 +689,6 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     rainDensity: 1,
     terrain: FLAT_TERRAIN,
     update(view) {
-      ranges.update(view.x, view.z);
       wear.update(view.x, view.z);
       hills.update(view.x, view.z, view.treeDetailMetres, atmosphere.day, view.hillOakMetres);
       const crownReach = view.hillCrownReach ?? HILL_TERRAIN.chaparral.crownReach;
