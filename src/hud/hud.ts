@@ -6,6 +6,7 @@ import { QUALITY_TIERS } from '../render/quality.ts';
 import type { VenueId } from '../world/venue.ts';
 import { createAccountMenu } from './account-menu.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
+import { createCoastlineLink, showsCoastlineLink } from './coastline-link.ts';
 import { createHudIcon, type HudIconName } from './icons.ts';
 import { createLobbyBackdrop } from './lobby-backdrop.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
@@ -238,7 +239,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   };
   fillPaints(tracks.paints, tracks.currentPaint);
   const tagline = createSwapText('tagline', tracks.tagline);
-  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, picker.element, paintRow, start, keys);
+  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, picker.element, paintRow, start);
+  if (showsCoastlineLink(import.meta.env.MODE, window)) lobby.append(createCoastlineLink());
+  lobby.append(keys);
   const curtain = make('div', 'curtain');
 
   const lap = make('div', 'panel lap');

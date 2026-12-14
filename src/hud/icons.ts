@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score' | 'radio' | 'skip' | 'pin' | 'garage' | 'siren';
+export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score' | 'radio' | 'skip' | 'pin' | 'garage' | 'siren' | 'forward';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
@@ -52,6 +52,9 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
   garage: [
     { tag: 'path', attrs: { d: 'M3.5 10.5L12 4.5l8.5 6v9h-3.5v-6.5h-10v6.5H3.5v-9z' } },
     { tag: 'path', attrs: { d: 'M9.5 16h5M9.5 18.8h5' } },
+  ],
+  forward: [
+    { tag: 'path', attrs: { d: 'M5 12h14M13 6l6 6-6 6' } },
   ],
   siren: [
     { tag: 'path', attrs: { d: 'M7.5 17.5v-3.5a4.5 4.5 0 0 1 9 0v3.5M5 17.5h14' } },

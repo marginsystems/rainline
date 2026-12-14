@@ -32,6 +32,7 @@ import { startVenueOf } from './portal/builds.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import './styles/dashboard.css';
+import './styles/coastline-link.css';
 import { installSpringVariables } from './ui-spring.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { createGhostRace } from './ghost-race.ts';
