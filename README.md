@@ -1,10 +1,24 @@
 # Rainline
 
-An arcade drifting game in the browser, on Three.js and TypeScript. Two tracks in the rain, one car, and a score for every slide.
+> [!IMPORTANT]
+> **Rainline has grown into [Coastline](https://github.com/marginsystems/coastline), and that is the game we are working on now.** It looks better, does more and is the more complete game. Start there.
+>
+> **[Play Coastline](https://coastline.openwebarcade.com)** · **[Get the code](https://github.com/marginsystems/coastline)**
 
-If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
+Coastline takes Rainline's car and its Malibu open world and builds a full game around them:
 
-**Play it:** https://rainline.openwebarcade.com
+- **Get out of the car.** Walk, sprint, slide and climb through the same city you drive in.
+- **Fight and build.** Weapons, loot chests, supply drops, armed bots, and walls, stairs and floors you put up yourself.
+- **Play with other people.** Online multiplayer in the same open city.
+- **More to drive and do.** Several cars and a garage to upgrade them in, street sprints, police and world events.
+
+It is free in the browser, and the game client is open source under MIT, like this one. If you want to star, fork or contribute, please do it on [Coastline](https://github.com/marginsystems/coastline).
+
+## About Rainline
+
+Rainline is the original: an arcade drifting game in the browser, on Three.js and TypeScript, with a score for every slide. It is still playable and the code stays here under MIT, but new work goes into Coastline.
+
+**Play the original:** https://rainline.openwebarcade.com
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
