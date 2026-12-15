@@ -4,5 +4,5 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
   "routes": [{ "pattern": "rainline.openwebarcade.com", "custom_domain": true }],
-  "assets": { "directory": "./dist" }
+  "main": "./worker/redirect.ts"
 }

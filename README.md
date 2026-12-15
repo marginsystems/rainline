@@ -16,9 +16,7 @@ It is free in the browser, and the game client is open source under MIT, like th
 
 ## About Rainline
 
-Rainline is the original: an arcade drifting game in the browser, on Three.js and TypeScript, with a score for every slide. It is still playable and the code stays here under MIT, but new work goes into Coastline.
-
-**Play the original:** https://rainline.openwebarcade.com
+Rainline is the original: an arcade drifting game in the browser, on Three.js and TypeScript, with a score for every slide. The code stays here under MIT, but new work goes into Coastline, and rainline.openwebarcade.com now sends players to Coastline. To play the original, build it from this repository.
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
@@ -154,14 +152,10 @@ In every build the lobby appears while the world loads: the title, track picker 
 ## Deploy
 
 ```bash
-npm run build
-```
-
-```bash
 npx wrangler deploy
 ```
 
-`wrangler.jsonc` serves `dist/` as static assets on Cloudflare Workers at rainline.openwebarcade.com. Build with `public/local` in place so the hosted game has the private assets.
+`wrangler.jsonc` runs `worker/redirect.ts` at rainline.openwebarcade.com, which answers every request with a permanent redirect to https://coastline.openwebarcade.com/. The game build (`npm run build`, with `public/local` in place for the private assets) is no longer served there.
 
 ## Layout
 
