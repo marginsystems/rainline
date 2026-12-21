@@ -43,6 +43,12 @@ test('the top three tiers draw a full-screen Retina window at its native size', 
   assert.equal(budgetedPixelRatio(tierAt(0), 2, 1728, 1117), 2);
 });
 
+test('Ultra keeps fractional native ratios and caps extreme displays at 8K', () => {
+  assert.equal(budgetedPixelRatio(tierAt(0), 2.7, 1280, 720), 2.7);
+  assert.equal(budgetedPixelRatio(tierAt(0), 3, 3840, 2160), 2);
+  assert.equal(budgetedPixelRatio(tierAt(0), 5, 480, 360), 4);
+});
+
 test('the two fallback tiers are much cheaper than native, in pixels and in samples', () => {
   const native = 2000 * 1060 * 4;
   for (const level of [3, 4]) {

@@ -55,7 +55,7 @@ export function photoBlendEnvironment(renderer: THREE.WebGLRenderer, from: THREE
     depthWrite: false,
   });
   const quad = new FullScreenQuad(material);
-  const draw = (cubeTarget: THREE.WebGLRenderTarget | null): THREE.WebGLRenderTarget => {
+  const draw = (cubeTarget: THREE.WebGLCubeRenderTarget | null): THREE.WebGLCubeRenderTarget => {
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     quad.render(renderer);

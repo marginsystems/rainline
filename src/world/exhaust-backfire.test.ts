@@ -50,3 +50,11 @@ test('each backfire flame starts at its outlet and points rearward with the movi
   assert.equal(spill.intensity, 0);
   assert.ok(backfire.flames.every((flame) => !flame.visible));
 });
+
+test('nitrous sustains both jets beyond the backfire envelope and cuts on release', () => {
+  const exhaust = createExhaustBackfire([new THREE.Object3D(), new THREE.Object3D()]);
+  for (let tick = 0; tick < 120; tick++) exhaust.update(false, 1 / 60, 1);
+  assert.ok(exhaust.flames.every(flame => flame.visible && flame.scale.z > 1.4));
+  exhaust.update(false, 1 / 60);
+  assert.ok(exhaust.flames.every(flame => !flame.visible));
+});

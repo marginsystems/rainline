@@ -14,12 +14,12 @@ export const ROAD = {
   noiseFootprint: [0.21, 0.68],
   paintFootprint: [0.015, 0.065],
   rippleFootprint: [0.16, 0.85],
-  puddleMip: [0.40, 1.65],
+  puddleMip: [0.52, 1.35],
   asphaltMip: 3.1,
   wornTileMetres: 2,
   wornPatch: [0.54, 0.74],
   wornBlendSeconds: 0.58,
-  puddleRoughness: [0.22, 0.35],
+  puddleRoughness: [0.085, 0.19],
 } as const;
 
 export const TAR_SNAKES = {
@@ -106,7 +106,9 @@ float drainage = filteredRoadNoise(drainCell, length(fwidth(drainCell)));
 float aggregate = filteredRoadNoise(vRoadWorld.xz * 1.3 + 17.0, roadFootprint * 1.3);
 float resurfacing = filteredRoadNoise(vRoadWorld.xz * 0.09 + 41.0, roadFootprint * 0.09);
 float pooling = drainage * 0.74 + aggregate * 0.14 + resurfacing * 0.12 + shoulder * 0.07 - wheelPath * 0.14;
-float puddle = smoothstep(0.59, 0.87, pooling) * smoothstep(0.22, 0.94, uWetness);
+float basinLevel = pooling - mix(0.94, 0.49, uStandingWater);
+float shore = max(0.025, fwidth(basinLevel));
+float puddle = smoothstep(-shore, shore, basinLevel) * smoothstep(0.0, 0.08, uStandingWater);
 float damp = uWetness * mix(0.56, 1.0, drainage);
 float joinWidth = max(fwidth(acrossRoad), 0.035);
 float joinCoverage = 1.0 - smoothstep(0.03, 0.11 + joinWidth, abs(acrossRoad - roadEdge + 0.34));
@@ -174,6 +176,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
   const wetness: THREE.IUniform<number> = { value: 1 };
   const tarSeal: THREE.IUniform<number> = { value: 1 };
   const retained = { value: 0 };
+  let initialRain = !wornMalibu;
   const worn = wornMalibu ? surfaceMaps('worn_asphalt') : null;
   const wornReady = { value: 0 };
   const material = new THREE.MeshStandardMaterial({
@@ -215,12 +218,17 @@ roughnessFactor = clamp(mix(roughnessFactor * mix(1.0, 0.72, damp) + shoulder * 
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         'vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(tWornNormal, wornUv).xyz, wornShare) * 2.0 - 1.0;',
       ) : '#include <normal_fragment_maps>') + '\nnormal = normalize(mix(normal, nonPerturbedNormal, max(puddle * 0.9, distanceFilter)));')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+vec3 glint = reflectedLight.directSpecular;
+float peak = max(glint.r, max(glint.g, glint.b));
+reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0.65, puddle) * 2.2;`)
       .replace('#include <opaque_fragment>', `${roadReflection(wornMalibu)}\n#include <opaque_fragment>`);
   };
   return { material, wetness, tarSeal, updateRain(rain, seconds) {
     const amount = Math.max(0, Math.min(1, rain));
     wetness.value = THREE.MathUtils.lerp(ROAD.dryWetness, 1, amount);
-    if (wornMalibu) retained.value = standingWater(retained.value, amount, seconds);
+    retained.value = initialRain ? amount : standingWater(retained.value, amount, seconds);
+    initialRain = false;
     if (worn && worn.map.image && worn.normalMap.image && worn.roughnessMap.image) {
       wornReady.value = lerp(wornReady.value, 1, Math.min(1, seconds / ROAD.wornBlendSeconds));
     }

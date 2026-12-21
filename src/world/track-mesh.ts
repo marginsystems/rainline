@@ -1,3 +1,4 @@
+import { roadLight } from './circuit-light.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sampleAt, type Track, type TrackSample } from '../../sim/track.ts';
@@ -107,6 +108,7 @@ export function buildTrackMeshes(track: Track, reflection: PlanarReflection): Tr
 
   const road = createRoadSurface(reflection, hw, hw);
   const roadMesh = new THREE.Mesh(strip(track, { lateral: -hw, y: 0, u: -hw / ROAD.tileMetres }, { lateral: hw, y: 0, u: hw / ROAD.tileMetres }, { step: 1, vScale: 1 / ROAD.tileMetres }), road.material);
+  roadLight(roadMesh.geometry, road.material, track.samples.length);
   roadMesh.receiveShadow = true;
   roadMesh.layers.set(UNREFLECTED_LAYER);
   group.add(roadMesh);

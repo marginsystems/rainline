@@ -1,3 +1,4 @@
+import { soundLocked } from './silent.ts';
 import { localAssets } from '../local-assets.ts';
 import { radioTrackUrls, type RadioTrack } from './radio.ts';
 import { ALL_SOUNDS, engineMix, LOBBY_MUSIC, LOOP_SOUNDS, MEME_MUSIC, RACE_MUSIC, soundUrls, type LoopSound, type MusicSound, type ShotSound, type SoundName } from './sounds.ts';
@@ -127,7 +128,8 @@ export function createAudio(): GameAudio {
   let loaded = false;
   let mood: MusicMood = 'off';
   let volume = 1;
-  let muted = false;
+  const silent = soundLocked(window.location.search);
+  let muted = silent;
   let held = false;
   let playing: { readonly key: string; readonly voice: LoopVoice } | null = null;
   let raceTurn = 0;
@@ -274,6 +276,7 @@ export function createAudio(): GameAudio {
 
   return {
     unlock() {
+      if (silent) return;
       if (rig) {
         settle(rig.context);
         return;
@@ -384,7 +387,7 @@ export function createAudio(): GameAudio {
     },
     setVolume(nextVolume, nextMuted) {
       volume = clamp01(nextVolume);
-      muted = nextMuted;
+      muted = silent || nextMuted;
       if (rig) rig.master.gain.setTargetAtTime(muted ? 0 : MIX.master * volume, rig.context.currentTime, MIX.smoothing);
     },
     hold(next) {

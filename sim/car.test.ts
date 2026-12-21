@@ -351,3 +351,14 @@ test('full throttle launch from rest raises rpm monotonically through first gear
   assert.ok(stepsInFirst > 60, `expected at least 0.5s in first gear, got ${stepsInFirst}`);
   assert.ok(previousRpm > 0.75, `expected rpm to climb cleanly, got ${previousRpm}`);
 });
+
+test('the turbo needs revs and vents on lift before the car loses speed', () => {
+  const car = createCar(track);
+  drive(car, { ...IDLE_INPUT, throttle: 1 }, 0.1);
+  assert.ok(car.turbo < 0.1);
+  drive(car, { ...IDLE_INPUT, throttle: 1 }, 2);
+  const full = car.turbo;
+  assert.ok(full > 0.4);
+  drive(car, IDLE_INPUT, 0.3);
+  assert.ok(car.turbo < full * 0.12 && car.speed > 10);
+});

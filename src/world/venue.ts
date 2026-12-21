@@ -23,7 +23,7 @@ export const VENUES: readonly VenueInfo[] = [
   { id: 'beaver', name: 'Beaver Run', tagline: 'Motorcycle · Z bumps left, C bumps right', layout: COAST_HIGHWAY, traffic: 'kicks' },
 ];
 
-export const DEFAULT_VENUE: VenueId = 'world';
+export const DEFAULT_VENUE: VenueId = 'city';
 export const VENUE_STORAGE_KEY = 'rainline.track';
 export const VENUE_QUERY = 'track';
 

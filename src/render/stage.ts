@@ -12,7 +12,7 @@ import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antial
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
-import { barrelStrength, createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { barrelStrength, edgeBlur, createLensShader, GRADE, guardedHighPass, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
 import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, UNREFLECTED_LAYER } from './reflection.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
@@ -46,8 +46,6 @@ export const RENDER = {
   vignetteSpeedBoost: 0.10,
   nitroVignette: 0.03,
   nitroShutter: 1.25,
-  radialBlur: 0.009,
-  nitroRadialBlur: 0.004,
   rushAberration: 0.002,
   nitroAberration: 0.001,
 } as const;
@@ -265,8 +263,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier));
       setLensUniform('uShutter', shutterScale * (boosting ? RENDER.nitroShutter : 1));
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
-      const radial = rush * RENDER.radialBlur + (boosting ? RENDER.nitroRadialBlur : 0);
-      setLensUniform(LENS_BLUR, !tierShutter(tier) && forwardSpeed > 0 ? radial : 0);
+      setLensUniform(LENS_BLUR, edgeBlur(forwardSpeed, boosting));
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + (boosting ? RENDER.nitroAberration : 0));
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + (boosting ? RENDER.nitroVignette : 0));
     },

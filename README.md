@@ -1,27 +1,16 @@
 # Rainline
 
-> [!IMPORTANT]
-> **Rainline has grown into [Coastline](https://github.com/marginsystems/coastline), and that is the game we are working on now.** It looks better, does more and is the more complete game. Start there.
->
-> **[Play Coastline](https://coastline.openwebarcade.com)** · **[Get the code](https://github.com/marginsystems/coastline)**
+An arcade drifting game in the browser, on Three.js and TypeScript. Drift the turbo coupe through night traffic, bank points for linking slides and spend the nitro you earn on the straights.
 
-Coastline takes Rainline's car and its Malibu open world and builds a full game around them:
+If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
-- **Get out of the car.** Walk, sprint, slide and climb through the same city you drive in.
-- **Fight and build.** Weapons, loot chests, supply drops, armed bots, and walls, stairs and floors you put up yourself.
-- **Play with other people.** Online multiplayer in the same open city.
-- **More to drive and do.** Several cars and a garage to upgrade them in, street sprints, police and world events.
-
-It is free in the browser, and the game client is open source under MIT, like this one. If you want to star, fork or contribute, please do it on [Coastline](https://github.com/marginsystems/coastline).
-
-## About Rainline
-
-Rainline is the original: an arcade drifting game in the browser, on Three.js and TypeScript, with a score for every slide. The code stays here under MIT, but new work goes into Coastline, and rainline.openwebarcade.com now sends players to Coastline. To play the original, build it from this repository.
+**Play it:** https://rainline.openwebarcade.com
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
-- **Coast Highway** (the default): a 6.4 km loop of mostly straight road under grey daylight, along a wooded coast, through two tiled tunnels and over a suspension bridge, with light traffic in four lanes. Hit a car and it is shoved on as a wreck; hit a bus and you bounce off it.
-- **Night Circuit**: a twisty 2.1 km circuit under a city skyline.
+- **Coast Highway**: a 6.4 km loop of mostly straight road under grey daylight, along a wooded coast, through two tiled tunnels and over a suspension bridge, with light traffic in four lanes. Hit a car and it is shoved on as a wreck; hit a bus and you bounce off it.
+- **Night Circuit** (default) is a twisty 2.1 km circuit under a city skyline. Hold throttle and steer into a corner, tap Space to kick the rear out, then ease off the steering to catch the slide.
+- **Malibu** is an open driving map with garages, traffic and ramps.
 - **Beaver Run** puts a motorcycle on the coast highway. Z bumps left and C bumps right. Impacts can send cars, vans, trucks and buses over the guardrail or into the next lane and score points. Wrecks stay on the road, and the traffic behind brakes for them or piles into them. Quick bumps build a combo.
 
 Pick the track in the lobby, or open `/?track=coast`, `/?track=city` or `/?track=beaver`.
@@ -152,10 +141,14 @@ In every build the lobby appears while the world loads: the title, track picker 
 ## Deploy
 
 ```bash
+npm run build
+```
+
+```bash
 npx wrangler deploy
 ```
 
-`wrangler.jsonc` runs `worker/redirect.ts` at rainline.openwebarcade.com, which answers every request with a permanent redirect to https://coastline.openwebarcade.com/. The game build (`npm run build`, with `public/local` in place for the private assets) is no longer served there.
+`wrangler.jsonc` serves `dist/` as static assets on Cloudflare Workers at rainline.openwebarcade.com. The public build runs on its own. Add `?mute=1` to keep the audio engine disabled for a playtest.
 
 ## Layout
 
@@ -178,3 +171,19 @@ Credits and licences for every asset are in [ASSETS.md](ASSETS.md); licence text
 ## Licence
 
 The code and the files made for this project are MIT ([LICENSE](LICENSE)). Third-party assets keep their own licences, listed in [ASSETS.md](ASSETS.md).
+
+## Rebuilding Night Circuit
+
+Use Node 22, Python 3.12 with ezdxf 1.4.5, CadQuery 2.8.0 and trimesh 5.2.5, and Blender 4.4.3. From the repository root after npm ci, choose an empty work directory outside the source tree.
+
+```sh
+work=$(mktemp -d)
+node tools/circuit.ts > "$work/plan.json"
+python cad/draw.py "$work"
+blender -b --factory-startup --python-exit-code 1 -P blender/circuit.py -- "$work"
+python cad/axle.py
+```
+
+The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, street lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or moving traffic. Repeat it when the layout or lights change.
+
+Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 100 × 3 × 84 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.

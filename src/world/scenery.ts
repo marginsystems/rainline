@@ -57,20 +57,8 @@ function boxes(specs: readonly BoxSpec[], material: THREE.Material): THREE.Insta
   return mesh;
 }
 
-export function buildScenery(track: Track): Scenery {
-  const group = new THREE.Group();
-  const overlays: THREE.Object3D[] = [];
-  const metal = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.45, metalness: 0.8 });
-  const light = new THREE.MeshBasicMaterial({ color: 0xffffff });
+export function circuitLighting(track: Track) {
   const wall = track.wallOffset;
-
-  const groundRepeat = SCENERY.groundSize / SCENERY.groundTileMetres;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SCENERY.groundSize, SCENERY.groundSize), new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, groundRepeat, groundRepeat), normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, groundRepeat, groundRepeat), color: SCENERY.groundTint, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.04, 80);
-  ground.receiveShadow = true;
-  group.add(ground);
-
   const structure: BoxSpec[] = [], tubes: BoxSpec[] = [];
   const lampHeads: THREE.Vector3[] = [];
   const pools: BoxSpec[] = [];
@@ -100,6 +88,24 @@ export function buildScenery(track: Track): Scenery {
     tubes.push({ sample, lateral: 0, y: h - 0.38, scale: [wall * 2, 0.12, 0.12], colour });
   }
 
+  return { structure, tubes, pools, lampHeads };
+}
+
+export function buildScenery(track: Track): Scenery {
+  const group = new THREE.Group();
+  const overlays: THREE.Object3D[] = [];
+  const metal = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.45, metalness: 0.8 });
+  const light = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const wall = track.wallOffset;
+
+  const groundRepeat = SCENERY.groundSize / SCENERY.groundTileMetres;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SCENERY.groundSize, SCENERY.groundSize), new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('grass', 'diff'), true, groundRepeat, groundRepeat), normalMap: tiledTexture(surfaceUrl('grass', 'nor_gl'), false, groundRepeat, groundRepeat), color: SCENERY.groundTint, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.04, 80);
+  ground.receiveShadow = true;
+  group.add(ground);
+
+  const { structure, tubes, pools, lampHeads } = circuitLighting(track);
   const frames = boxes(structure, metal);
   frames.castShadow = true;
   group.add(frames, boxes(tubes, light));

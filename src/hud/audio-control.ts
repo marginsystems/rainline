@@ -1,3 +1,4 @@
+import { soundLocked } from '../audio/silent.ts';
 import { clamp } from '../../sim/math.ts';
 
 export interface AudioSetting {
@@ -52,6 +53,8 @@ function readStored(storage: Storage | null): AudioSetting {
 
 export function createAudioControl(storage: Storage | null): AudioControl {
   let setting = readStored(storage);
+  const silent = soundLocked(window.location.search);
+  if (silent) setting = { ...setting, muted: true };
   const handlers: ((setting: AudioSetting) => void)[] = [];
   const element = document.createElement('div');
   element.className = 'audio';
@@ -65,11 +68,12 @@ export function createAudioControl(storage: Storage | null): AudioControl {
   slider.max = '100';
   slider.className = 'volume';
   slider.setAttribute('aria-label', 'Volume');
+  button.disabled = slider.disabled = silent;
   element.append(button, slider);
 
   function show(): void {
     element.classList.toggle('muted', setting.muted || setting.volume === 0);
-    button.setAttribute('aria-label', setting.muted || setting.volume === 0 ? 'Unmute' : 'Mute');
+    button.setAttribute('aria-label', silent ? 'Sound disabled for this session' : setting.muted || setting.volume === 0 ? 'Unmute' : 'Mute');
     slider.value = String(Math.round(setting.volume * 100));
     slider.style.setProperty('--fill', `${Math.round(setting.volume * 100)}%`);
   }
@@ -83,6 +87,7 @@ export function createAudioControl(storage: Storage | null): AudioControl {
   }
 
   function apply(next: AudioSetting): AudioSetting {
+    if (silent) return setting;
     setting = next;
     show();
     for (const handler of handlers) handler(setting);
@@ -90,6 +95,7 @@ export function createAudioControl(storage: Storage | null): AudioControl {
   }
 
   function commit(next: AudioSetting): AudioSetting {
+    if (silent) return setting;
     const applied = apply(next);
     persist();
     return applied;

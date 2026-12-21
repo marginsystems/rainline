@@ -113,7 +113,14 @@ attribute float aOccupied;
 varying vec2 vTowerBake; varying vec2 vTowerCells; varying float vOccupied;
 uniform vec4 uTowerGrid;
 #endif
+#ifdef CIRCUIT_TOWERS
+varying vec3 vFacadeBake;
+#endif
 void main(){
+  #ifdef CIRCUIT_TOWERS
+    float sideId = abs(normal.x) > 0.5 ? step(normal.x, 0.0) : 2.0 + step(normal.z, 0.0);
+    vFacadeBake = vec3(uv, 4.0 * float(gl_InstanceID) + sideId);
+  #endif
   vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vec2 face = abs(normal.x) > 0.5 ? size.zy : size.xy;
   vec2 cells = max(vec2(1.0), floor(0.5 + face / aWindowModule));
@@ -156,6 +163,7 @@ const SKYLINE_REVEAL = { frameShade: 0.45, headShadow: 0.16, headShadowDepth: 0.
 
 const TOWER_FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
+uniform sampler2D uFacadeLight;
 uniform vec3 uWall; uniform vec3 uGlass; uniform vec3 uStreetGlow; uniform float uStreetGlowMetres; uniform float uWallSpread;
 uniform float uLit; uniform float uOfficeBoost; uniform float uOfficeShare; uniform float uDarkFloors; uniform float uGain; uniform float uCrownGain; uniform float uCrownMetres;
 uniform sampler2D uCladding; uniform float uDaylight;
@@ -170,6 +178,9 @@ ${WINDOW_ACTIVITY_GLSL}
 #endif
 ${PIXEL_STRIPE}
 float towerHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+#ifdef CIRCUIT_TOWERS
+varying vec3 vFacadeBake;
+#endif
 void main(){
   vec2 cell = floor(vWindow), f = fract(vWindow);
   vec2 soft = max(fwidth(vWindow) * 1.2, vec2(0.0001));
@@ -257,7 +268,11 @@ void main(){
     float edge = 1.0 - clamp(dot(eye, vNormalWorld), 0.0, 1.0);
     vec3 skyGlint = mix(vec3(${CIRCUIT_TOWERS.nightGlass[0].join(', ')}), vec3(${CIRCUIT_TOWERS.nightGlass[1].join(', ')}), skyShare);
     glass += skyGlint * (0.18 + 0.82 * edge * edge) * mix(0.64, 1.0, roomSeed) * (1.0 - lit * 0.73) * (1.0 - blind * 0.72);
-    wall *= mix(${CIRCUIT_TOWERS.ambientWall.join(', ')}, max(dot(vNormalWorld, vec3(-0.58, 0.42, 0.69)), 0.0));
+    float tile = floor(vFacadeBake.z + 0.5);
+    vec2 origin = vec2(mod(tile, 32.0), floor(tile / 32.0)) * vec2(8.0, 12.0);
+    vec2 texel = origin + 0.5 + vFacadeBake.xy * vec2(7.0, 11.0);
+    vec3 baked = texture2D(uFacadeLight, texel / vec2(textureSize(uFacadeLight, 0))).rgb;
+    wall *= mix(clamp(vec3(0.5) + baked * 7.0, 0.5, 1.8), vec3(1.0), vRoof);
     panes *= mix(1.0, ${CIRCUIT_TOWERS.streetWindowGain}, vStreet);
   #endif
   vec3 colour = mix(wall, glass, glaze * facade) + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
@@ -384,13 +399,14 @@ export function planSkyline(track: Track): SkylinePlan {
   return plan;
 }
 
-export function buildSkyline(plan: SkylinePlan, bake?: TowerBake, look?: 'circuit'): THREE.Group {
+export function buildSkyline(plan: SkylinePlan, bake?: TowerBake, atlas?: THREE.DataTexture): THREE.Group {
   const group = new THREE.Group();
   const lightReady = { value: 0 };
   const light = bake ? new THREE.TextureLoader().load(bake.filename, () => { lightReady.value = 1; }) : null;
   if (light) light.anisotropy = 4;
   const material = new THREE.ShaderMaterial({
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      ...(atlas ? { uFacadeLight: { value: atlas } } : {}),
       uWall: { value: new THREE.Vector3(...SKYLINE.wall) }, uLit: { value: SKYLINE.litShare }, uDarkFloors: { value: SKYLINE.darkFloorShare },
       uGain: { value: SKYLINE.windowGain }, uCrownGain: { value: SKYLINE.crownGain }, uCrownMetres: { value: SKYLINE.crownMetres },
       uGlass: { value: new THREE.Vector3(...SKYLINE.glass) }, uStreetGlow: { value: new THREE.Vector3(...SKYLINE.streetGlow) }, uStreetGlowMetres: { value: SKYLINE.streetGlowMetres },
@@ -403,7 +419,7 @@ export function buildSkyline(plan: SkylinePlan, bake?: TowerBake, look?: 'circui
         uTowerSeconds: { value: 0 }, uTowerClouds: { value: 0 },
       } : {}),
     },
-    defines: { ...(look === 'circuit' ? { CIRCUIT_TOWERS: 1 } : {}), ...(bake ? { MALIBU_TOWERS: 1 } : {}) },
+    defines: { ...(atlas ? { CIRCUIT_TOWERS: 1 } : {}), ...(bake ? { MALIBU_TOWERS: 1 } : {}) },
     vertexShader: TOWER_VERTEX,
     fragmentShader: TOWER_FRAGMENT,
     fog: true,

@@ -3,11 +3,8 @@ import { FLAT_TERRAIN } from '../../sim/body.ts';
 import { buildTrack } from '../../sim/track.ts';
 import { createNightSky } from '../render/night-sky.ts';
 import type { Stage } from '../render/stage.ts';
-import { boxes } from './coast/ribbon.ts';
 import { buildCircuitBuildings, planCircuitBuildings } from './circuit-buildings.ts';
-import { circuitLots } from './circuit-lots.ts';
-import { sceneryModels } from './scenery-models.ts';
-import { surfaceMaps } from './surfaces.ts';
+import { circuitVolume, facadeLight } from './circuit-light.ts';
 import { buildScenery } from './scenery.ts';
 import { buildSkyline, planSkyline, streetBuildingOccupies } from './skyline.ts';
 import { buildTrackMeshes } from './track-mesh.ts';
@@ -26,14 +23,20 @@ export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = 
   const meshes = buildTrackMeshes(track, stage.reflection);
   const scenery = buildScenery(track);
   const skyline = planSkyline(track);
-  const lots = circuitLots(skyline.streetBlocks);
-  const buildings = planCircuitBuildings(lots.remaining);
+  const field = circuitVolume();
+  const buildings = planCircuitBuildings(skyline.streetBlocks);
+  const atlas = facadeLight(skyline.boxes.length + buildings.upper.length);
   const fronts = buildCircuitBuildings(buildings);
-  const slabs = boxes(lots.paving, new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete'), roughness: 0.86, color: 0x858588 }));
+
   const forest = forestOf(circuitTreeSpots(track).filter((spot) => !streetBuildingOccupies(skyline.streetBlocks, spot.x, spot.z)), 7);
   const group = new THREE.Group();
-  group.add(meshes.group, scenery.group, forest.group, buildSkyline({ ...skyline, streetBlocks: buildings.upper }, undefined, 'circuit'), fronts.group, slabs, sceneryModels(lots.placements));
+  group.add(meshes.group, scenery.group, forest.group, buildSkyline({ ...skyline, streetBlocks: buildings.upper }, undefined, atlas), fronts.group, field.grid);
   return {
+    dispose() {
+      field.dispose();
+      atlas.dispose();
+      meshes.road.material.lightMap?.dispose();
+    },
     info,
     track,
     sky,

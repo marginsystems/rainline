@@ -12,7 +12,7 @@ export interface QualityTier {
 export const NATIVE_PIXEL_BUDGET = 9_600_000;
 
 export const QUALITY_TIERS: PerTier<QualityTier> = [
-  { name: 'Ultra', level: 0, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
+  { name: 'Ultra', level: 0, pixelBudget: 7680 * 4320, maxPixelRatio: 4 },
   { name: 'High', level: 1, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
   { name: 'Medium', level: 2, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
   { name: 'Low', level: 3, pixelBudget: 2_500_000, maxPixelRatio: 1.5 },
@@ -36,6 +36,7 @@ export function tierAt(level: number): QualityTier {
 export function budgetedPixelRatio(tier: QualityTier, devicePixelRatio: number, cssWidth: number, cssHeight: number): number {
   const fromBudget = Math.sqrt(tier.pixelBudget / Math.max(1, cssWidth * cssHeight));
   const ratio = Math.min(devicePixelRatio, tier.maxPixelRatio, fromBudget);
+  if (tier.level === 0) return ratio;
   return Math.max(MIN_PIXEL_RATIO, Math.floor(ratio / PIXEL_RATIO_QUANTUM) * PIXEL_RATIO_QUANTUM);
 }
 

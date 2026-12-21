@@ -190,3 +190,21 @@ test('respawning during the orbit blend frames the new spawn immediately', () =>
   assert.ok(Math.abs(car.x - camera.position.x - CHASE.distance - CHASE.farExtraDistance) < 1e-8);
   assert.ok(Math.abs(car.z - camera.position.z) < 1e-8);
 });
+
+test('far chase stays behind the coupe and eases into acceleration without cutting views', () => {
+  const car = createCar(track);
+  car.yaw = 0;
+  const { camera, rig } = settledCamera(car);
+  assert.ok(car.z - camera.position.z >= 7);
+  const initial = camera.fov;
+  car.speed = car.forwardSpeed = car.vz = 50;
+  car.longAccel = 10;
+  car.boosting = true;
+  rig.update(camera, car, car.x, car.z, 0, DT);
+  assert.ok(camera.fov > initial && camera.fov < initial + 1.2);
+  for (let i = 0; i < 120; i++) {
+    rig.update(camera, car, car.x, car.z, 0, DT);
+    assert.ok(car.z - camera.position.z > 6.95);
+  }
+  assert.ok(camera.fov > initial + 7 && camera.fov < initial + 13);
+});

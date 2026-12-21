@@ -1,3 +1,4 @@
+import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarInput, CarState } from '../../sim/car.ts';
@@ -156,7 +157,7 @@ function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THR
     if (!(child instanceof THREE.Mesh)) return;
     const materials: THREE.Material[] = Array.isArray(child.material) ? child.material : [child.material];
     const glazed = materials.every((material) => material.name === 'Glass' && material.transparent);
-    child.castShadow = !glazed;
+    child.castShadow = !glazed && child.parent?.name !== 'Inboard suspension';
     child.receiveShadow = !glazed;
     if (glazed) glass.push(child);
     for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) found.add(material);
@@ -166,7 +167,8 @@ function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THR
 
 export async function loadCar(initialPaintId: string | null = null, coastReflections = false): Promise<CarVisual> {
   const coastEnvironment = coastReflections ? loadCoastReflectionMap() : null;
-  const gltf = await new GLTFLoader().loadAsync(CAR_LOOK.url);
+  const loader = new GLTFLoader();
+  const [gltf, axle] = await Promise.all([loader.loadAsync(CAR_LOOK.url), loader.loadAsync('circuit/axle.glb').catch(() => ({ scene: new THREE.Group() }))]);
   const root = new THREE.Group();
   const chassis = new THREE.Group();
   root.add(chassis);
@@ -189,6 +191,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const hatch = createHatchMotion(chassis);
   const body = chassis.getObjectByName('Body');
 
+  const pilot = cockpit(chassis);
+  const corners = wheels.map(wheel => corner(root, axle.scene, wheel.pivot, wheel.spin));
   const glass: THREE.Object3D[] = [];
   const materials = standardMaterials(root, glass);
   const named = (name: string): THREE.MeshStandardMaterial[] => materials.filter((material) => material.name === name);
@@ -395,7 +399,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       if (car.gear > lastGear && car.forwardSpeed > CAR_LOOK.backfireMinSpeed && input.throttle > CAR_LOOK.backfireUpshiftThrottle) {
         shiftSquat = -CAR_LOOK.shiftSquatPitch;
       }
-      backfire.update(shouldTriggerBackfire(car.gear, lastGear, input.throttle, lastThrottle, car.rpm, car.forwardSpeed), dt);
+      backfire.update(shouldTriggerBackfire(car.gear, lastGear, input.throttle, lastThrottle, car.rpm, car.forwardSpeed), dt, car.boosting ? 1 : 0);
       lastGear = car.gear;
       lastThrottle = input.throttle;
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
@@ -408,6 +412,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         const outlet = outlets[index];
         if (outlet) point.copy(outlet.position).applyMatrix4(chassis.matrix);
       });
+      pilot(car.wheelAngle, car.slip, car.latAccel);
       const rolling = car.forwardSpeed / wheelRadius;
       const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
       for (const [i, wheel] of wheels.entries()) {
@@ -415,6 +420,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
+        const mount = suspension.heave.x + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
+        corners[i]?.(wheel.pivot.position.y - wheel.restY - mount, ride?.grounded ?? true);
       }
       const reversing = car.forwardSpeed < -CAR_LOOK.reverseLampSpeed;
       const braking = input.brake > CAR_LOOK.stopPedalThreshold && !reversing ? 1 : 0;

@@ -1,3 +1,4 @@
+import { soundLocked } from './audio/silent.ts';
 import * as THREE from 'three';
 import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, stepCar, type CarInput } from '../sim/car.ts';
 import { DRAFT, measureDraft } from '../sim/drafting.ts';
@@ -32,7 +33,6 @@ import { startVenueOf } from './portal/builds.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import './styles/dashboard.css';
-import './styles/coastline-link.css';
 import { installSpringVariables } from './ui-spring.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { createGhostRace } from './ghost-race.ts';
@@ -613,7 +613,7 @@ async function boot(): Promise<void> {
       enterLobby();
       portal.raceEnded();
     }
-    if (controls.consume('KeyM')) hud.toast(hud.toggleMute().muted ? 'Muted' : 'Sound on', 'good');
+    if (controls.consume('KeyM') && !soundLocked(window.location.search)) hud.toast(hud.toggleMute().muted ? 'Muted' : 'Sound on', 'good');
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
     const kickLeft = controls.consume('KeyZ'), kickRight = controls.consume('KeyC');
     if (mode === 'racing' && kickLeft) kick(1);
