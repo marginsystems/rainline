@@ -187,3 +187,14 @@ python cad/axle.py
 The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, street lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or moving traffic. Repeat it when the layout or lights change.
 
 Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 100 × 3 × 84 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
+
+## Rebuilding the coupe finish
+
+The original Blender export is available from the first Night Circuit release. The finish pass keeps the lamp, trim, rubber and carbon artwork, adds surface grain and packed roughness, and projects replacement coordinates for primitives with missing or collapsed UVs. It modifies the moving model only. The static Cycles scene excludes cars.
+
+```sh
+git show 61929b6:public/models/car.glb > "$work/base.glb"
+uv run --with numpy --with Pillow python cad/finish.py "$work/base.glb" public/models/car.glb
+```
+
+For a muted inspection, open `/?track=city&mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.

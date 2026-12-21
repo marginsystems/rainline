@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { finiteRgb } from '../render/lens-pass.ts';
 import type { PlanarReflection } from '../render/reflection.ts';
+import { WAKE, WAKE_SHADER, WheelWake } from './wheel-wake.ts';
 import { standingWater } from './road-water.ts';
 import { lerp } from '../../sim/math.ts';
 import { surfaceMaps } from './surfaces.ts';
@@ -82,7 +83,8 @@ float filteredRoadNoise(vec2 p, float footprint){
   return mix(0.5, roadNoise(p), detail);
 }`;
 
-const ROAD_PARS = `uniform sampler2D tReflection;
+const ROAD_PARS = `${WAKE_SHADER}
+uniform sampler2D tReflection;
 uniform float uWetness;
 uniform float uStandingWater;
 uniform float uMirror;
@@ -152,7 +154,7 @@ const roadReflection = (retained: boolean): string => `if (uMirror > 0.0) {
   vec3 roadView = normalize(cameraPosition - vRoadWorld);
   float roadFresnel = 0.025 + 0.975 * pow(max(1.0 - roadView.y, 0.0), 5.0);
   vec2 roadRipple = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * mix(0.033, 0.003, puddle) * (1.0 - distanceFilter);
-  vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001) + roadRipple;
+  vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001) + roadRipple + tireSlope * ${WAKE.distortion};
   vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));
   vec2 roadTexels = fwidth(roadUv) * vec2(textureSize(tReflection, 0));
   float footprintMip = log2(max(1.0, length(roadTexels)));
@@ -169,12 +171,14 @@ export interface RoadSurface {
   readonly material: THREE.MeshStandardMaterial;
   readonly wetness: THREE.IUniform<number>;
   readonly tarSeal: THREE.IUniform<number>;
+  readonly wake: WheelWake;
   updateRain(rain: number, seconds: number): void;
 }
 
 export function createRoadSurface(reflection: PlanarReflection, laneWidth: number, edge: number, mirrorGain: number = 1, wornMalibu: boolean = false): RoadSurface {
   const wetness: THREE.IUniform<number> = { value: 1 };
   const tarSeal: THREE.IUniform<number> = { value: 1 };
+  const wake = new WheelWake();
   const retained = { value: 0 };
   let initialRain = !wornMalibu;
   const worn = wornMalibu ? surfaceMaps('worn_asphalt') : null;
@@ -193,6 +197,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     const assignProfile = wornMalibu ? '\nvRoadProfile = aRoadProfile;' : '';
     shader.uniforms['tReflection'] = { value: reflection.target.texture };
     shader.uniforms['uReflectionMatrix'] = { value: reflection.textureMatrix };
+    shader.uniforms['uWaves'] = { value: wake.waves };
     shader.uniforms['uWetness'] = wetness;
     shader.uniforms['uTarSeal'] = tarSeal;
     shader.uniforms['uStandingWater'] = retained;
@@ -217,14 +222,15 @@ roughnessFactor = clamp(mix(roughnessFactor * mix(1.0, 0.72, damp) + shoulder * 
       .replace('#include <normal_fragment_maps>', (worn ? THREE.ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
         'vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(tWornNormal, wornUv).xyz, wornShare) * 2.0 - 1.0;',
-      ) : '#include <normal_fragment_maps>') + '\nnormal = normalize(mix(normal, nonPerturbedNormal, max(puddle * 0.9, distanceFilter)));')
+      ) : '#include <normal_fragment_maps>') + '\nnormal = normalize(mix(normal, nonPerturbedNormal, max(puddle * 0.9, distanceFilter)));\nvec2 tireSlope = wakeSlope(vRoadWorld.xz, puddle, roadFootprint);\nnormal = normalize(normal + mat3(viewMatrix) * vec3(tireSlope.x, 0.0, tireSlope.y));')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 vec3 glint = reflectedLight.directSpecular;
 float peak = max(glint.r, max(glint.g, glint.b));
 reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0.65, puddle) * 2.2;`)
       .replace('#include <opaque_fragment>', `${roadReflection(wornMalibu)}\n#include <opaque_fragment>`);
   };
-  return { material, wetness, tarSeal, updateRain(rain, seconds) {
+  return { material, wetness, tarSeal, wake, updateRain(rain, seconds) {
+    wake.step(seconds);
     const amount = Math.max(0, Math.min(1, rain));
     wetness.value = THREE.MathUtils.lerp(ROAD.dryWetness, 1, amount);
     retained.value = initialRain ? amount : standingWater(retained.value, amount, seconds);

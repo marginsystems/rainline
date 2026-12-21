@@ -46,7 +46,6 @@ import { treeDetailMetres } from './render/quality/tree-detail-metres.ts';
 import { applyQualityTier } from './apply-quality.ts';
 import { venueDetail } from './world/venue-detail.ts';
 import { trafficExhaustMetres } from './render/quality/traffic-exhaust-metres.ts';
-
 const STEP = 1 / 120;
 const MAX_STEPS_PER_FRAME = 8;
 const COUNTDOWN_SECONDS = 3;
@@ -503,6 +502,7 @@ async function boot(): Promise<void> {
     sprayDebt += (car.onRoad ? smoothstep(...VAPOUR.spraySpeed, car.speed) * VAPOUR.sprayRate * rain : 0) * dt;
     active.carVisual.wheels.forEach((wheel, i) => {
       active.carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
+      if (mode === 'racing' && active.info.id === 'city' && wheel.rear && car.onRoad) active.venue.road.wake.contact(point.x, point.z, car.speed);
       const marking = car.onRoad && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
       if (marking && mode === 'racing') active.skids.mark(i, point.x, point.z, wheel.rear ? Math.max(sliding, 0.5) : sliding * 0.8);
       else active.skids.lift(i);

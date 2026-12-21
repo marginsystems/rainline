@@ -41,8 +41,29 @@ export class PlanarReflection {
     this.textureMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mirrored.projectionMatrix).multiply(mirrored.matrixWorldInverse);
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);
-    renderer.clear();
-    renderer.render(scene, mirrored);
-    renderer.setRenderTarget(previous);
+    try {
+      inspectFramebuffer(renderer, this.target, 'mirror');
+      renderer.clear();
+      renderer.render(scene, mirrored);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
   }
+}
+
+const reportedTargets = new WeakMap<THREE.WebGLRenderTarget, string>();
+
+export function inspectFramebuffer(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, label: string): void {
+  const prior = reportedTargets.get(target);
+  if (prior === 'off') return;
+  if (!prior && (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('diagnostics') !== '1')) {
+    reportedTargets.set(target, 'off');
+    return;
+  }
+  const dimensions = `${target.width}x${target.height} requested=${target.samples}`;
+  if (prior === dimensions) return;
+  const gl = renderer.getContext();
+  const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  console.info(`Rainline ${label} ${dimensions} samples=${gl.getParameter(gl.SAMPLES)} complete=${complete}`);
+  reportedTargets.set(target, dimensions);
 }

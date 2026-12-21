@@ -40,6 +40,7 @@ export const paintById = (id: string | null): CarPaint => CAR_PAINTS.find((paint
 
 export const CAR_LOOK = {
   url: 'models/car.glb',
+  anisotropy: 16,
   steerAngle: 0.52,
   wheelspinSpeed: 15,
   environmentScale: 0.83,
@@ -197,6 +198,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const materials = standardMaterials(root, glass);
   const named = (name: string): THREE.MeshStandardMaterial[] => materials.filter((material) => material.name === name);
   for (const material of materials) {
+    for (const texture of [material.map, material.normalMap, material.roughnessMap]) {
+      if (texture) texture.anisotropy = CAR_LOOK.anisotropy;
+    }
     material.roughness = Math.max(material.roughness, material.name === 'Glass' ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
     if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
   }

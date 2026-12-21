@@ -13,7 +13,7 @@ const { nodes, scenes, meshes, materials }: {
   nodes: { name: string; children?: number[]; mesh?: number }[];
   scenes: { nodes: number[] }[];
   meshes: { primitives: { material: number }[] }[];
-  materials: { name: string; emissiveTexture?: object; normalTexture?: object; pbrMetallicRoughness?: { baseColorTexture?: object } }[];
+  materials: { name: string; emissiveTexture?: object; normalTexture?: object; pbrMetallicRoughness?: { baseColorTexture?: object; metallicRoughnessTexture?: object } }[];
 } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
 
 test('the shipped coupe provides both exhaust outlet markers', () => {
@@ -112,4 +112,12 @@ test('shouldTriggerBackfire fires on high-speed throttle upshifts and high-RPM t
   assert.equal(shouldTriggerBackfire(3, 3, 0.05, 0.9, CAR_LOOK.backfireLiftRpm + 0.1, CAR_LOOK.backfireMinSpeed + 8), true);
   assert.equal(shouldTriggerBackfire(3, 3, 0.05, 0.9, CAR_LOOK.backfireLiftRpm - 0.2, CAR_LOOK.backfireMinSpeed + 8), false);
   assert.equal(shouldTriggerBackfire(3, 3, 0.8, 0.8, 0.9, CAR_LOOK.backfireMinSpeed + 8), false);
+});
+
+test('the coupe ships a complete surface set for every finish', () => {
+  for (const material of materials) {
+    assert.ok(material.pbrMetallicRoughness?.baseColorTexture, material.name);
+    assert.ok(material.normalTexture, material.name);
+    assert.ok(material.pbrMetallicRoughness.metallicRoughnessTexture, material.name);
+  }
 });
