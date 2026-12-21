@@ -50,7 +50,7 @@ The volume slider and mute button sit in the bottom right corner, and the settin
 ## How to drift
 
 - **Power slide:** stay on the throttle and hold the steering at full lock. After a moment the tail steps out and the car settles into a slide at about 80 km/h. Ease the steering to straighten.
-- **Handbrake turn:** steer and tap Space, then stay on the throttle and hold the slide with the steering.
+- **Handbrake turn:** turn in, tap Space for about a quarter second, then release it. Keep the throttle down and let the angle build. Ease the steering to unwind or briefly countersteer to catch the tail.
 - **Brake flick:** at speed, turn in and tap the brake.
 - **Donut:** from a crawl, full throttle and full lock.
 

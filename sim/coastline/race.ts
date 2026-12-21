@@ -4,17 +4,30 @@ import { groundedDownforceImpulse, quatFromEulerYXZ, quatToEulerYXZ, rotateVecBy
 import { CAR, strikeCar, followTrack, type CarState, type CarInput } from '../car.ts';
 import { clamp, damp, lerp, smoothstep } from '../math.ts';
 import type { Track } from '../track.ts';
-import { COASTING, driveCar, finishCarStep } from './drive.ts';
+import { type CarHandling, COASTING, driveCar, finishCarStep } from './drive.ts';
 import { profile } from './garage.ts';
+
+const circuitHandling = {
+  ...profile.handling,
+  handbrakeYawRate: 2,
+  handbrakeYawLimit: 50,
+  driftYawRate: 1.9,
+  driftLateralLimit: 46,
+  handbrakeYawResponse: 5.5,
+  driftYawResponse: 6.5,
+  gripLossRate: 9,
+  driftExitSlip: 0.035,
+  slideControl: { recoverySlip: 0.2, selfAlign: 0.6, poweredDecel: 8, soften: [0.4, 0.65], catchRate: 13, holdGain: 1.5, maxCorrection: 0.6 },
+} as const;
 
 const RACE = { roughDrag: 0.22, wetGrip: 0.81 } as const;
 
-export function raceDrive(car: CarState, input: CarInput, dt: number, wetness: number, offRoad: boolean, draft = 0) {
+export function raceDrive(car: CarState, input: CarInput, dt: number, wetness: number, offRoad: boolean, handling: CarHandling = circuitHandling) {
   const grip = offRoad ? profile.grass : profile.road;
   const pressure = input.throttle * smoothstep(...CAR.compressorBand, car.rpm);
   car.turbo = damp(car.turbo, pressure, pressure > car.turbo ? CAR.spoolRate : CAR.ventRate, dt);
   return driveCar(car, input, offRoad, dt, {
-    tune: profile.tune, handling: profile.handling, draft, roughDrag: RACE.roughDrag,
+    tune: profile.tune, handling, roughDrag: RACE.roughDrag,
     vehicleGrip: { ...grip, tyreAcceleration: grip.tyreAcceleration * lerp(1, RACE.wetGrip, clamp(wetness, 0, 1)) },
   });
 }
@@ -26,7 +39,7 @@ const ready = import('@dimforge/rapier3d-deterministic-compat').then(async ({ de
   return api;
 });
 
-export async function createCircuitDrive(track: Track) {
+export async function createCircuitDrive(track: Track, handling: CarHandling = circuitHandling) {
   const R = await ready;
   const world = new R.World({ x: 0, y: -VEHICLE_PHYS.earthGravity, z: 0 });
   const points: number[] = [], indices: number[] = [];
@@ -152,7 +165,7 @@ export async function createCircuitDrive(track: Track) {
         car.vx = postSuspVel.x;
         car.vz = postSuspVel.z;
         car.yawRate = postSuspAng.y;
-        drive = raceDrive(car, input, subDt, wetness, offRoad);
+        drive = raceDrive(car, input, subDt, wetness, offRoad, handling);
         const gripShare = grounded / 4;
         const dvx = (car.vx - postSuspVel.x) * gripShare;
         const dvz = (car.vz - postSuspVel.z) * gripShare;
