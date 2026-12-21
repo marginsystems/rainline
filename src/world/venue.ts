@@ -1,3 +1,4 @@
+import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type * as THREE from 'three';
 import type { Terrain } from '../../sim/body.ts';
 import { DUSK_CIRCUIT, type Track, type TrackLayout } from '../../sim/track.ts';
@@ -17,7 +18,7 @@ export interface VenueInfo {
 }
 
 export const VENUES: readonly VenueInfo[] = [
-  { id: 'city', name: 'Night Circuit', tagline: 'Strada V10 · Rain Circuit', layout: DUSK_CIRCUIT, traffic: 'ram' },
+  { id: 'city', name: 'Night Circuit', tagline: 'Strada V10 · Rain Circuit', layout: DUSK_CIRCUIT, traffic: 'none' },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'city';
@@ -39,6 +40,7 @@ export interface VenueView {
 }
 
 export interface Venue {
+  readonly fixtures?: Fixtures;
   readonly info: VenueInfo;
   readonly track: Track;
   readonly sky: Sky;

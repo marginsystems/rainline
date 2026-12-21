@@ -1,3 +1,5 @@
+import { CHASSIS, wheelAt } from '../../sim/chassis.ts';
+import { articulateBody } from './crash-body.ts';
 import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -187,12 +189,15 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     return outlet ? [outlet] : [];
   });
   const exhausts = outlets.map((outlet) => outlet.position.clone());
+  wheels.sort((a, b) => Number(b.front) - Number(a.front) || a.pivot.position.x - b.pivot.position.x);
   const wheelPoints = wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front }));
   const suspension = createSuspension(wheelPoints);
 
   const hatch = createHatchMotion(chassis);
   const body = chassis.getObjectByName('Body');
 
+  const damage = new CarDamage(body ?? chassis);
+  const articulate = body ? articulateBody(body) : undefined;
   const pilot = cockpit(chassis);
   const corners = wheels.map(wheel => corner(root, axle.scene, wheel.pivot, wheel.spin));
   const glass: THREE.Object3D[] = [];
@@ -349,7 +354,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   return {
     root,
     overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...backfire.flames],
-    damage: new CarDamage(body ?? chassis, ...(body && hatch ? [hatch.pivot] : [])),
+    damage,
     wheels: wheelPoints,
     exhausts,
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
@@ -410,8 +415,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
       stepSuspension(suspension, car, dt, ride);
       chassis.rotation.set(suspension.pitch.x + shiftSquat, 0, suspension.roll.x);
-      chassis.position.y = suspension.heave.x;
+      const wheelsDown = car.structure?.wheels;
+      const settled = wheelsDown?.reduce((sum, w) => sum + (1 - w.pressure), 0) ?? 0;
+      const tilt = wheelsDown?.reduce((sum, w) => sum + (1 - w.pressure) * w.x, 0) ?? 0;
+      chassis.position.y = suspension.heave.x - settled * CHASSIS.sink / 4;
+      chassis.rotation.z -= tilt * CHASSIS.sink / 4;
       hatch?.update(dt);
+      damage.bind(car.structure);
+      articulate?.(car.structure);
       chassis.updateMatrix();
       exhausts.forEach((point, index) => {
         const outlet = outlets[index];
@@ -422,12 +433,15 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         const radius = wheel.restY || CAR_LOOK.fallbackWheelRadius;
         const rolling = car.forwardSpeed / radius;
         const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / radius;
-        wheel.pivot.position.y = wheel.restY + (suspension.travel[i]?.x ?? 0);
-        if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
+        const fault = car.structure && wheelAt(car.structure, wheel.pivot.position.x, wheel.pivot.position.z);
+        const flat = 1 - (fault?.pressure ?? 1);
+        wheel.pivot.position.y = wheel.restY + (suspension.travel[i]?.x ?? 0) - flat * CHASSIS.sink;
+        wheel.pivot.rotation.y = (wheel.front ? clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle) : 0) + (fault?.toe ?? 0);
+        wheel.pivot.rotation.z = (fault?.toe ?? 0) * 0.74;
         const locked = !wheel.front && input.handbrake;
         wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
         const mount = suspension.heave.x + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
-        corners[i]?.(wheel.pivot.position.y - wheel.restY - mount, ride?.grounded ?? true);
+        corners[i]?.(wheel.pivot.position.y - wheel.restY - mount, ride?.grounded ?? true, flat * CHASSIS.sink);
       }
       const reversing = car.forwardSpeed < -CAR_LOOK.reverseLampSpeed;
       const braking = input.brake > CAR_LOOK.stopPedalThreshold && !reversing ? 1 : 0;

@@ -9,6 +9,7 @@ test('with nothing saved the game opens in the Night Circuit', () => {
 });
 
 test('only Night Circuit is playable even through retired links and saved choices', () => {
+  assert.equal(venueInfo('city').traffic, 'none');
   assert.deepEqual(VENUES.map(({ id }) => id), ['city']);
   for (const id of ['coast', 'world', 'beaver'] as const) {
     assert.equal(chooseVenue('?track=' + id, id, id), 'city');

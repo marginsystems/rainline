@@ -14,6 +14,7 @@
     "car": "/Applications/Blender.app/Contents/MacOS/Blender -b -t 1 --python-exit-code 1 -P blender/strada.py && uv run --with numpy --with Pillow python cad/finish.py public/models/strada.glb public/models/strada.glb"
   },
   "dependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "0.21.0",
     "three": "0.187.0"
   },
   "devDependencies": {

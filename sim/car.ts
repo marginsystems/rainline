@@ -1,3 +1,4 @@
+import { strikeBody, createChassis, type Chassis } from './chassis.ts';
 import { DRAFT } from './drafting.ts';
 import { clamp, damp, lerp, mod, smoothstep, wrapAngle } from './math.ts';
 import { locate, sampleAt, type Track } from './track.ts';
@@ -49,6 +50,7 @@ export interface CarInput {
 export const IDLE_INPUT: CarInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
 
 export interface CarState {
+  structure?: Chassis;
   armorScale?: number;
   x: number;
   z: number;
@@ -278,6 +280,7 @@ export function resetToTrack(car: CarState, track: Track): void {
 
 export function repairCar(car: CarState): void {
   car.damage = 0;
+  if (car.structure) car.structure = createChassis('supercar');
 }
 
 export function gearFor(forwardSpeed: number, current: number): number {
@@ -315,8 +318,9 @@ function driveAcceleration(input: CarInput, forwardSpeed: number, boosting: bool
   return next;
 }
 
-export function strikeCar(car: CarState, impact: number, nx: number, nz: number): void {
+export function strikeCar(car: CarState, impact: number, nx: number, nz: number, bias = 0): void {
   if (impact <= car.impact) return;
+  if (car.structure) strikeBody(car, impact, nx, nz, bias);
   car.impact = impact;
   car.impactNx = nx;
   car.impactNz = nz;

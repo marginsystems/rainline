@@ -91,7 +91,7 @@ export function corner(root: T.Group, asset: T.Group, pivot: T.Object3D, spin: T
     const position = child.geometry.getAttribute('position');
     patches.push({ position, rest: position.clone() });
   });
-  return (travel: number, grounded: boolean) => {
+  return (travel: number, grounded: boolean, flat = 0) => {
     const compression = T.MathUtils.clamp(travel,-RIDE.travel,RIDE.travel);
     const squash = grounded ? T.MathUtils.clamp(RIDE.staticSquash+compression*RIDE.loadGain,0,RIDE.maxSquash) : 0;
     pivot.position.y -= squash;
@@ -111,7 +111,7 @@ export function corner(root: T.Group, asset: T.Group, pivot: T.Object3D, spin: T
         const x = rest.getX(i), y = rest.getY(i), z = rest.getZ(i);
         const bottom = -(y*c-z*s);
         const share = T.MathUtils.smoothstep(bottom,radius-RIDE.shoulder,radius);
-        const rise = Math.max(bottom-radius+squash, squash*share*share*0.55);
+        const rise = Math.max(bottom-radius+squash+flat, squash*share*share*0.55);
         position.setXYZ(i,x*(1+share*squash*3),y+c*rise,z-s*rise);
       }
       position.needsUpdate = true;

@@ -1,3 +1,4 @@
+import type { Chassis } from '../../sim/chassis.ts';
 import * as THREE from 'three';
 
 export const DAMAGE = {
@@ -12,7 +13,28 @@ export const DAMAGE = {
   halfWidth: 0.85,
   halfLength: 2.16,
   foldsPerMetre: 9,
+  bulletRadius: 0.44,
+  bulletDepthPerDamage: 0.00095,
+  bulletMinDepth: 0.014,
+  bulletMaxDepth: 0.058,
+  bulletCreaseBase: 0.55,
+  bulletCreaseSpan: 0.9,
+  bulletSag: 0.16,
 } as const;
+
+export function worldToCarLocal(
+  carX: number,
+  carZ: number,
+  carYaw: number,
+  worldX: number,
+  worldZ: number,
+): { readonly x: number; readonly z: number } {
+  const dx = worldX - carX;
+  const dz = worldZ - carZ;
+  const sin = Math.sin(carYaw);
+  const cos = Math.cos(carYaw);
+  return { x: dx * cos - dz * sin, z: dx * sin + dz * cos };
+}
 
 interface Panel {
   readonly attribute: THREE.BufferAttribute;
@@ -23,6 +45,8 @@ interface Panel {
 const fold = (x: number, y: number, z: number): number => 0.5 + 0.5 * Math.sin(x * DAMAGE.foldsPerMetre + z * 7.3 + y * 5.1) * Math.sin(z * DAMAGE.foldsPerMetre * 1.3 - x * 4.1 + y * 3.3);
 
 export class CarDamage {
+  private frame: Chassis | undefined;
+  private applied = 0;
   private readonly panels: Panel[] = [];
   private dented = false;
   private repairing = false;
@@ -35,6 +59,25 @@ export class CarDamage {
       attribute.setUsage(THREE.DynamicDrawUsage);
       this.panels.push({ attribute, geometry: child.geometry, rest: Float32Array.from(attribute.array) });
     });
+  }
+
+  bind(frame: Chassis | undefined): void {
+    if (this.frame !== frame) {
+      if (this.dented) this.restore();
+      this.frame = frame;
+      this.applied = 0;
+    }
+    if (!frame || frame.hitCount === this.applied) return;
+    const pending = frame.hitCount - this.applied;
+    if (pending > frame.hits.length && this.dented) this.restore();
+    const offset = Math.max(0, frame.hits.length - pending);
+    for (let i = offset; i < frame.hits.length; i++) {
+      const hit = frame.hits[i];
+      if (!hit) continue;
+      if (hit.bullet) this.bulletHit(hit.x, hit.z, hit.strength);
+      else this.hit(hit.x, hit.z, hit.strength);
+    }
+    this.applied = frame.hitCount;
   }
 
   static contact(directionX: number, directionZ: number): { x: number; z: number } {
@@ -77,6 +120,51 @@ export class CarDamage {
     this.repairing = false;
   }
 
+  bulletHit(localX: number, localZ: number, damage: number): boolean {
+    if (!Number.isFinite(localX) || !Number.isFinite(localZ) || !Number.isFinite(damage) || damage <= 0) return false;
+    const cx = Math.max(-DAMAGE.halfWidth, Math.min(DAMAGE.halfWidth, localX));
+    const cz = Math.max(-DAMAGE.halfLength, Math.min(DAMAGE.halfLength, localZ));
+    const len = Math.hypot(cx, cz);
+    const nx = len > 1e-4 ? cx / len : 0;
+    const nz = len > 1e-4 ? cz / len : 1;
+    const depth = Math.min(DAMAGE.bulletMaxDepth, Math.max(DAMAGE.bulletMinDepth, damage * DAMAGE.bulletDepthPerDamage));
+    let anyTouched = false;
+    for (const panel of this.panels) {
+      const array = panel.attribute.array, rest = panel.rest;
+      let touched = false;
+      for (let i = 0; i < panel.attribute.count; i++) {
+        const o = i * 3;
+        const x = array[o] ?? 0, y = array[o + 1] ?? 0, z = array[o + 2] ?? 0;
+        const reach = Math.hypot(x - cx, z - cz);
+        if (reach >= DAMAGE.bulletRadius) continue;
+        const weight = (1 - reach / DAMAGE.bulletRadius) ** 2;
+        const crease = fold(rest[o] ?? 0, rest[o + 1] ?? 0, rest[o + 2] ?? 0);
+        const push = depth * weight * (DAMAGE.bulletCreaseBase + DAMAGE.bulletCreaseSpan * crease);
+        let dx = x - nx * push - (rest[o] ?? 0);
+        let dy = y - push * DAMAGE.bulletSag * (1 - crease) - (rest[o + 1] ?? 0);
+        let dz = z - nz * push - (rest[o + 2] ?? 0);
+        const dent = Math.hypot(dx, dy, dz);
+        if (dent > DAMAGE.maxDent) {
+          const scale = DAMAGE.maxDent / dent;
+          dx *= scale; dy *= scale; dz *= scale;
+        }
+        array[o] = (rest[o] ?? 0) + dx;
+        array[o + 1] = (rest[o + 1] ?? 0) + dy;
+        array[o + 2] = (rest[o + 2] ?? 0) + dz;
+        touched = true;
+      }
+      if (!touched) continue;
+      panel.attribute.needsUpdate = true;
+      panel.geometry.computeVertexNormals();
+      anyTouched = true;
+    }
+    if (anyTouched) {
+      this.dented = true;
+      this.repairing = false;
+    }
+    return anyTouched;
+  }
+
   repair(): void {
     this.repairing = this.dented;
   }
@@ -95,7 +183,10 @@ export class CarDamage {
       }
       panel.attribute.needsUpdate = true;
     }
-    if (furthest > DAMAGE.repairedWithin) return;
+    if (furthest <= DAMAGE.repairedWithin) this.restore();
+  }
+
+  private restore(): void {
     for (const panel of this.panels) {
       panel.attribute.array.set(panel.rest);
       panel.attribute.needsUpdate = true;

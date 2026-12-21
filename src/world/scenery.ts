@@ -1,3 +1,4 @@
+import { Fixtures, type Post } from '../../sim/coastline/fixtures.ts';
 import * as THREE from 'three';
 import { sampleAt, type Track, type TrackSample } from '../../sim/track.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
@@ -26,6 +27,7 @@ export const SCENERY = {
 } as const;
 
 export interface Scenery {
+  readonly fixtures: Fixtures;
   readonly group: THREE.Group;
   readonly overlays: THREE.Object3D[];
   update(x: number, z: number): void;
@@ -108,7 +110,8 @@ export function buildScenery(track: Track): Scenery {
   const { structure, tubes, pools, lampHeads } = circuitLighting(track);
   const frames = boxes(structure, metal);
   frames.castShadow = true;
-  group.add(frames, boxes(tubes, light));
+  const bulbs = boxes(tubes, light);
+  group.add(frames, bulbs);
 
   const start = sampleAt(track, 0);
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(wall * 2, 1.7), new THREE.MeshBasicMaterial({ map: bannerTexture('RAINLINE'), color: new THREE.Color().setRGB(1.1, 1.1, 1.1), side: THREE.DoubleSide }));
@@ -137,20 +140,97 @@ export function buildScenery(track: Track): Scenery {
   group.add(cones);
   overlays.push(cones);
 
-  const lamp = new THREE.PointLight(new THREE.Color().setRGB(1, 0.76, 0.5), 0, SCENERY.lampLightReach, 2);
-  group.add(lamp);
 
-  function update(x: number, z: number): void {
-    let nearest: THREE.Vector3 | null = null, best = Number.POSITIVE_INFINITY;
-    for (const head of lampHeads) {
-      const d = (head.x - x) ** 2 + (head.z - z) ** 2;
-      if (d < best) { best = d; nearest = head; }
+  const lamps = structure.slice(0, lampHeads.length * 2).filter((_, i) => i % 2 === 0);
+  const signs = lamps.map(({ sample, lateral }) => ({ sample, lateral: -lateral, y: 0.85, scale: [0.09, 1.7, 0.09] } as const));
+  const stakes = boxes(signs, metal);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffca28';
+    ctx.fillRect(0, 0, 1024, 512);
+    ctx.strokeStyle = '#17171c';
+    ctx.lineWidth = 22;
+    ctx.strokeRect(22, 22, 980, 468);
+    ctx.lineWidth = 110;
+    for (const x of [115, 420, 725]) {
+      ctx.beginPath();
+      ctx.moveTo(x, 80);
+      ctx.lineTo(x + 155, 256);
+      ctx.lineTo(x, 432);
+      ctx.stroke();
     }
-    if (!nearest) return;
-    lamp.position.copy(nearest);
-    const falloff = Math.max(0, 1 - Math.sqrt(best) / (SCENERY.lampLightReach * 0.8));
-    lamp.intensity = SCENERY.lampLightIntensity * falloff * falloff;
   }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 16;
+  const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 0.75),
+    new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.42 }), signs.length);
+  signs.forEach(({ sample, lateral }, i) => {
+    matrix.makeRotationY(yawOf(sample) + Math.PI);
+    if (sampleAt(track, Math.round((sample.s + 25) / track.spacing)).curvature > 0) matrix.multiply(new THREE.Matrix4().makeRotationZ(Math.PI));
+    boards.setMatrixAt(i, matrix.setPosition(sample.x + sample.nx * lateral - sample.tx * 0.06, 1.4, sample.z + sample.nz * lateral - sample.tz * 0.06));
+  });
+  boards.castShadow = stakes.castShadow = true;
+  group.add(stakes, boards);
 
-  return { group, overlays, update };
+  function part(mesh: THREE.InstancedMesh, index: number, glow = false) {
+    const home = new THREE.Matrix4();
+    mesh.getMatrixAt(index, home);
+    return { mesh, index, glow, home };
+  }
+  const items = [...lamps, ...signs].map(({ sample, lateral }, index) => {
+    const lamp = index < lamps.length;
+    const i = lamp ? index : index - lamps.length;
+    const post: Post = { kind: lamp ? 'lamp' : 'sign', x: sample.x + sample.nx * lateral, z: sample.z + sample.nz * lateral };
+    const parts = lamp ? [part(frames, 2 * i), part(frames, 2 * i + 1), part(bulbs, i, true), part(poolMesh, i, true), part(cones, i, true)]
+      : [part(stakes, i), part(boards, i)];
+    return { post, parts, moved: false, yaw: yawOf(sample) };
+  });
+  const fixtures = new Fixtures(items.map(item => item.post));
+  const swivel = new THREE.Matrix4();
+  const hidden = new THREE.Matrix4().makeTranslation(0, -100, 0);
+  const axis = new THREE.Vector3(), pivot = new THREE.Matrix4(), result = new THREE.Matrix4();
+  const lights = Array.from({ length: 3 }, () => {
+    const lamp = new THREE.PointLight(0xffdfbd, 0, SCENERY.lampLightReach);
+    const bounce = new THREE.PointLight(0xffc38d, 0, 10);
+    group.add(lamp, bounce);
+    return { lamp, bounce };
+  });
+  const candidates = lampHeads.map((head, index) => ({ head, index, distance: 0 }));
+  function update(x: number, z: number): void {
+    for (const item of items) {
+      const { post, parts } = item;
+      const motion = fixtures.fallen.get(post);
+      if (!motion && !item.moved) continue;
+      item.moved = !!motion;
+      if (motion) {
+        const across = Math.atan2(motion.dx, motion.dz) - item.yaw;
+        const turn = across - Math.round(across / Math.PI) * Math.PI;
+        const roll = turn * Math.min(1, motion.angle / (Math.PI / 3));
+        const lift = (post.kind === 'lamp' ? 0.18 : 0.09) * Math.sin(motion.angle);
+        matrix.makeRotationAxis(axis.set(motion.dz, 0, -motion.dx), motion.angle)
+          .multiply(swivel.makeRotationY(roll)).setPosition(motion.x, lift, motion.z).multiply(pivot.makeTranslation(-post.x, 0, -post.z));
+      }
+      for (const { mesh, index, home, glow } of parts) {
+        mesh.setMatrixAt(index, !motion ? home : glow ? hidden : result.multiplyMatrices(matrix, home));
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+    for (const c of candidates) {
+      c.distance = items[c.index]?.moved ? Infinity : Math.hypot(c.head.x - x, c.head.z - z);
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    lights.forEach(({ lamp, bounce }, i) => {
+      const c = candidates[i];
+      if (!c) return;
+      lamp.position.copy(c.head);
+      bounce.position.copy(c.head).y = 0.65;
+      lamp.intensity = SCENERY.lampLightIntensity * (1 - THREE.MathUtils.smoothstep(c.distance, 38, 68));
+      bounce.intensity = lamp.intensity * 0.025;
+    });
+  }
+  return { group, overlays, fixtures, update };
 }

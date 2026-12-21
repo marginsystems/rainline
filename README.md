@@ -1,6 +1,6 @@
 # Rainline
 
-Race the Strada V10 through standing water and traffic on one floodlit circuit. Link slides to build your score and earn nitrous for the straights.
+Race the Strada V10 solo on a wet, floodlit circuit. The road stays clear of traffic and ghost cars. Link slides to build your score and earn nitrous for the straights.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
@@ -60,7 +60,9 @@ Sliding fills the nitro bar and scores points. The multiplier climbs the longer 
 
 ## Damage
 
-Hitting a wall harder than a brush dents the body where it hit, fills the damage bar and costs a little engine pull. A hard hit also leaves pieces on the track. Crossing the line repairs the car and clears the pieces.
+The Strada shares Coastline’s [vehicle physics and chassis damage](credits/coastline.md). A wall strike can buckle the hood, bend a wheel, puncture a tyre or tear off a panel. Crossing the line repairs the car.
+
+Clip a sign or a light pole hard enough and it breaks loose and skids down the road. Fallen lamps go dark. Restart the race to restore the roadside fixtures.
 
 
 ## Frame rate
@@ -135,9 +137,9 @@ npx wrangler deploy
 
 | Folder | What is in it |
 |---|---|
-| `sim/` | The rules, with no Three.js and no DOM: the track spline, the car's handling, drift scoring, lap timing, the traffic, the box physics that wrecks and kicked pedestrians tumble by, and the Beaver Run kicks. Fixed 120 Hz step. |
+| `sim/` | Track spline, Rapier vehicle dynamics, chassis damage, breakable posts, drift scoring and lap timing. |
 | `src/render/` | Renderer and post-processing: quality tiers, MSAA, ambient occlusion, bloom, the lens pass with its raindrops, the planar reflection for the wet road, the overcast day sky and the night sky. |
-| `src/world/` | The circuit, car, traffic, asphalt, glass and reflections. |
+| `src/world/` | The circuit, car, roadside fixtures, asphalt, glass and reflections. |
 | `src/fx/` | Rain, smoke, sparks, nitro flames, skid marks, crash debris. |
 | `src/camera/` | The chase camera and the lobby orbit. |
 | `src/audio/` | Sound manifest, engine layering, music. |
@@ -165,7 +167,7 @@ blender -b --factory-startup --python-exit-code 1 -P blender/circuit.py -- "$wor
 python cad/axle.py
 ```
 
-The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, street lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or moving traffic. Repeat it when the layout or lights change.
+The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, fixed arch lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or breakable fixtures. Streetlights and their bounce are dynamic. Repeat it when the layout or lights change.
 
 Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 100 × 3 × 84 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
 

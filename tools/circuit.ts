@@ -7,8 +7,8 @@ const track = buildTrack(DUSK_CIRCUIT);
 const skyline = planSkyline(track);
 const plans = skyline.streetBlocks.map(block => planCircuitBuildings([block]));
 const towers = [...skyline.boxes, ...plans.flatMap(plan => plan.upper)];
-const { structure, tubes } = circuitLighting(track);
-const street = [...structure, ...tubes].map(({ sample, lateral, y, scale, colour }) => ({
+const { structure, tubes, lampHeads } = circuitLighting(track);
+const street = [...structure.slice(lampHeads.length * 2), ...tubes.slice(lampHeads.length)].map(({ sample, lateral, y, scale, colour }) => ({
   x: sample.x + sample.nx * lateral, z: sample.z + sample.nz * lateral, y,
   yaw: Math.atan2(sample.tx, sample.tz), size: scale, colour,
 }));

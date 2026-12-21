@@ -42,6 +42,7 @@ export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = 
     sky,
     road: meshes.road,
     group,
+    fixtures: scenery.fixtures,
     overlays: [...meshes.overlays, ...scenery.overlays, ...forest.foliage, ...fronts.overlays],
     rainColour: CITY.rainColour,
     rainAmount: CITY.rainAmount,
