@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCar } from '../car.ts';
-import { buildTrack, DUSK_CIRCUIT } from '../track.ts';
+import { buildTrack, DUSK_CIRCUIT, sampleAt } from '../track.ts';
 import { createCircuitDrive, raceDrive } from './race.ts';
 import { profile } from './garage.ts';
 import { finishCarStep } from './drive.ts';
@@ -110,4 +110,72 @@ test('countersteer catches the tail while brake and power entries stay controlla
   const flick = await slide(25, 1, 'brake');
   const power = await slide(15, 1, 'power');
   for (const run of [flick, power]) assert.ok(run.entered && run.peak > 12 && run.peak < 30 && run.recovered);
+});
+
+test('a sustained wet slide turns the velocity vector into the bend while limiting rear slip', async () => {
+  const physics = await createCircuitDrive(pad);
+  try {
+    for (const steer of [-1,1]) {
+      const car = createCar(pad);
+      Object.assign(car, { x: 0, z: 0, yaw: 0, vz: 25 });
+      physics.reset(car);
+      for (let i=0;i<150;i++) {
+        physics.step(car,{ throttle:1, brake:0, boost:false, steer, handbrake:i>=30 && i<62 },pad,1/120,1);
+        for (const offset of physics.sampleRide(car.trackIndex,car.x,car.z,car.yaw).offsets) assert.equal(offset,0);
+      }
+      assert.ok(steer*Math.atan2(car.vx,car.vz)>Math.PI*0.27);
+      assert.ok(Math.abs(car.slip)<0.42 && car.drifting);
+    }
+  } finally {
+    physics.dispose();
+  }
+});
+
+test('wheel heights distinguish the kerb crown from the inside asphalt in both directions', async () => {
+  const track = buildTrack(DUSK_CIRCUIT);
+  const physics = await createCircuitDrive(track);
+  const start = track.samples[80];
+  assert.ok(start);
+  try {
+    for (const sign of [-1,1]) {
+      const lateral = sign*(track.halfWidth+track.kerbWidth-0.92);
+      const sample = physics.sampleRide(80,start.x+lateral*start.nx,start.z+lateral*start.nz,Math.atan2(start.tx,start.tz));
+      assert.ok(Math.max(...sample.offsets)>0.06);
+      assert.equal(Math.min(...sample.offsets),0);
+      assert.equal(sample.offsets.filter(h=>h>0.06).length,2);
+    }
+  } finally {
+    physics.dispose();
+  }
+});
+
+test('a wet lap with steering, throttle and braking keeps the car on the pavement', async () => {
+  const track = buildTrack(DUSK_CIRCUIT);
+  const car = createCar(track);
+  const physics = await createCircuitDrive(track);
+  const finish = car.distance + track.length;
+  const ahead = (metres: number) => sampleAt(track,car.trackIndex+Math.round(metres/track.spacing));
+  let drifting = 0;
+  try {
+    physics.reset(car);
+    for (let tick=0;tick<120*120 && car.distance<finish;tick++) {
+      const speed = car.forwardSpeed;
+      let target = 37;
+      for (let d=0;d<=65;d+=4) {
+        const radius = 1/Math.max(0.001,Math.abs(ahead(d).curvature));
+        target = Math.min(target,Math.sqrt(9*radius+d*15));
+      }
+      const look = ahead(Math.max(9,speed*0.64));
+      const error = Math.atan2(look.x-car.x,look.z-car.z)-car.yaw;
+      const steer = Math.max(-1,Math.min(1,Math.sin(error)*2.45-car.yawRate*0.075));
+      const throttle = Math.min(1,Math.max(0,target-speed));
+      const brake = Math.max(0,Math.min(1,speed-target-1));
+      physics.step(car,{steer,throttle,brake,boost:false,handbrake:false},track,1/120,1);
+      drifting += Number(car.drifting);
+      assert.ok(!car.wallContact && physics.ride.grounded && Math.abs(car.lateral)<track.halfWidth);
+    }
+    assert.ok(car.distance>=finish && drifting>120);
+  } finally {
+    physics.dispose();
+  }
 });

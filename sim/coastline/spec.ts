@@ -1,7 +1,7 @@
 import { M } from './dmath.ts';
 import { clamp } from '../math.ts';
 export const VEHICLES = {
-  supercar: { mass: 1385, halfWidth: 1.06, halfLength: 2.27, height: 1.25, wheelbase: 2.65 },
+  supercar: { frontTrack: 1.792, rearTrack: 1.858, mass: 1385, halfWidth: 1.06, halfLength: 2.27, height: 1.25, wheelbase: 2.65 },
 } as const;
 export type VehicleKind = keyof typeof VEHICLES;
 const VEHICLE_SUSPENSION = { supercar: { freqScale: 1.45, dampScale: 1.15 } } as const;
@@ -155,7 +155,7 @@ export function vehicleBodySpec(kind: VehicleKind): VehicleBodySpec {
   const bodyCenterY = clearance + bodyHalfY;
   const comY = clamp(clearance + bodyHalfY * 0.24, 0.3, 0.52);
   const mass = spec.mass;
-  const halfTrack = spec.halfWidth * 0.84;
+  const halfTrack = spec.frontTrack / 2;
   const halfWheelbase = spec.wheelbase * 0.5;
   const g = VEHICLE_PHYS.earthGravity * VEHICLE_PHYS.gravityScale;
   const omega = VEHICLE_PHYS.baseFrequency * susp.freqScale;
@@ -195,8 +195,8 @@ export function vehicleBodySpec(kind: VehicleKind): VehicleBodySpec {
     wheels: [
       [halfTrack, halfWheelbase],
       [-halfTrack, halfWheelbase],
-      [halfTrack, -halfWheelbase],
-      [-halfTrack, -halfWheelbase],
+      [spec.rearTrack / 2, -halfWheelbase],
+      [-spec.rearTrack / 2, -halfWheelbase],
     ],
   };
 }

@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test 'sim/**/*.test.ts' 'src/**/*.test.ts' 'test/**/*.test.ts'",
-    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b -t 1 --python-exit-code 1 -P blender/strada.py && uv run --with numpy --with Pillow python cad/finish.py public/models/strada.glb public/models/strada.glb"
+    "car": "work=$(mktemp -d) && uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py \"$work\" && /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 1 --python-exit-code 1 -P blender/strada.py -- \"$work/engine.json\" && uv run --with numpy --with Pillow python cad/finish.py public/models/strada.glb public/models/strada.glb"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",

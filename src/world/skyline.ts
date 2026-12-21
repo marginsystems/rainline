@@ -14,14 +14,14 @@ export const SKYLINE = {
   outerRadius: 900,
   trackClearance: 125,
   facadeTileMetres: 2.1,
-  streetSpacing: 64,
-  maxStreetBlocks: 36,
-  streetSetback: [18, 52],
+  streetSpacing: 37,
+  maxStreetBlocks: 58,
+  streetSetback: [17, 27],
   streetWidth: [18, 30],
   streetDepth: [12, 20],
-  streetHeight: [9, 26],
+  streetHeight: [11, 33],
   streetPadding: 7,
-  litShare: 0.15,
+  litShare: 0.28,
   officeFloorBoost: 1.9,
   officeShare: 0.45,
   darkFloorShare: 0.42,
@@ -32,7 +32,7 @@ export const SKYLINE = {
   glass: [0.012, 0.017, 0.027],
   streetGlow: [0.06, 0.038, 0.018],
   streetGlowMetres: 30,
-  windowGain: 1.05,
+  windowGain: 1.38,
   crownGain: 1,
   crownMetres: 1.8,
   crownColours: [[0.5, 0.45, 0.36], [0.32, 0.36, 0.44], [0.6, 0.42, 0.22], [0.14, 0.14, 0.15], [0.14, 0.14, 0.15]],
@@ -164,6 +164,7 @@ const SKYLINE_REVEAL = { frameShade: 0.45, headShadow: 0.16, headShadowDepth: 0.
 const TOWER_FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform sampler2D uFacadeLight;
+uniform float uNightTime;
 uniform vec3 uWall; uniform vec3 uGlass; uniform vec3 uStreetGlow; uniform float uStreetGlowMetres; uniform float uWallSpread;
 uniform float uLit; uniform float uOfficeBoost; uniform float uOfficeShare; uniform float uDarkFloors; uniform float uGain; uniform float uCrownGain; uniform float uCrownMetres;
 uniform sampler2D uCladding; uniform float uDaylight;
@@ -273,6 +274,10 @@ void main(){
     vec2 texel = origin + 0.5 + vFacadeBake.xy * vec2(7.0, 11.0);
     vec3 baked = texture2D(uFacadeLight, texel / vec2(textureSize(uFacadeLight, 0))).rgb;
     wall *= mix(clamp(vec3(0.5) + baked * 7.0, 0.5, 1.8), vec3(1.0), vRoof);
+    float walk = fract(uNightTime * (0.04 + roomSeed*0.02) + wingSeed*19.0)*4.0-1.0;
+    vec2 person = f - vec2(walk,0.53 + 0.009*sin(uNightTime*10.0));
+    float figure = min(length(person)-0.062, length(vec2(person.x, max(0.0,person.y+0.17)*0.75))-0.094);
+    panes *= 1.0 - 0.88 * step(0.59,roomSeed) * vStreet * (1.0-smoothstep(-soft.x,soft.x+0.001,figure));
     panes *= mix(1.0, ${CIRCUIT_TOWERS.streetWindowGain}, vStreet);
   #endif
   vec3 colour = mix(wall, glass, glaze * facade) + mix(blurred, panes, detail) * uGain * (1.0 - vRoof);
@@ -406,7 +411,7 @@ export function buildSkyline(plan: SkylinePlan, bake?: TowerBake, atlas?: THREE.
   if (light) light.anisotropy = 4;
   const material = new THREE.ShaderMaterial({
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      ...(atlas ? { uFacadeLight: { value: atlas } } : {}),
+      ...(atlas ? { uNightTime: { value: 0 }, uFacadeLight: { value: atlas } } : {}),
       uWall: { value: new THREE.Vector3(...SKYLINE.wall) }, uLit: { value: SKYLINE.litShare }, uDarkFloors: { value: SKYLINE.darkFloorShare },
       uGain: { value: SKYLINE.windowGain }, uCrownGain: { value: SKYLINE.crownGain }, uCrownMetres: { value: SKYLINE.crownMetres },
       uGlass: { value: new THREE.Vector3(...SKYLINE.glass) }, uStreetGlow: { value: new THREE.Vector3(...SKYLINE.streetGlow) }, uStreetGlowMetres: { value: SKYLINE.streetGlowMetres },
@@ -425,11 +430,13 @@ export function buildSkyline(plan: SkylinePlan, bake?: TowerBake, atlas?: THREE.
     fog: true,
   });
   const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const clock = material.uniforms['uNightTime'];
   const buildings = [...plan.boxes, ...plan.streetBlocks];
   const seeds = new Float32Array(buildings.length), crowns = new Float32Array(buildings.length * 3), street = new Float32Array(buildings.length);
   const styles = new Float32Array(buildings.length), modules = new Float32Array(buildings.length * 2), openings = new Float32Array(buildings.length * 4);
   const punched = new Float32Array(buildings.length), occupied = bake ? new Float32Array(buildings.length) : null;
   const towers = new THREE.InstancedMesh(geometry, material, buildings.length);
+  if (clock) towers.onBeforeRender = () => { clock.value = performance.now()/1000; };
   towers.name = 'Skyline facades';
   towers.castShadow = Boolean(bake);
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);

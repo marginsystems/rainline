@@ -90,7 +90,7 @@ for name,relief,wear,depth in [('clear',0.34,4,1),('alloy',1.2,8,2),('rubber',2.
 
 for m in doc['materials']:
     n=m['name']
-    key='clear' if n in ('Glass','Headlight','Taillight','BrakeLens','ReverseLight','RearIndicator','Marker') else 'rubber' if n in ('Tyre','Trim','CargoCarpet','PanelGap') else 'alloy' if n in ('Chrome','Rim','Disc','BrakeRotor','Accent') else 'enamel'
+    key='clear' if n in ('Glass','EngineGlass','Headlight','Taillight','BrakeLens','ReverseLight','RearIndicator','Marker') else 'rubber' if n in ('Tyre','Trim','CargoCarpet','PanelGap') else 'alloy' if n in ('Titanium','Graphite','Brass','Chrome','Rim','Disc','BrakeRotor','Accent') else 'enamel'
     color,bump,packed,shade,relief=finish[key]
     p=m['pbrMetallicRoughness']
     if 'baseColorTexture' in p:

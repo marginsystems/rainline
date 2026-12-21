@@ -1,3 +1,4 @@
+import { KERB } from '../../sim/track-surface.ts';
 import { roadLight } from './circuit-light.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -29,8 +30,8 @@ export const TRACK_LOOK = {
   kerbRoughness: 0.62,
   kerbNormalRepeat: [0.5, 1.6],
   kerbNormalScale: 0.9,
-  runoffTint: 0x454742,
-  runoffRepeat: [1.5, 1.5],
+  runoffTint: 0xc7d6b2,
+  runoffRepeat: [1, 1],
   wallTint: 0xa9aaa6,
   wallRepeat: [1, 1],
   wallNormalScale: 1.4,
@@ -42,7 +43,7 @@ export const TRACK_LOOK = {
   lineWidth: 0.18,
   lineInset: 0.4,
   dashMetres: 6,
-  kerbRise: 0.07,
+  kerbRise: KERB.rise,
   kerbStripeMetres: 5,
 } as const;
 
@@ -84,6 +85,16 @@ float width = max(fwidth(panel), 0.0015);
 float joint = (1.0 - smoothstep(width, width * 2.0, jointDistance)) * (1.0 - smoothstep(0.004, 0.02, width));
 float castTone = fract(sin(floor(panel) * 9.73) * 43758.5453);
 float dampBase = 1.0 - smoothstep(0.0, 0.26, vMapUv.x);
+float raceSector = floor(panel / 18.0);
+vec3 stripe = mix(vec3(0.52,0.64,0.68),vec3(0.82,0.68,0.49),mod(raceSector,2.0));
+float bank = mod(panel,18.0);
+float trim = smoothstep(0.19,0.195,vMapUv.x) * (1.0-smoothstep(0.22,0.225,vMapUv.x));
+float band = smoothstep(0.04,0.045,vMapUv.x) * (1.0-smoothstep(0.32,0.325,vMapUv.x));
+float broad = 1.0-smoothstep(5.9,6.0,bank);
+float slash = fract(panel*4.0 - 1.38*vMapUv.x);
+float marker = (1.0-smoothstep(0.15,0.21,slash))*(1.0-smoothstep(0.02,0.09,width));
+vec3 enamel = mix(vec3(0.032,0.054,0.09),stripe,marker);
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(stripe,enamel,broad)*(0.73+diffuseColor.rgb*1.9), mix(trim,band,broad));
 diffuseColor.rgb *= (0.93 + 0.09 * castTone) * (1.0 - 0.25 * joint - 0.19 * dampBase);`);
   };
   return material;
@@ -125,7 +136,7 @@ export function buildTrackMeshes(track: Track, reflection: PlanarReflection): Tr
   overlays.push(lines);
 
   const kerbs = new THREE.Mesh(
-    mirrored(track, { lateral: hw, y: 0.004, u: 0 }, { lateral: kerbOuter, y: TRACK_LOOK.kerbRise, u: 1 }, { step: 1, vScale: 1 / TRACK_LOOK.kerbStripeMetres }),
+    mirrored(track, { lateral: hw, y: KERB.lip, u: 0 }, { lateral: kerbOuter, y: TRACK_LOOK.kerbRise, u: 1 }, { step: 1, vScale: 1 / TRACK_LOOK.kerbStripeMetres }),
     new THREE.MeshStandardMaterial({
       ...surfaceMaps('concrete', TRACK_LOOK.kerbNormalRepeat[0], TRACK_LOOK.kerbNormalRepeat[1]),
       map: kerbPaintTexture(),
@@ -138,7 +149,7 @@ export function buildTrackMeshes(track: Track, reflection: PlanarReflection): Tr
 
   const runoff = new THREE.Mesh(
     mirrored(track, { lateral: kerbOuter, y: TRACK_LOOK.kerbRise, u: 0 }, { lateral: wall, y: 0, u: 1.5 }, { step: 2, vScale: 1 / 3 }),
-    new THREE.MeshStandardMaterial({ ...surfaceMaps('gravel', TRACK_LOOK.runoffRepeat[0], TRACK_LOOK.runoffRepeat[1]), color: TRACK_LOOK.runoffTint, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ ...surfaceMaps('hill_grass', TRACK_LOOK.runoffRepeat[0], TRACK_LOOK.runoffRepeat[1]), color: TRACK_LOOK.runoffTint, roughness: 1 }),
   );
   runoff.receiveShadow = true;
   group.add(runoff);

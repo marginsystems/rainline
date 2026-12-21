@@ -11,6 +11,7 @@ export interface CarHandling {
   readonly slideControl?: {
     readonly selfAlign: number;
     readonly poweredDecel: number;
+    readonly cornerAssist: number;
     readonly recoverySlip: number;
     readonly soften: readonly [number, number];
     readonly catchRate: number;
@@ -67,13 +68,14 @@ export interface StepCarOptions {
 }
 
 export interface CarDrive {
+  readonly pathTurn: number;
   readonly boosting: boolean;
   readonly steerCurve: number;
   readonly traction: number;
   readonly draft: number;
 }
 
-export const COASTING: CarDrive = { boosting: false, steerCurve: 0, traction: 1, draft: 0 };
+export const COASTING: CarDrive = { pathTurn: 0, boosting: false, steerCurve: 0, traction: 1, draft: 0 };
 
 export const CAR = {
   gearOverlap: 0.55,
@@ -362,6 +364,8 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
     lateral = travel * Math.sin(pulled);
   }
   const carveTurn = carving ? -Math.sign(slipNow) * Math.min(handling.carveYawRate, CAR.carveLateralLimit / Math.max(speed, 1)) * carveShare * dt : 0;
+  const pathTurn = carving && control && !offRoad
+    ? -Math.sign(slipNow) * control.cornerAssist * carveShare * smoothstep(driftExitSlip, control.recoverySlip, Math.abs(slipNow)) * dt : 0;
   const baseDrag = vehicle ? vehicle.dragFactor * speed : CAR.drag;
   const dragScale = Math.exp(-(baseDrag + (offRoad ? options.roughDrag ?? CAR.offRoadDrag : 0)) * dt);
   if (vehicle) forward -= Math.sign(forward) * Math.min(Math.abs(forward), vehicle.rollingAcceleration * dt);
@@ -370,7 +374,7 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
 
   const bodyVx = fx * forward + lx * lateral;
   const bodyVz = fz * forward + lz * lateral;
-  const carveCos = Math.cos(carveTurn), carveSin = Math.sin(carveTurn);
+  const carveCos = Math.cos(carveTurn + pathTurn), carveSin = Math.sin(carveTurn + pathTurn);
   car.vx = bodyVx * carveCos + bodyVz * carveSin;
   car.vz = bodyVz * carveCos - bodyVx * carveSin;
 
@@ -414,11 +418,11 @@ export function driveCar(car: CarState, input: CarInput, offRoad: boolean, dt: n
     rate = catching ? control.catchRate : response;
   }
   car.yawRate = damp(car.yawRate, yawTarget, rate, dt);
-  car.yaw = wrapAngle(car.yaw + car.yawRate * dt + carveTurn);
+  car.yaw = wrapAngle(car.yaw + car.yawRate * dt + carveTurn + pathTurn);
 
   car.x += car.vx * dt;
   car.z += car.vz * dt;
-  return { boosting, steerCurve, traction, draft };
+  return { boosting, steerCurve, traction, draft, pathTurn };
 }
 
 export function finishCarStep(car: CarState, input: CarInput, offRoad: boolean, drive: CarDrive, dt: number, grounded = true, tune?: CarTune): void {

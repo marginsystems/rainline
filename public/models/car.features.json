@@ -41,11 +41,11 @@
   },
   {
     "name": "diffuser",
-    "minWidthMetres": 0.033
+    "minWidthMetres": 0.018
   },
   {
     "name": "tailLens",
-    "minWidthMetres": 0.021
+    "minWidthMetres": 0.012
   },
   {
     "name": "splitter",

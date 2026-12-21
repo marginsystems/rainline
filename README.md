@@ -54,7 +54,7 @@ The volume slider and mute button sit in the bottom right corner, and the settin
 - **Brake flick:** at speed, turn in and tap the brake.
 - **Donut:** from a crawl, full throttle and full lock.
 
-The circuit is 2.1 km with 24 corners and no long straights, so most of a lap is spent sideways.
+The 1.98 km circuit opens with a long acceleration zone. Use the white edge lines to set up each turn. The striped kerbs rise 70 mm above the asphalt, then slope into grass where grip drops.
 
 Sliding fills the nitro bar and scores points. The multiplier climbs the longer one run lasts, linked slides count as one run, and touching a wall loses it.
 
@@ -173,7 +173,7 @@ Cycles samples four walls per tier, 48 points across each metre of road and 14 d
 
 ## Rebuilding the Strada
 
-Run `npm run car` with Blender on macOS and uv installed. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and dual exhaust anchors. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
+Run `npm run car` with Blender on macOS and uv installed. CadQuery builds the 111-solid V10 first. Run `uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py /tmp/strada` to keep the STEP assembly and engine mesh. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and dual exhaust anchors. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
 
 
 For a muted inspection, open `/?track=city&mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.

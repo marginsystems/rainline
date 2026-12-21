@@ -32,6 +32,8 @@ export interface RideSample {
   readonly grounded: boolean;
   readonly landingSpeed: number;
   readonly sport: boolean;
+  readonly bodyY?: number;
+  readonly gradient?: Float32Array;
   readonly offsets: Float32Array;
 }
 
@@ -90,7 +92,11 @@ export function stepSuspension(state: Suspension, load: Load, dt: number, ride?:
     const ripple = amplitude * Math.sin((load.distance + wheel.z) * SUSPENSION.rippleWave[0] + wheel.x * SUSPENSION.rippleWave[1]);
     const height = (ride?.offsets[i] ?? 0) + ripple;
     const target = grounded ? clamp(height, SUSPENSION.wheelDroop, SUSPENSION.wheelBump) : SUSPENSION.wheelDroop;
-    spring(springTravel, target, SUSPENSION.tyre, dt);
+    if (ride?.bodyY !== undefined) {
+      const floor = ride.offsets[i] ?? 0;
+      springTravel.x = Math.max(floor,(grounded ? heave.x : ride.bodyY) + SUSPENSION.wheelDroop);
+      springTravel.v = 0;
+    } else spring(springTravel, target, SUSPENSION.tyre, dt);
     const contact = grounded ? springTravel.x : 0;
     average += contact;
     axle += wheel.rear ? contact : -contact;
@@ -99,12 +105,15 @@ export function stepSuspension(state: Suspension, load: Load, dt: number, ride?:
   const count = Math.max(1, wheels.length);
   const support = grounded ? setup.loadShare : 0;
   const push = grounded ? Math.abs(load.longAccel) * SUSPENSION.longitudinalHeave + Math.abs(load.latAccel) * SUSPENSION.lateralHeave : 0;
-  spring(heave, SUSPENSION.averageOffset * average / count - push * setup.loadShare, setup, dt);
+  spring(heave, (ride?.bodyY ?? SUSPENSION.averageOffset * average / count) - push * setup.loadShare, setup, dt);
   spring(pitch, clamp(-load.longAccel * SUSPENSION.pitchPerAccel * support + SUSPENSION.axleOffset * axle / count,
     -SUSPENSION.pitchLimit, SUSPENSION.pitchLimit), setup, dt);
   spring(roll, clamp(load.latAccel * SUSPENSION.rollPerAccel * support + SUSPENSION.trackOffset * across / count,
     -SUSPENSION.rollLimit, SUSPENSION.rollLimit), setup, dt);
-  heave.x = clamp(heave.x, -SUSPENSION.maxHeave, SUSPENSION.maxHeave);
+  if (ride?.bodyY !== undefined && !grounded) {
+    heave.x = ride.bodyY;
+    heave.v = 0;
+  } else heave.x = clamp(heave.x, -SUSPENSION.maxHeave, SUSPENSION.maxHeave);
 }
 
 export function wheelRoadOffset(wheelZ: number, bodyY: number, bodyPitch: number, roadY: number): number {

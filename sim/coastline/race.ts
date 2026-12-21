@@ -1,3 +1,4 @@
+import { wheelSurface, surfaceHeight } from '../track-surface.ts';
 import { createChassis, stepChassis } from '../chassis.ts';
 import type { Fixtures } from './fixtures.ts';
 import { groundedDownforceImpulse, quatFromEulerYXZ, quatToEulerYXZ, rotateVecByQuat, VEHICLE_PHYS, vehicleBodySpec, wheelCompressionSpeed } from './spec.ts';
@@ -17,7 +18,7 @@ const circuitHandling = {
   driftYawResponse: 6.5,
   gripLossRate: 9,
   driftExitSlip: 0.035,
-  slideControl: { recoverySlip: 0.2, selfAlign: 0.6, poweredDecel: 8, soften: [0.4, 0.65], catchRate: 13, holdGain: 1.5, maxCorrection: 0.6 },
+  slideControl: { cornerAssist: 0.24, recoverySlip: 0.2, selfAlign: 0.6, poweredDecel: 8, soften: [0.4, 0.65], catchRate: 13, holdGain: 1.5, maxCorrection: 0.6 },
 } as const;
 
 const RACE = { roughDrag: 0.22, wetGrip: 0.81 } as const;
@@ -67,14 +68,28 @@ export async function createCircuitDrive(track: Track, handling: CarHandling = c
     .setMassProperties(spec.mass, { x: 0, y: spec.comY, z: 0 }, spec.inertia, { x: 0, y: 0, z: 0, w: 1 })
     .setFriction(VEHICLE_PHYS.hullFriction).setRestitution(VEHICLE_PHYS.hullRestitution), body);
   body.recomputeMassPropertiesFromColliders();
-  const ride = { grounded: true, landingSpeed: 0, sport: true, offsets: new Float32Array(4) };
+  const ride = { bodyY: 0, grounded: true, landingSpeed: 0, sport: true, gradient: new Float32Array(8), offsets: new Float32Array(4) };
   let spinHold = 0;
+  function sampleRide(index: number, x: number, z: number, yaw: number) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (const [i, w] of spec.wheels.entries()) {
+      const wx = x + w[0] * c + w[1] * s, wz = z - w[0] * s + w[1] * c;
+      const ground = wheelSurface(track, index, wx, wz);
+      const j = i ^ 1;
+      ride.offsets[j] = ground;
+      const slope = (dx: number, dz: number) => (wheelSurface(track,index,wx+dx,wz+dz)-wheelSurface(track,index,wx-dx,wz-dz))/0.24;
+      ride.gradient[2*j] = slope(0.12*c,-0.12*s);
+      ride.gradient[2*j+1] = slope(0.12*s,0.12*c);
+    }
+    return ride;
+  }
   function reset(car: CarState): void {
     car.structure ??= createChassis('supercar');
     spinHold = 0;
-    ride.offsets.fill(0);
+    ride.bodyY = surfaceHeight(track, car.lateral);
+    sampleRide(car.trackIndex, car.x, car.z, car.yaw);
     ride.grounded = true;
-    body.setTranslation({ x: car.x, y: 0, z: car.z }, true);
+    body.setTranslation({ x: car.x, y: ride.bodyY, z: car.z }, true);
     body.setRotation(quatFromEulerYXZ(car.yaw, 0, 0), true);
     body.setLinvel({ x: car.vx, y: 0, z: car.vz }, true);
     body.setAngvel({ x: 0, y: car.yawRate, z: 0 }, true);
@@ -115,7 +130,8 @@ export async function createCircuitDrive(track: Track, handling: CarHandling = c
         const mz = pos.z + mountRel.z;
         const nx = 0, ny = 1, nz = 0;
         const upSafe = Math.max(0.55, upW.y);
-        const dist = my >= -0.12 && my <= spec.maxRay * upSafe ? my / upSafe : null;
+        const height = my - wheelSurface(circuit, car.trackIndex, mx, mz);
+        const dist = height >= -0.12 && height <= spec.maxRay * upSafe ? height / upSafe : null;
         if (dist !== null) {
           const comp = clamp(spec.restLen - dist, 0, spec.maxComp);
           if (comp > 0) {
@@ -126,12 +142,7 @@ export async function createCircuitDrive(track: Track, handling: CarHandling = c
             const force = clamp(spec.springK * comp + spec.dampC * dampScale * vComp, 0, spec.mass * VEHICLE_PHYS.maxSuspForcePerKg);
             const imp = clamp(force * subDt, 0, maxImpulse);
             body.applyImpulseAtPoint({ x: nx * imp, y: ny * imp, z: nz * imp }, { x: mx, y: my, z: mz }, true);
-            ride.offsets[i ^ 1] = clamp(comp - spec.staticSag, VEHICLE_PHYS.wheelOffsetMin, VEHICLE_PHYS.wheelOffsetMax);
-          } else {
-            ride.offsets[i ^ 1] = clamp(-VEHICLE_PHYS.maxDroop * 0.5, VEHICLE_PHYS.wheelOffsetMin, VEHICLE_PHYS.wheelOffsetMax);
           }
-        } else {
-          ride.offsets[i ^ 1] = VEHICLE_PHYS.wheelOffsetMin;
         }
       }
 
@@ -177,6 +188,12 @@ export async function createCircuitDrive(track: Track, handling: CarHandling = c
         targetZ += dvz;
         targetYaw += dYaw;
       }
+      const bend = ride.grounded && spinHold <= 0 ? drive.pathTurn * (grounded / 4) : 0;
+      if (bend !== 0) {
+        const half = bend / 2, s = Math.sin(half), c = Math.cos(half);
+        body.setRotation({ x: c * rot.x + s * rot.z, y: c * rot.y + s * rot.w,
+          z: c * rot.z - s * rot.x, w: c * rot.w - s * rot.y }, true);
+      }
       world.step();
       const vel = body.linvel();
       if (Math.hypot(vel.x - targetX, vel.z - targetZ) > VEHICLE_PHYS.substepImpactNoise) {
@@ -187,6 +204,7 @@ export async function createCircuitDrive(track: Track, handling: CarHandling = c
       }
     }
     const pose = body.translation(), velocity = body.linvel();
+    ride.bodyY = pose.y;
     car.x = pose.x;
     car.z = pose.z;
     car.yaw = quatToEulerYXZ(body.rotation()).yaw;
@@ -214,5 +232,5 @@ export async function createCircuitDrive(track: Track, handling: CarHandling = c
     finishCarStep(car, input, offRoad, drive, dt, ride.grounded, profile.tune);
     car.onRoad = Math.abs(car.lateral) <= circuit.halfWidth + circuit.kerbWidth;
   }
-  return { step, reset, ride, dispose: () => world.free() };
+  return { step, reset, ride, sampleRide, dispose: () => world.free() };
 }

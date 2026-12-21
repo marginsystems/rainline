@@ -21,7 +21,7 @@ test('the circuit adds recessed glazing and separate interiors under the upper f
     assert.ok(upper.width < original.width && upper.depth < original.depth);
     const localZ = (x: number, z: number) => (x - original.x) * Math.sin(original.yaw) + (z - original.z) * Math.cos(original.yaw);
     const localX = (x: number, z: number) => (x - original.x) * Math.cos(original.yaw) - (z - original.z) * Math.sin(original.yaw);
-    const panes = plan.pieces.glass.filter(({ x, z }) => Math.abs(localX(x, z)) < original.width / 2 && Math.abs(localZ(x, z)) < original.depth / 2);
+    const panes = plan.pieces.glass.filter(({ x, y, z }) => y < upper.base && Math.abs(localX(x, z)) < original.width / 2 && Math.abs(localZ(x, z)) < original.depth / 2);
     assert.ok(panes.length >= 1);
     for (const pane of panes) {
       const interior = [...plan.pieces.litRoom, ...plan.pieces.room].find(({ x, z }) =>
@@ -67,5 +67,14 @@ test('masonry components meet without sharing an overlapping front face', () => 
         assert.ok(width <= tolerance || height <= tolerance, 'overlapping façade pieces have coplanar surfaces');
       }
     }
+  }
+});
+
+test('upper glass balustrades have continuous metal handrails', () => {
+  const rails = plan.pieces.glass.filter(piece => piece.size[1] === 1);
+  assert.ok(rails.length > 0);
+  for (const r of rails) {
+    assert.ok(plan.pieces.metal.some(m => m.yaw === r.yaw && Math.abs(m.y - r.y - 0.5) < 1e-6
+      && Math.hypot(m.x - r.x, m.z - r.z) <= m.size[0] / 2));
   }
 });

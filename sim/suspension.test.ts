@@ -45,3 +45,19 @@ test('a wheel on the same slope as the body needs no extra travel', () => {
   assert.ok(Math.abs(wheelRoadOffset(1.3, 2.4, 0.35, 2.4 - Math.sin(0.35) * 1.3)) < 1e-10);
   assert.equal(wheelRoadOffset(-1.3, 0, 0, -0.06), -0.06);
 });
+
+test('circuit droop stays below the airborne chassis and lands on uneven ground', () => {
+  const car = createSuspension(wheels);
+  const ride = { grounded:false, sport:true, landingSpeed:0, bodyY:0.6, offsets:Float32Array.of(0.07,0,0.07,0) };
+  stepSuspension(car,parked,1/120,ride);
+  assert.equal(car.heave.x,ride.bodyY);
+  for (const w of car.travel) assert.ok(Math.abs(w.x-car.heave.x-SUSPENSION.wheelDroop)<1e-6);
+  ride.bodyY = 0.09;
+  stepSuspension(car,parked,1/120,ride);
+  assert.equal(car.travel[0]?.x,ride.offsets[0]);
+  assert.ok((car.travel[1]?.x ?? 0)>0);
+  ride.grounded = true;
+  ride.bodyY = 0.035;
+  for (let i=0;i<120;i++) stepSuspension(car,parked,1/120,ride);
+  assert.deepEqual(car.travel.map(w=>w.x),Array.from(ride.offsets));
+});

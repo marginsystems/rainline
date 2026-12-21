@@ -18,7 +18,7 @@ scene.cycles.max_bounces = 4
 scene.cycles.diffuse_bounces = 3
 scene.cycles.use_denoising = False
 scene.world = bpy.data.worlds.new('Night')
-scene.world.color = (.016,.023,.042)
+scene.world.color = (.028,.042,.076)
 
 def mesh(name: str, v: list, f: list) -> bpy.types.Object:
     data = bpy.data.meshes.new(name)
@@ -64,20 +64,24 @@ for part in plan['street']:
     extrude(corners,part['y']-h/2,h,mat)
 track = plan['track']
 route = track['samples']
+turf = surface('Grass',[.096,.18,.049])
 for side in (-1,1):
     for i,a in enumerate(route):
         b = route[(i+1)%len(route)]
         barrier = [(pt['x']+side*r*pt['nx'], pt['z']+side*r*pt['nz'])
                    for pt,offset in [(a,0),(a,.45),(b,.45),(b,0)] for r in [track['wallOffset']+offset]]
         extrude(barrier if side==1 else barrier[::-1],0,1.05,stone)
-window = surface('Window',[1,.81,.57],1.7)
+        grass = [(pt['x']+side*r*pt['nx'], pt['z']+side*r*pt['nz'])
+                 for pt,r in [(a,track['halfWidth']+track['kerbWidth']),(a,track['wallOffset']),(b,track['wallOffset']),(b,track['halfWidth']+track['kerbWidth'])]]
+        extrude(grass if side==1 else grass[::-1],0,.035,turf)
+window = surface('Window',[1,.81,.57],2.1)
 for t in plan['towers']:
     c,s = cos(t['yaw']),sin(t['yaw'])
     rng = np.random.default_rng(int(t['seed']*100000))
     for side in (-1,1):
         for h in np.arange(1.2,min(t['height']-1.2,32),3.3):
             for x in np.arange(-t['width']/2+1.8,t['width']/2-1.1,3.55):
-                if rng.random() < .85:
+                if rng.random() < .72:
                     continue
                 corners = [(t['x']+u*c+v*s,t['z']-u*s+v*c) for u,v in
                            [(x+dx,side*t['depth']/2+dz) for dx,dz in [(-1,-.01),(1,-.01),(1,.01),(-1,.01)]]]

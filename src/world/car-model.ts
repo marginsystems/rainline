@@ -26,11 +26,9 @@ export interface CarPaint {
 }
 
 export const CAR_PAINTS: readonly CarPaint[] = [
-  { id: 'ember', name: 'Solar Orange', swatch: '#ff6512', colour: 0xff5905, metalness: 0.48, roughness: 0.2 },
+  { id: 'white', name: 'Pearl White', swatch: '#e2e6eb', colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
   { id: 'silver', name: 'Midnight Silver', swatch: '#7d8896', colour: 0x7a8594, metalness: 0.56, roughness: 0.22 },
   { id: 'blue', name: 'Bayside Blue', swatch: '#1e5cc4', colour: 0x154aa3, metalness: 0.62, roughness: 0.2 },
-  { id: 'white', name: 'Pearl White', swatch: '#e2e6eb', colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
-  { id: 'red', name: 'Crimson Red', swatch: '#b81c22', colour: 0x9c1218, metalness: 0.48, roughness: 0.21 },
   { id: 'cream', name: 'Heritage Cream', swatch: '#c8bea4', colour: 0xc8bea4, metalness: 0.14, roughness: 0.26 },
   { id: 'black', name: 'Obsidian Black', swatch: '#1d222b', colour: 0x151920, metalness: 0.54, roughness: 0.2 },
 ];
@@ -48,6 +46,7 @@ export const CAR_LOOK = {
   wheelspinSpeed: 15,
   environmentScale: 0.83,
   glassReflection: 1.18,
+  bayTint: 0.22,
   panelGapPaintShare: 0.25,
   panelGapBase: 0x18191b,
   headlightEmissive: 2.2,
@@ -160,7 +159,7 @@ function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THR
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const materials: THREE.Material[] = Array.isArray(child.material) ? child.material : [child.material];
-    const glazed = materials.every((material) => material.name === 'Glass' && material.transparent);
+    const glazed = materials.every((material) => (material.name === 'Glass' || material.name === 'EngineGlass') && material.transparent);
     child.castShadow = !glazed && child.parent?.name !== 'Inboard suspension';
     child.receiveShadow = !glazed;
     if (glazed) glass.push(child);
@@ -200,6 +199,13 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const articulate = body ? articulateBody(body) : undefined;
   const pilot = cockpit(chassis);
   const corners = wheels.map(wheel => corner(root, axle.scene, wheel.pivot, wheel.spin));
+  chassis.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || node.material.name !== 'EngineGlass') return;
+    node.material.transparent = true;
+    node.material.opacity = CAR_LOOK.bayTint;
+    node.material.side = THREE.FrontSide;
+    node.material.depthWrite = false;
+  });
   const glass: THREE.Object3D[] = [];
   const materials = standardMaterials(root, glass);
   const named = (name: string): THREE.MeshStandardMaterial[] => materials.filter((material) => material.name === name);
@@ -207,10 +213,10 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     for (const texture of [material.map, material.normalMap, material.roughnessMap]) {
       if (texture) texture.anisotropy = CAR_LOOK.anisotropy;
     }
-    material.roughness = Math.max(material.roughness, material.name === 'Glass' ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
+    material.roughness = Math.max(material.roughness, material.name.endsWith('Glass') ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
     if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
   }
-  const reflectiveFinishes = ['Paint', 'Glass', 'Chrome', 'Accent', 'Rim', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
+  const reflectiveFinishes = ['Paint', 'Glass', 'EngineGlass', 'Titanium', 'Brass', 'Ceramic', 'Chrome', 'Accent', 'Rim', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
     material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
@@ -414,6 +420,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       lastThrottle = input.throttle;
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
       stepSuspension(suspension, car, dt, ride);
+      contactShadow.position.y = CAR_LOOK.shadowHeight + (ride?.bodyY === undefined ? 0 : Math.min(...ride.offsets));
       chassis.rotation.set(suspension.pitch.x + shiftSquat, 0, suspension.roll.x);
       const wheelsDown = car.structure?.wheels;
       const settled = wheelsDown?.reduce((sum, w) => sum + (1 - w.pressure), 0) ?? 0;
@@ -431,17 +438,23 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       pilot(car.wheelAngle, car.slip, car.latAccel);
       for (const [i, wheel] of wheels.entries()) {
         const radius = wheel.restY || CAR_LOOK.fallbackWheelRadius;
-        const rolling = car.forwardSpeed / radius;
-        const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / radius;
+
+
         const fault = car.structure && wheelAt(car.structure, wheel.pivot.position.x, wheel.pivot.position.z);
         const flat = 1 - (fault?.pressure ?? 1);
         wheel.pivot.position.y = wheel.restY + (suspension.travel[i]?.x ?? 0) - flat * CHASSIS.sink;
         wheel.pivot.rotation.y = (wheel.front ? clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle) : 0) + (fault?.toe ?? 0);
         wheel.pivot.rotation.z = (fault?.toe ?? 0) * 0.74;
         const locked = !wheel.front && input.handbrake;
-        wheel.spin.rotation.x += (locked ? 0 : wheel.front ? rolling : driven) * dt;
+        const steer = wheel.pivot.rotation.y;
+        const lateral = car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw);
+        const rolling = (car.forwardSpeed - car.yawRate * wheel.pivot.position.x) * Math.cos(steer)
+          + (lateral + car.yawRate * wheel.pivot.position.z) * Math.sin(steer);
+        const spin = wheel.front ? 0 : car.wheelSpin * CAR_LOOK.wheelspinSpeed;
+        if (!locked) wheel.spin.rotation.x += (rolling + spin) * dt / (radius - flat * CHASSIS.sink);
         const mount = suspension.heave.x + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
-        corners[i]?.(wheel.pivot.position.y - wheel.restY - mount, ride?.grounded ?? true, flat * CHASSIS.sink);
+        corners[i]?.(wheel.pivot.position.y - wheel.restY - mount, ride?.grounded ?? true, flat * CHASSIS.sink,
+          ride?.gradient?.[2*i], ride?.gradient?.[2*i+1]);
       }
       const reversing = car.forwardSpeed < -CAR_LOOK.reverseLampSpeed;
       const braking = input.brake > CAR_LOOK.stopPedalThreshold && !reversing ? 1 : 0;

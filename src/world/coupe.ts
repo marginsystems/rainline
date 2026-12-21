@@ -91,7 +91,7 @@ export function corner(root: T.Group, asset: T.Group, pivot: T.Object3D, spin: T
     const position = child.geometry.getAttribute('position');
     patches.push({ position, rest: position.clone() });
   });
-  return (travel: number, grounded: boolean, flat = 0) => {
+  return (travel: number, grounded: boolean, flat = 0, slopeX = 0, slopeZ = 0) => {
     const compression = T.MathUtils.clamp(travel,-RIDE.travel,RIDE.travel);
     const squash = grounded ? T.MathUtils.clamp(RIDE.staticSquash+compression*RIDE.loadGain,0,RIDE.maxSquash) : 0;
     pivot.position.y -= squash;
@@ -106,13 +106,20 @@ export function corner(root: T.Group, asset: T.Group, pivot: T.Object3D, spin: T
     }
     if (piston) piston.position.y = -compression;
     const c = Math.cos(spin.rotation.x), s = Math.sin(spin.rotation.x);
+    const steer = pivot.rotation.y, camber = pivot.rotation.z;
+    const cross = slopeX*Math.cos(steer)-slopeZ*Math.sin(steer);
+    const along = slopeX*Math.sin(steer)+slopeZ*Math.cos(steer);
+    const lateral = Math.sin(camber)-cross*Math.cos(camber);
+    const vertical = Math.cos(camber)+cross*Math.sin(camber);
     for (const {position,rest} of patches) {
       for (let i=0;i<rest.count;i++) {
         const x = rest.getX(i), y = rest.getY(i), z = rest.getZ(i);
         const bottom = -(y*c-z*s);
         const share = T.MathUtils.smoothstep(bottom,radius-RIDE.shoulder,radius);
-        const rise = Math.max(bottom-radius+squash+flat, squash*share*share*0.55);
-        position.setXYZ(i,x*(1+share*squash*3),y+c*rise,z-s*rise);
+        const sidewall = x*(1+share*squash*3);
+        const depth = bottom + (squash+flat-radius-sidewall*lateral+(y*s+z*c)*along)/vertical;
+        const rise = grounded ? Math.max(depth, squash*share*share*0.55) : 0;
+        position.setXYZ(i,sidewall,y+c*rise,z-s*rise);
       }
       position.needsUpdate = true;
     }

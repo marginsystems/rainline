@@ -11,6 +11,7 @@ const CIRCUIT_BUILDING = {
     { podium: 4.1, upper: [0.82, 0.88], bay: 3.95, pier: 0.74, glass: 0.35, brick: true },
     { podium: 4.8, upper: [0.88, 0.78], bay: 5.1, pier: 0.47, glass: 0.68, brick: false },
   ],
+  level: 3.35, rail: 0.06, fascia: 0.17, shelf: 0.72, railHeight: 1, post: 0.045,
   frontInset: 0.56,
   minBays: 3,
   roofUnitLeftChance: 0.5,
@@ -41,8 +42,8 @@ const CIRCUIT_BUILDING = {
   roughness: { concrete: 0.91, brick: 0.95, metal: 0.56, glass: 0.25, room: 0.9 },
   colours: { concrete: 0xa39b91, brick: 0x968478, metal: 0x555c64, glass: 0x697d90, room: 0x857d72, litRoom: 0xcbbeab, lamp: 0xf9ddad },
   glassOpacity: 0.32,
-  roomEmission: 0.21,
-  lampEmission: 0.85,
+  roomEmission: 0.53,
+  lampEmission: 2.2,
   surfaceTile: 2.2,
   seedScale: 0x7fffffff,
   bayCentreShift: 0.5,
@@ -130,6 +131,20 @@ export function planCircuitBuildings(blocks: readonly TowerBox[]): CircuitBuildi
 
     const upperWidth = width * design.upper[0];
     const upperDepth = depth * design.upper[1];
+    const ledge = Math.min(c.shelf, (depth - upperDepth) / 2);
+    for (let level = roof + c.level; level < height - c.railHeight; level += c.level) {
+      const edge = upperDepth / 2 + ledge;
+      const balcony = style === 0 || style === 2;
+      place('metal', 0, level, upperDepth / 2 + ledge / 2, [upperWidth, c.fascia, ledge]);
+      if (balcony) {
+        place('metal', 0, level + c.railHeight, edge - c.rail, [upperWidth, c.rail, c.rail]);
+        for (let i = 0; i < bayCount; i++) {
+          const centre = (i + c.bayCentreShift) * upperWidth / bayCount - upperWidth / 2;
+          place('glass', centre, level + c.railHeight / 2, edge - c.rail, [upperWidth / bayCount - c.post, c.railHeight, c.post]);
+          place('metal', centre, level + c.railHeight / 2, edge - c.rail, [c.post, c.railHeight, c.rail]);
+        }
+      }
+    }
     const unitHeight = c.roofUnitHeight[style] ?? c.roofUnitHeight[0];
     place(wall, upperWidth * c.roofUnitOffset * (random() < c.roofUnitLeftChance ? -1 : 1), height + unitHeight / 2, -upperDepth * c.roofUnitOffset,
       [upperWidth * c.roofUnitSize[0], unitHeight, upperDepth * c.roofUnitSize[1]]);

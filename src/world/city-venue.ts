@@ -4,6 +4,7 @@ import { buildTrack } from '../../sim/track.ts';
 import { createNightSky } from '../render/night-sky.ts';
 import type { Stage } from '../render/stage.ts';
 import { buildCircuitBuildings, planCircuitBuildings } from './circuit-buildings.ts';
+import { circuitLife } from './circuit-life.ts';
 import { circuitVolume, facadeLight } from './circuit-light.ts';
 import { buildScenery } from './scenery.ts';
 import { buildSkyline, planSkyline, streetBuildingOccupies } from './skyline.ts';
@@ -26,13 +27,15 @@ export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = 
   const field = circuitVolume();
   const buildings = planCircuitBuildings(skyline.streetBlocks);
   const atlas = facadeLight(skyline.boxes.length + buildings.upper.length);
+  const life = circuitLife(track, buildings);
   const fronts = buildCircuitBuildings(buildings);
 
   const forest = forestOf(circuitTreeSpots(track).filter((spot) => !streetBuildingOccupies(skyline.streetBlocks, spot.x, spot.z)), 7);
   const group = new THREE.Group();
-  group.add(meshes.group, scenery.group, forest.group, buildSkyline({ ...skyline, streetBlocks: buildings.upper }, undefined, atlas), fronts.group, field.grid);
+  group.add(life.group, meshes.group, scenery.group, forest.group, buildSkyline({ ...skyline, streetBlocks: buildings.upper }, undefined, atlas), fronts.group, field.grid);
   return {
     dispose() {
+      life.dispose();
       field.dispose();
       atlas.dispose();
       meshes.road.material.lightMap?.dispose();
@@ -49,6 +52,7 @@ export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = 
     rainDensity: CITY.rainDensity,
     terrain: FLAT_TERRAIN,
     update(view) {
+      life.update(performance.now()/1000);
       scenery.update(view.x, view.z);
       forest.update(view.x, view.z, view.treeDetailMetres);
       return 0;
