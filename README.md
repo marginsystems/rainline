@@ -1,6 +1,6 @@
 # Rainline
 
-An arcade drifting game in the browser, on Three.js and TypeScript. Drift the turbo coupe through night traffic, bank points for linking slides and spend the nitro you earn on the straights.
+Race the Strada V10 through standing water and traffic on one floodlit circuit. Link slides to build your score and earn nitrous for the straights.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
@@ -8,26 +8,8 @@ If you enjoy the game or find the code useful, please [star the repository](http
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
-- **Coast Highway**: a 6.4 km loop of mostly straight road under grey daylight, along a wooded coast, through two tiled tunnels and over a suspension bridge, with light traffic in four lanes. Hit a car and it is shoved on as a wreck; hit a bus and you bounce off it.
-- **Night Circuit** (default) is a twisty 2.1 km circuit under a city skyline. Hold throttle and steer into a corner, tap Space to kick the rear out, then ease off the steering to catch the slide.
-- **Malibu** is an open driving map with garages, traffic and ramps.
-- **Beaver Run** puts a motorcycle on the coast highway. Z bumps left and C bumps right. Impacts can send cars, vans, trucks and buses over the guardrail or into the next lane and score points. Wrecks stay on the road, and the traffic behind brakes for them or piles into them. Quick bumps build a combo.
+![Strada V10](public/og.jpg)
 
-Pick the track in the lobby, or open `/?track=coast`, `/?track=city` or `/?track=beaver`.
-
-![Beaver Run](docs/beaver.png)
-
-![The lobby](docs/lobby.png)
-
-![The coast road](docs/drift.png)
-
-![The bridge](docs/bridge.png)
-
-![The tunnel](docs/tunnel.png)
-
-![The night circuit](docs/night-circuit.png)
-
-![The car](docs/car-front.png)
 
 ## Run it
 
@@ -41,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5183. Click **Enter**, then **Drive**. A plain clone runs fully offline: it makes no request outside its own files.
+Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it makes no request outside its own files.
 
 | Key | Action |
 |---|---|
@@ -61,7 +43,7 @@ Open http://localhost:5183. Click **Enter**, then **Drive**. A plain clone runs 
 
 A gamepad works too: left stick steers, the triggers are throttle and brake, A is the handbrake, B or X is nitro.
 
-On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; kicks above them in Beaver Run; menu and reset at the top left. Touch devices start on Auto graphics.
+On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; menu and reset at the top left. Touch devices start on Auto graphics.
 
 The volume slider and mute button sit in the bottom right corner, and the setting is remembered.
 
@@ -80,7 +62,6 @@ Sliding fills the nitro bar and scores points. The multiplier climbs the longer 
 
 Hitting a wall harder than a brush dents the body where it hit, fills the damage bar and costs a little engine pull. A hard hit also leaves pieces on the track. Crossing the line repairs the car and clears the pieces.
 
-![A dented car](docs/damage.png)
 
 ## Frame rate
 
@@ -134,9 +115,9 @@ The portal build plus Playgama's Bridge SDK, in `dist-playgama/` and `rainline-p
 - `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` as soon as the lobby menu is on screen, before the world has finished loading, and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
 - The world and the sound stop while an ad is open or the Bridge reports a pause.
 - P opens the lobby as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
-- A first visit opens on the Coast Highway instead of the Malibu open world (`startVenue` in `PORTAL_BUILDS`). A `?track=` address or a track the player picked before still wins.
+- Every build opens on the same circuit, including old track links and returning players.
 
-In every build the lobby appears while the world loads: the title, track picker and paints show at once, the picker and paints stay dimmed and inert, and the start button reads Loading until the venue is mounted. Before building the world, the game waits up to 4 seconds (`BOOT.readyHoldMs`) for the portal to deliver `game_ready`; builds without a portal do not wait. Building the world compiles every shader and blocks the page, for over half a minute on a machine without a GPU, and the Bridge needs about a second of free page time to deliver a message. Playgama's automatic archive check runs on such a machine and waits a limited time for `game_ready`.
+Choose paint in the live preview, then press Race.
 
 ## Deploy
 
@@ -156,12 +137,12 @@ npx wrangler deploy
 |---|---|
 | `sim/` | The rules, with no Three.js and no DOM: the track spline, the car's handling, drift scoring, lap timing, the traffic, the box physics that wrecks and kicked pedestrians tumble by, and the Beaver Run kicks. Fixed 120 Hz step. |
 | `src/render/` | Renderer and post-processing: quality tiers, MSAA, ambient occlusion, bloom, the lens pass with its raindrops, the planar reflection for the wet road, the overcast day sky and the night sky. |
-| `src/world/` | What is drawn. `venue.ts` lists the tracks; `coast/` builds the highway (road, guardrails, hillside, power lines, tunnels, bridge) and `city-venue.ts` the night circuit (walls, lamps, arches, trees, skyline). Also the car model and its dents. |
+| `src/world/` | The circuit, car, traffic, asphalt, glass and reflections. |
 | `src/fx/` | Rain, smoke, sparks, nitro flames, skid marks, crash debris. |
 | `src/camera/` | The chase camera and the lobby orbit. |
 | `src/audio/` | Sound manifest, engine layering, music. |
 | `src/hud/` | The lobby and the in-game HUD. |
-| `blender/` | `build_car.py`, which generates the car model (`npm run car`). |
+| `blender/` | `strada.py`, which generates the car model (`npm run car`). |
 | `public/` | Models, textures, the sky, sounds. `public/local/` (git-ignored) holds the private assets when present. |
 | `src/portal/` | Portal builds and the Playgama Bridge: which build adds what, `game_ready`, interstitials and pauses. |
 | `tools/` | `portal-check.ts`, run by `npm run build:portal` and `npm run build:playgama`. |
@@ -188,13 +169,9 @@ The DXF sheets describe horizontal sections by layer, elevation and extrusion th
 
 Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 100 × 3 × 84 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
 
-## Rebuilding the coupe finish
+## Rebuilding the Strada
 
-The original Blender export is available from the first Night Circuit release. The finish pass keeps the lamp, trim, rubber and carbon artwork, adds surface grain and packed roughness, and projects replacement coordinates for primitives with missing or collapsed UVs. It modifies the moving model only. The static Cycles scene excludes cars.
+Run `npm run car` with Blender on macOS and uv installed. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and dual exhaust anchors. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
 
-```sh
-git show 61929b6:public/models/car.glb > "$work/base.glb"
-uv run --with numpy --with Pillow python cad/finish.py "$work/base.glb" public/models/car.glb
-```
 
 For a muted inspection, open `/?track=city&mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.

@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test 'sim/**/*.test.ts' 'src/**/*.test.ts' 'test/**/*.test.ts'",
-    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b --python blender/build_car.py -- public/models/car.glb"
+    "car": "/Applications/Blender.app/Contents/MacOS/Blender -b -t 1 --python-exit-code 1 -P blender/strada.py && uv run --with numpy --with Pillow python cad/finish.py public/models/strada.glb public/models/strada.glb"
   },
   "dependencies": {
     "three": "0.187.0"

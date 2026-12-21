@@ -49,6 +49,7 @@ export interface CarInput {
 export const IDLE_INPUT: CarInput = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
 
 export interface CarState {
+  armorScale?: number;
   x: number;
   z: number;
   yaw: number;
@@ -333,7 +334,7 @@ function clampCarToWall(car: CarState, sample: ReturnType<typeof sampleAt>, wall
   return over;
 }
 
-function collideWithWalls(car: CarState, track: Track, dt: number): void {
+export function collideWithWalls(car: CarState, track: Track, dt: number): void {
   const sample = sampleAt(track, car.trackIndex);
   car.impact = 0;
   car.wallContact = false;

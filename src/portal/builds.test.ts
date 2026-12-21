@@ -9,8 +9,8 @@ test('portal and Playgama are portal modes, the site build is not', () => {
   assert.equal(portalBuildOf('playgama')?.outDir, 'dist-playgama');
 });
 
-test('the Playgama build opens on the Coast Highway, every other build on the default track', () => {
-  assert.equal(startVenueOf('playgama'), 'coast');
+test('the Playgama build opens on the Night Circuit, every other build on the default track', () => {
+  assert.equal(startVenueOf('playgama'), 'city');
   assert.equal(startVenueOf('portal'), undefined);
   assert.equal(startVenueOf('production'), undefined);
 });

@@ -8,7 +8,7 @@ import { decodeFleetFlags, loadFleetView, type FleetCar, type FleetView } from '
 import type { VenueId } from './world/venue.ts';
 
 export const GHOST_RACE = {
-  model: 'models/car.glb',
+  model: 'models/strada.glb',
   capacity: 2,
   opacity: 0.42,
   rivalPaint: 0xc9d2de,

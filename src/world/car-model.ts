@@ -24,6 +24,7 @@ export interface CarPaint {
 }
 
 export const CAR_PAINTS: readonly CarPaint[] = [
+  { id: 'ember', name: 'Solar Orange', swatch: '#ff6512', colour: 0xff5905, metalness: 0.48, roughness: 0.2 },
   { id: 'silver', name: 'Midnight Silver', swatch: '#7d8896', colour: 0x7a8594, metalness: 0.56, roughness: 0.22 },
   { id: 'blue', name: 'Bayside Blue', swatch: '#1e5cc4', colour: 0x154aa3, metalness: 0.62, roughness: 0.2 },
   { id: 'white', name: 'Pearl White', swatch: '#e2e6eb', colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
@@ -32,19 +33,19 @@ export const CAR_PAINTS: readonly CarPaint[] = [
   { id: 'black', name: 'Obsidian Black', swatch: '#1d222b', colour: 0x151920, metalness: 0.54, roughness: 0.2 },
 ];
 
-export const PAINT_STORAGE_KEY = 'rainline.paint';
+export const PAINT_STORAGE_KEY = 'rainline.strada.paint';
 
 export const paintById = (id: string | null): CarPaint => CAR_PAINTS.find((paint) => paint.id === id) ?? CAR_PAINTS[0] ?? {
   id: 'silver', name: 'Midnight Silver', swatch: '#7d8896', colour: 0x7a8594, metalness: 0.56, roughness: 0.22,
 };
 
 export const CAR_LOOK = {
-  url: 'models/car.glb',
+  url: 'models/strada.glb',
   anisotropy: 16,
   steerAngle: 0.52,
   wheelspinSpeed: 15,
   environmentScale: 0.83,
-  glassReflection: 0.91,
+  glassReflection: 1.18,
   panelGapPaintShare: 0.25,
   panelGapBase: 0x18191b,
   headlightEmissive: 2.2,
@@ -188,7 +189,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const exhausts = outlets.map((outlet) => outlet.position.clone());
   const wheelPoints = wheels.map((wheel) => ({ x: wheel.pivot.position.x, z: wheel.pivot.position.z, rear: !wheel.front }));
   const suspension = createSuspension(wheelPoints);
-  const wheelRadius = wheels[0]?.restY ?? CAR_LOOK.fallbackWheelRadius;
+
   const hatch = createHatchMotion(chassis);
   const body = chassis.getObjectByName('Body');
 
@@ -214,12 +215,12 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   }
   const tails = named('Taillight');
   for (const material of tails) {
-    material.emissive.setRGB(1, 1, 1);
+    material.emissive.setRGB(1, 0.009, 0.003);
     material.emissiveIntensity = CAR_LOOK.tailEmissive;
   }
   const stops = named('BrakeLens');
   for (const material of stops) {
-    material.emissive.setRGB(1, 1, 1);
+    material.emissive.setRGB(1, 0.009, 0.003);
     material.emissiveIntensity = 0;
   }
   const cargoLenses = named('CargoLampLens');
@@ -417,9 +418,10 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         if (outlet) point.copy(outlet.position).applyMatrix4(chassis.matrix);
       });
       pilot(car.wheelAngle, car.slip, car.latAccel);
-      const rolling = car.forwardSpeed / wheelRadius;
-      const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / wheelRadius;
       for (const [i, wheel] of wheels.entries()) {
+        const radius = wheel.restY || CAR_LOOK.fallbackWheelRadius;
+        const rolling = car.forwardSpeed / radius;
+        const driven = (car.forwardSpeed + car.wheelSpin * CAR_LOOK.wheelspinSpeed) / radius;
         wheel.pivot.position.y = wheel.restY + (suspension.travel[i]?.x ?? 0);
         if (wheel.front) wheel.pivot.rotation.y = clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle);
         const locked = !wheel.front && input.handbrake;

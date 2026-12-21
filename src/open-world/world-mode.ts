@@ -37,7 +37,7 @@ export const WORLD_MODE = {
   copCapacity: 16,
   friendCapacity: 32,
   copModel: 'models/traffic/police.glb',
-  friendModel: 'models/car.glb',
+  friendModel: 'models/strada.glb',
   respawnReach: 1,
   cameraRadius: 0.7,
   netWorld: 'malibu',

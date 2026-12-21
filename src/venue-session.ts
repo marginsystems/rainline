@@ -14,7 +14,7 @@ import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import type { Sky } from './render/sky.ts';
 import type { Stage } from './render/stage.ts';
 import { VehicleProbe } from './render/vehicle-probe.ts';
-import { backdropKeyFor, compileWhileShown, prewarmBackdropOrder, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
+import { backdropKeyFor, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
 import { createVenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
@@ -65,7 +65,6 @@ export interface VenueSessionOptions {
 export interface VenueSession {
   readonly current: ActiveVenue | null;
   switchTo(id: VenueId): Promise<ActiveVenue | null>;
-  prewarm(): void;
 }
 
 interface PreparedVehicle {
@@ -82,7 +81,7 @@ interface CachedBackdrop {
   roam: WorldMode | null;
 }
 
-const PREWARM_STEP_MS = 450;
+
 
 export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
@@ -103,7 +102,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const skids = new SkidMarks(4);
   skids.object.layers.set(UNREFLECTED_LAYER);
   stage.scene.add(skids.object);
-  let prewarmStarted = false;
+
   let townTrees: TownTreeAssets | null = null;
   const prepareTownTrees = async (): Promise<void> => {
     townTrees = await loadTownTreeAssets();
@@ -111,7 +110,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
 
   const ensureCar = async (): Promise<CarVisual> => {
     if (!carCache) {
-      carCache = loadCar(getPaint(), true).then((car) => {
+      carCache = loadCar(getPaint()).then((car) => {
         loadedCar = car;
         car.root.visible = false;
         stage.scene.add(car.root);
@@ -299,42 +298,8 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     onMounted,
   );
 
-  const prewarm = (): void => {
-    if (prewarmStarted || captureActive) return;
-    const current = switcher.current;
-    if (!current) return;
-    prewarmStarted = true;
-    const keys = prewarmBackdropOrder(current.info.id);
-    const warmNext = (index: number): void => {
-      if (index < keys.length) {
-        const key = keys[index];
-        if (key && !backdrops.has(key)) {
-          const prewarmEntry = (): void => {
-            const entry = ensureBackdrop(key, false);
-            const compileParts = (): void => {
-              compileWhileShown([entry.venue.group, entry.venue.sky.dome, entry.rain.object], (part) => { void stage.compile(part).catch(() => undefined); });
-              window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
-            };
-            window.requestAnimationFrame(() => window.setTimeout(compileParts, 0));
-          };
-          if (key === 'world') void prepareTownTrees().then(prewarmEntry);
-          else prewarmEntry();
-          return;
-        }
-        window.setTimeout(() => warmNext(index + 1), PREWARM_STEP_MS);
-        return;
-      }
-      if (!carCache) void ensureCar().catch(() => undefined);
-      if (!riderCache) void ensureRider().catch(() => undefined);
-      void loadTraffic('coast');
-      void loadTraffic('city');
-    };
-    window.setTimeout(() => warmNext(0), PREWARM_STEP_MS);
-  };
-
   return {
     get current() { return switcher.current; },
-    switchTo(id) { return switcher.switchTo(id); },
-    prewarm,
+    switchTo() { return switcher.switchTo('city'); },
   };
 }

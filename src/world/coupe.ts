@@ -2,9 +2,9 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const RIDE = {
-  radius: 0.325, shoulder: 0.055, staticSquash: 0.005, maxSquash: 0.009,
+  shoulder: 0.055, staticSquash: 0.005, maxSquash: 0.009,
   loadGain: 0.042, armLength: 0.26, travel: 0.065, springLength: 0.21,
-  wheelRatio: 1.35, glance: 0.42, lean: 0.005, tint: 0.39,
+  wheelRatio: 1.35, glance: 0.42, lean: 0.005, tint: 0.76,
 } as const;
 
 export function cockpit(chassis: T.Group) {
@@ -12,7 +12,7 @@ export function cockpit(chassis: T.Group) {
   chassis.add(shell);
   const helmet = new T.Group(), steering = new T.Group();
   shell.add(helmet,steering);
-  helmet.position.set(-0.36,1.02,-0.4);
+  helmet.position.set(-0.36,0.992,-0.36);
   steering.position.set(-0.36,0.76,0.035);
   steering.rotation.x = 0.36;
   const fabric = 0x232834, piping = 0xe17f35, ivory = 0xe5dfcb, leather = 0x101319;
@@ -76,6 +76,7 @@ export function cockpit(chassis: T.Group) {
 }
 
 export function corner(root: T.Group, asset: T.Group, pivot: T.Object3D, spin: T.Object3D) {
+  const radius = pivot.position.y;
   const assembly = asset.clone();
   assembly.name = 'Inboard suspension';
   const side = Math.sign(pivot.position.x);
@@ -109,8 +110,8 @@ export function corner(root: T.Group, asset: T.Group, pivot: T.Object3D, spin: T
       for (let i=0;i<rest.count;i++) {
         const x = rest.getX(i), y = rest.getY(i), z = rest.getZ(i);
         const bottom = -(y*c-z*s);
-        const share = T.MathUtils.smoothstep(bottom,RIDE.radius-RIDE.shoulder,RIDE.radius);
-        const rise = Math.max(bottom-RIDE.radius+squash, squash*share*share*0.55);
+        const share = T.MathUtils.smoothstep(bottom,radius-RIDE.shoulder,radius);
+        const rise = Math.max(bottom-radius+squash, squash*share*share*0.55);
         position.setXYZ(i,x*(1+share*squash*3),y+c*rise,z-s*rise);
       }
       position.needsUpdate = true;

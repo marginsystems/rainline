@@ -15,12 +15,12 @@ export const ROAD = {
   noiseFootprint: [0.21, 0.68],
   paintFootprint: [0.015, 0.065],
   rippleFootprint: [0.16, 0.85],
-  puddleMip: [0.52, 1.35],
+  puddleMip: [0.19, 0.88],
   asphaltMip: 3.1,
   wornTileMetres: 2,
   wornPatch: [0.54, 0.74],
   wornBlendSeconds: 0.58,
-  puddleRoughness: [0.085, 0.19],
+  puddleRoughness: [0.061, 0.145],
 } as const;
 
 export const TAR_SNAKES = {
@@ -108,7 +108,7 @@ float drainage = filteredRoadNoise(drainCell, length(fwidth(drainCell)));
 float aggregate = filteredRoadNoise(vRoadWorld.xz * 1.3 + 17.0, roadFootprint * 1.3);
 float resurfacing = filteredRoadNoise(vRoadWorld.xz * 0.09 + 41.0, roadFootprint * 0.09);
 float pooling = drainage * 0.74 + aggregate * 0.14 + resurfacing * 0.12 + shoulder * 0.07 - wheelPath * 0.14;
-float basinLevel = pooling - mix(0.94, 0.49, uStandingWater);
+float basinLevel = pooling - mix(0.94, 0.46, uStandingWater);
 float shore = max(0.025, fwidth(basinLevel));
 float puddle = smoothstep(-shore, shore, basinLevel) * smoothstep(0.0, 0.08, uStandingWater);
 float damp = uWetness * mix(0.56, 1.0, drainage);

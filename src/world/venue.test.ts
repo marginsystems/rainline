@@ -8,17 +8,11 @@ test('with nothing saved the game opens in the Night Circuit', () => {
   assert.equal(chooseVenue('', 'somewhere'), 'city');
 });
 
-test('a saved track is used, and the address bar wins over it', () => {
-  assert.equal(chooseVenue('', 'city'), 'city');
-  assert.equal(chooseVenue('?track=coast', 'city'), 'coast');
-  assert.equal(chooseVenue('?capture=drive&track=city', null), 'city');
-  assert.equal(chooseVenue('?track=moon', 'city'), 'city');
-});
-
-test('a build can open on another track when nothing is saved', () => {
-  assert.equal(chooseVenue('', null, 'coast'), 'coast');
-  assert.equal(chooseVenue('', 'city', 'coast'), 'city');
-  assert.equal(chooseVenue('?track=beaver', null, 'coast'), 'beaver');
+test('only Night Circuit is playable even through retired links and saved choices', () => {
+  assert.deepEqual(VENUES.map(({ id }) => id), ['city']);
+  for (const id of ['coast', 'world', 'beaver'] as const) {
+    assert.equal(chooseVenue('?track=' + id, id, id), 'city');
+  }
 });
 
 test('venueAddress always carries the picked track in the URL and preserves other query parameters', () => {
@@ -29,7 +23,7 @@ test('venueAddress always carries the picked track in the URL and preserves othe
   const params = new URLSearchParams(switched.slice(switched.indexOf('?')));
   assert.equal(params.get('track'), 'beaver');
   assert.equal(params.get('mp'), 'ws://localhost:8798');
-  assert.equal(chooseVenue(switched.slice(switched.indexOf('?')), null), 'beaver');
+  assert.equal(chooseVenue(switched.slice(switched.indexOf('?')), null), 'city');
 });
 
 test('every track has its own name, tagline and layout', () => {

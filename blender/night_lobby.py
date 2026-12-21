@@ -10,7 +10,7 @@ out.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 10 if width<1500 else 32
+scene.cycles.samples = 16
 scene.cycles.use_denoising = True
 scene.view_settings.exposure = -.66
 scene.cycles.max_bounces = 6
@@ -27,7 +27,7 @@ for device in prefs.devices:
     device.use = device.type == 'METAL'
 if any(device.use for device in prefs.devices):
     scene.cycles.device = 'GPU'
-bpy.ops.import_scene.gltf(filepath=str(root/'models/car.glb'))
+bpy.ops.import_scene.gltf(filepath=str(root/'models/strada.glb'))
 world = scene.world = bpy.data.worlds.new('City')
 world.use_nodes = True
 nodes = world.node_tree
@@ -84,16 +84,16 @@ panel(-4,2,4,5,.6,260,(1,.56,.28))
 panel(1,-1,5,6,1,310,(.64,.79,1))
 panel(3,3,2.5,4,.48,450,(.55,.73,1))
 panel(2,-5,1.8,3,2,90,(.82,.91,1))
-bpy.ops.object.camera_add(location=(7.4,-8.4,1.35))
+bpy.ops.object.camera_add(location=(5.4,7.6,1.6))
 camera = scene.camera = bpy.context.object
 aim(camera,.68)
 camera.data.lens = 46
-camera.data.shift_x = -.202
+camera.data.shift_x = -.025
 camera.data.shift_y = .01
 camera.data.dof.use_dof = True
 camera.data.dof.focus_distance = camera.location.length-.45
 camera.data.dof.aperture_fstop = 1.2
-for name,colour in dict(silver='88929f',blue='145ab6',red='aa1823',cream='ebdec3',white='eceeed',black='22262e').items():
+for name,colour in dict(ember='ff6408').items():
     shader = bpy.data.materials['Paint'].node_tree.nodes.get('Principled BSDF')
     socket = shader.inputs['Base Color']
     for link in list(socket.links):

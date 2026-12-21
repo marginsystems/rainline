@@ -1,19 +1,15 @@
 import { CAR } from '../../sim/car.ts';
 import { formatLapTime } from '../../sim/race.ts';
-import type { CarTuneId } from '../../sim/tuning.ts';
 import { springEasing, springSeconds, stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { QUALITY_TIERS } from '../render/quality.ts';
 import type { VenueId } from '../world/venue.ts';
 import { createAccountMenu } from './account-menu.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
 import { createHudIcon, type HudIconName } from './icons.ts';
-import { createLobbyBackdrop } from './lobby-backdrop.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
 import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
-import { createTrackPicker, type TrackOption } from './track-picker.ts';
 import { createTrafficControl, type TrafficDensity } from './traffic-control.ts';
-import { createTuneControl } from './tune-control.ts';
 
 export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'leaving';
 
@@ -24,13 +20,11 @@ export interface PaintOption {
 }
 
 export interface HudTracks {
-  readonly options: readonly TrackOption[];
   readonly current: VenueId;
   readonly tagline: string;
   readonly kicks: boolean;
   readonly paints?: readonly PaintOption[];
   readonly currentPaint?: string;
-  readonly showBackdrop?: boolean;
 }
 export type ToastTone = 'good' | 'best' | 'bad';
 
@@ -71,7 +65,6 @@ export interface Hud {
   setVenue(venue: HudVenueUpdate): void;
   onStart(handler: () => void): void;
   onHover(handler: () => void): void;
-  onTrack(handler: (id: string) => void): void;
   onPaint(handler: (id: string) => void): void;
   onRadioStation(handler: () => void): void;
   onRadioNext(handler: () => void): void;
@@ -89,8 +82,6 @@ export interface Hud {
   setQuality(choice: QualityChoice): void;
   readonly traffic: TrafficDensity;
   onTraffic(handler: (density: TrafficDensity) => void): void;
-  readonly tune: CarTuneId;
-  onTune(handler: (tune: CarTuneId) => void): void;
   perf(fps: number, quality: string, width: number, height: number): void;
 }
 
@@ -179,13 +170,6 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   root.className = 'hud';
   root.dataset['mode'] = 'boot';
   root.dataset['loading'] = 'on';
-  const backdrop = tracks.showBackdrop
-    ? createLobbyBackdrop(root, tracks.current, tracks.currentPaint, (id) => {
-      markPaint(id);
-      for (const handler of paintHandlers) handler(id);
-    })
-    : null;
-
   const shade = make('div', 'shade');
   const swipe = make('div', 'venue-swipe');
   const bootLoader = make('div', 'boot-loader', 'Loading…');
@@ -204,7 +188,6 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     }));
   };
   fillKeys(Boolean(tracks.kicks));
-  const picker = createTrackPicker(tracks.options, tracks.current);
   const paintHandlers: ((id: string) => void)[] = [];
   const paintRow = make('div', 'paints');
   const paintButtons: { id: string; button: HTMLButtonElement }[] = [];
@@ -229,7 +212,6 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       button.addEventListener('click', () => {
         button.blur();
         markPaint(paint.id);
-        backdrop?.setPaint(paint.id);
         for (const handler of paintHandlers) handler(paint.id);
       });
       paintButtons.push({ id: paint.id, button });
@@ -238,7 +220,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   };
   fillPaints(tracks.paints, tracks.currentPaint);
   const tagline = createSwapText('tagline', tracks.tagline);
-  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, picker.element, paintRow, start, keys);
+  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, paintRow, start, keys);
   const curtain = make('div', 'curtain');
 
   const lap = make('div', 'panel lap');
@@ -289,8 +271,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const audio = createAudioControl(storage);
   const quality = createQualityControl(storage, QUALITY_TIERS.map((tier) => tier.name), defaultQuality(window.matchMedia('(pointer: coarse)').matches));
   const traffic = createTrafficControl(storage, () => quality.close());
-  const tune = createTuneControl(storage, () => quality.close());
-  quality.panel.append(traffic.element, tune.element);
+  quality.panel.append(traffic.element);
   audio.element.append(quality.element);
   const radio = createRadioControl();
   const perf = make('div', 'perf');
@@ -326,26 +307,22 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     setMode(next) {
       mode = next;
       root.dataset['mode'] = next;
-      if (next === 'lobby') startLabel.set('Drive');
+      if (next === 'lobby') startLabel.set('Race');
       if (next !== 'boot' && next !== 'lobby') accountMenu?.close();
     },
     showMenu() {
       if (readyShown) return;
       root.dataset['loading'] = 'world';
-      picker.element.inert = true;
       paintRow.inert = true;
     },
     setReady() {
       readyShown = true;
       delete root.dataset['loading'];
-      picker.element.inert = false;
       paintRow.inert = false;
       start.disabled = false;
-      startLabel.set('Enter');
+      startLabel.set('Race');
     },
     setVenue(venue) {
-      backdrop?.setVenue(venue.current);
-      picker.setCurrent(venue.current);
       tagline.set(venue.tagline);
       fillPaints(venue.paints, venue.currentPaint);
       fillKeys(Boolean(venue.kicks));
@@ -369,7 +346,6 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     onHover(handler) {
       start.addEventListener('pointerenter', handler);
     },
-    onTrack(handler) { picker.onChange(handler); },
     onPaint(handler) { paintHandlers.push(handler); },
     onRadioStation(handler) { radio?.onStation(handler); },
     onRadioNext(handler) { radio?.onNext(handler); },
@@ -483,8 +459,6 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     setQuality(choice) { quality.set(choice); },
     get traffic() { return traffic.density; },
     onTraffic(handler) { traffic.onChange(handler); },
-    get tune() { return tune.tune; },
-    onTune(handler) { tune.onChange(handler); },
     perf(fps, quality, width, height) {
       perfFps.textContent = formatPerfFps(fps);
       perfQuality.set(quality);

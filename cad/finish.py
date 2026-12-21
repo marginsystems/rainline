@@ -14,8 +14,9 @@ if doc['asset'].get('extras',{}).get('finish'):
     raise ValueError('Start with the freshly exported Blender model')
 data = bytearray(source[end+8:end+8+doc['buffers'][0]['byteLength']])
 views = doc['bufferViews']
-textures = doc['textures']
-images = doc['images']
+textures = doc.setdefault('textures',[])
+images = doc.setdefault('images',[])
+doc.setdefault('samplers',[{},{}])
 accessors = doc['accessors']
 
 def append(raw: bytes) -> int:

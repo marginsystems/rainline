@@ -1,6 +1,6 @@
 import { soundLocked } from './audio/silent.ts';
 import * as THREE from 'three';
-import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, stepCar, type CarInput } from '../sim/car.ts';
+import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, type CarInput } from '../sim/car.ts';
 import { DRAFT, measureDraft } from '../sim/drafting.ts';
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
@@ -8,7 +8,8 @@ import { createRace, formatLapTime, stepRace } from '../sim/race.ts';
 import { createPassByTracker } from '../sim/passby.ts';
 import { frameAlong, locate, sampleAt, type TrackFrame } from '../sim/track.ts';
 import { bumpRider, checkNearMisses, createTraffic, kickTraffic, resolveCarTraffic, stepTraffic, TRAFFIC, type Launch, type Ram, type Traffic } from '../sim/traffic.ts';
-import { carTuneFor } from '../sim/tuning.ts';
+import { stepCircuitCar } from '../sim/coastline/race.ts';
+
 import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
@@ -41,7 +42,7 @@ import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
 import { between } from './world/random.ts';
-import { chooseVenue, VENUE_STORAGE_KEY, venueInfo, VENUES } from './world/venue.ts';
+import { chooseVenue, VENUE_STORAGE_KEY, venueInfo } from './world/venue.ts';
 import { treeDetailMetres } from './render/quality/tree-detail-metres.ts';
 import { applyQualityTier } from './apply-quality.ts';
 import { venueDetail } from './world/venue-detail.ts';
@@ -96,7 +97,7 @@ async function boot(): Promise<void> {
   let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY)).id;
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);
-  const hud = createHud(hudRoot, { options: VENUES, current: initialInfo.id, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint, showBackdrop: capture === null });
+  const hud = createHud(hudRoot, { current: initialInfo.id, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint });
   const stage = createStage(element('#game', HTMLCanvasElement));
   const controls = createControls(window);
   const audio = createAudio();
@@ -246,7 +247,7 @@ async function boot(): Promise<void> {
   let traffic = freshTraffic();
   let lapKicksFrom = 0;
   hud.onTraffic((density) => { traffic = freshTraffic(density); lapKicksFrom = 0; if (active.info.traffic !== 'none' && !active.roam) hud.toast(`Traffic  ${trafficDensityLabel(density)}`, 'good'); });
-  hud.onTune((id) => hud.toast(`Handling  ${carTuneFor(id).name}`, 'good'));
+
   let bumpRest = 0;
   let captureKickDue = 0;
 
@@ -294,20 +295,10 @@ async function boot(): Promise<void> {
   }
 
   const advance = (): void => {
-    if (mode === 'boot') { audio.unlock(); audio.play('ui-click', MIX.uiClick); enterLobby(); }
-    else if (mode === 'lobby') startCountdown();
+    if (mode === 'boot' || mode === 'lobby') { audio.unlock(); audio.play('ui-click', MIX.uiClick); startCountdown(); }
   };
 
   hud.onStart(advance);
-  hud.onTrack((id) => {
-    const match = VENUES.find((candidate) => candidate.id === id);
-    if (!match || match.id === active.info.id) return;
-    audio.play('ui-hover', MIX.uiHover);
-    void session.switchTo(match.id).catch((error: unknown) => {
-      console.error(error);
-      hud.toast('Could not switch track. Try again.', 'bad');
-    });
-  });
   hud.onPaint((id) => {
     selectedPaint = id;
     active.carVisual.setPaint?.(id);
@@ -319,7 +310,6 @@ async function boot(): Promise<void> {
   booted = true;
   resetVenueState();
   finishBoot(window, hud, audio, enterLobby, capture !== null);
-  session.prewarm();
   if (capture) {
     mode = 'racing';
     hud.setMode('racing');
@@ -422,10 +412,7 @@ async function boot(): Promise<void> {
     const gearBefore = car.gear;
     const rawDraft = traffic && !active.rider && !active.roam ? measureDraft(traffic.vehicles, car.distance, car.lateral, car.forwardSpeed) : 0;
     draftLevel = damp(draftLevel, rawDraft, rawDraft > draftLevel ? DRAFT.riseRate : DRAFT.decayRate, STEP);
-    const tune = carTuneFor(hud.tune);
-    if (active.roam) {
-      if (active.roam.step(car, input, STEP, tune, rainStrength)) previous = { x: car.x, z: car.z, yaw: car.yaw };
-    } else stepCar(car, input, active.track, STEP, { draft: draftLevel, tune });
+    stepCircuitCar(car, input, active.track, STEP, rainStrength, draftLevel);
     simulateTraffic();
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
