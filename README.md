@@ -1,6 +1,6 @@
 # Rainline
 
-Race the Strada V10 solo on Switchback Ring, a wet 1.06 km circuit with two 225° sweepers. Each leads into a left–right transition and a short straight. The road stays clear of traffic and ghost cars. Link slides to build your score and earn nitrous for the straights.
+Race the Strada V10 solo on Midnight Loop, a rain-soaked 3.01 km city circuit. Long straights take the car past 210 km/h, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
@@ -45,9 +45,9 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
 | Esc or P | Back to the lobby |
 
-For the opening drift, hold W from the grid. At the last amber stripe, hold D and tap Space for about a quarter second. Stay on the throttle through the long right. Switch to A as the left chevrons appear, then tap Space at the next amber bars. Repeat to the right and unwind for the straight.
+Amber bars across the road edges count down to each of the three drift bends. They all turn right. Arrive at about 140 km/h and stay straight. At the last bar, hold D and tap Space for about a quarter second. Keep D and the throttle down through the bend, then let go of D just before the car points down the exit. A clean slide is faster than gripping the bend. Everywhere else, steer normally and lift for a moment if the car runs wide.
 
-To watch the wet lap from the chase camera, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=drift). It drives with keyboard inputs at 120 physics ticks per second. Capture runs do not submit scores.
+To watch a lap from the chase camera, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=drift). It drives with keyboard inputs at 120 physics ticks per second. Capture runs do not submit scores.
 
 Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six short comedy breaks. ElevenLabs voices Roger, Jessica and Daniel play Vic, Jules and the announcer respectively. Radio Off is remembered across visits.
 
@@ -64,9 +64,11 @@ The volume slider and mute button sit in the bottom right corner, and the settin
 - **Brake flick:** at speed, turn in and tap the brake.
 - **Donut:** from a crawl, full throttle and full lock.
 
-The 1.98 km circuit opens with a long acceleration zone. Use the white edge lines to set up each turn. The striped kerbs rise 70 mm above the asphalt, then slope into grass where grip drops.
+The circuit opens with a 500 m acceleration zone. Use the white edge lines to set up each turn. The striped kerbs rise 70 mm above the asphalt, then slope into grass where grip drops.
 
 Sliding fills the nitro bar and scores points. The multiplier climbs the longer one run lasts, linked slides count as one run, and touching a wall loses it.
+
+The rain is for the eyes: tyres on the circuit grip like Coastline's dry road, so the car handles the way it does there. `sim/circuit-driver.ts` drives the loop with human reaction times, and the tests lap it with five different drivers, first gripping and then using the handbrake.
 
 ## Damage
 
@@ -165,7 +167,7 @@ Credits and licences for every asset are in [ASSETS.md](ASSETS.md); licence text
 
 The code and the files made for this project are MIT ([LICENSE](LICENSE)). Third-party assets keep their own licences, listed in [ASSETS.md](ASSETS.md).
 
-## Rebuilding Switchback Ring
+## Rebuilding Midnight Loop
 
 Use Node 22, Python 3.12 with ezdxf 1.4.5, CadQuery 2.8.0 and trimesh 5.2.5, and Blender 4.4.3. From the repository root after npm ci, choose an empty work directory outside the source tree.
 
@@ -179,7 +181,7 @@ python cad/axle.py
 
 The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, fixed arch lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or breakable fixtures. Streetlights and their bounce are dynamic. Repeat it when the layout or lights change.
 
-Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 100 × 3 × 84 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
+Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 146 × 3 × 108 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
 
 ## Rebuilding the Strada
 

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAR, carWallReach, createCar, driveCar, finishCarStep, gearFor, IDLE_INPUT, repairCar, resetToTrack, stepCar, strikeCar, type CarInput, type CarState, type StepCarOptions } from './car.ts';
 import { CITY_HANDLING, cityGrip } from './world/drive.ts';
-import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, sampleAt } from './track.ts';
+import { buildTrack, COAST_HIGHWAY, MIDNIGHT_LOOP, sampleAt } from './track.ts';
 
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 const DT = 1 / 120;
 
 function drive(car: CarState, input: CarInput, seconds: number, each?: (car: CarState) => void): void {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 
 export const VOLUME = {
-  cells: [100, 3, 84], extent: [600, 6, 504], centre: [-12, 3, 66],
+  cells: [146, 3, 108], extent: [1168, 6, 864], centre: [-12, 3, 66],
   width: 8, height: 12, sides: 4, columns: 32,
 } as const;
 

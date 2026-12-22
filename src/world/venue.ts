@@ -1,7 +1,7 @@
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type * as THREE from 'three';
 import type { Terrain } from '../../sim/body.ts';
-import { DUSK_CIRCUIT, type Track, type TrackLayout } from '../../sim/track.ts';
+import { MIDNIGHT_LOOP, type Track, type TrackLayout } from '../../sim/track.ts';
 import type { Sky } from '../render/sky.ts';
 import type { RoadSurface } from './road-material.ts';
 
@@ -18,7 +18,7 @@ export interface VenueInfo {
 }
 
 export const VENUES: readonly VenueInfo[] = [
-  { id: 'city', name: 'Switchback Ring', tagline: 'Strada V10 · Switchback Ring', layout: DUSK_CIRCUIT, traffic: 'none' },
+  { id: 'city', name: 'Midnight Loop', tagline: 'Strada V10 · Midnight Loop', layout: MIDNIGHT_LOOP, traffic: 'none' },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'city';
