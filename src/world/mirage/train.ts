@@ -46,6 +46,19 @@ export const TRAIN = {
   lampColour: [2.3, 1.8, 1.2],
   lampLight: [1.05, 0.74, 0.44],
   concrete: [0.86, 0.84, 0.8],
+  pool: { from: [-14, 2], until: [-10, 8], least: 0.1, most: 0.9, falloff: 0.055, always: 0.05 },
+  gain: { steel: 0.24, dark: 0.5, concrete: 0.3, roof: 0.12, bellows: 0.4, cab: 0.3 },
+  finishes: {
+    steel: { roughness: 0.3, metalness: 0.9 }, dark: { color: 0x17181a, roughness: 0.7, metalness: 0.3 }, roof: { roughness: 0.34, metalness: 0.85 }, bellows: { roughness: 0.9 },
+    cab: { roughness: 0.36, metalness: 0.9 }, cabGlass: { color: 0x050607, roughness: 0.06, metalness: 0.2 }, arch: { color: 0xffffff, roughness: 0.42, metalness: 0.1 },
+  },
+  scan: { steel: 2, concrete: 4, steelGrain: 0.08, archGrain: 0.1 },
+  roofWalk: { shade: [0.2, 0.3], studs: 9, studSize: 0.05, studShine: 0.5, roughness: 0.62 },
+  roofMirror: { ripple: 0.035, sharp: { level: 1.6, share: 0.6 }, soft: { level: 3.4, share: 0.4 }, most: 4, straight: 0.14, graze: 0.8, grazePower: 4, tinted: 0.5, walkLoss: 0.6, from: 30, until: 10 },
+  bellowsStretch: 1.3,
+  cab: { nudge: 0.1, faceOut: 0.44, glass: { drop: 1.55, size: [4.6, 1.15, 0.12] }, lamps: { laterals: [-2.3, 2.3], drop: 2.85, sides: 20 }, tail: { size: [0.34, 0.34, 0.1], colour: [2.6, 0.16, 0.08] }, head: { size: [0.4, 0.4, 0.1], colour: [4, 3.6, 3] } },
+  bogie: { offsets: [-4.2, 4.2], drop: 0.36, size: [4.3, 0.72, 3.4] },
+  archGlow: { least: 0.1, most: 0.62, falloff: 0.22 },
 } as const;
 
 export interface TrainView {
@@ -167,18 +180,18 @@ export function buildTrain(track: Track, shared: MirageUniforms, reflection: Pla
   const group = new THREE.Group(), glowing: THREE.Object3D[] = [], random = seededRandom(37), { skins, gaps, ends, path } = planCoaches(track);
   const start = path(archStation(0)), span = { uTrain: { value: new THREE.Vector4(start.x, start.z, start.tx, start.tz) } };
   const declare = 'uniform vec4 uTrain;';
-  const [lampR, lampG, lampB] = TRAIN.lampLight;
+  const [lampR, lampG, lampB] = TRAIN.lampLight, { pool, gain: gains, finishes, scan, roofWalk, roofMirror, cab, bogie, archGlow } = TRAIN;
   const lamplight = (gain: number): string => `
 float trainAlong = dot(vMirage.xz - uTrain.xy, uTrain.zw);
 float trainGap = abs(fract(trainAlong / ${TRAIN.arch.every.toFixed(1)} + 0.5) - 0.5) * ${TRAIN.arch.every.toFixed(1)};
-float trainSpan = smoothstep(-14.0, 2.0, trainAlong) * (1.0 - smoothstep(${(archCount * TRAIN.arch.every - 10).toFixed(1)}, ${(archCount * TRAIN.arch.every + 8).toFixed(1)}, trainAlong));
-float trainPool = (0.1 + 0.9 / (1.0 + trainGap * trainGap * 0.055)) * trainSpan + 0.05;
+float trainSpan = smoothstep(${pool.from.map((metres) => metres.toFixed(1)).join(', ')}, trainAlong) * (1.0 - smoothstep(${pool.until.map((metres) => (archCount * TRAIN.arch.every + metres).toFixed(1)).join(', ')}, trainAlong));
+float trainPool = (${pool.least} + ${pool.most} / (1.0 + trainGap * trainGap * ${pool.falloff})) * trainSpan + ${pool.always};
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) * trainPool * ${gain.toFixed(2)};`;
   const lit = (material: THREE.MeshStandardMaterial, key: string, gain: number, { boxed = false, slim = false } = {}): THREE.MeshStandardMaterial => finish(material, shared, `train-${key}`, { declare, uniforms: span, fragment: lamplight(gain), boxed, slim });
-  const steel = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.9, normalMap: surfaceMaps('concrete', 1 / 2).normalMap, normalScale: new THREE.Vector2(0.08, 0.08) }), 'steel', 0.24);
-  const dark = lit(new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.7, metalness: 0.3 }), 'dark', 0.5);
-  const railing = lit(new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.7, metalness: 0.3 }), 'railing', 0.5, { slim: true });
-  const concrete = lit(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 4), color: new THREE.Color().setRGB(...TRAIN.concrete), roughness: 1 }), 'concrete', 0.3, { boxed: true });
+  const steel = lit(new THREE.MeshStandardMaterial({ vertexColors: true, ...finishes.steel, normalMap: surfaceMaps('concrete', 1 / scan.steel).normalMap, normalScale: new THREE.Vector2(scan.steelGrain, scan.steelGrain) }), 'steel', gains.steel);
+  const dark = lit(new THREE.MeshStandardMaterial(finishes.dark), 'dark', gains.dark);
+  const railing = lit(new THREE.MeshStandardMaterial(finishes.dark), 'railing', gains.dark, { slim: true });
+  const concrete = lit(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / scan.concrete), color: new THREE.Color().setRGB(...TRAIN.concrete), roughness: 1 }), 'concrete', gains.concrete, { boxed: true });
 
   const skin: TileField[] = [], fading: TileField[] = [];
   const add = (field: TileField, into: TileField[], shines = false): TileField => {
@@ -193,20 +206,20 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) *
   })));
   const top = ROOF.height;
   const mirror = { ...span, tRoofMirror: { value: reflection.target.texture }, uRoofMirror: { value: reflection.textureMatrix }, uRoofOn: { value: 0 } };
-  const wetRoof = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.85 }), shared, 'train-roof', {
+  const wetRoof = finish(new THREE.MeshStandardMaterial({ vertexColors: true, ...finishes.roof }), shared, 'train-roof', {
     declare: `${declare}\nuniform sampler2D tRoofMirror; uniform mat4 uRoofMirror; uniform float uRoofOn;`, uniforms: mirror,
-    fragment: `float walkway = 1.0 - smoothstep(0.2, 0.3, diffuseColor.r);
-vec2 walkGrip = fract(vMirage.xz * 9.0) - 0.5;
-diffuseColor.rgb *= 1.0 + walkway * 0.5 * step(dot(walkGrip, walkGrip), 0.05);
-roughnessFactor = mix(roughnessFactor, 0.62, walkway);
+    fragment: `float walkway = 1.0 - smoothstep(${roofWalk.shade.join(', ')}, diffuseColor.r);
+vec2 walkGrip = fract(vMirage.xz * ${roofWalk.studs.toFixed(1)}) - 0.5;
+diffuseColor.rgb *= 1.0 + walkway * ${roofWalk.studShine} * step(dot(walkGrip, walkGrip), ${roofWalk.studSize});
+roughnessFactor = mix(roughnessFactor, ${roofWalk.roughness}, walkway);
 metalnessFactor *= 1.0 - walkway;
-${lamplight(0.12)}
+${lamplight(gains.roof)}
 vec3 roofWay = normalize(cameraPosition - vMirage);
 vec4 roofSeen = uRoofMirror * vec4(vMirage, 1.0);
-vec2 roofAt = roofSeen.xy / max(roofSeen.w, 0.001) + (inverseTransformDirection(normal, viewMatrix).xz * 0.035);
-float roofGraze = pow(max(1.0 - clamp(roofWay.y, 0.0, 1.0), 0.0), 4.0);
-vec3 roofShine = textureLod(tRoofMirror, clamp(roofAt, vec2(0.004), vec2(0.996)), 1.6).rgb * 0.6 + textureLod(tRoofMirror, clamp(roofAt, vec2(0.004), vec2(0.996)), 3.4).rgb * 0.4;
-totalEmissiveRadiance += min(roofShine, vec3(4.0)) * (0.14 + 0.8 * roofGraze) * mix(vec3(1.0), diffuseColor.rgb, 0.5) * (1.0 - 0.6 * walkway) * uRoofOn;`,
+vec2 roofAt = roofSeen.xy / max(roofSeen.w, 0.001) + (inverseTransformDirection(normal, viewMatrix).xz * ${roofMirror.ripple});
+float roofGraze = pow(max(1.0 - clamp(roofWay.y, 0.0, 1.0), 0.0), ${roofMirror.grazePower.toFixed(1)});
+vec3 roofShine = textureLod(tRoofMirror, clamp(roofAt, vec2(0.004), vec2(0.996)), ${roofMirror.sharp.level}).rgb * ${roofMirror.sharp.share} + textureLod(tRoofMirror, clamp(roofAt, vec2(0.004), vec2(0.996)), ${roofMirror.soft.level}).rgb * ${roofMirror.soft.share};
+totalEmissiveRadiance += min(roofShine, vec3(${roofMirror.most.toFixed(1)})) * (${roofMirror.straight} + ${roofMirror.graze} * roofGraze) * mix(vec3(1.0), diffuseColor.rgb, ${roofMirror.tinted}) * (1.0 - ${roofMirror.walkLoss} * walkway) * uRoofOn;`,
   });
   const roof = add(createTileField(both(top), wetRoof, 'fold', roofPanel()), skin);
   roof.mesh.layers.set(UNREFLECTED_LAYER);
@@ -215,14 +228,14 @@ totalEmissiveRadiance += min(roofShine, vec3(4.0)) * (0.14 + 0.8 * roofGraze) * 
   const glass = windowTexture();
   add(createTileField(both(top), new THREE.MeshBasicMaterial({ map: glass, color: new THREE.Color().setScalar(TRAIN.windowGlow) }), 'fold', windowPanel()), skin, true);
   const small = (station: number, lateral: number, y: number, size: Triple, extra: { turn?: number; lean?: number; delay?: number } = {}): Tile => tileOnViaduct(path, { station, lateral, y, size, seed: random(), delay: random() * TRAIN.jitter, ...extra });
-  add(createTileField(gaps.map((at) => small(at, 0, top, [1, 1, TRAIN.gap * 1.3])), lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 'bellows', 0.4), 'fold', bellows()), skin);
-  add(createTileField([small(ends[0] + 0.1, 0, top, [1, 1, 1], { turn: Math.PI }), small(ends[1] - 0.1, 0, top, [1, 1, 1])], lit(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...TRAIN.steel), roughness: 0.36, metalness: 0.9 }), 'cab', 0.3), 'fold', cabEnd()), skin);
-  add(createTileField([small(ends[0] - 0.44, 0, top - 1.55, [4.6, 1.15, 0.12]), small(ends[1] + 0.44, 0, top - 1.55, [4.6, 1.15, 0.12])], new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.06, metalness: 0.2 }), 'fold', new THREE.BoxGeometry(1, 1, 1)), skin);
+  add(createTileField(gaps.map((at) => small(at, 0, top, [1, 1, TRAIN.gap * TRAIN.bellowsStretch])), lit(new THREE.MeshStandardMaterial({ vertexColors: true, ...finishes.bellows, side: THREE.DoubleSide }), 'bellows', gains.bellows), 'fold', bellows()), skin);
+  add(createTileField([small(ends[0] + cab.nudge, 0, top, [1, 1, 1], { turn: Math.PI }), small(ends[1] - cab.nudge, 0, top, [1, 1, 1])], lit(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...TRAIN.steel), ...finishes.cab }), 'cab', gains.cab), 'fold', cabEnd()), skin);
+  add(createTileField([small(ends[0] - cab.faceOut, 0, top - cab.glass.drop, cab.glass.size), small(ends[1] + cab.faceOut, 0, top - cab.glass.drop, cab.glass.size)], new THREE.MeshStandardMaterial(finishes.cabGlass), 'fold', new THREE.BoxGeometry(1, 1, 1)), skin);
   const lamp = (colour: Triple): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...colour) });
-  const disc = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2);
-  add(createTileField([-2.3, 2.3].map((side) => small(ends[0] - 0.44, side, top - 2.85, [0.34, 0.34, 0.1])), lamp([2.6, 0.16, 0.08]), 'fold', disc()), skin, true);
-  add(createTileField([-2.3, 2.3].map((side) => small(ends[1] + 0.44, side, top - 2.85, [0.4, 0.4, 0.1])), lamp([4, 3.6, 3]), 'fold', disc()), skin, true);
-  add(createTileField(gaps.flatMap((at) => [-4.2, 4.2].map((off) => small(at + off, 0, top + TRAIN.belly - 0.36, [4.3, 0.72, 3.4]))), dark, 'fold', new THREE.BoxGeometry(1, 1, 1)), skin);
+  const disc = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.5, 0.5, 1, cab.lamps.sides).rotateX(Math.PI / 2);
+  add(createTileField(cab.lamps.laterals.map((side) => small(ends[0] - cab.faceOut, side, top - cab.lamps.drop, cab.tail.size)), lamp(cab.tail.colour), 'fold', disc()), skin, true);
+  add(createTileField(cab.lamps.laterals.map((side) => small(ends[1] + cab.faceOut, side, top - cab.lamps.drop, cab.head.size)), lamp(cab.head.colour), 'fold', disc()), skin, true);
+  add(createTileField(gaps.flatMap((at) => bogie.offsets.map((off) => small(at + off, 0, top + TRAIN.belly - bogie.drop, bogie.size))), dark, 'fold', new THREE.BoxGeometry(1, 1, 1)), skin);
 
   const beams: Tile[] = [], rails: Tile[] = [], piers: Tile[] = [], posts: Tile[] = [], { beam, handrail, pier } = TRAIN, under = TRAIN.rail - beam.drop, edge = beam.half + handrail.out;
   for (let station: number = VIADUCT.from; station < VIADUCT.to; station += beam.metres) {
@@ -245,9 +258,9 @@ totalEmissiveRadiance += min(roofShine, vec3(4.0)) * (0.14 + 0.8 * roofGraze) * 
     tints.push(new THREE.Color().setRGB(r, g, b));
     for (const at of arch.lamps) fixtures.push(small(archStation(i), at, top + arch.top - arch.lampDrop, arch.lampSize, { delay }));
   }
-  const paint = finish(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.1, normalMap: surfaceMaps('concrete', 1 / 2).normalMap, normalScale: new THREE.Vector2(0.1, 0.1) }), shared, 'train-arch', {
+  const paint = finish(new THREE.MeshStandardMaterial({ ...finishes.arch, normalMap: surfaceMaps('concrete', 1 / scan.steel).normalMap, normalScale: new THREE.Vector2(scan.archGrain, scan.archGrain) }), shared, 'train-arch', {
     fragment: `float archDrop = ${(top + arch.top).toFixed(2)} - vMirage.y;
-totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) * (0.1 + 0.62 * exp(-archDrop * 0.22));`,
+totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) * (${archGlow.least} + ${archGlow.most} * exp(-archDrop * ${archGlow.falloff}));`,
   });
   const hoops = add(createTileField(arches, paint, 'lift', hoop(arch.half, under - top, arch.top, arch.corner, arch.wide, arch.deep)), fading);
   tints.forEach((tint, i) => hoops.mesh.setColorAt(i, tint));
@@ -258,7 +271,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) *
     group, glowing,
     update(station, visible) {
       group.visible = visible && station > NIGHT.from;
-      mirror.uRoofOn.value = station > STATION.rampTo - 30 && station < STATION.roofTo + 10 ? 1 : 0;
+      mirror.uRoofOn.value = station > STATION.rampTo - roofMirror.from && station < STATION.roofTo + roofMirror.until ? 1 : 0;
       if (!group.visible) return;
       for (const field of fading) field.update((tile) => 1 - nightPhase(station, tile.station, tile.delay * TRAIN.lateFade));
       for (const field of skin) field.update((tile) => Math.max(1 - nightPhase(Math.min(station, STATION.roofFrom), tile.station, tile.delay), tilePhase(TRAIN_WAVE, station, tile.station, tile.delay)));

@@ -281,6 +281,7 @@ async function boot(): Promise<void> {
   }
 
   const advance = (): void => {
+    if (venueChange.busy) return;
     if (mode === 'boot' || mode === 'lobby') { audio.unlock(); audio.play('ui-click', MIX.uiClick); startCountdown(); }
   };
 
@@ -294,7 +295,7 @@ async function boot(): Promise<void> {
     audio.play('ui-hover', MIX.uiHover);
   });
   hud.onHover(() => audio.play('ui-hover', MIX.uiHover));
-  const changeVenue = createVenueChange({
+  const venueChange = createVenueChange({
     current: () => active.info.id,
     async begin() {
       hud.setLoading(true);
@@ -325,7 +326,7 @@ async function boot(): Promise<void> {
     const match = VENUES.find((venue) => venue.id === id);
     if (!match || (mode !== 'boot' && mode !== 'lobby')) return;
     audio.play('ui-hover', MIX.uiHover);
-    void changeVenue(match.id);
+    void venueChange.to(match.id);
   });
   booted = true;
   resetVenueState();

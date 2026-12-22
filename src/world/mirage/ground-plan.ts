@@ -18,6 +18,11 @@ export const LAND = {
   roll: [0.013, 26],
   headlandTop: 15.5,
   headlandInner: 128,
+  headland: { rise: 13, riseMetres: 90, roughScale: 0.03, rough: 7, roughFrom: [12, 40], flankFrom: 14, flankSlope: 0.42, narrow: 0.72, narrowMetres: 80, shoreFrom: 12, shoreCurve: 1.25 },
+  hillFoot: 13,
+  rollLevel: 0.45,
+  rollFrom: [20, 120],
+  rollGain: 2,
   waterFrom: [1236, 1330],
   waterTo: [1786, 1836],
 } as const;
@@ -75,16 +80,17 @@ export const inHeadland = (station: number): boolean => station >= STATION.tunne
 
 export function headlandHeight(lateral: number, station: number): number {
   const along = Math.min(station - STATION.tunnelFrom, STATION.tunnelTo - station);
-  const swell = LAND.headlandTop + 13 * smoothstep(0, 90, along) + (layeredNoise(station * 0.03, lateral * 0.03) - 0.5) * 7 * smoothstep(12, 40, along);
-  if (lateral >= 0) return swell + Math.max(0, lateral - 14) * 0.42;
-  const reach = LAND.headlandInner * lerp(0.72, 1, smoothstep(0, 80, along));
-  return lerp(swell, LAND.seabed, smoothstep(12, reach, -lateral) ** 1.25);
+  const { headland } = LAND;
+  const swell = LAND.headlandTop + headland.rise * smoothstep(0, headland.riseMetres, along) + (layeredNoise(station * headland.roughScale, lateral * headland.roughScale) - 0.5) * headland.rough * smoothstep(...headland.roughFrom, along);
+  if (lateral >= 0) return swell + Math.max(0, lateral - headland.flankFrom) * headland.flankSlope;
+  const reach = LAND.headlandInner * lerp(headland.narrow, 1, smoothstep(0, headland.narrowMetres, along));
+  return lerp(swell, LAND.seabed, smoothstep(headland.shoreFrom, reach, -lateral) ** headland.shoreCurve);
 }
 
 export function hillHeight(lateral: number, station: number, x: number, z: number): number {
-  const top = terraced(station) ? LAND.terraceTop : LAND.cliffTop, run = Math.max(0, lateral - 13);
+  const top = terraced(station) ? LAND.terraceTop : LAND.cliffTop, run = Math.max(0, lateral - LAND.hillFoot);
   const near = Math.min(run, LAND.slopeMetres) * LAND.slope, far = clamp(run - LAND.slopeMetres, 0, LAND.farMetres) * LAND.farSlope;
-  const roll = (layeredNoise(x * LAND.roll[0], z * LAND.roll[0]) - 0.45) * LAND.roll[1] * smoothstep(20, 120, run) * 2;
+  const roll = (layeredNoise(x * LAND.roll[0], z * LAND.roll[0]) - LAND.rollLevel) * LAND.roll[1] * smoothstep(...LAND.rollFrom, run) * LAND.rollGain;
   return lerp(top + near + far + roll, LAND.seabed, overWater(station));
 }
 
@@ -101,6 +107,8 @@ export const HARBOUR_SITE = {
   steps: [[-13, -0.6], [11, 2], [29, 8], [47, 16.5], [68, 25.5]],
   rise: 0.9,
   basin: 80,
+  approach: 20,
+  quayDrop: 6,
   clear: 5,
 } as const;
 
@@ -116,8 +124,8 @@ export function harbourSite(track: Track): (x: number, z: number) => SitePlace {
 
 export function harbourLevel({ lateral, back }: SitePlace): number {
   const { steps, rise } = HARBOUR_SITE, [from, to] = HARBOUR_SITE.lateral, first = steps[0], last = steps[steps.length - 1] ?? first;
-  const beside = Math.max(0, lateral - to, from - 20 - lateral) * rise, ahead = first[0] - back;
-  if (ahead > 0) return lerp(first[1], LAND.seabed, clamp(ahead / 6, 0, 1)) + beside + Math.max(0, ahead - HARBOUR_SITE.basin) * rise;
+  const beside = Math.max(0, lateral - to, from - HARBOUR_SITE.approach - lateral) * rise, ahead = first[0] - back;
+  if (ahead > 0) return lerp(first[1], LAND.seabed, clamp(ahead / HARBOUR_SITE.quayDrop, 0, 1)) + beside + Math.max(0, ahead - HARBOUR_SITE.basin) * rise;
   let level: number = last[1] + (back - last[0]) * rise;
   for (let i = 1; i < steps.length; i++) {
     const a = steps[i - 1] ?? first, b = steps[i] ?? last;

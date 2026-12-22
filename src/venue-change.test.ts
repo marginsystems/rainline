@@ -1,21 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createVenueChange } from './venue-change.ts';
+import { createVenueChange, type VenueChange } from './venue-change.ts';
 import type { VenueId } from './world/venue.ts';
 
-function setup(load: (id: VenueId) => Promise<void>, warm: () => Promise<void> = async () => undefined): { readonly log: string[]; readonly change: (id: VenueId) => Promise<boolean> } {
+function setup(load: (id: VenueId) => Promise<void>, warm: () => Promise<void> = async () => undefined): { readonly log: string[]; readonly venue: VenueChange; readonly change: (id: VenueId) => Promise<boolean> } {
   const log: string[] = [];
   let current: VenueId = 'city';
-  return {
-    log,
-    change: createVenueChange({
-      current: () => current,
-      begin: async () => { log.push('fade out'); },
-      load: async (id) => { await load(id); current = id; log.push(id); },
-      warm,
-      end: (landed) => { log.push(landed ? 'fade in' : 'failed'); },
-    }),
-  };
+  const venue = createVenueChange({
+    current: () => current,
+    begin: async () => { log.push('fade out'); },
+    load: async (id) => { await load(id); current = id; log.push(id); },
+    warm,
+    end: (landed) => { log.push(landed ? 'fade in' : 'failed'); },
+  });
+  return { log, venue, change: (id) => venue.to(id) };
 }
 
 test('the scene fades out before the new course loads and back in after it', async () => {
@@ -49,4 +47,13 @@ test('a course that loaded stays when warming its shaders fails, since they comp
   assert.equal(await change('mirage'), true);
   assert.deepEqual(log, ['fade out', 'mirage', 'fade in']);
   assert.equal(await change('city'), true);
+});
+
+test('a change is busy from the pick until the new course is shown, so a race cannot start under it', async () => {
+  const { venue } = setup(async () => undefined);
+  assert.equal(venue.busy, false);
+  const picked = venue.to('mirage');
+  assert.equal(venue.busy, true);
+  await picked;
+  assert.equal(venue.busy, false);
 });

@@ -24,7 +24,8 @@ export function createVenueSwitcher<T extends { dispose(): void }, P>(
         active = mount(id, prepared);
         held = { id, prepared };
       } catch (error) {
-        active = held && mount(held.id, held.prepared);
+        active = null;
+        if (held) active = mount(held.id, held.prepared);
         if (active) onReady?.(active);
         throw error;
       }

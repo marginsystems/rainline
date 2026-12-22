@@ -12,15 +12,26 @@ import { createTileField, type Tile, type TileField } from './tiles.ts';
 
 export const BRIDGE = {
   step: 1.9,
-  girder: { depth: 1.15, thick: 0.42 },
+  slopeReach: 0.9,
+  overlap: 1.02,
+  girder: { depth: 1.15, thick: 0.42, inset: 0.1, lift: 0.1 },
+  kerb: { lift: 0.14, wider: 0.16, tall: 0.1 },
+  cross: { every: 2, drop: 0.62, narrower: 0.4, tall: 0.62, thick: 0.24 },
+  legs: [{ back: 5, y: -2.4, size: [0.85, 9.2, 0.85] }, { back: 12, y: -3, size: [0.6, 8.4, 0.6] }],
+  legLateral: 2.7,
+  footing: { ahead: 0.35, y: -3.6, size: [1.6, 1.1, 1.6] },
   deck: 0.2,
+  deckLift: 0.01,
   jitter: 20,
   steel: 0x3c4a4c,
-  gate: { station: STATION.rampFrom - 26, lateral: 9.4, long: 7.6, lean: 1.18 },
+  gate: { station: STATION.rampFrom - 26, lateral: 9.4, long: 7.6, lean: 1.18, arm: { y: 1.3, tall: 0.16, thick: 0.08, roughness: 0.5 }, post: { out: 0.2, y: 0.8, size: [0.7, 1.6, 0.7] } },
   beacon: [3.4, 1.35, 0.2],
+  beaconAt: { gate: 1.78, above: 0.34, size: [0.24, 0.3, 0.24], sides: 14 },
+  nearEnd: 0.01,
   posts: [STATION.rampFrom - 26, STATION.rampFrom + 1, STATION.rampTo - 1],
   textureMetres: 9.5,
   finish: { scanMetres: 3, grain: 0.3, roughness: 0.62, metalness: 0.35 },
+  steelFinish: { roughness: 0.5, metalness: 0.55 },
   light: [0.42, 0.29, 0.17],
 } as const;
 
@@ -83,7 +94,7 @@ function stripedPole(): THREE.CanvasTexture {
 export function buildBridge(track: Track, shared: MirageUniforms): BridgeView {
   const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(43);
   const glow = `totalEmissiveRadiance += diffuseColor.rgb * vec3(${BRIDGE.light.join(', ')});`;
-  const steel = finish(new THREE.MeshStandardMaterial({ color: BRIDGE.steel, roughness: 0.5, metalness: 0.55 }), shared, 'bridge-steel', { fragment: glow });
+  const steel = finish(new THREE.MeshStandardMaterial({ color: BRIDGE.steel, ...BRIDGE.steelFinish }), shared, 'bridge-steel', { fragment: glow });
   const scan = surfaceMaps('concrete', 1 / BRIDGE.finish.scanMetres);
   const deck = finish(new THREE.MeshStandardMaterial({ map: deckTexture(), normalMap: scan.normalMap, normalScale: new THREE.Vector2(BRIDGE.finish.grain, BRIDGE.finish.grain), roughnessMap: scan.roughnessMap, roughness: BRIDGE.finish.roughness, metalness: BRIDGE.finish.metalness }), shared, 'bridge-deck', { plates: true, fragment: glow });
   const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
@@ -94,27 +105,27 @@ export function buildBridge(track: Track, shared: MirageUniforms): BridgeView {
     if (shines) glowing.push(field.mesh);
     fields.push(field);
   };
-  const tops: Tile[] = [], girders: Tile[] = [], { step, girder } = BRIDGE;
+  const tops: Tile[] = [], girders: Tile[] = [], { step, girder, kerb, cross, gate, slopeReach, footing, beaconAt } = BRIDGE, edge = RAMP.halfWidth - girder.inset, lastly = STATION.rampTo - BRIDGE.nearEnd;
   const spot = (station: number, lateral: number, y: number, size: Triple, extra: { turn?: number; lean?: number; pitch?: number; side?: number; place?: readonly [number, number, number, number] } = {}): Tile =>
     tileAt(track, { station, lateral, y, size, seed: random(), delay: random() * BRIDGE.jitter, ...extra });
   for (let station: number = STATION.rampFrom; station < STATION.rampTo - 0.1; station += step) {
-    const at = station + step / 2, y = courseHeight(at, 0, 0), rise = courseHeight(Math.min(at + 0.9, STATION.rampTo - 0.01), 0, 0) - courseHeight(at - 0.9, 0, 0), pitch = -Math.atan2(rise, 1.8), long = step * 1.02 / Math.cos(pitch);
+    const at = station + step / 2, y = courseHeight(at, 0, 0), rise = courseHeight(Math.min(at + slopeReach, lastly), 0, 0) - courseHeight(at - slopeReach, 0, 0), pitch = -Math.atan2(rise, slopeReach * 2), long = step * BRIDGE.overlap / Math.cos(pitch);
     for (const side of [-1, 1]) {
-      tops.push(spot(at, side * RAMP.halfWidth / 2, y - BRIDGE.deck / 2 + 0.01, [RAMP.halfWidth, BRIDGE.deck, long], { pitch, side, place: [side < 0 ? 0 : RAMP.halfWidth, station - STATION.rampFrom, RAMP.halfWidth, step] }));
-      girders.push(spot(at, side * (RAMP.halfWidth - 0.1), y - girder.depth / 2 + 0.1, [girder.thick, girder.depth, long], { pitch, side }), spot(at, side * (RAMP.halfWidth - 0.1), y + 0.14, [girder.thick + 0.16, 0.1, long], { pitch, side }));
+      tops.push(spot(at, side * RAMP.halfWidth / 2, y - BRIDGE.deck / 2 + BRIDGE.deckLift, [RAMP.halfWidth, BRIDGE.deck, long], { pitch, side, place: [side < 0 ? 0 : RAMP.halfWidth, station - STATION.rampFrom, RAMP.halfWidth, step] }));
+      girders.push(spot(at, side * edge, y - girder.depth / 2 + girder.lift, [girder.thick, girder.depth, long], { pitch, side }), spot(at, side * edge, y + kerb.lift, [girder.thick + kerb.wider, kerb.tall, long], { pitch, side }));
     }
-    if (Math.round((station - STATION.rampFrom) / step) % 2 === 0) girders.push(spot(at, 0, y - 0.62, [RAMP.halfWidth * 2 - 0.4, 0.62, 0.24], { pitch }));
+    if (Math.round((station - STATION.rampFrom) / step) % cross.every === 0) girders.push(spot(at, 0, y - cross.drop, [RAMP.halfWidth * 2 - cross.narrower, cross.tall, cross.thick], { pitch }));
   }
   for (const side of [-1, 1]) {
-    girders.push(spot(STATION.rampTo - 5, side * 2.7, -2.4, [0.85, 9.2, 0.85], { side }), spot(STATION.rampTo - 12, side * 2.7, -3, [0.6, 8.4, 0.6], { side }));
-    girders.push(spot(BRIDGE.gate.station, side * (BRIDGE.gate.lateral + 0.2), 0.8, [0.7, 1.6, 0.7], { side }));
+    for (const { back, y, size } of BRIDGE.legs) girders.push(spot(STATION.rampTo - back, side * BRIDGE.legLateral, y, size, { side }));
+    girders.push(spot(gate.station, side * (gate.lateral + gate.post.out), gate.post.y, gate.post.size, { side }));
   }
   add(tops, [deck, steel, steel]);
   add(girders, steel, box());
-  add([-1, 1].map((side) => spot(BRIDGE.gate.station, side * (BRIDGE.gate.lateral - Math.cos(BRIDGE.gate.lean) * BRIDGE.gate.long / 2), 1.3 + Math.sin(BRIDGE.gate.lean) * BRIDGE.gate.long / 2, [BRIDGE.gate.long, 0.16, 0.08], { lean: side > 0 ? -BRIDGE.gate.lean : BRIDGE.gate.lean, side })), finish(new THREE.MeshStandardMaterial({ map: stripedPole(), roughness: 0.5 }), shared, 'gate-arm', { fragment: glow }), box());
-  add([-2.7, 2.7].flatMap((lateral) => [spot(STATION.rampTo + 0.35, lateral, -3.6, [1.6, 1.1, 1.6])]), steel, box());
-  const beacons = BRIDGE.posts.flatMap((station, i) => [-1, 1].map((side) => spot(station, side * (i === 0 ? BRIDGE.gate.lateral + 0.2 : RAMP.halfWidth - 0.1), (i === 0 ? 1.78 : courseHeight(Math.min(station, STATION.rampTo - 0.01), 0, 0) + 0.34), [0.24, 0.3, 0.24], { side })));
-  add(beacons, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...BRIDGE.beacon) }), new THREE.CylinderGeometry(0.5, 0.5, 1, 14), true);
+  add([-1, 1].map((side) => spot(gate.station, side * (gate.lateral - Math.cos(gate.lean) * gate.long / 2), gate.arm.y + Math.sin(gate.lean) * gate.long / 2, [gate.long, gate.arm.tall, gate.arm.thick], { lean: side > 0 ? -gate.lean : gate.lean, side })), finish(new THREE.MeshStandardMaterial({ map: stripedPole(), roughness: gate.arm.roughness }), shared, 'gate-arm', { fragment: glow }), box());
+  add([-1, 1].map((side) => spot(STATION.rampTo + footing.ahead, side * BRIDGE.legLateral, footing.y, footing.size)), steel, box());
+  const beacons = BRIDGE.posts.flatMap((station, i) => [-1, 1].map((side) => spot(station, side * (i === 0 ? gate.lateral + gate.post.out : edge), (i === 0 ? beaconAt.gate : courseHeight(Math.min(station, lastly), 0, 0) + beaconAt.above), beaconAt.size, { side })));
+  add(beacons, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...BRIDGE.beacon) }), new THREE.CylinderGeometry(0.5, 0.5, 1, beaconAt.sides), true);
   return {
     group, glowing,
     update(station, visible) {

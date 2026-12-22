@@ -82,3 +82,19 @@ test('when the next venue cannot be mounted the previous one comes back', async 
   assert.equal(switcher.current?.disposed, false);
   assert.deepEqual(ready, ['city', 'city']);
 });
+
+test('when the previous venue cannot be mounted either, no disposed venue is left as the current one', async () => {
+  let broken = false;
+  const switcher = createVenueSwitcher<FakeVenue, null>(
+    async () => null,
+    (id) => {
+      if (broken) throw new Error('no memory');
+      const entry: FakeVenue = { id, disposed: false, dispose() { entry.disposed = true; } };
+      return entry;
+    },
+  );
+  await switcher.switchTo('city');
+  broken = true;
+  await assert.rejects(switcher.switchTo('mirage'));
+  assert.equal(switcher.current, null);
+});

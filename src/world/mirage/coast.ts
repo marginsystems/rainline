@@ -7,7 +7,7 @@ import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture, type SurfaceMaps, type SurfaceName } from '../surfaces.ts';
-import { takesLight, WALL_FACES } from './baked.ts';
+import { SIDE_FACES, takesLight, WALL_FACES } from './baked.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
 import { coarseLocator, harbourLevel, harbourSite, headlandHeight, hillHeight, LAND, layeredNoise, smoothNoise } from './ground-plan.ts';
 import { chevronTexture, muralTexture, MURALS } from './murals.ts';
@@ -275,8 +275,9 @@ export function buildCoast(track: Track, shared: MirageUniforms): CoastView {
   day.push(add(shore(DAY_SPANS.slice(1)), 'shore-dusk', rock(COAST.stone, 'shore-dusk', { ...near, fragment: ROCK })));
 
   const verge = new THREE.Mesh(mergeGeometries(bright.concat([[track.length + LAND.terracesFrom - 1, track.length + LAND.terracesTo + 1]]).map(([from, to]) => extrude(track, from, to, 2, [{ lateral: COAST.verge.from, y: COAST.verge.lift }, { lateral: 12.1, y: COAST.verge.lift + 0.02 }, { lateral: 13.3, y: 0.16 }]))),
-    finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('road_shoulder', 1 / 2.4), color: shade(COAST.verge.tint), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', { declare: SCRUB_PARS, fragment: `float vergeEdge = vMapUv.x * 2.4;
+    finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('road_shoulder', 1 / 2.4), color: shade(COAST.verge.tint), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', { baked: true, declare: SCRUB_PARS, fragment: `float vergeEdge = vMapUv.x * 2.4;
 if (vergeEdge < 0.1 + scrubNoise(vMirage.xz * 0.9) * 0.55 + scrubNoise(vMirage.xz * 5.0) * 0.3) discard;` }));
+  takesLight(verge, { key: 'verge' });
   verge.receiveShadow = true;
   verge.layers.set(UNREFLECTED_LAYER);
   group.add(verge);
@@ -306,7 +307,8 @@ if (vergeEdge < 0.1 + scrubNoise(vMirage.xz * 0.9) * 0.55 + scrubNoise(vMirage.x
 
   const boards: Tile[] = [];
   for (let station: number = STATION.chevronsFrom; station < STATION.chevronsTo; station += 13) boards.push(tileAt(track, { station, lateral: 12.55, y: 1.5, size: [2.1, 0.95, 0.06], turn: Math.PI + 0.62 }));
-  const chevrons = createTileField(boards, finish(new THREE.MeshStandardMaterial({ map: chevronTexture(), roughness: 0.55 }), shared, 'chevrons', {}), 'grow', new THREE.BoxGeometry(1, 1, 1));
+  const chevrons = createTileField(boards, finish(new THREE.MeshStandardMaterial({ map: chevronTexture(), roughness: 0.55 }), shared, 'chevrons', { baked: true }), 'grow', new THREE.BoxGeometry(1, 1, 1));
+  takesLight(chevrons.mesh, { key: 'chevrons', faces: SIDE_FACES });
   chevrons.update(() => 1);
   chevrons.mesh.castShadow = true;
   chevrons.mesh.layers.set(UNREFLECTED_LAYER);

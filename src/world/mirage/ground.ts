@@ -28,6 +28,7 @@ export const GROUND = {
   plateThickness: 0.022,
   plateGap: 0.02,
   plateJitter: 14,
+  plateHideAfter: 90,
   plateTint: 0x9a958c,
   plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
@@ -117,7 +118,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.54), plateLine * 0.9)
   return {
     group, road, overlays: [lines], glowing: [],
     update(station, wetness) {
-      plates.mesh.visible = station < PLATE_WAVE.trigger + 90 || station >= PLATE_WAVE.until;
+      plates.mesh.visible = station < PLATE_WAVE.trigger + GROUND.plateHideAfter || station >= PLATE_WAVE.until;
       plates.update((tile) => tilePhase(PLATE_WAVE, station, tile.station, tile.delay));
       road.wetness.value = wetness;
     },
