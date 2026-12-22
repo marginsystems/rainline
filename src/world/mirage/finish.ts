@@ -35,6 +35,7 @@ export interface MirageUniforms {
   readonly uFront: THREE.IUniform<number>;
   readonly uFlipMetres: THREE.IUniform<number>;
   readonly uTime: THREE.IUniform<number>;
+  readonly uTall: THREE.IUniform<number>;
   readonly uBaked: THREE.IUniform<number>;
   readonly uDusk: THREE.IUniform<number>;
   readonly uDayTint: THREE.IUniform<THREE.Color>;
@@ -42,7 +43,7 @@ export interface MirageUniforms {
 
 export function createMirageUniforms(): MirageUniforms {
   return {
-    uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: -1e6 }, uFlipMetres: { value: 1 }, uTime: { value: 0 },
+    uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: -1e6 }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
     uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) },
   };
 }
@@ -136,6 +137,19 @@ const BOXED = `#ifdef USE_INSTANCING
   #endif
 #endif`;
 
+export const SLIM = { pixels: 1.25, goneMetres: 0.01 } as const;
+
+const SLIM_VERTEX = `#ifdef USE_INSTANCING
+  vec3 slimSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  float slimAway = max(-(modelViewMatrix * instanceMatrix * vec4(transformed, 1.0)).z, 0.0);
+  float slimPixel = ${glsl(SLIM.pixels)} * 2.0 * slimAway / max(projectionMatrix[1][1] * uTall, 0.001);
+  vec3 slimGrow = mix(vec3(1.0), max(vec3(1.0), slimPixel / max(slimSize, vec3(0.0001))), step(${glsl(SLIM.goneMetres)}, slimSize));
+  transformed *= slimGrow;
+  vSlim = 1.0 / max(slimGrow.x, max(slimGrow.y, slimGrow.z));
+#else
+  vSlim = 1.0;
+#endif`;
+
 const UNIFORM_GLSL = 'uniform float uOutdoor; uniform float uIndoor; uniform float uShade; uniform float uFront; uniform float uFlipMetres; uniform float uTime;';
 
 export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, key: string, tunnel: readonly [number, number], dayGain: readonly [number, number, number], night = ''): T {
@@ -178,6 +192,7 @@ export interface FinishOptions {
   readonly turnGlow?: readonly [number, number, number];
   readonly plates?: boolean;
   readonly boxed?: boolean;
+  readonly slim?: boolean;
   readonly fragment?: string;
   readonly declare?: string;
   readonly uniforms?: Readonly<Record<string, THREE.IUniform>>;
@@ -195,7 +210,8 @@ ${lamps ? LAMP_VERTEX : options.boxed ? 'attribute vec2 aStation;' : ''}
 ${options.vertex?.declare ?? ''}
 ${options.world === 'both' ? 'attribute float aCut;\nvarying float vCut;' : ''}
 ${baked ? BAKE.vertex : ''}
-${plates ? 'attribute vec4 aPlace;' : ''}`)
+${plates ? 'attribute vec4 aPlace;' : ''}
+${options.slim ? 'uniform float uTall;\nvarying float vSlim;' : ''}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 ${plates ? `#ifdef USE_MAP
   vMapUv = ( mapTransform * vec3( aPlace.xy + uv * aPlace.zw, 1 ) ).xy;
@@ -208,6 +224,7 @@ ${plates ? `#ifdef USE_MAP
 #endif` : ''}
 ${options.boxed ? BOXED : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+${options.slim ? SLIM_VERTEX : ''}
 vec4 miragePlace = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
   miragePlace = instanceMatrix * miragePlace;
@@ -225,6 +242,7 @@ vMirageNormal = objectNormal;
       .replace('#include <common>', `#include <common>
 varying vec3 vMirage;
 ${options.world === 'both' ? 'varying float vCut;' : ''}
+${options.slim ? 'varying float vSlim;' : ''}
 ${UNIFORM_GLSL}
 ${lamps ? LAMP_GLSL : ''}
 ${baked ? BAKE.fragment : ''}
@@ -234,6 +252,7 @@ ${options.declare ?? ''}`)
 ${options.world ? `vec2 shard = ${options.near ? 'shardNear(vMirage)' : 'shardAt(normalize(vMirage - cameraPosition))'};
 ${options.world === 'both' ? 'if (shard.x > 0.5 && vCut > 0.5) discard;' : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+${options.slim ? 'diffuseColor.rgb *= vSlim;' : ''}
 ${options.fragment ?? ''}
 ${options.world && options.world !== 'both' ? `totalEmissiveRadiance += ${vec3(SHARDS.edgeColour)} * shard.y;` : ''}
 ${lamps ? `float lampShade = 0.45 + 0.55 * max(abs(vMirageNormal.x), abs(vMirageNormal.z));

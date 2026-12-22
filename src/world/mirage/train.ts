@@ -33,9 +33,15 @@ export const TRAIN = {
   rubber: [0.03, 0.03, 0.032],
   windowGlow: 0.8,
   jitter: 22,
+  overlap: { bend: 1.035, straight: 1.002 },
+  otherSide: { seed: 0.43, delay: 5 },
+  lateFade: 1.6,
   rail: -0.12,
-  beam: { half: 2.5, depth: 1.5, metres: 6, pier: 24 },
-  arch: { every: 19, from: 12, half: 4.6, top: 7.4, corner: 2.5, wide: 0.42, deep: 0.66 },
+  beam: { half: 2.5, depth: 1.5, metres: 6, pier: 24, drop: 0.3, walkway: { wider: 3.4, thick: 0.34, drop: 0.28 }, overlap: { bend: 1.05, straight: 1.003, from: 6 } },
+  pier: { shaft: { y: -8.6, size: [2.6, 13.6, 1.9] }, head: { drop: 0.4, size: [5.4, 0.9, 2.3] }, foot: { y: -7.1, size: [5, 1.5, 4.4] } },
+  track: { lateral: 0.9, wide: 0.09, tall: 0.2 },
+  handrail: { out: 1.6, bars: [{ up: 0.98, thick: 0.06 }, { up: 0.5, thick: 0.04 }], post: { up: 0.44, thick: 0.07, tall: 1.12, shares: [0.25, 0.75] } },
+  arch: { every: 19, from: 12, half: 4.6, top: 7.4, corner: 2.5, wide: 0.42, deep: 0.66, jitter: 10, lamps: [-2, 0, 2], lampDrop: 0.28, lampSize: [1.1, 0.07, 0.15], candela: 20 },
   archPaint: [[0.72, 0.19, 0.035], [0.035, 0.25, 0.25]],
   lampColour: [2.3, 1.8, 1.2],
   lampLight: [1.05, 0.74, 0.44],
@@ -168,10 +174,11 @@ float trainGap = abs(fract(trainAlong / ${TRAIN.arch.every.toFixed(1)} + 0.5) - 
 float trainSpan = smoothstep(-14.0, 2.0, trainAlong) * (1.0 - smoothstep(${(archCount * TRAIN.arch.every - 10).toFixed(1)}, ${(archCount * TRAIN.arch.every + 8).toFixed(1)}, trainAlong));
 float trainPool = (0.1 + 0.9 / (1.0 + trainGap * trainGap * 0.055)) * trainSpan + 0.05;
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) * trainPool * ${gain.toFixed(2)};`;
-  const lit = (material: THREE.MeshStandardMaterial, key: string, gain: number, boxed = false): THREE.MeshStandardMaterial => finish(material, shared, `train-${key}`, { declare, uniforms: span, fragment: lamplight(gain), boxed });
+  const lit = (material: THREE.MeshStandardMaterial, key: string, gain: number, { boxed = false, slim = false } = {}): THREE.MeshStandardMaterial => finish(material, shared, `train-${key}`, { declare, uniforms: span, fragment: lamplight(gain), boxed, slim });
   const steel = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.9, normalMap: surfaceMaps('concrete', 1 / 2).normalMap, normalScale: new THREE.Vector2(0.08, 0.08) }), 'steel', 0.24);
   const dark = lit(new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.7, metalness: 0.3 }), 'dark', 0.5);
-  const concrete = lit(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 4), color: new THREE.Color().setRGB(...TRAIN.concrete), roughness: 1 }), 'concrete', 0.3, true);
+  const railing = lit(new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.7, metalness: 0.3 }), 'railing', 0.5, { slim: true });
+  const concrete = lit(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 4), color: new THREE.Color().setRGB(...TRAIN.concrete), roughness: 1 }), 'concrete', 0.3, { boxed: true });
 
   const skin: TileField[] = [], fading: TileField[] = [];
   const add = (field: TileField, into: TileField[], shines = false): TileField => {
@@ -182,7 +189,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) *
     return field;
   };
   const both = (y: number): Tile[] => skins.flatMap((slice) => [1, -1].map((side) => tileOnViaduct(path, {
-    station: slice.station, lateral: 0, y, size: [1, 1, slice.long * (slice.station > VIADUCT.leaveAt || slice.station < VIADUCT.joinAt ? 1.035 : 1.002)], turn: side > 0 ? 0 : Math.PI, side, seed: (slice.seed + (side > 0 ? 0 : 0.43)) % 1, delay: slice.delay + (side > 0 ? 0 : 5),
+    station: slice.station, lateral: 0, y, size: [1, 1, slice.long * (slice.station > VIADUCT.leaveAt || slice.station < VIADUCT.joinAt ? TRAIN.overlap.bend : TRAIN.overlap.straight)], turn: side > 0 ? 0 : Math.PI, side, seed: (slice.seed + (side > 0 ? 0 : TRAIN.otherSide.seed)) % 1, delay: slice.delay + (side > 0 ? 0 : TRAIN.otherSide.delay),
   })));
   const top = ROOF.height;
   const mirror = { ...span, tRoofMirror: { value: reflection.target.texture }, uRoofMirror: { value: reflection.textureMatrix }, uRoofOn: { value: 0 } };
@@ -217,34 +224,35 @@ totalEmissiveRadiance += min(roofShine, vec3(4.0)) * (0.14 + 0.8 * roofGraze) * 
   add(createTileField([-2.3, 2.3].map((side) => small(ends[1] + 0.44, side, top - 2.85, [0.4, 0.4, 0.1])), lamp([4, 3.6, 3]), 'fold', disc()), skin, true);
   add(createTileField(gaps.flatMap((at) => [-4.2, 4.2].map((off) => small(at + off, 0, top + TRAIN.belly - 0.36, [4.3, 0.72, 3.4]))), dark, 'fold', new THREE.BoxGeometry(1, 1, 1)), skin);
 
-  const beams: Tile[] = [], rails: Tile[] = [], piers: Tile[] = [], posts: Tile[] = [], { beam } = TRAIN;
+  const beams: Tile[] = [], rails: Tile[] = [], piers: Tile[] = [], posts: Tile[] = [], { beam, handrail, pier } = TRAIN, under = TRAIN.rail - beam.drop, edge = beam.half + handrail.out;
   for (let station: number = VIADUCT.from; station < VIADUCT.to; station += beam.metres) {
-    const middle = station + beam.metres / 2, delay = random() * TRAIN.jitter, long = beam.metres * (station > VIADUCT.leaveAt - 6 || station < VIADUCT.joinAt ? 1.05 : 1.003);
-    beams.push(small(middle, 0, TRAIN.rail - 0.3 - beam.depth / 2, [beam.half * 2, beam.depth, long], { delay }), small(middle, 0, TRAIN.rail - 0.28, [beam.half * 2 + 3.4, 0.34, long], { delay }));
+    const middle = station + beam.metres / 2, delay = random() * TRAIN.jitter, long = beam.metres * (station > VIADUCT.leaveAt - beam.overlap.from || station < VIADUCT.joinAt ? beam.overlap.bend : beam.overlap.straight);
+    beams.push(small(middle, 0, under - beam.depth / 2, [beam.half * 2, beam.depth, long], { delay }), small(middle, 0, TRAIN.rail - beam.walkway.drop, [beam.half * 2 + beam.walkway.wider, beam.walkway.thick, long], { delay }));
     for (const side of [-1, 1]) {
-      rails.push(small(middle, side * 0.9, TRAIN.rail, [0.09, 0.2, long], { delay }), small(middle, side * (beam.half + 1.6), TRAIN.rail + 0.98, [0.06, 0.06, long], { delay }), small(middle, side * (beam.half + 1.6), TRAIN.rail + 0.5, [0.04, 0.04, long], { delay }));
-      for (const share of [0.25, 0.75]) posts.push(small(station + beam.metres * share, side * (beam.half + 1.6), TRAIN.rail + 0.44, [0.07, 1.12, 0.07], { delay }));
+      rails.push(small(middle, side * TRAIN.track.lateral, TRAIN.rail, [TRAIN.track.wide, TRAIN.track.tall, long], { delay }));
+      for (const { up, thick } of handrail.bars) rails.push(small(middle, side * edge, TRAIN.rail + up, [thick, thick, long], { delay }));
+      for (const share of handrail.post.shares) posts.push(small(station + beam.metres * share, side * edge, TRAIN.rail + handrail.post.up, [handrail.post.thick, handrail.post.tall, handrail.post.thick], { delay }));
     }
-    if (Math.round((station - VIADUCT.from) / beam.metres) % (beam.pier / beam.metres) === 0) piers.push(small(station, 0, -8.6, [2.6, 13.6, 1.9], { delay }), small(station, 0, TRAIN.rail - 0.3 - beam.depth - 0.4, [5.4, 0.9, 2.3], { delay }), small(station, 0, -7.1, [5, 1.5, 4.4], { delay }));
+    if (Math.round((station - VIADUCT.from) / beam.metres) % (beam.pier / beam.metres) === 0) piers.push(small(station, 0, pier.shaft.y, pier.shaft.size, { delay }), small(station, 0, under - beam.depth - pier.head.drop, pier.head.size, { delay }), small(station, 0, pier.foot.y, pier.foot.size, { delay }));
   }
   add(createTileField([...beams, ...piers], concrete, 'sink', new THREE.BoxGeometry(1, 1, 1)), fading);
-  add(createTileField([...rails, ...posts], dark, 'sink', new THREE.BoxGeometry(1, 1, 1)), fading);
+  add(createTileField([...rails, ...posts], railing, 'sink', new THREE.BoxGeometry(1, 1, 1)), fading);
 
   const { arch } = TRAIN, arches: Tile[] = [], fixtures: Tile[] = [], tints: THREE.Color[] = [];
   for (let i = 0; i < archCount; i++) {
-    const delay = random() * 10, [r, g, b] = TRAIN.archPaint[i % 2] ?? TRAIN.archPaint[0];
+    const delay = random() * arch.jitter, [r, g, b] = TRAIN.archPaint[i % 2] ?? TRAIN.archPaint[0];
     arches.push(small(archStation(i), 0, top, [1, 1, 1], { delay }));
     tints.push(new THREE.Color().setRGB(r, g, b));
-    for (const at of [-2, 0, 2]) fixtures.push(small(archStation(i), at, top + arch.top - 0.28, [1.1, 0.07, 0.15], { delay }));
+    for (const at of arch.lamps) fixtures.push(small(archStation(i), at, top + arch.top - arch.lampDrop, arch.lampSize, { delay }));
   }
   const paint = finish(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.1, normalMap: surfaceMaps('concrete', 1 / 2).normalMap, normalScale: new THREE.Vector2(0.1, 0.1) }), shared, 'train-arch', {
     fragment: `float archDrop = ${(top + arch.top).toFixed(2)} - vMirage.y;
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) * (0.1 + 0.62 * exp(-archDrop * 0.22));`,
   });
-  const hoops = add(createTileField(arches, paint, 'lift', hoop(arch.half, TRAIN.rail - 0.3 - top, arch.top, arch.corner, arch.wide, arch.deep)), fading);
+  const hoops = add(createTileField(arches, paint, 'lift', hoop(arch.half, under - top, arch.top, arch.corner, arch.wide, arch.deep)), fading);
   tints.forEach((tint, i) => hoops.mesh.setColorAt(i, tint));
   hoops.mesh.castShadow = true;
-  givesLight(add(createTileField(fixtures, lamp(TRAIN.lampColour), 'lift', new THREE.BoxGeometry(1, 1, 1)), fading, true).mesh, { candela: 20, colour: NIGHT.streetLight });
+  givesLight(add(createTileField(fixtures, lamp(TRAIN.lampColour), 'lift', new THREE.BoxGeometry(1, 1, 1)), fading, true).mesh, { candela: arch.candela, colour: NIGHT.streetLight });
 
   return {
     group, glowing,
@@ -252,7 +260,7 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(${lampR}, ${lampG}, ${lampB}) *
       group.visible = visible && station > NIGHT.from;
       mirror.uRoofOn.value = station > STATION.rampTo - 30 && station < STATION.roofTo + 10 ? 1 : 0;
       if (!group.visible) return;
-      for (const field of fading) field.update((tile) => 1 - nightPhase(station, tile.station, tile.delay * 1.6));
+      for (const field of fading) field.update((tile) => 1 - nightPhase(station, tile.station, tile.delay * TRAIN.lateFade));
       for (const field of skin) field.update((tile) => Math.max(1 - nightPhase(Math.min(station, STATION.roofFrom), tile.station, tile.delay), tilePhase(TRAIN_WAVE, station, tile.station, tile.delay)));
     },
   };

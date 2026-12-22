@@ -10,6 +10,7 @@ export const RIDE_POSE = {
   airRate: 2.6,
   airPitchShare: 0.42,
   maxAirPitch: 0.16,
+  ledge: 1.2,
 } as const;
 
 export interface RidePose {
@@ -35,9 +36,9 @@ export function createRidePose(): RidePose {
       if (dt > 0) climb = damp(climb, (shown - height) / dt, RIDE_POSE.groundRate, dt);
       height = shown;
       const { x, z } = root.position, yaw = root.rotation.y, sine = Math.sin(yaw) * RIDE_POSE.wheelbase, cosine = Math.cos(yaw) * RIDE_POSE.wheelbase;
-      const slope = Math.atan2(wheelSurface(track, index, x + sine, z + cosine) - wheelSurface(track, index, x - sine, z - cosine), 2 * RIDE_POSE.wheelbase);
+      const rise = wheelSurface(track, index, x + sine, z + cosine) - wheelSurface(track, index, x - sine, z - cosine), slope = Math.atan2(rise, 2 * RIDE_POSE.wheelbase);
       const arc = Math.max(-RIDE_POSE.maxAirPitch, Math.min(RIDE_POSE.maxAirPitch, Math.atan2(climb, Math.max(speed, 1)) * RIDE_POSE.airPitchShare));
-      pitch = ride.grounded ? damp(pitch, -slope, RIDE_POSE.groundRate, dt) : damp(pitch, -arc, RIDE_POSE.airRate, dt);
+      pitch = ride.grounded && Math.abs(rise) < RIDE_POSE.ledge ? damp(pitch, -slope, RIDE_POSE.groundRate, dt) : damp(pitch, -arc, RIDE_POSE.airRate, dt);
       root.rotation.order = 'YXZ';
       root.position.y = height;
       root.rotation.x = pitch;
