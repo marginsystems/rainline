@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildTrack, DUSK_CIRCUIT, locate } from '../../sim/track.ts';
+import { buildTrack, MIDNIGHT_LOOP, locate } from '../../sim/track.ts';
 import { circuitLots } from './circuit-lots.ts';
 import { planSkyline, streetBuildingOccupies } from './skyline.ts';
 
 test('circuit scenery occupies reserved lots outside the barriers', () => {
-  const track = buildTrack(DUSK_CIRCUIT);
+  const track = buildTrack(MIDNIGHT_LOOP);
   const { streetBlocks } = planSkyline(track);
   const lots = circuitLots(streetBlocks);
   assert.equal(lots.paving.length + lots.remaining.length, streetBlocks.length);

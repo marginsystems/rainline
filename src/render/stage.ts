@@ -264,7 +264,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier));
       setLensUniform('uShutter', shutterScale * (boosting ? RENDER.nitroShutter : 1));
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
-      setLensUniform(LENS_BLUR, edgeBlur(forwardSpeed, boosting));
+      setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, boosting));
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + (boosting ? RENDER.nitroAberration : 0));
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + (boosting ? RENDER.nitroVignette : 0));
     },

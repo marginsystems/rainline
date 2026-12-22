@@ -15,7 +15,7 @@ export const SKYLINE = {
   trackClearance: 125,
   facadeTileMetres: 2.1,
   streetSpacing: 37,
-  maxStreetBlocks: 58,
+  maxStreetBlocks: 90,
   streetSetback: [17, 27],
   streetWidth: [18, 30],
   streetDepth: [12, 20],

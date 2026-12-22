@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chooseVenue, DEFAULT_VENUE, venueAddress, venueInfo, VENUES } from './venue.ts';
 
-test('with nothing saved the game opens in the Switchback Ring', () => {
+test('with nothing saved the game opens in the Midnight Loop', () => {
   assert.equal(DEFAULT_VENUE, 'city');
   assert.equal(chooseVenue('', null), 'city');
   assert.equal(chooseVenue('', 'somewhere'), 'city');
 });
 
-test('only Switchback Ring is playable even through retired links and saved choices', () => {
+test('only Midnight Loop is playable even through retired links and saved choices', () => {
   assert.equal(venueInfo('city').traffic, 'none');
   assert.deepEqual(VENUES.map(({ id }) => id), ['city']);
   for (const id of ['coast', 'world', 'beaver'] as const) {

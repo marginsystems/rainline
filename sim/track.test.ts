@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildTrack, COAST_HIGHWAY, DUSK_CIRCUIT, frameAlong, locate, minimumRadius, pointOnTrack, sampleAt, type TrackLayout } from './track.ts';
+import { buildTrack, COAST_HIGHWAY, MIDNIGHT_LOOP, frameAlong, locate, minimumRadius, pointOnTrack, sampleAt, type TrackLayout } from './track.ts';
 
-const LAYOUTS: readonly (readonly [string, TrackLayout])[] = [['night circuit', DUSK_CIRCUIT], ['coast highway', COAST_HIGHWAY]];
+const LAYOUTS: readonly (readonly [string, TrackLayout])[] = [['night circuit', MIDNIGHT_LOOP], ['coast highway', COAST_HIGHWAY]];
 
 for (const [name, layout] of LAYOUTS) {
 const track = buildTrack(layout);

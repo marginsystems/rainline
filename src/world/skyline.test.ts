@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildTrack, DUSK_CIRCUIT, locate } from '../../sim/track.ts';
+import { buildTrack, MIDNIGHT_LOOP, locate } from '../../sim/track.ts';
 import { metresPerPixel, NATIVE_HEIGHT_PIXELS } from '../render/pixel-footprint.ts';
 import { planSkyline, SKYLINE, TOWER_FACADES, towerFacadeStyle } from './skyline.ts';
 
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 const plan = planSkyline(track);
 
 test('the skyline rings the circuit without a tower standing on it', () => {

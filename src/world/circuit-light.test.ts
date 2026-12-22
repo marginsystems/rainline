@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DataUtils } from 'three';
-import { buildTrack, DUSK_CIRCUIT } from '../../sim/track.ts';
+import { buildTrack, MIDNIGHT_LOOP } from '../../sim/track.ts';
 import { rgbPixels, VOLUME } from './circuit-light.ts';
 import { planSkyline } from './skyline.ts';
 
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 test('the street and skyline bakes cover every section of the circuit', () => {
   const plan = planSkyline(track);
   const { sides, width, height } = VOLUME;

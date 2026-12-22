@@ -9,7 +9,7 @@ const other = encodeGhost({ hz: 10, frames: run.frames.slice(0, 500) }) ?? '';
 
 test('race venues have a ghost board and the open world has none', () => {
   assert.equal(ghostBoardFor('coast'), 'coast-highway');
-  assert.equal(ghostBoardFor('city'), 'switchback-ring');
+  assert.equal(ghostBoardFor('city'), 'midnight-loop');
   assert.equal(ghostBoardFor('beaver'), 'beaver-run');
   assert.equal(ghostBoardFor('world'), null);
   assert.equal(ghostBoardFor(null), null);

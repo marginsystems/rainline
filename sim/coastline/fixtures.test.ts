@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCar, repairCar } from '../car.ts';
-import { buildTrack, DUSK_CIRCUIT, sampleAt } from '../track.ts';
+import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../track.ts';
 import { createCircuitDrive } from './race.ts';
 import { BREAK, Fixtures } from './fixtures.ts';
 import { VEHICLES } from './spec.ts';
 
 const dt = 1 / 120;
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 const coast = { steer: 0, throttle: 0, brake: 0, boost: false, handbrake: false };
 for (const kind of ['sign', 'lamp'] as const) {
   test(kind + ' checks closing speed, breaks once, slides, settles and resets', () => {

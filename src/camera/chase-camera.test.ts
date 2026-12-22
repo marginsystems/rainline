@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createCar } from '../../sim/car.ts';
-import { buildTrack, DUSK_CIRCUIT } from '../../sim/track.ts';
+import { buildTrack, MIDNIGHT_LOOP } from '../../sim/track.ts';
 import { CHASE, ChaseCamera } from './chase-camera.ts';
 
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 const DT = 1 / 60;
 
 function settledCamera(car: ReturnType<typeof createCar>): { rig: ChaseCamera; camera: THREE.PerspectiveCamera } {
