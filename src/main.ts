@@ -111,7 +111,6 @@ async function boot(): Promise<void> {
   let activeVenue: ActiveVenue | null = null;
   let booted = false;
   const drives = new Map<VenueId, CircuitDrive>();
-  let comingDrive: CircuitDrive | null = null;
 
   const revealScene = sceneRevealer(document.body, (show) => void requestAnimationFrame(show));
   await openMenu(hud, portalStarted, (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)));
@@ -135,7 +134,7 @@ async function boot(): Promise<void> {
       void next.vehicleProbe?.compile().catch((error: unknown) => console.error(error));
       if (!booted) return;
       active = next;
-      drive = comingDrive ?? drive;
+      drive = drives.get(next.info.id) ?? drive;
       settleCamera();
       rainTarget = next.openWorld ? null : 1;
       rainStrength = next.openWorld ? 0 : 1;
@@ -304,7 +303,7 @@ async function boot(): Promise<void> {
     },
     async load(id) {
       const info = venueInfo(id);
-      comingDrive = await driveFor(info);
+      await driveFor(info);
       const before = selectedPaint;
       if (readStorage(PAINT_STORAGE_KEY) === null) selectedPaint = paintById(info.paint ?? null).id;
       await session.switchTo(id).catch((error: unknown) => {

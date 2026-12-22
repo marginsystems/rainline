@@ -12,6 +12,7 @@ export function createVenueSwitcher<T extends { dispose(): void }, P>(
 ): VenueSwitcher<T> {
   let active: T | null = null;
   let token = 0;
+  let held: { readonly id: VenueId; readonly prepared: P } | null = null;
   return {
     get current() { return active; },
     async switchTo(id) {
@@ -19,7 +20,14 @@ export function createVenueSwitcher<T extends { dispose(): void }, P>(
       const prepared = await prepare(id);
       if (myToken !== token) return null;
       active?.dispose();
-      active = mount(id, prepared);
+      try {
+        active = mount(id, prepared);
+        held = { id, prepared };
+      } catch (error) {
+        active = held && mount(held.id, held.prepared);
+        if (active) onReady?.(active);
+        throw error;
+      }
       onReady?.(active);
       return active;
     },
