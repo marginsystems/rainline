@@ -20,6 +20,7 @@ export const BRIDGE = {
   beacon: [3.4, 1.35, 0.2],
   posts: [STATION.rampFrom - 26, STATION.rampFrom + 1, STATION.rampTo - 1],
   textureMetres: 9.5,
+  finish: { scanMetres: 3, grain: 0.3, roughness: 0.62, metalness: 0.35 },
   light: [0.42, 0.29, 0.17],
 } as const;
 
@@ -30,7 +31,7 @@ export interface BridgeView {
 }
 
 function deckTexture(): THREE.CanvasTexture {
-  const random = seededRandom(12), size = 1024;
+  const size = 1024;
   const texture = paintedTexture(size, size, (context) => {
     context.fillStyle = '#4a4b4b';
     context.fillRect(0, 0, size, size);
@@ -64,10 +65,6 @@ function deckTexture(): THREE.CanvasTexture {
       context.closePath();
       context.fill();
     }
-    for (let i = 0; i < 900; i++) {
-      context.fillStyle = `rgba(${random() < 0.5 ? '30,28,26' : '90,60,38'},${(random() * 0.22).toFixed(3)})`;
-      context.fillRect(random() * size, random() * size, 2 + random() * 10, 10 + random() * 90);
-    }
   });
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(1 / (RAMP.halfWidth * 2), 1 / BRIDGE.textureMetres);
@@ -87,7 +84,8 @@ export function buildBridge(track: Track, shared: MirageUniforms): BridgeView {
   const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(43);
   const glow = `totalEmissiveRadiance += diffuseColor.rgb * vec3(${BRIDGE.light.join(', ')});`;
   const steel = finish(new THREE.MeshStandardMaterial({ color: BRIDGE.steel, roughness: 0.5, metalness: 0.55 }), shared, 'bridge-steel', { fragment: glow });
-  const deck = finish(new THREE.MeshStandardMaterial({ map: deckTexture(), normalMap: surfaceMaps('concrete', 1 / 3).normalMap, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.4, metalness: 0.35 }), shared, 'bridge-deck', { plates: true, fragment: glow });
+  const scan = surfaceMaps('concrete', 1 / BRIDGE.finish.scanMetres);
+  const deck = finish(new THREE.MeshStandardMaterial({ map: deckTexture(), normalMap: scan.normalMap, normalScale: new THREE.Vector2(BRIDGE.finish.grain, BRIDGE.finish.grain), roughnessMap: scan.roughnessMap, roughness: BRIDGE.finish.roughness, metalness: BRIDGE.finish.metalness }), shared, 'bridge-deck', { plates: true, fragment: glow });
   const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
   const add = (tiles: readonly Tile[], material: THREE.Material | THREE.Material[], geometry?: THREE.BufferGeometry, shines = false): void => {
     const field = createTileField(tiles, material, 'rise', geometry);
