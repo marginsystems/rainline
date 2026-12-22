@@ -258,10 +258,10 @@
 .route-choice.active { background: rgba(98, 228, 255, 0.16); color: var(--ink); }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .wanted { top: 150px; min-width: 148px; padding: 6px 12px; }
+  .wanted { top: calc(var(--top) + 136px); min-width: 148px; padding: 6px 12px; }
   .wanted .star { font-size: 17px; }
-  .arrest { top: 212px; width: 200px; padding: 8px 12px 10px; }
-  .panel.minimap { top: max(14px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); width: 98px; padding: 0; }
+  .arrest { top: calc(var(--top) + 198px); width: 200px; padding: 8px 12px 10px; }
+  .panel.minimap { top: var(--top); bottom: auto; left: max(14px, env(safe-area-inset-left)); width: 98px; padding: 0; }
   .minimap .map { width: 98px; height: 98px; }
   .minimap .where, .minimap .online, .minimap .gps-row { display: none; }
   .garage-prompt { bottom: 204px; font-size: 13px; }

@@ -710,16 +710,16 @@ body:not([data-scene='shown']) #game {
 .touch-button.down { transform: scale(0.92); background: rgba(255, 255, 255, 0.22); }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .hud { --banner-top: 158px; --drift-top: 204px; --toast-top: 300px; }
+  .hud { --top: max(14px, env(safe-area-inset-top)); --banner-top: calc(var(--top) + 144px); --drift-top: calc(var(--top) + 190px); --toast-top: calc(var(--top) + 286px); }
   .keys { display: none; }
   .lobby { left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); }
   .tracks { flex-wrap: wrap; }
-  .lap { top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); min-width: 0; padding: 8px 12px; }
-  .score { top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); min-width: 0; padding: 8px 12px; }
+  .lap { top: var(--top); left: max(14px, env(safe-area-inset-left)); min-width: 0; padding: 8px 12px; }
+  .score { top: var(--top); right: max(14px, env(safe-area-inset-right)); min-width: 0; padding: 8px 12px; }
   .lap .now, .score .total { font-size: 22px; }
-  .audio { right: max(14px, env(safe-area-inset-right)); bottom: auto; top: 113px; height: 38px; padding: 0 10px 0 6px; gap: 6px; }
+  .audio { right: max(14px, env(safe-area-inset-right)); bottom: auto; top: calc(var(--top) + 99px); height: 38px; padding: 0 10px 0 6px; gap: 6px; }
   .volume { width: 72px; }
-  .quality-panel { bottom: auto; top: 46px; max-height: calc(100vh - 184px); max-height: calc(100dvh - 184px); overflow-y: auto; transform-origin: right top; transform: translateY(-12px) scale(0.94); }
+  .quality-panel { bottom: auto; top: 46px; max-height: calc(100vh - 170px - var(--top)); max-height: calc(100dvh - 170px - var(--top)); overflow-y: auto; transform-origin: right top; transform: translateY(-12px) scale(0.94); }
   .radio { left: auto; right: max(14px, env(safe-area-inset-right)); bottom: 190px; width: 248px; min-width: 0; box-sizing: border-box; padding: 8px 10px; gap: 8px; }
   .radio-meta { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
   .radio-station { display: none; }
@@ -753,24 +753,24 @@ body:not([data-scene='shown']) #game {
   .volume { width: clamp(24px, calc(100vw - 296px), 72px); }
   .touch-cluster.drive { display: grid; grid-template: 52px var(--pedal) / min(58px, 17vw) var(--pedal); align-items: stretch; }
   .touch-cluster.drive .touch-button { min-width: 0; height: auto; }
-  .touch-cluster.menu { left: max(14px, env(safe-area-inset-left)); top: 113px; }
+  .touch-cluster.menu { left: max(14px, env(safe-area-inset-left)); top: calc(var(--top) + 99px); }
   .radio { flex-direction: column; align-items: stretch; width: min(200px, calc(100vw - 214px)); }
   .radio-btn { flex: 1; }
 }
 
 @media (pointer: coarse) and (orientation: portrait) and (max-height: 620px) {
-  .hud { --drift-top: 196px; --toast-top: 242px; }
+  .hud { --drift-top: calc(var(--top) + 182px); --toast-top: calc(var(--top) + 228px); }
   .drift { grid-auto-flow: column; align-items: baseline; gap: 8px; }
   .drift .label { display: none; }
   .drift .points { font-size: 42px; }
-  .countdown { top: 160px; font-size: 96px; }
+  .countdown { top: calc(var(--top) + 146px); font-size: 96px; }
 }
 
 @media (pointer: coarse) and (orientation: landscape) {
-  .hud { --banner-top: 56px; --drift-top: 110px; --toast-top: 210px; }
-  .hud:is([data-mode='boot'], [data-mode='lobby']) { --toast-top: 56px; }
-  .audio { top: 102px; }
-  .touch-cluster.menu { left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); }
+  .hud { --banner-top: calc(var(--top) + 42px); --drift-top: calc(var(--top) + 96px); --toast-top: calc(var(--top) + 196px); }
+  .hud:is([data-mode='boot'], [data-mode='lobby']) { --toast-top: calc(var(--top) + 42px); }
+  .audio { top: calc(var(--top) + 88px); }
+  .touch-cluster.menu { left: 50%; top: var(--top); transform: translateX(-50%); }
   .drift .points { font-size: min(48px, 12.3vh); }
   .hud .toast, .hud[data-meme] .toast { max-width: max(160px, calc(100vw - 520px)); font-size: 18px; transition: top var(--spring-smooth-ms) var(--spring-smooth); }
   .hud[data-mode='boot'] .toast { max-width: calc(100vw - 28px); }
