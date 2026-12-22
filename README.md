@@ -4,7 +4,9 @@ Race the Strada V10 solo on Switchback Ring, a wet 1.06 km circuit with two 225Â
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
-**Play it:** https://rainline.openwebarcade.com
+**Play it:** https://rainline.openwebarcade.com Â· [Open Web Arcade listing](https://openwebarcade.com/games/rainline)
+
+Open Web Arcade features Rainline in its list of [open-source racing games like Need for Speed](https://openwebarcade.com/collections/open-source-racing-games).
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
