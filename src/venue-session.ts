@@ -16,7 +16,7 @@ import type { Sky } from './render/sky.ts';
 import type { Stage } from './render/stage.ts';
 import { VehicleProbe } from './render/vehicle-probe.ts';
 import { backdropKeyFor, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
-import { createVenueSwitcher } from './venue-switcher.ts';
+import { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { loadCockpit, type Cockpit } from './world/cockpit.ts';
@@ -199,9 +199,10 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return entry;
   };
 
-  const switcher = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
+  const switcher: VenueSwitcher<ActiveVenue> = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
     async id => {
       const [vehicle] = await Promise.all([loadVehicle(id), prepareSurfaceScans(stage.renderer)]);
+      if (switcher.current) ensureBackdrop(backdropKeyFor(id), false);
       return vehicle;
     },
     (id, { rider, carVisual }) => {
