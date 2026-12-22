@@ -83,10 +83,13 @@ export const finiteChannel = (channel: string, ceiling: number): string => `( ${
 export const finiteRgb = (name: string, ceiling: number = HDR_CEILING): string => `vec3( ${finiteChannel(`${name}.r`, ceiling)}, ${finiteChannel(`${name}.g`, ceiling)}, ${finiteChannel(`${name}.b`, ceiling)} )`;
 export const BLOOM_FINITE_GUARD = `texel = vec4( ${finiteRgb('texel')}, ${finiteChannel('texel.a', 1)} );`;
 
+export const BLOOM_CEILING = 'uBloomCeiling';
+const BLOOM_LIMIT = `texel.rgb *= ${BLOOM_CEILING} / max( ${BLOOM_CEILING}, max( texel.r, max( texel.g, texel.b ) ) );`;
+
 export function guardedHighPass(fragmentShader: string): string {
   if (fragmentShader.includes(BLOOM_FINITE_GUARD)) return fragmentShader;
   if (!fragmentShader.includes(BLOOM_TEXEL_READ)) throw new Error('the bloom high pass no longer reads tDiffuse into texel');
-  return fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}`);
+  return `uniform float ${BLOOM_CEILING};\n${fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}\n${BLOOM_LIMIT}`)}`;
 }
 
 export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600, shutter = new CameraShutter(), air = new CoastalAir()): LensShader {

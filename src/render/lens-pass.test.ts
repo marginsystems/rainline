@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { QUALITY_TIERS } from './quality.ts';
-import { EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { BLOOM_CEILING, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { speedLines } from './quality/speed-lines.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
@@ -79,4 +79,10 @@ test('edge blur builds with speed, jumps with nitro and stays off when standing 
 test('edge blur leaves the player car sharp with and without scene depth', () => {
   const shader = createLensShader().fragmentShader;
   assert.ok(shader.includes('edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))'));
+});
+
+test('a course can lower how bright a pixel may be before it blooms', () => {
+  const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
+  assert.ok(guarded.includes(`uniform float ${BLOOM_CEILING};`));
+  assert.ok(guarded.indexOf(BLOOM_FINITE_GUARD) < guarded.indexOf(`texel.rgb *= ${BLOOM_CEILING}`));
 });
