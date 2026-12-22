@@ -4,7 +4,9 @@ import type { WorldMoment } from '../../../sim/mirage/world.ts';
 import { loadVisibleSkyPhoto, SKY_PHOTO } from '../../render/sky-photo.ts';
 import { skyEnvironment } from '../../render/sky-environment.ts';
 import { createShadowLight, type Sky } from '../../render/sky.ts';
+import type { GradeLook } from '../../render/world-grade.ts';
 import { SHARD_GLSL, SHARDS, type MirageUniforms } from './finish.ts';
+import { LOOKS, lookAt } from './looks.ts';
 
 interface ActLight {
   readonly sun: readonly [number, number, number];
@@ -16,8 +18,8 @@ interface ActLight {
   readonly exposure: number;
 }
 
-export const DAY: ActLight = { sun: [0.46, 0.52, 0.6], sunColour: 0xffd8a6, sunIntensity: 5.6, environment: 1.25, fog: [0.6, 0.56, 0.5], fogDensity: 0.00072, exposure: 1 };
-export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb478, sunIntensity: 6.4, environment: 1.5, fog: [0.84, 0.54, 0.34], fogDensity: 0.00105, exposure: 1.06 };
+export const DAY: ActLight = { sun: [0.46, 0.52, 0.6], sunColour: 0xffd8a6, sunIntensity: 5.6, environment: 1.25, fog: [0.46, 0.6, 0.76], fogDensity: 0.0006, exposure: 1 };
+export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xff9e62, sunIntensity: 6, environment: 1.5, fog: [0.86, 0.47, 0.27], fogDensity: 0.0012, exposure: 1.06 };
 export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0x9fb4d8, sunIntensity: 0.32, environment: 1.5, fog: [0.021, 0.029, 0.043], fogDensity: 0.00105, exposure: 1.2 };
 
 export const MIRAGE_SKY = {
@@ -35,11 +37,11 @@ export const MIRAGE_SKY = {
   moonBlend: [0.3, 0.7],
   shelteredFogShare: 0.82,
   dayTint: [1.34, 1.38, 1.46],
-  duskTint: [2.5, 1.78, 1.36],
+  duskTint: [2.3, 1.62, 1.5],
   duskLift: 1.16,
   bloomCeiling: 2.4,
   probeCeiling: 1.5,
-  glintCeiling: 0.85,
+  glintCeiling: 0.34,
 } as const;
 
 const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint);
@@ -64,13 +66,14 @@ vec3 skyPhoto(sampler2D image, vec3 dir, float turn){
 float skyLuma(vec3 rgb){ return dot(rgb, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 dayLook(vec3 dir){
   float low = 1.0 - clamp(dir.y, 0.0, 1.0);
-  vec3 plain = mix(vec3(0.2, 0.33, 0.5), vec3(0.66, 0.64, 0.6), low * low * low);
+  vec3 plain = mix(vec3(0.08, 0.27, 0.62), vec3(0.5, 0.68, 0.86), low * low * low);
   vec3 photo = skyPhoto(tClear, dir, 0.18) * 0.62;
   float light = skyLuma(photo);
-  photo = mix(photo, vec3(light) * vec3(1.13, 1.02, 0.88), 0.42);
+  float cloud = smoothstep(0.52, 0.86, photo.r / max(photo.b, 0.001));
+  photo = mix(plain * (0.55 + 0.7 * light), vec3(light) * vec3(1.16, 1.1, 1.02), cloud);
   vec3 colour = mix(plain, photo, uPhotos);
   float haze = exp(-max(dir.y, 0.0) * 7.5);
-  colour = mix(colour, vec3(0.74, 0.69, 0.61), haze * 0.88);
+  colour = mix(colour, vec3(0.66, 0.76, 0.84), haze * 0.7);
   float sun = max(dot(dir, uDaySun), 0.0);
   return colour + vec3(1.0, 0.82, 0.56) * (0.12 * sun * sun * sun * sun);
 }
@@ -78,13 +81,13 @@ vec3 duskLook(vec3 dir){
   float rise = clamp(dir.y, 0.0, 1.0);
   float toward = max(dot(normalize(vec3(dir.x, 0.0001, dir.z)), normalize(vec3(uDuskSun.x, 0.0001, uDuskSun.z))), 0.0);
   float near = toward * toward;
-  vec3 horizon = mix(vec3(0.62, 0.46, 0.36), vec3(1.0, 0.6, 0.31), near);
-  vec3 colour = mix(horizon, mix(vec3(0.42, 0.43, 0.48), vec3(0.78, 0.55, 0.39), near), smoothstep(0.02, 0.3, rise));
-  colour = mix(colour, vec3(0.19, 0.27, 0.41), smoothstep(0.2, 0.8, rise));
+  vec3 horizon = mix(vec3(0.72, 0.42, 0.34), vec3(1.06, 0.5, 0.2), near);
+  vec3 colour = mix(horizon, mix(vec3(0.28, 0.46, 0.54), vec3(0.8, 0.5, 0.3), near), smoothstep(0.02, 0.26, rise));
+  colour = mix(colour, vec3(0.05, 0.28, 0.46), smoothstep(0.1, 0.55, rise));
   vec3 photo = skyPhoto(tClear, dir, 0.664);
   float cloud = smoothstep(0.5, 0.84, photo.r / max(photo.b, 0.001)) * uPhotos * smoothstep(-0.01, 0.05, dir.y);
   float body = clamp(skyLuma(photo) * 1.15, 0.0, 1.5);
-  vec3 lit = mix(vec3(0.52, 0.46, 0.46), vec3(1.1, 0.82, 0.62), near * (1.0 - 0.6 * smoothstep(0.1, 0.7, rise)));
+  vec3 lit = mix(vec3(0.7, 0.46, 0.42), vec3(1.3, 0.72, 0.42), near * (1.0 - 0.6 * smoothstep(0.1, 0.7, rise)));
   colour = mix(colour, lit * (0.42 + 0.78 * body), cloud * 0.9);
   float sun = max(dot(dir, uDuskSun), 0.0);
   float sun8 = sun * sun; sun8 *= sun8; sun8 *= sun8;
@@ -182,11 +185,13 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   let active = initiallyActive;
   let moment: WorldMoment = { station: 0, night: 0, dusk: 0, shelter: 0 };
   let exposure = DAY.exposure;
+  let look: GradeLook = LOOKS.riviera;
 
   const blend = (pick: (act: ActLight) => number): number => lerp(lerp(pick(DAY), pick(DUSK), moment.dusk), pick(NIGHT), moment.night);
 
   function apply(): void {
     const { night, dusk, shelter } = moment;
+    look = lookAt(moment);
     shared.uTurn.value = night;
     shared.uDusk.value = dusk;
     shared.uDayTint.value.setRGB(...MIRAGE_SKY.duskTint).lerp(DAY_TINT, 1 - dusk);
@@ -225,6 +230,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   return {
     dome,
     get exposure() { return exposure; },
+    get look() { return look; },
     get daylight() { return 0; },
     bloomCeiling: MIRAGE_SKY.bloomCeiling,
     glintCeiling: MIRAGE_SKY.glintCeiling,

@@ -89,3 +89,9 @@ test('a course can lower how bright a pixel may be before it blooms', () => {
   assert.equal(bloomCeilingOf(2.4), 2.4);
   for (const bad of [0, -3]) assert.equal(bloomCeilingOf(bad), BLOOM_CEILING_LEAST);
 });
+
+test('colour fringes add only what the shift changes, so blurred edges keep their own colour', () => {
+  const fragment = createLensShader().fragmentShader;
+  assert.ok(fragment.includes('vec3 straight = lensTap(source);'));
+  for (const channel of ['r', 'b']) assert.ok(new RegExp(`colour\\.${channel} \\+ \\(lensTap\\(source [+-] shift\\)\\.${channel} - straight\\.${channel}\\)`).test(fragment), channel);
+});

@@ -14,11 +14,11 @@ export const FACADE = {
   shopGain: 0.62,
   warm: [1, 0.66, 0.36],
   neutral: [1, 0.86, 0.68],
-  cool: [0.78, 0.9, 1],
+  cool: [0.6, 0.86, 1],
   glass: [0.012, 0.016, 0.02],
   shopBay: 5.2,
-  signs: [[0.95, 0.2, 0.16], [0.92, 0.88, 0.78], [0.1, 0.5, 0.42], [0.98, 0.6, 0.18]],
-  signGain: 0.6,
+  signs: [[1, 0.13, 0.09], [0.5, 0.86, 1], [0.05, 0.72, 0.56], [1, 0.52, 0.08]],
+  signGain: 1.5,
   paint: 1.9,
 } as const;
 
@@ -79,8 +79,8 @@ const FRAGMENT = `if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
   float who = facadeHash(cell + seed * 53.0), whoFloor = facadeHash(vec2(cell.y, seed * 91.0)), share = shop ? ${glsl(FACADE.shopLit)} : ${pick(FACADE.litShare, 'style')} * (0.5 + 1.0 * whoFloor);
   float lit = step(who, share);
   float warmth = facadeHash(cell * 1.7 + seed * 17.0);
-  vec3 tint = warmth < 0.62 ? ${vec3(FACADE.warm)} : warmth < 0.88 ? ${vec3(FACADE.neutral)} : ${vec3(FACADE.cool)};
-  if (style > 0.5 && style < 1.5 && !shop) tint = mix(tint, ${vec3(FACADE.neutral)}, 0.75);
+  vec3 tint = warmth < 0.44 ? ${vec3(FACADE.warm)} : warmth < 0.68 ? ${vec3(FACADE.neutral)} : ${vec3(FACADE.cool)};
+  if (style > 0.5 && style < 1.5 && !shop) tint = mix(tint, ${vec3(FACADE.cool)}, 0.7);
   float level = 0.3 + 0.9 * facadeHash(cell * 2.3 + 7.0);
   vec3 room = shop ? shopLight(inside, size, way, facadeHash(cell + 3.1), tint) : roomLight(inside, size, ${glsl(FACADE.roomDepth)}, way, facadeHash(cell + 3.1), tint);
   float curtain = shop ? 0.0 : step(0.42, facadeHash(cell * 3.7 + seed)) * smoothstep(0.16, 0.2, abs(inside.x - 0.5) + 0.22 * facadeHash(cell + 19.0));

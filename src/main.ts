@@ -640,6 +640,7 @@ async function boot(): Promise<void> {
     active.carVisual.setGlintCeiling?.(active.sky.glintCeiling ?? null);
     stage.setCoastalSun(active.sky.coastalSun);
     stage.setDaylight(active.sky.daylight ?? 0);
+    stage.setLook(active.sky.look ?? null);
     stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter), active.sky.bloomFollowsExposure ?? false);
     stage.setBloomCeiling(active.sky.bloomCeiling ?? null);
     stage.setLensDrops(exposedRain);

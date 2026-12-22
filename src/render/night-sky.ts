@@ -29,6 +29,7 @@ export const NIGHT = {
   shadowHalfExtent: 70,
   shadowDistance: 220,
   exposure: 1.15,
+  look: { shadows: [0.96, 0.98, 1.1], lights: [1.05, 0.99, 0.96], contrast: 1.06, saturation: 1.26, vibrance: 0.4 },
 } as const;
 
 const CIRCUIT_PHOTO = {
@@ -465,7 +466,7 @@ export function createNightSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer
   return {
     dome,
     bloomFollowsExposure: lighting === 'town',
-    ...(lighting === 'town' ? { coastalSun } : {}),
+    ...(lighting === 'town' ? { coastalSun } : { look: NIGHT.look }),
     get daylight() {
       return gradeDaylight(uniforms.uDay.value, sunElevation);
     },

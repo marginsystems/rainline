@@ -22,25 +22,28 @@ export const TUNNEL = {
   panelGap: 0.045,
   thickness: 0.07,
   backing: 0.34,
-  jitterMetres: 30,
-  sweepLead: 46,
-  sweepMetres: 60,
+  jitterMetres: 11,
+  lining: 0xd8dedd,
+  liningLead: 16,
+  liningGlow: [0.34, 0.37, 0.37],
+  liningTeal: [0.1, 0.5, 0.47],
+  liningAged: [0.62, 0.56, 0.5],
+  liningRib: { metres: 3.2, half: 0.09, shade: 0.5, soft: 0.02 },
   concreteTint: 0x857b6e,
   whiteColour: 0xe9efee,
   tealColour: 0x0f6f6a,
-  edgeColour: [1.25, 0.62, 0.36],
-  backGlow: [5.2, 2.3, 1.35],
+  edgeColour: [0.5, 0.47, 0.42],
+  backGlow: [0.5, 0.36, 0.24],
   kerbRelief: 0.35,
-  seamColour: [1.3, 2.3, 3],
-  sodiumColour: [3.4, 1.7, 0.55],
+  sodiumColour: [3.8, 2.3, 1.05],
   stripColour: [1.7, 1.86, 1.9],
   globeColour: [3, 1.85, 0.92],
   lampAngle: 0.98,
   stripAngles: [1.16, 1.36],
   markerColour: [1.7, 1.05, 0.45],
   exitGlow: 0.95,
-  ringColour: [4.4, 1.5, 0.34],
-  ringRadius: 0.3,
+  ringColour: [2.7, 1.75, 0.92],
+  ringRadius: 0.17,
 } as const;
 
 export function vaultPoint(angle: number, inset = 0): ProfilePoint {
@@ -134,9 +137,18 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
     group.add(field.mesh);
   }
 
-  const shell = new THREE.Mesh(extrude(track, tunnelFrom, tunnelTo, 4, tunnelProfile(TUNNEL.backing)), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, envMapIntensity: 0, side: THREE.DoubleSide }));
+  const inner = extrude(track, tunnelFrom, tunnelTo, 4, tunnelProfile(TUNNEL.backing)), along = inner.getAttribute('uv');
+  inner.setAttribute('aStation', new THREE.Float32BufferAttribute(Array.from({ length: along.count }, (_, i) => [along.getY(i), along.getY(i) - TUNNEL.liningLead]).flat(), 2));
+  const lining = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / TUNNEL.liningRib.metres), color: TUNNEL.lining, roughness: 1, side: THREE.DoubleSide }), shared, 'tunnel-lining', {
+    indoor: true, lamps: true, turnGlow: TUNNEL.liningGlow,
+    fragment: `float liningBand = 1.0 - smoothstep(${TUNNEL.bandTop.toFixed(2)} - fwidth(vMirage.y), ${TUNNEL.bandTop.toFixed(2)} + fwidth(vMirage.y), vMirage.y);
+diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(${TUNNEL.liningAged.join(', ')}), vec3(1.0), lampTurn()), vec3(${TUNNEL.liningTeal.join(', ')}), liningBand * lampTurn());
+float liningRib = abs(fract(vStation.x / ${TUNNEL.liningRib.metres.toFixed(2)}) - 0.5) * ${TUNNEL.liningRib.metres.toFixed(2)};
+diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL.liningRib.half.toFixed(2)}, ${TUNNEL.liningRib.half.toFixed(2)} + max(fwidth(vStation.x), ${TUNNEL.liningRib.soft}), liningRib));`,
+  });
+  const shell = new THREE.Mesh(inner, lining);
   shell.castShadow = true;
-  const cover = new THREE.Mesh(extrude(track, tunnelFrom, tunnelTo, 4, tunnelProfile(1.1)), shell.material);
+  const cover = new THREE.Mesh(extrude(track, tunnelFrom, tunnelTo, 4, tunnelProfile(1.1)), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, envMapIntensity: 0, side: THREE.DoubleSide }));
   cover.castShadow = true;
   group.add(shell, cover);
 
@@ -164,7 +176,6 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   const sodium = createTileField(both([TUNNEL.lampAngle], 0.32, [0.42, 0.14, 1.15], 10), glow(TUNNEL.sodiumColour), 'grow', box());
   const strips = createTileField(both(TUNNEL.stripAngles, 0.24, [0.3, 0.08, 2.44], 2.4), glow(TUNNEL.stripColour), 'grow', box());
   const globes = createTileField(both([0.36], 0.4, [0.66, 0.66, 0.66], 10), glow(TUNNEL.globeColour), 'grow', new THREE.SphereGeometry(0.5, 20, 14));
-  const seams = createTileField(both([0.02, 0.45, 0.9, 1.34], 0.1, [0.1, 0.1, 2.44], 2.4), glow(TUNNEL.seamColour), 'pulse', box());
   const markers: Tile[] = [];
   for (const side of [1, -1]) for (let station = tunnelFrom + 3; station < tunnelTo; station += 6) markers.push(tileAt(track, { station, lateral: side * 12.36, y: 0.36, size: [0.06, 0.09, 1.1] }));
   const reflectors = createTileField(markers, glow(TUNNEL.markerColour), 'grow', box());
@@ -172,7 +183,7 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   for (let station = tunnelFrom + 30; station < tunnelTo; station += 56) for (const side of [1, -1]) exits.push(tileAt(track, { station, lateral: side * 12.2, y: 3.5, size: [1.15, 0.42, 0.12] }));
   const signs = createTileField(exits, new THREE.MeshBasicMaterial({ map: exitSign(), color: new THREE.Color().setScalar(TUNNEL.exitGlow), fog: false }), 'grow', box());
   const rails = createTileField(both([0.03], 0.14, [0.05, 0.05, 3.16], 3.2), glow(TUNNEL.stripColour), 'grow', box());
-  const lights = [sodium, strips, globes, seams, reflectors, signs, rails];
+  const lights = [sodium, strips, globes, reflectors, signs, rails];
   for (const field of lights) group.add(field.mesh);
 
   const fanTiles: Tile[] = [];
@@ -200,7 +211,6 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
       strips.update((tile) => tilePhase(wave, station, tile.station, 34));
       rails.update((tile) => tilePhase(wave, station, tile.station, 20));
       globes.update((tile) => tilePhase(wave, station, tile.station, 40));
-      seams.update((tile) => tilePhase({ ...wave, flipMetres: TUNNEL.sweepMetres }, station, tile.station, -TUNNEL.sweepLead));
     },
   };
 }

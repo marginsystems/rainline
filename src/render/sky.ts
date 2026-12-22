@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 
 import type { CoastalSun } from './coastal-air.ts';
+import type { GradeLook } from './world-grade.ts';
 
 export interface Sky {
   readonly coastalSun?: CoastalSun;
   readonly dome: THREE.Mesh;
   readonly exposure: number;
+  readonly look?: GradeLook;
   readonly bloomFollowsExposure?: boolean;
   readonly bloomCeiling?: number;
   readonly glintCeiling?: number;

@@ -240,8 +240,9 @@ void main(){
   }
   if(uAberration > 0.0){
     vec2 shift = fromCentre * reach * uAberration;
-    colour.r = mix(colour.r, lensTap(source + shift).r, 0.5);
-    colour.b = mix(colour.b, lensTap(source - shift).b, 0.5);
+    vec3 straight = lensTap(source);
+    colour.r = max(colour.r + (lensTap(source + shift).r - straight.r) * 0.5, 0.0);
+    colour.b = max(colour.b + (lensTap(source - shift).b - straight.b) * 0.5, 0.0);
   }
   if(uAirSteps > 0) colour += coastalScatter(source);
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));

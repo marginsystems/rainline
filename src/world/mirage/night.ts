@@ -20,7 +20,7 @@ export const NIGHT = {
   from: STATION.plateFrom - 22,
   barrierMetres: 3.9,
   barrier: { height: 0.86, thickness: 0.46, rail: 1.14 },
-  strip: { colour: [4.6, 1.75, 0.55], height: 0.6, across: -0.236, size: [0.03, 0.055] },
+  strip: { colour: [1.7, 1.22, 0.74], height: 0.6, across: -0.236, size: [0.03, 0.055] },
   jitter: 34,
   beam: { lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
   bulb: { every: 11.6, size: 0.52, candela: 26, colour: [2.5, 1.95, 1.28] },

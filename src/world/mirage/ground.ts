@@ -33,7 +33,7 @@ export const GROUND = {
   plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
-  stripGlow: { colour: [1, 0.36, 0.1], gain: 3.4, reach: 2.6, inset: 12.2 },
+  stripGlow: { colour: [1, 0.68, 0.4], gain: 1.5, reach: 2.6, inset: 12.2 },
   dayGain: { road: [0.98, 1.06, 1.2], paint: [0.72, 0.72, 0.72] },
 } as const;
 

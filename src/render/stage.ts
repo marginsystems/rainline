@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { coastGradedOutput, setGradeDaylight } from './coast-grade.ts';
+import { gradeWorldOutput, setWorldLook, type GradeLook } from './world-grade.ts';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -49,8 +50,8 @@ export const RENDER = {
   vignetteSpeedBoost: 0.10,
   nitroVignette: 0.03,
   nitroShutter: 1.25,
-  rushAberration: 0.002,
-  nitroAberration: 0.001,
+  rushAberration: 0.0004,
+  nitroAberration: 0.0006,
 } as const;
 
 class SceneAoPass extends GTAOPass {
@@ -152,7 +153,7 @@ export interface Stage {
   setCoastalSun(sun: CoastalSun | undefined): void;
   setExposure(exposure: number, bloomFollowsExposure: boolean): void;
   setBloomCeiling(ceiling: number | null): void;
-  setSaturation(saturation: number): void;
+  setLook(look: GradeLook | null): void;
   setDaylight(day: number): void;
   applyTier(tier: QualityTier): void;
   compile(object: THREE.Object3D): Promise<void>;
@@ -205,6 +206,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, shutter, air)));
   composer.addPass(lens);
   const output = coastGradedOutput();
+  gradeWorldOutput(output.material);
   composer.addPass(output);
   let morphology: SMAAPass | undefined;
   const edgeAntialias = createEdgeAntialias();
@@ -298,7 +300,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       const limit = bloom.materialHighPassFilter.uniforms[BLOOM_CEILING];
       if (limit) limit.value = bloomCeilingOf(ceiling);
     },
-    setSaturation(saturation) { setLensUniform(LENS_SATURATION, saturation); },
+    setLook(look) {
+      setWorldLook(output.material, look);
+      setLensUniform(LENS_SATURATION, look ? 1 : GRADE.saturation);
+    },
     setDaylight(day) { setGradeDaylight(output, day); },
     applyTier,
     async compile(object) {

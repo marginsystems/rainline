@@ -19,9 +19,9 @@ export interface Tile {
 export type TileMotion = 'flip' | 'fold' | 'peel' | 'rise' | 'lift' | 'sink' | 'grow' | 'pulse';
 
 export const MOTION = {
-  flipPop: 1.15,
-  flipShrink: 0.14,
-  flipSpread: [0.55, 0.9],
+  flipPop: 0.62,
+  flipShrink: 0.08,
+  flipSpread: [0.8, 0.4],
   foldLift: 4.2,
   foldDrift: 7,
   foldTurn: 2.7,
@@ -70,7 +70,7 @@ export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'si
   into.scale = into.width = 1;
   if (motion === 'flip') {
     const turn = smoothstep(0, 1, phase);
-    into.roll = Math.PI * turn * (tile.seed > 0.5 ? 1 : -1);
+    into.roll = Math.PI * turn * tile.side;
     into.up = Math.sin(Math.PI * turn) * MOTION.flipPop * (MOTION.flipSpread[0] + MOTION.flipSpread[1] * tile.seed);
     into.scale = 1 - Math.sin(Math.PI * turn) * MOTION.flipShrink;
   } else if (motion === 'fold') {

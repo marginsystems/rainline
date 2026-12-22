@@ -10,8 +10,8 @@ export const CAR_LAMPS = {
   range: 34,
   decay: 1.6,
   tunnel: { power: 70, lift: 6.3, sodium: [1, 0.5, 0.16], white: [0.9, 0.97, 1] },
-  street: { power: 46, lift: 7.2, lateral: 10.6, colour: [1, 0.68, 0.38], until: STATION.rampFrom + 8, fade: 48 },
-  train: { power: 26, colour: [1, 0.74, 0.46], from: STATION.rampFrom + 8, full: STATION.rampTo },
+  street: { power: 84, lift: 7.2, lateral: 10.6, colour: [1, 0.68, 0.38], until: STATION.rampFrom + 8, fade: 48 },
+  train: { power: 40, colour: [1, 0.74, 0.46], from: STATION.rampFrom + 8, full: STATION.rampTo },
 } as const;
 
 export interface CarLamps {
