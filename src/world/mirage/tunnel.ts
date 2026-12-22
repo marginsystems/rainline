@@ -45,6 +45,10 @@ export function vaultPoint(angle: number, inset = 0): ProfilePoint {
   return { lateral: Math.cos(angle) * (TUNNEL.wall - inset), y: TUNNEL.bandTop + Math.sin(angle) * (TUNNEL.rise - inset) };
 }
 
+export function vaultLean(lateral: number, y: number): number {
+  return Math.atan2(lateral / TUNNEL.wall ** 2, -(y - TUNNEL.bandTop) / TUNNEL.rise ** 2);
+}
+
 export function tunnelProfile(outset: number): ProfilePoint[] {
   const points: ProfilePoint[] = [{ lateral: TUNNEL.wall + outset, y: -0.4 }];
   for (let i = 0; i <= TUNNEL.vaultPanels; i++) points.push(vaultPoint(Math.PI * i / TUNNEL.vaultPanels, -outset));
@@ -77,9 +81,8 @@ export function planPanels(track: Track): { readonly vault: Spot[]; readonly ban
       const lateral = (a.lateral + b.lateral) / 2, y = (a.y + b.y) / 2, width = Math.hypot(b.lateral - a.lateral, b.y - a.y);
       const outer = Math.abs(a.lateral) > Math.abs(b.lateral) ? a.lateral : b.lateral;
       const chord = Math.hypot(next.x + next.nx * outer - frame.x - frame.nx * outer, next.z + next.nz * outer - frame.z - frame.nz * outer);
-      const inwardX = -lateral / (TUNNEL.wall * TUNNEL.wall), inwardY = low ? 0 : -(y - TUNNEL.bandTop) / (TUNNEL.rise * TUNNEL.rise);
       (low ? band : vault).push({
-        station, lateral, y, lean: Math.atan2(-inwardX, inwardY), side: Math.sign(lateral) || 1,
+        station, lateral, y, lean: vaultLean(lateral, low ? TUNNEL.bandTop : y), side: Math.sign(lateral) || 1,
         size: [width - TUNNEL.panelGap, TUNNEL.thickness, chord - TUNNEL.panelGap],
         delay: random() * TUNNEL.jitterMetres, seed: random(), place: [row * 2.2, step * length, width, chord],
       });
@@ -149,7 +152,7 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
     const tiles: Tile[] = [];
     for (let station = tunnelFrom + every / 2; station < tunnelTo; station += every) {
       const point = vaultPoint(angle, inset);
-      tiles.push(tileAt(track, { station, lateral: point.lateral, y: point.y, lean: Math.atan2(point.lateral / TUNNEL.wall, -(point.y - TUNNEL.bandTop) / TUNNEL.rise), size }));
+      tiles.push(tileAt(track, { station, lateral: point.lateral, y: point.y, lean: vaultLean(point.lateral, point.y), size }));
     }
     return tiles;
   };

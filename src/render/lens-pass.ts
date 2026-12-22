@@ -84,6 +84,8 @@ export const finiteRgb = (name: string, ceiling: number = HDR_CEILING): string =
 export const BLOOM_FINITE_GUARD = `texel = vec4( ${finiteRgb('texel')}, ${finiteChannel('texel.a', 1)} );`;
 
 export const BLOOM_CEILING = 'uBloomCeiling';
+export const BLOOM_CEILING_LEAST = 0.01;
+export const bloomCeilingOf = (ceiling: number | null): number => Math.max(ceiling ?? HDR_CEILING, BLOOM_CEILING_LEAST);
 const BLOOM_LIMIT = `texel.rgb *= ${BLOOM_CEILING} / max( ${BLOOM_CEILING}, max( texel.r, max( texel.g, texel.b ) ) );`;
 
 export function guardedHighPass(fragmentShader: string): string {

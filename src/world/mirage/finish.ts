@@ -73,7 +73,7 @@ vec2 shardAt(vec3 dir){
   vec2 reach = abs(inside - 0.5 - lean * 0.5) * 2.0;
   float border = max(reach.x, reach.y);
   float turned = step(border, open);
-  float edge = open > 0.0 && open < 1.0 ? smoothstep(${glsl(SHARDS.edge)}, 0.0, abs(border - open)) : 0.0;
+  float edge = open > 0.0 && open < 1.0 ? 1.0 - smoothstep(0.0, ${glsl(SHARDS.edge)}, abs(border - open)) : 0.0;
   return vec2(turned, edge);
 }
 vec2 shardNear(vec3 place){
@@ -84,7 +84,7 @@ vec2 shardNear(vec3 place){
   float open = clamp((uTurn - delay) / ${glsl(1 - SHARDS.spread)}, 0.0, 1.0) * 1.08;
   float border = max(reach.x, max(reach.y, reach.z));
   float turned = step(border, open);
-  float edge = open > 0.0 && open < 1.0 ? smoothstep(${glsl(SHARDS.edge)}, 0.0, abs(border - open)) : 0.0;
+  float edge = open > 0.0 && open < 1.0 ? 1.0 - smoothstep(0.0, ${glsl(SHARDS.edge)}, abs(border - open)) : 0.0;
   return vec2(turned, edge);
 }`;
 

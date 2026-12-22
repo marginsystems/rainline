@@ -42,7 +42,7 @@ vec3 roomLight(vec2 inside, vec2 size, float depth, vec3 way, float seed, vec3 t
   float fall = 1.0 / (1.0 + 0.22 * dot(at - vec3(size.x * 0.5, size.y * 0.92, depth * 0.45), at - vec3(size.x * 0.5, size.y * 0.92, depth * 0.45)));
   vec3 paint = mix(vec3(0.86, 0.8, 0.72), vec3(0.6, 0.66, 0.68), step(0.6, seed));
   if (hit == reach.y) paint = way.y > 0.0 ? vec3(0.95) : vec3(0.34, 0.25, 0.18);
-  float lampAt = way.y > 0.0 && hit == reach.y ? smoothstep(0.55, 0.25, length((at.xz - vec2(size.x * 0.5, depth * 0.4)) / vec2(0.8, 0.8))) : 0.0;
+  float lampAt = way.y > 0.0 && hit == reach.y ? 1.0 - smoothstep(0.25, 0.55, length((at.xz - vec2(size.x * 0.5, depth * 0.4)) / vec2(0.8, 0.8))) : 0.0;
   float shelf = hit == reach.z ? step(0.5, facadeHash(floor(at.xy * vec2(1.6, 2.2)) + seed * 71.0)) * step(at.y, size.y * 0.62) : 0.0;
   return tint * (paint * (0.16 + 1.5 * fall) * (1.0 - shelf * 0.72) + lampAt * 2.4);
 }

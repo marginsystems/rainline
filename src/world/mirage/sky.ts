@@ -109,7 +109,7 @@ void main(){
     float city = step(dir.y, skyline) * step(0.0, dir.y) * step(0.45, shardHash(floor(block) + 0.5));
     vec3 ground = shard.x > 0.5 ? vec3(0.026, 0.021, 0.018) : mix(vec3(0.3, 0.27, 0.22), vec3(0.2, 0.15, 0.11), uDusk);
     if (shard.x > 0.5) colour += vec3(1.0, 0.68, 0.4) * city * 0.62;
-    colour = min(mix(colour, ground, smoothstep(0.02, -0.12, dir.y)), vec3(${MIRAGE_SKY.probeCeiling.toFixed(1)}));
+    colour = min(mix(colour, ground, 1.0 - smoothstep(-0.12, 0.02, dir.y)), vec3(${MIRAGE_SKY.probeCeiling.toFixed(1)}));
   }
   gl_FragColor = vec4(colour + ${`vec3(${SHARDS.edgeColour.join(', ')})`} * shard.y, 1.0);
 }`;
