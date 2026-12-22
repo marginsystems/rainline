@@ -14,7 +14,7 @@ import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
-import { inspectFramebuffer, COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
+import { inspectFramebuffer, COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
 import { morphologicalAA } from './quality/morphological-aa.ts';
@@ -175,6 +175,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const camera = new THREE.PerspectiveCamera(60, 1, RENDER.near, RENDER.far);
   camera.layers.enable(REFLECTED_LAYER);
   camera.layers.enable(UNREFLECTED_LAYER);
+  camera.layers.enable(MIRROR_LAYER);
   scene.add(camera);
 
   let tier = tierAt(START_LEVEL);

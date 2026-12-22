@@ -15,7 +15,7 @@ export const REAR_VIEW = {
 
 export class RearView {
   readonly target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  private readonly camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(Math.atan(REAR_VIEW.halfWidth / REAR_VIEW.aspect) * 2), REAR_VIEW.aspect, REAR_VIEW.near, REAR_VIEW.far);
+  readonly camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(Math.atan(REAR_VIEW.halfWidth / REAR_VIEW.aspect) * 2), REAR_VIEW.aspect, REAR_VIEW.near, REAR_VIEW.far);
   private readonly aim = new THREE.Vector3();
   private car: THREE.Object3D | null = null;
 

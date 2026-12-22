@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clamp, damp } from '../../sim/math.ts';
 import { CABIN, cabinShows } from '../camera/cabin-view.ts';
 import { mirrorCoordinates } from '../render/rear-view.ts';
+import { MIRROR_LAYER } from '../render/reflection.ts';
 import { paintById } from './car-model.ts';
 import { paintedTexture } from './textures.ts';
 
@@ -139,6 +140,7 @@ export async function loadCockpit(rearView: THREE.Texture): Promise<Cockpit> {
     const { material } = object, face = FACES[material.name];
     object.frustumCulled = false;
     if (material.name === 'MirrorGlass') {
+      object.layers.set(MIRROR_LAYER);
       object.geometry.setAttribute('uv', mirrorCoordinates(object.geometry.getAttribute('position')));
       object.material = new THREE.MeshBasicMaterial({ map: rearView, color: new THREE.Color().setScalar(COCKPIT.mirrorTint), fog: false });
       return;
