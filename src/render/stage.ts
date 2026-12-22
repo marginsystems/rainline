@@ -21,7 +21,9 @@ import { morphologicalAA } from './quality/morphological-aa.ts';
 import { ambientOcclusion } from './quality/ambient-occlusion.ts';
 import { bloom as tierBloom } from './quality/bloom.ts';
 import { reflectionScale } from './quality/reflection-scale.ts';
+import { rearViewWidth } from './quality/rear-view-width.ts';
 import { waterScale } from './quality/water-scale.ts';
+import { RearView } from './rear-view.ts';
 import { speedLines } from './quality/speed-lines.ts';
 import { coastalAirSteps } from './quality/coastal-air-steps.ts';
 import { exhaustHeat } from './quality/exhaust-heat.ts';
@@ -140,6 +142,7 @@ export interface Stage {
   readonly camera: THREE.PerspectiveCamera;
   readonly reflection: PlanarReflection;
   readonly waterReflection: PlanarReflection;
+  readonly rearView: RearView;
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
@@ -180,6 +183,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
   const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true);
   waterReflection.enabled = false;
+  const rearView = new RearView();
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
   const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(msaaSamples(tier), sampleCounts));
   composer.addPass(scenePass);
@@ -231,6 +235,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     composer.setSize(width, height);
     if (!morphologicalAA(tier)) morphology?.setSize(1, 1);
     reflection.setSize(width * pixelRatio * Math.max(reflectionScale(tier), 0.05), height * pixelRatio * Math.max(reflectionScale(tier), 0.05));
+    rearView.setWidth(rearViewWidth(tier));
     waterReflection.setSize(width * pixelRatio * waterScale(tier), height * pixelRatio * waterScale(tier));
     setLensUniform(LENS_ASPECT, width / height);
     renderer.getDrawingBufferSize(shutter.screenSize);
@@ -264,6 +269,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     camera,
     reflection,
     waterReflection,
+    rearView,
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
     resetShutter() { shutter.reset(); },
@@ -330,6 +336,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       renderer.shadowMap.needsUpdate = false;
       if (reflectionScale(tier) > 0) reflection.update(renderer, scene, camera);
       waterReflection.update(renderer, scene, camera);
+      rearView.update(renderer, scene);
       waterReflection.enabled = false;
       reflection.enabled = true;
       air.update(camera, coastalSun, coastalAirSteps(tier));

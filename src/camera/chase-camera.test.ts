@@ -224,3 +224,13 @@ test('a course may pick the opening view until the player picks one', () => {
   rig.startView('chase');
   assert.ok(Math.abs(reach() - far) < 0.1);
 });
+
+test('the cockpit is skipped on V when the car has none', () => {
+  const rig = new ChaseCamera();
+  assert.equal(rig.cycleView(), 'hood');
+  assert.equal(rig.cycleView(), 'chase');
+  rig.cabin = new THREE.Object3D();
+  rig.cycleView();
+  rig.cycleView();
+  assert.equal(rig.cycleView(), 'cockpit');
+});

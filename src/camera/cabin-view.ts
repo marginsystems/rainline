@@ -1,0 +1,97 @@
+import * as THREE from 'three';
+import { clamp, damp, smoothstep } from '../../sim/math.ts';
+
+export const CABIN = {
+  seat: [0.36, 1.05, 0.1],
+  eye: [0.34, 1.075, -0.12],
+  beside: [2.5, 1.3, -0.5],
+  doorway: [1.25, 1.12, 0.02],
+  lookAhead: 24,
+  lookDrop: 0.55,
+  fov: 59,
+  fovAtSpeed: 7,
+  seconds: 0.95,
+  bodyHiddenWithin: 0.86,
+  cabinShownWithin: 2.4,
+  surge: 0.0026,
+  sway: 0.0034,
+  sink: 0.004,
+  maxShift: 0.05,
+  shiftRate: 7,
+  turnLook: 0.16,
+  turnRate: 5,
+} as const;
+
+export interface CabinPose {
+  readonly position: THREE.Vector3;
+  readonly target: THREE.Vector3;
+  readonly up: THREE.Vector3;
+}
+
+export interface CabinMotion {
+  readonly longAccel: number;
+  readonly latAccel: number;
+  readonly yawRate: number;
+  readonly climb: number;
+}
+
+export function cabinPath(share: number, start: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  const t = clamp(share, 0, 1), u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+  const [bx, by, bz] = CABIN.beside, [cx, cy, cz] = CABIN.doorway, [ex, ey, ez] = CABIN.eye;
+  return out.set(start.x * a + bx * b + cx * c + ex * d, start.y * a + by * b + cy * c + ey * d, start.z * a + bz * b + cz * c + ez * d);
+}
+
+export class CabinView {
+  private share = 0;
+  private surge = 0;
+  private sway = 0;
+  private sink = 0;
+  private turn = 0;
+  private readonly local = new THREE.Vector3();
+  private readonly inverse = new THREE.Matrix4();
+  readonly pose: CabinPose = { position: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
+
+  get active(): boolean {
+    return this.share > 0;
+  }
+
+  get settled(): boolean {
+    return this.share >= 1;
+  }
+
+  leave(): void {
+    this.share = 0;
+  }
+
+  step(inside: boolean, dt: number): void {
+    this.share = clamp(this.share + (inside ? dt : -dt) / CABIN.seconds, 0, 1);
+  }
+
+  update(car: THREE.Object3D, motion: CabinMotion, outside: THREE.Vector3, outsideTarget: THREE.Vector3, lookingBack: boolean, dt: number): CabinPose {
+    const { maxShift: most } = CABIN, eased = smoothstep(0, 1, this.share), { position, target, up } = this.pose;
+    this.surge = damp(this.surge, clamp(-motion.longAccel * CABIN.surge, -most, most), CABIN.shiftRate, dt);
+    this.sway = damp(this.sway, clamp(motion.latAccel * CABIN.sway, -most, most), CABIN.shiftRate, dt);
+    this.sink = damp(this.sink, clamp(-motion.climb * CABIN.sink, -most, most), CABIN.shiftRate, dt);
+    this.turn = damp(this.turn, clamp(motion.yawRate * CABIN.turnLook, -CABIN.turnLook, CABIN.turnLook), CABIN.turnRate, dt);
+    this.inverse.copy(car.matrixWorld).invert();
+    cabinPath(eased, this.local.copy(outside).applyMatrix4(this.inverse), position);
+    position.x += this.sway * eased;
+    position.y += this.sink * eased;
+    position.z += this.surge * eased;
+    const way = lookingBack ? -1 : 1, reach = CABIN.lookAhead;
+    target.set(CABIN.eye[0] + Math.sin(this.turn) * reach * way, CABIN.eye[1] - CABIN.lookDrop, Math.cos(this.turn) * reach * way).applyMatrix4(car.matrixWorld);
+    target.lerpVectors(outsideTarget, target, smoothstep(0.25, 0.9, this.share));
+    position.applyMatrix4(car.matrixWorld);
+    up.set(0, 1, 0).transformDirection(car.matrixWorld).lerp(THREE.Object3D.DEFAULT_UP, 1 - eased).normalize();
+    return this.pose;
+  }
+}
+
+export interface CabinShows {
+  readonly body: boolean;
+  readonly cabin: boolean;
+}
+
+export function cabinShows(eyeDistance: number): CabinShows {
+  return { body: eyeDistance > CABIN.bodyHiddenWithin, cabin: eyeDistance < CABIN.cabinShownWithin };
+}
