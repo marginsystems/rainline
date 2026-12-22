@@ -208,3 +208,19 @@ test('far chase stays behind the coupe and eases into acceleration without cutti
   }
   assert.ok(camera.fov > initial + 7 && camera.fov < initial + 13);
 });
+
+test('a course may pick the opening view until the player picks one', () => {
+  const car = createCar(track), rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+  const reach = (): number => {
+    for (let i = 0; i < 240; i++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    return Math.hypot(camera.position.x - car.x, camera.position.z - car.z);
+  };
+  rig.setMode('chase', car);
+  const far = reach();
+  rig.startView('chase');
+  const near = reach();
+  assert.ok(far - near > CHASE.farExtraDistance * 0.8, `${far} ${near}`);
+  assert.equal(rig.cycleView(), 'far');
+  rig.startView('chase');
+  assert.ok(Math.abs(reach() - far) < 0.1);
+});

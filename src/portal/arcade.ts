@@ -3,7 +3,7 @@ import { createStandaloneArcade, getStandaloneUser, isStandaloneSubdomain } from
 
 export const ARCADE = {
   global: 'OWA',
-  boards: { world: 'malibu', coast: 'coast-highway', city: 'midnight-loop', beaver: 'beaver-run' },
+  boards: { world: 'malibu', coast: 'coast-highway', city: 'midnight-loop', beaver: 'beaver-run', mirage: 'mirage-coast' },
   msPerSecond: 1000,
 } as const satisfies { readonly global: string; readonly boards: Readonly<Record<VenueId, string>>; readonly msPerSecond: number };
 

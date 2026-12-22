@@ -11,7 +11,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
+import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
 import { burst, Particles } from './fx/particles.ts';
@@ -31,6 +31,7 @@ import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import './styles/dashboard.css';
 import { installSpringVariables } from './ui-spring.ts';
+import { createRidePose } from './ride-pose.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { element, readStorage, writeStorage } from './page.ts';
 import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
@@ -50,7 +51,7 @@ const METRES_PER_SECOND_TO_KMH = 3.6;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
 const WRONG_WAY_DELAY_SECONDS = 1.2;
-const ROAD = { dryVenue: 'city', circuitWetness: 0 } as const;
+const ROAD = { dryVenues: ['city', 'mirage'] as readonly string[], circuitWetness: 0 } as const;
 const FX = {
   flamesPerSecond: 65,
   flameStartSize: 0.28,
@@ -69,6 +70,7 @@ const FX = {
   debrisPerImpactSpeed: 0.8,
   debrisSpeedShare: 0.5,
   impactContactHeight: 0.5,
+  skidMaxHeight: 0.25,
 } as const;
 
 async function boot(): Promise<void> {
@@ -79,7 +81,7 @@ async function boot(): Promise<void> {
     portal = started;
   });
   const initialInfo = venueInfo(chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY), startVenueOf(import.meta.env.MODE)));
-  let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY)).id;
+  let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY) ?? initialInfo.paint ?? null).id;
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);
   const hud = createHud(hudRoot, { current: initialInfo.id, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint });
@@ -147,6 +149,8 @@ async function boot(): Promise<void> {
   let active: ActiveVenue = mounted;
   activeVenue = mounted;
 
+  camera.floats = active.track.relief !== undefined;
+  camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
   camera.confine = (position) => {
     if (active.roam) return active.roam.confine(position);
     const location = locate(active.track, position.x, position.z, car.trackIndex);
@@ -187,6 +191,8 @@ async function boot(): Promise<void> {
   let car = createCar(active.track);
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
+  const ridePose = createRidePose();
+  const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
   let accumulator = 0;
   let countdown = 0;
   let countdownShown = 0;
@@ -278,11 +284,29 @@ async function boot(): Promise<void> {
     mode = 'racing';
     hud.setMode('racing');
     const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
-    if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
+    if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(captureStartKmh(window.location.search)); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
+    ridePose.reset(drive.ride);
     camera.setMode('chase', car);
   }
+  const endMetres = capture === 'cruise' ? captureEndMetres(window.location.search) : null, captureFrom = car.distance;
   const driftLap = capture === 'drift' ? createDriftLap(active.track) : null;
   let scripted: CarInput = IDLE_INPUT;
+
+  function launchAt(kmh: number): void {
+    const speed = kmh / METRES_PER_SECOND_TO_KMH;
+    car.vx = Math.sin(car.yaw) * speed;
+    car.vz = Math.cos(car.yaw) * speed;
+    car.speed = car.forwardSpeed = speed;
+  }
+
+  function backOnTrack(): void {
+    active.carVisual.resetRide?.();
+    ridePose.reset(drive.ride);
+    camera.snapAfterRespawn(car);
+    stage.resetShutter();
+    wrongWaySeconds = 0;
+    previous = { x: car.x, z: car.z, yaw: car.yaw };
+  }
 
   function crash(): void {
     const impact = car.impact;
@@ -293,7 +317,7 @@ async function boot(): Promise<void> {
     const nx = wallLanding ? car.wallNx : car.impactNx;
     const nz = wallLanding ? car.wallNz : car.impactNz;
     const { x, z } = bodyContact(car, nx, nz);
-    point.set(x, (active.roam?.air.y ?? 0) + FX.impactContactHeight, z);
+    point.set(x, groundHeight() + FX.impactContactHeight, z);
     burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, [3.2, 1.6, 0.4]);
     if (impact <= CAR.damageFreeImpact) return;
     if (impact < FX.debrisFromImpact) return;
@@ -303,11 +327,13 @@ async function boot(): Promise<void> {
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     const gearBefore = car.gear;
-    drive.step(car, input, active.track, STEP, active.venue.info.id === ROAD.dryVenue ? ROAD.circuitWetness : rainStrength, active.venue.fixtures);
+    ridePose.settle(drive.ride);
+    drive.step(car, input, active.track, STEP, ROAD.dryVenues.includes(active.venue.info.id) ? ROAD.circuitWetness : rainStrength, active.venue.fixtures);
+    if (drive.ride.rescued) backOnTrack();
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
       const contact = bodyContact(car, car.wallNx, car.wallNz);
-      burst(sparks, contact.x, (active.roam?.air.y ?? 0) + FX.impactContactHeight, contact.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour);
+      burst(sparks, contact.x, groundHeight() + FX.impactContactHeight, contact.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour);
     }
     if (car.impact > FX.impactSoundFrom) crash();
     if (car.gear > gearBefore) {
@@ -376,8 +402,8 @@ async function boot(): Promise<void> {
     sprayDebt += (car.onRoad ? smoothstep(...VAPOUR.spraySpeed, car.speed) * VAPOUR.sprayRate * rain : 0) * dt;
     active.carVisual.wheels.forEach((wheel, i) => {
       active.carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
-      if (mode === 'racing' && active.info.id === 'city' && wheel.rear && car.onRoad) active.venue.road.wake.contact(point.x, point.z, car.speed);
-      const marking = car.onRoad && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
+      if (mode === 'racing' && ROAD.dryVenues.includes(active.info.id) && active.venue.rainAmount > 0 && wheel.rear && car.onRoad) active.venue.road.wake.contact(point.x, point.z, car.speed);
+      const marking = car.onRoad && (!active.track.relief || (drive.ride.grounded && ridePose.height < FX.skidMaxHeight)) && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
       if (marking && mode === 'racing') active.skids.mark(i, point.x, point.z, wheel.rear ? Math.max(sliding, 0.5) : sliding * 0.8);
       else active.skids.lift(i);
     });
@@ -490,11 +516,7 @@ async function boot(): Promise<void> {
     if (controls.consume('KeyR') && mode === 'racing') {
       if (active.roam) active.roam.respawn(car);
       else { resetToTrack(car, active.track); drive.reset(car); }
-      active.carVisual.resetRide?.();
-      camera.snapAfterRespawn(car);
-      stage.resetShutter();
-      wrongWaySeconds = 0;
-      previous = { x: car.x, z: car.z, yaw: car.yaw };
+      backOnTrack();
     }
 
     if (mode === 'countdown') {
@@ -519,6 +541,7 @@ async function boot(): Promise<void> {
       accumulator += dt;
       let steps = 0;
       while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
+        if (endMetres !== null && car.distance - captureFrom >= endMetres) { accumulator = 0; break; }
         if (driftLap) driving = scripted = driftLap(car, STEP);
         simulate(driving);
         accumulator -= STEP;
@@ -532,11 +555,12 @@ async function boot(): Promise<void> {
 
     active.carVisual.place(x, z, yaw);
     active.roam?.pose(active.carVisual.root, alpha);
+    if (active.track.relief) ridePose.pose(active.carVisual.root, active.track, car.trackIndex, drive.ride, car.speed, alpha, dt);
     const beside = sampleAt(active.track, car.trackIndex);
     const towardWall = Math.sin(yaw) * beside.nx + Math.cos(yaw) * beside.nz;
     const wallAhead = active.roam || Math.abs(towardWall) < 0.05 ? Number.POSITIVE_INFINITY : Math.max(0, (active.track.wallOffset - Math.sign(towardWall) * car.lateral) / Math.abs(towardWall));
     active.carVisual.setHatchOpen?.(active.roam?.hatchOpen ?? false);
-    active.carVisual.update(car, driving, wallAhead, dt, active.roam?.rideAt(active.carVisual.root, active.carVisual.wheels) ?? drive.sampleRide(car.trackIndex, x, z, yaw));
+    active.carVisual.update(car, driving, wallAhead, dt, active.roam?.rideAt(active.carVisual.root, active.carVisual.wheels) ?? (active.track.relief ? ridePose.sample(active.track, car.trackIndex, active.carVisual.root, active.carVisual.wheels, drive.ride) : drive.sampleRide(car.trackIndex, x, z, yaw)));
     active.carVisual.damage.update(dt);
     active.carVisual.root.updateMatrixWorld(true);
     rainStrength = damp(rainStrength, active.openWorld?.weather(malibuWeatherTime, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
@@ -557,11 +581,13 @@ async function boot(): Promise<void> {
     sparks.update(dt);
     debris.update(dt);
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
-    const daylight = active.openWorld?.daylight() ?? 0;
+    const daylight = active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;
     active.carVisual.setDaylight?.(daylight);
+    active.carVisual.setGlintCeiling?.(active.sky.glintCeiling ?? null);
     stage.setCoastalSun(active.sky.coastalSun);
     stage.setDaylight(active.sky.daylight ?? 0);
     stage.setExposure(active.sky.exposure + weather.flash * STORM.exposureBoost * (1 - shelter), active.sky.bloomFollowsExposure ?? false);
+    stage.setBloomCeiling(active.sky.bloomCeiling ?? null);
     stage.setLensDrops(exposedRain);
     const looking = controls.look();
     if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);

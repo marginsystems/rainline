@@ -14,6 +14,7 @@ export const CAPTURE = {
   kickEverySeconds: 0.35,
   cruiseLateralGain: 0.06,
   cruiseHeadingGain: 1.6,
+  maxStartKmh: 280,
 } as const;
 
 export const DRIFT_LAP = { seed: 5, reactionSeconds: 0.2, pace: 0.78, drifts: true, tapSeconds: 0.25, tapPastMetres: 0, stopSpeed: 0.5 } as const;
@@ -31,6 +32,16 @@ export function captureModeOf(search: string): CaptureMode {
 export function captureStartMetres(search: string): number {
   const metres = Number(new URLSearchParams(search).get('at'));
   return Number.isFinite(metres) && metres > 0 ? metres : 0;
+}
+
+export function captureEndMetres(search: string): number | null {
+  const metres = Number(new URLSearchParams(search).get('for'));
+  return Number.isFinite(metres) && metres > 0 ? metres : null;
+}
+
+export function captureStartKmh(search: string): number {
+  const speed = Number(new URLSearchParams(search).get('kmh'));
+  return Number.isFinite(speed) && speed > 0 ? Math.min(speed, CAPTURE.maxStartKmh) : 0;
 }
 
 export function captureInput(seconds: number): CarInput {

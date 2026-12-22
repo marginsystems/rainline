@@ -88,6 +88,10 @@ export const CHASE = {
   confinedLiftPerMetre: 0.7,
   confinedLiftMax: 3,
   liftDampRate: 5,
+  floatRate: 5.5,
+  floatLookRate: 11,
+  floatMaxBelow: 1.1,
+  floatMaxAbove: 2.6,
   blendSeconds: 0.85,
 } as const;
 
@@ -116,12 +120,16 @@ export class ChaseCamera {
   private seconds = 0;
   private mode: CameraMode = 'orbit';
   private view: ChaseView = 'far';
+  private picked = false;
   private blend = 1;
   private placed = false;
   private readonly wanted = createPose();
   private readonly from = createPose();
   private readonly shown = createPose();
   confine: ((position: THREE.Vector3) => number) | null = null;
+  floats = false;
+  private floatY = 0;
+  private floatLookY = 0;
   private lift = 0;
   private driftLookX = 0;
   private driftLookZ = 0;
@@ -143,7 +151,12 @@ export class ChaseCamera {
     this.lookingBack = held;
   }
 
+  startView(view: ChaseView): void {
+    if (!this.picked) this.view = view;
+  }
+
   cycleView(): ChaseView {
+    this.picked = true;
     const next = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase';
     this.view = next;
     return next;
@@ -186,6 +199,7 @@ export class ChaseCamera {
     this.cornerLag = 0;
     this.turnLook = 0;
     this.lift = 0;
+    this.floatY = this.floatLookY = Number.NaN;
   }
 
   shake(amount: number): void {
@@ -203,16 +217,19 @@ export class ChaseCamera {
     this.shown.target.lerpVectors(this.from.target, this.wanted.target, mix);
     this.shown.fov = lerp(this.from.fov, this.wanted.fov, mix);
 
+    const floating = this.floats && this.mode === 'chase' && this.view !== 'hood' && Number.isFinite(this.floatY);
+    this.floatY = floating ? clamp(damp(this.floatY, altitude, CHASE.floatRate, dt), altitude - CHASE.floatMaxBelow, altitude + CHASE.floatMaxAbove) : altitude;
+    this.floatLookY = floating ? damp(this.floatLookY, altitude, CHASE.floatLookRate, dt) : altitude;
     this.trauma = Math.max(0, this.trauma - CHASE.shakeDecay * dt);
     const speedRumble = this.mode === 'chase' ? smoothstep(CHASE.speedShakeFrom, CHASE.speedShakeTopSpeed, car.speed) * CHASE.speedShakeMax : 0;
     const shake = this.trauma * this.trauma * CHASE.shakeMetres + speedRumble;
     const t = this.seconds;
     camera.position.set(
       this.shown.position.x + Math.sin(t * 61) * shake,
-      this.shown.position.y + altitude + Math.sin(t * 47 + 1.3) * shake,
+      this.shown.position.y + this.floatY + Math.sin(t * 47 + 1.3) * shake,
       this.shown.position.z + Math.sin(t * 53 + 2.1) * shake,
     );
-    camera.lookAt(this.shown.target.x, this.shown.target.y + altitude, this.shown.target.z);
+    camera.lookAt(this.shown.target.x, this.shown.target.y + this.floatLookY, this.shown.target.z);
     const targetBank = this.mode === 'chase' && this.view !== 'hood' ? clamp(-car.slip * CHASE.driftBankPerSlip, -CHASE.maxDriftBank, CHASE.maxDriftBank) : 0;
     this.bank = damp(this.bank, targetBank, CHASE.bankDampRate, dt);
     camera.rotateZ(this.bank + Math.sin(t * 39) * shake * 0.06);
