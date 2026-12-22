@@ -241,14 +241,6 @@ Every Splice sound of the hosted game has a CC0 stand-in here under the same nam
 | `public/audio/meme-boing-1.ogg` | `boing.wav` from [18 Random Video Game Sound Effects](https://opengameart.org/content/18-random-video-game-sound-effects) by Bart Kelsey | level matched | CC0 1.0 |
 | `public/audio/meme-boing-2.ogg` | `bung_01.mp3` from [Boings](https://opengameart.org/content/boings) by ezduzziteh | level matched | CC0 1.0 |
 | `public/audio/coastal-gulls.ogg` | [Seagull by AlienXXX, Freesound](https://freesound.org/people/AlienXXX/sounds/798340/) | Selected calls, filtered, mono Ogg Vorbis | CC0 1.0 |
-| `public/audio/lobby-music.ogg` | `Juhani Junkala [Retro Game Music Pack] Title Screen.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/race-music-1.ogg` | `Juhani Junkala [Retro Game Music Pack] Level 1.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1.5 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/race-music-2.ogg` | `Juhani Junkala [Retro Game Music Pack] Level 2.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1.5 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/music-loop.ogg` | `Juhani Junkala [Retro Game Music Pack] Level 3.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1.5 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/meme-music-loop.ogg` | `main1_not_looped.flac` from [Skateboard Car Chase](https://opengameart.org/content/skateboard-car-chase) by bertsz | 1.5 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/meme-music-loop-2.ogg` | `Juhani Junkala [Retro Game Music Pack] Ending.wav` from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) by Juhani Junkala (SubspaceAudio) | 1.5 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/meme-music-loop-3.ogg` | `shop_not_looped.flac` from [Skateboard Car Chase](https://opengameart.org/content/skateboard-car-chase) by bertsz | 1.5 s crossfade loop, level matched | CC0 1.0 |
-| `public/audio/radio/labubu.ogg` | Original track `labubu-master.wav` | loudness normalised, encoded to Ogg Vorbis 148 kbps | Own work, MIT |
 | `public/audio/turbo-blowoff-1.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 | `public/audio/turbo-blowoff-2.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |
 | `public/audio/turbo-blowoff-3.ogg` | Generated for Rainline with ElevenLabs Sound Effects | trimmed, loudness normalised to Ogg Vorbis | Own work, MIT |

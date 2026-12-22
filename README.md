@@ -36,10 +36,14 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | Hold right click or C | Look behind |
 | R | Put the car back on the track |
 | T | Rain on or off |
+| Q | Switch between 98.7 Pothole FM and Radio Off |
+| E | Skip to the next song |
 | M | Mute or unmute |
 | H | Horn |
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
 | Esc or P | Back to the lobby |
+
+Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six short comedy breaks. ElevenLabs voices Roger, Jessica and Daniel play Vic, Jules and the announcer respectively. Radio Off is remembered across visits.
 
 A gamepad works too: left stick steers, the triggers are throttle and brake, A is the handbrake, B or X is nitro.
 

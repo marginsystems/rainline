@@ -1,14 +1,8 @@
-import { soundUrls, type MusicSound } from './sounds.ts';
-
-export type RadioSource =
-  | { readonly kind: 'url'; readonly url: string }
-  | { readonly kind: 'sound'; readonly name: MusicSound };
-
 export interface RadioTrack {
   readonly id: string;
   readonly title: string;
   readonly artist: string;
-  readonly source: RadioSource;
+  readonly url: string;
 }
 
 export interface RadioStation {
@@ -22,21 +16,13 @@ export const RADIO_STORAGE_KEY = 'rainline.radio';
 
 export const RADIO_STATIONS: readonly RadioStation[] = [
   {
-    id: 'rainline-fm',
+    id: 'pothole-fm',
     dial: '98.7',
-    name: 'Rainline FM',
+    name: 'Pothole FM',
     tracks: [
-      { id: 'labubu', title: 'Labubu', artist: 'Rainline FM', source: { kind: 'url', url: 'audio/radio/labubu.ogg' } },
-    ],
-  },
-  {
-    id: 'night-drive',
-    dial: '104.3',
-    name: 'Night Drive',
-    tracks: [
-      { id: 'midnight-run', title: 'Midnight Run', artist: 'Rainline OST', source: { kind: 'sound', name: 'race-music-1' } },
-      { id: 'wet-asphalt', title: 'Wet Asphalt', artist: 'Rainline OST', source: { kind: 'sound', name: 'race-music-2' } },
-      { id: 'rainline-theme', title: 'Rainline Theme', artist: 'Rainline OST', source: { kind: 'sound', name: 'music-loop' } },
+      { id: 'retrofuture-dirty', title: 'RetroFuture Dirty', artist: 'Kevin MacLeod', url: 'audio/radio/retrofuture-dirty.mp3' },
+      { id: 'district-four', title: 'District Four', artist: 'Kevin MacLeod', url: 'audio/radio/district-four.mp3' },
+      { id: 'cut-and-run', title: 'Cut and Run', artist: 'Kevin MacLeod', url: 'audio/radio/cut-and-run.mp3' },
     ],
   },
   {
@@ -82,11 +68,23 @@ export function nextTrack(radio: RadioState): RadioTrack | null {
   return currentTrack(radio);
 }
 
-export function radioTrackUrls(track: RadioTrack, localSounds: readonly string[]): string[] {
-  if (track.source.kind === 'url') return [track.source.url];
-  return soundUrls(track.source.name, localSounds);
+export function stationDisplay(station: RadioStation): string {
+  return station.tracks.length === 0 ? station.name : `${station.dial} · ${station.name}`;
 }
 
-export function stationDisplay(station: RadioStation): string {
-  return station.tracks.length === 0 ? station.name : `${station.dial} FM · ${station.name}`;
+type Player = Pick<HTMLAudioElement, 'src' | 'paused' | 'ended' | 'getAttribute' | 'removeAttribute' | 'play' | 'pause' | 'load'>;
+
+export function syncPlayer(player: Player, track: RadioTrack | null, paused: boolean): void {
+  if (!track) {
+    if (player.getAttribute('src')) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+    return;
+  }
+  const changed = player.getAttribute('src') !== track.url;
+  if (changed) player.src = track.url;
+  if (paused) player.pause();
+  else if (changed || (player.paused && !player.ended)) void player.play().catch(() => {});
 }

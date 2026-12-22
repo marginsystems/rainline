@@ -131,7 +131,6 @@ async function boot(): Promise<void> {
       wrongWaySeconds = 0;
       applyQuality();
       resetVenueState();
-      if (mode === 'lobby') audio.music('lobby');
     },
   });
 
@@ -171,7 +170,7 @@ async function boot(): Promise<void> {
   function syncRadio(announce = false): void {
     const station = currentStation(radio), trackNow = currentTrack(radio);
     hud.setRadio(stationDisplay(station), trackNow?.title ?? '', station.tracks.length > 1);
-    audio.setRadioTrack(trackNow, station.tracks.length === 1, () => {
+    audio.setRadioTrack(trackNow, () => {
       nextTrack(radio);
       syncRadio(true);
     });
@@ -246,13 +245,11 @@ async function boot(): Promise<void> {
     mode = 'lobby';
     resetVenueState();
     hud.setMode('lobby');
-    audio.music('lobby');
   }
 
   function startCountdown(): void {
     camera.setMode('chase', car);
     stage.resetShutter();
-    audio.music(active.rider ? 'meme' : 'radio');
     if (active.openWorld) { mode = 'racing'; hud.setMode('racing'); return; }
     mode = 'countdown';
     countdown = COUNTDOWN_SECONDS + COUNTDOWN_LEAD_SECONDS;

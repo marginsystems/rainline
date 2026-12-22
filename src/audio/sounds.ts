@@ -18,14 +18,12 @@ export const SHOT_SOUNDS = [
   'meme-fanfare', 'meme-fanfare-2', 'meme-record-scratch', 'meme-boing-1', 'meme-boing-2',
 ] as const;
 
-export const MUSIC_SOUNDS = ['lobby-music', 'race-music-1', 'race-music-2', 'music-loop', 'meme-music-loop', 'meme-music-loop-2', 'meme-music-loop-3'] as const;
 
 export type LoopSound = (typeof LOOP_SOUNDS)[number];
 export type ShotSound = (typeof SHOT_SOUNDS)[number];
-export type MusicSound = (typeof MUSIC_SOUNDS)[number];
-export type SoundName = LoopSound | ShotSound | MusicSound;
+export type SoundName = LoopSound | ShotSound;
 
-export const ALL_SOUNDS: readonly SoundName[] = [...LOOP_SOUNDS, ...SHOT_SOUNDS, ...MUSIC_SOUNDS];
+export const ALL_SOUNDS: readonly SoundName[] = [...LOOP_SOUNDS, ...SHOT_SOUNDS];
 
 export const FALLBACK_SOUNDS: Partial<Record<SoundName, string>> = {
   'engine-loop': 'audio/fallback/engine.ogg',
@@ -56,9 +54,6 @@ export const ENGINE_LAYERS: readonly { readonly name: LoopSound; readonly centre
   { name: 'engine-high-loop', centre: 0.9, baseRate: 1.04 },
 ];
 
-export const LOBBY_MUSIC: readonly MusicSound[] = ['lobby-music', 'music-loop'];
-export const RACE_MUSIC: readonly MusicSound[] = ['race-music-1', 'race-music-2', 'music-loop'];
-export const MEME_MUSIC: readonly MusicSound[] = ['meme-music-loop', 'meme-music-loop-2', 'meme-music-loop-3'];
 export const TURBO_BLOWOFFS: readonly ShotSound[] = ['turbo-blowoff-1', 'turbo-blowoff-2', 'turbo-blowoff-3', 'turbo-blowoff-4'];
 export const BACKFIRES: readonly ShotSound[] = ['backfire-1', 'backfire-2', 'backfire-3', 'backfire-4'];
 export const BOOST_STARTS: readonly ShotSound[] = ['boost-1', 'boost-2', 'boost-3'];

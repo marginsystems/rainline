@@ -1,47 +1,56 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STATIONS, radioTrackUrls, stationDisplay } from './radio.ts';
+import { createRadio, currentStation, currentTrack, nextStation, nextTrack, stationDisplay, syncPlayer } from './radio.ts';
 
-test('radio starts on Rainline FM with Labubu by default and honours a saved station', () => {
-  const fresh = createRadio(null);
-  assert.equal(currentStation(fresh).id, 'rainline-fm');
-  assert.equal(currentTrack(fresh)?.title, 'Labubu');
-  const saved = createRadio('night-drive');
-  assert.equal(currentStation(saved).id, 'night-drive');
-  assert.equal(currentTrack(saved)?.title, 'Midnight Run');
-  const unknown = createRadio('missing-station');
-  assert.equal(currentStation(unknown).id, 'rainline-fm');
+test('new and retired presets tune to Pothole FM', () => {
+  for (const preset of [null, 'rainline-fm', 'night-drive', 'pothole-fm']) {
+    const radio = createRadio(preset);
+    assert.equal(stationDisplay(currentStation(radio)), '98.7 · Pothole FM');
+    assert.equal(currentTrack(radio)?.title, 'RetroFuture Dirty');
+  }
 });
 
-test('switching stations cycles through all stations including Radio Off and resets the track index', () => {
-  const radio = createRadio('night-drive');
-  nextTrack(radio);
-  assert.equal(radio.trackIndex, 1);
-  const off = nextStation(radio);
-  assert.equal(off.id, 'off');
+test('saved radio off remains silent until explicitly tuned back in', () => {
+  const radio = createRadio('off');
   assert.equal(currentTrack(radio), null);
   assert.equal(nextTrack(radio), null);
-  const wrapped = nextStation(radio);
-  assert.equal(wrapped.id, RADIO_STATIONS[0]?.id);
-  assert.equal(radio.trackIndex, 0);
+  assert.equal(nextStation(radio).id, 'pothole-fm');
+  assert.equal(nextStation(radio).id, 'off');
+  assert.equal(currentTrack(radio), null);
 });
 
-test('advancing tracks wraps cleanly around the station playlist', () => {
-  const radio = createRadio('night-drive');
-  assert.equal(currentTrack(radio)?.id, 'midnight-run');
-  assert.equal(nextTrack(radio)?.id, 'wet-asphalt');
-  assert.equal(nextTrack(radio)?.id, 'rainline-theme');
-  assert.equal(nextTrack(radio)?.id, 'midnight-run');
+test('the three programme segments loop and account for the complete radio folder', () => {
+  const radio = createRadio();
+  const urls = currentStation(radio).tracks.map(track => track.url);
+  assert.deepEqual(urls.sort(), readdirSync('public/audio/radio').map(file => 'audio/radio/' + file).sort());
+  assert.equal(nextTrack(radio)?.title, 'District Four');
+  assert.equal(nextTrack(radio)?.title, 'Cut and Run');
+  assert.equal(nextTrack(radio)?.title, 'RetroFuture Dirty');
 });
 
-test('track urls resolve both direct audio files and local-override soundtrack names', () => {
-  const fm = createRadio('rainline-fm');
-  const labubu = currentTrack(fm);
-  if (!labubu) throw new Error('expected labubu track');
-  assert.deepEqual(radioTrackUrls(labubu, ['race-music-1']), ['audio/radio/labubu.ogg']);
-  const drive = createRadio('night-drive');
-  const first = currentTrack(drive);
-  if (!first) throw new Error('expected night drive track');
-  assert.deepEqual(radioTrackUrls(first, ['race-music-1']), ['local/audio/race-music-1.ogg', 'audio/race-music-1.ogg']);
-  assert.equal(stationDisplay(currentStation(fm)), '98.7 FM · Rainline FM');
+test('a held stream resumes in place and a skip starts the new file even at natural end', () => {
+  const radio = createRadio();
+  const played: string[] = [];
+  const player = {
+    src: '', paused: true, ended: false,
+    getAttribute() { return this.src || null; },
+    removeAttribute() { this.src = ''; },
+    load() { assert.equal(this.src, ''); },
+    pause() { this.paused = true; },
+    async play() { this.paused = false; played.push(this.src); },
+  };
+  syncPlayer(player, null, false);
+  syncPlayer(player, currentTrack(radio), false);
+  syncPlayer(player, currentTrack(radio), false);
+  syncPlayer(player, currentTrack(radio), true);
+  assert.equal(player.paused, true);
+  syncPlayer(player, currentTrack(radio), false);
+  player.ended = true;
+  player.paused = true;
+  syncPlayer(player, nextTrack(radio), false);
+  syncPlayer(player, null, false);
+  assert.equal(player.paused, true);
+  assert.equal(player.src, '');
+  assert.deepEqual(played, ['audio/radio/retrofuture-dirty.mp3', 'audio/radio/retrofuture-dirty.mp3', 'audio/radio/district-four.mp3']);
 });
