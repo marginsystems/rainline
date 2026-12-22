@@ -37,7 +37,7 @@ export interface Cockpit {
   update(state: CockpitState, dt: number): void;
   setNight(night: number): void;
   setPaint(id: string): void;
-  frame(eye: THREE.Vector3, car: THREE.Object3D): void;
+  frame(eye: THREE.Vector3, car: THREE.Object3D, boarding: boolean): void;
 }
 
 export function needleAngle(value: number, most: number): number {
@@ -183,8 +183,8 @@ export async function loadCockpit(rearView: THREE.Texture): Promise<Cockpit> {
         material.metalness = paint.metalness;
       }
     },
-    frame(camera, car) {
-      const shows = cabinShows(spot.copy(eye).applyMatrix4(car.matrixWorld).distanceTo(camera));
+    frame(camera, car, boarding) {
+      const shows = cabinShows(spot.copy(eye).applyMatrix4(car.matrixWorld).distanceTo(camera), boarding);
       root.visible = shows.cabin;
       if (shell) shell.visible = !shows.body;
       for (const child of car.children) if (child !== root) child.visible = shows.body;

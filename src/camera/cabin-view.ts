@@ -92,6 +92,7 @@ export interface CabinShows {
   readonly cabin: boolean;
 }
 
-export function cabinShows(eyeDistance: number): CabinShows {
+export function cabinShows(eyeDistance: number, boarding: boolean): CabinShows {
+  if (!boarding) return { body: true, cabin: false };
   return { body: eyeDistance > CABIN.bodyHiddenWithin, cabin: eyeDistance < CABIN.cabinShownWithin };
 }

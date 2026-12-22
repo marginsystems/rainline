@@ -649,7 +649,7 @@ async function boot(): Promise<void> {
     camera.update(stage.camera, car, x, z, yaw, dt, active.carVisual.root.position.y);
     active.cockpit?.update({ steer: car.steer, rpm: car.rpm, speedKmh: car.speed * 3.6, boost: car.boost }, dt);
     active.cockpit?.setNight(1 - daylight);
-    active.cockpit?.frame(stage.camera.position, active.carVisual.root);
+    active.cockpit?.frame(stage.camera.position, active.carVisual.root, camera.boarding);
     stage.rearView.follow(active.cockpit?.root.visible ? active.carVisual.root : null);
     stage.camera.updateMatrixWorld();
     stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt);
