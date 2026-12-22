@@ -5,6 +5,7 @@ import { TOWN_SUN, type TownWeather } from '../../sim/world/town-weather.ts';
 import { coastalSunStrength } from './coastal-air.ts';
 import { createShadowLight, type Sky } from './sky.ts';
 import { photoBlendEnvironment, photoEnvironment, skyEnvironment, type PhotoBlendEnvironment } from './sky-environment.ts';
+import { warmNightPhoto } from './night-photo.ts';
 import { loadVisibleSkyPhoto, SKY_PHOTO } from './sky-photo.ts';
 
 export const NIGHT = {
@@ -252,6 +253,7 @@ export function photoEnvironmentRotation(turn: number): THREE.Euler {
 export function loadNightPhoto(): Promise<THREE.DataTexture | null> {
   nightPhoto ??= new HDRLoader().loadAsync(NIGHT.environmentUrl).then((photo) => {
     photo.mapping = THREE.EquirectangularReflectionMapping;
+    warmNightPhoto(photo);
     return photo;
   }).catch((error: unknown) => {
     console.warn('Could not load the night photo.', error);
