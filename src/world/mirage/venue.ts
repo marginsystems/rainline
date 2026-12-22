@@ -28,6 +28,8 @@ export const MIRAGE = {
   rainDensity: 0.4,
   dryWetness: 0,
   wetWetness: 1,
+  roofMirror: [STATION.rampTo - 30, STATION.roofTo + 10],
+  cityFrom: WAVES.swap.trigger - 2,
 } as const;
 
 export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
@@ -66,11 +68,11 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       sky.setMoment(moment);
       water.update(moment.night, moment.dusk, sky.sunWay);
       stage.reflection.enabled = night > 0;
-      stage.reflection.height = station > STATION.rampTo - 30 && station < STATION.roofTo + 10 ? ROOF.height : 0;
+      stage.reflection.height = station > MIRAGE.roofMirror[0] && station < MIRAGE.roofMirror[1] ? ROOF.height : 0;
       ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night));
       tunnel.update(station);
       coast.update(station, night < 1);
-      const lit = station > WAVES.swap.trigger - 2 && station < WAVES.swap.until;
+      const lit = station > MIRAGE.cityFrom && station < WAVES.swap.until;
       city.update(station, lit);
       train.update(station, lit);
       bridge.update(station, lit);
