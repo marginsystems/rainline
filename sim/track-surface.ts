@@ -1,4 +1,4 @@
-import { clamp, lerp } from './math.ts';
+import { clamp, lerp, mod } from './math.ts';
 import { sampleAt, type Track } from './track.ts';
 
 export const KERB = { lip: 0.004, rise: 0.07, reach: 4 } as const;
@@ -19,5 +19,9 @@ export function wheelSurface(track: Track, index: number, x: number, z: number):
     const distance = (x - s.x) ** 2 + (z - s.z) ** 2;
     if (distance < best) { best = distance; nearest = s; }
   }
-  return surfaceHeight(track, (x - nearest.x) * nearest.nx + (z - nearest.z) * nearest.nz);
+  const dx = x - nearest.x, dz = z - nearest.z;
+  const lateral = dx * nearest.nx + dz * nearest.nz;
+  const flat = surfaceHeight(track, lateral);
+  if (!track.relief) return flat;
+  return track.relief.height(mod(nearest.s + dx * nearest.tx + dz * nearest.tz, track.length), lateral, flat);
 }

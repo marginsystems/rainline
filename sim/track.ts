@@ -1,4 +1,5 @@
 import { mod } from './math.ts';
+import type { Relief } from './relief.ts';
 
 export interface TrackSample {
   readonly x: number;
@@ -18,6 +19,7 @@ export interface Track {
   readonly halfWidth: number;
   readonly kerbWidth: number;
   readonly wallOffset: number;
+  readonly relief?: Relief;
 }
 
 export interface TrackLocation {
@@ -32,9 +34,10 @@ export interface TrackLayout {
   readonly kerbWidth: number;
   readonly wallOffset: number;
   readonly spacing: number;
+  readonly relief?: Relief;
 }
 
-interface CircuitSection {
+export interface CircuitSection {
   readonly metres: number;
   readonly degrees: number;
 }
@@ -43,8 +46,8 @@ const MIDNIGHT = { stepMetres: 5, blendSteps: 3, centre: [-12, 66] } as const;
 
 export const DRIFT_BEND = { radius: 125, gapMetres: 60, exitMetres: 30 } as const;
 
-const straight = (metres: number): CircuitSection => ({ metres, degrees: 0 });
-const bend = (radius: number, degrees: number): CircuitSection => ({ metres: radius * Math.abs(degrees) * Math.PI / 180, degrees });
+export const straight = (metres: number): CircuitSection => ({ metres, degrees: 0 });
+export const bend = (radius: number, degrees: number): CircuitSection => ({ metres: radius * Math.abs(degrees) * Math.PI / 180, degrees });
 
 const MIDNIGHT_SECTIONS: readonly CircuitSection[] = [
   straight(500.72), bend(210, 75),
@@ -58,7 +61,7 @@ const MIDNIGHT_SECTIONS: readonly CircuitSection[] = [
   straight(80),
 ];
 
-function circuitPoints(sections: readonly CircuitSection[]): [number, number][] {
+export function circuitPoints(sections: readonly CircuitSection[], centre: readonly [number, number] = MIDNIGHT.centre): [number, number][] {
   const walked: [number, number][] = [];
   let x = 0, z = 0, heading = 0;
   for (const { metres, degrees } of sections) {
@@ -86,7 +89,7 @@ function circuitPoints(sections: readonly CircuitSection[]): [number, number][] 
     const values = eased.map((point) => point[axis]);
     return (Math.min(...values) + Math.max(...values)) / 2;
   };
-  const dx = MIDNIGHT.centre[0] - middle(0), dz = MIDNIGHT.centre[1] - middle(1);
+  const dx = centre[0] - middle(0), dz = centre[1] - middle(1);
   return eased.map(([a, b]) => [a + dx, b + dz]);
 }
 
@@ -174,7 +177,7 @@ export function buildTrack(layout: TrackLayout): Track {
     const curvature = (before.z * after.x - before.x * after.z) / (2 * spacing);
     samples.push({ x: at(px, i), z: at(pz, i), tx: t.x, tz: t.z, nx: t.z, nz: -t.x, s: i * spacing, curvature });
   }
-  return { samples, length, spacing, halfWidth: layout.halfWidth, kerbWidth: layout.kerbWidth, wallOffset: layout.wallOffset };
+  return { samples, length, spacing, halfWidth: layout.halfWidth, kerbWidth: layout.kerbWidth, wallOffset: layout.wallOffset, ...(layout.relief ? { relief: layout.relief } : {}) };
 }
 
 export function sampleAt(track: Track, index: number): TrackSample {
