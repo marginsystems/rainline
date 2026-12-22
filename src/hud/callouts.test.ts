@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fake, withFakeDom } from '../../test/fake-dom.ts';
+import { createCallouts } from './callouts.ts';
+
+test('the drift callout is up only while a drift runs in a race', () => {
+  withFakeDom(() => {
+    const callouts = createCallouts(false), drift = fake(callouts.element).byClass('drift')[0];
+    callouts.write({ driftPoints: 1240.4, driftMultiplier: 3, driftActive: true }, true);
+    assert.equal(drift?.classes.has('on'), true);
+    assert.equal(drift?.byClass('drift-points')[0]?.textContent, '1,240');
+    callouts.write({ driftPoints: 1240.4, driftMultiplier: 3, driftActive: true }, false);
+    assert.equal(drift?.classes.has('on'), false);
+  });
+});
+
+test('the wrong way line names the control the player has', () => {
+  withFakeDom(() => {
+    assert.match(fake(createCallouts(true).element).byClass('wrong-way')[0]?.textContent ?? '', /Tap reset/);
+    assert.match(fake(createCallouts(false).element).byClass('wrong-way')[0]?.textContent ?? '', /Press R/);
+  });
+});
+
+test('a toast carries its tone', () => {
+  withFakeDom(() => {
+    const callouts = createCallouts(false);
+    callouts.toast('Best lap', 'best');
+    assert.equal(fake(callouts.element).byClass('toast')[0]?.dataset['tone'], 'best');
+  });
+});
+
+test('pausing clears whatever was still on screen', () => {
+  withFakeDom(() => {
+    const callouts = createCallouts(false), root = fake(callouts.element);
+    callouts.write({ driftPoints: 40, driftMultiplier: 2, driftActive: true, wrongWay: true }, true);
+    callouts.clear();
+    assert.equal(root.byClass('drift')[0]?.classList.contains('on'), false);
+    assert.equal(root.byClass('wrong-way')[0]?.classList.contains('on'), false);
+  });
+});
+
+test('wrong way takes the place of the drift callout', () => {
+  withFakeDom(() => {
+    const callouts = createCallouts(false), root = fake(callouts.element);
+    callouts.write({ driftPoints: 40, driftMultiplier: 2, driftActive: true, wrongWay: true }, true);
+    assert.equal(root.byClass('drift')[0]?.classes.has('on'), false);
+    assert.equal(root.byClass('wrong-way')[0]?.classes.has('on'), true);
+  });
+});

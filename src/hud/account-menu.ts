@@ -5,6 +5,7 @@ import {
   signOutOwa,
   type OwaUser,
 } from '../portal/owa-account.ts';
+import { make } from './dom.ts';
 import { accountDisplayLabel, accountInitials, accountMenuLinks } from './account-menu-model.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -12,13 +13,6 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export interface AccountMenu {
   readonly element: HTMLElement;
   close(): void;
-}
-
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  el.className = className;
-  if (text) el.textContent = text;
-  return el;
 }
 
 function owaMark(): SVGSVGElement {
@@ -98,8 +92,11 @@ export function createAccountMenu(onNotice: (text: string, tone: 'good' | 'bad')
   const dropdown = make('div', 'owa-account-menu');
   dropdown.setAttribute('role', 'menu');
 
+  dropdown.inert = true;
+
   const setOpen = (next: boolean): void => {
     open = next && currentUser !== null;
+    dropdown.inert = !open;
     root.classList.toggle('open', open);
     trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
   };
@@ -130,7 +127,7 @@ export function createAccountMenu(onNotice: (text: string, tone: 'good' | 'bad')
     header.append(avatarBox(user, true), meta);
 
     const status = make('div', 'owa-menu-status');
-    status.append(make('span', 'owa-status-dot'), make('span', '', 'Linked to Open Web Arcade · Scores & multiplayer active'));
+    status.textContent = 'Scores and multiplayer are on.';
 
     const nav = make('div', 'owa-menu-links');
     for (const item of accountMenuLinks(user)) {
@@ -164,7 +161,6 @@ export function createAccountMenu(onNotice: (text: string, tone: 'good' | 'bad')
 
   trigger.addEventListener('click', (event) => {
     event.stopPropagation();
-    trigger.blur();
     setOpen(!open);
   });
 
@@ -175,7 +171,9 @@ export function createAccountMenu(onNotice: (text: string, tone: 'good' | 'bad')
   });
 
   window.addEventListener('keydown', (event) => {
-    if (open && event.code === 'Escape') setOpen(false);
+    if (!open || event.code !== 'Escape') return;
+    setOpen(false);
+    trigger.focus();
   });
 
   void fetchOwaUser().then(renderUser, () => undefined);

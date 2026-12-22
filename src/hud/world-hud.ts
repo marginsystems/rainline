@@ -3,8 +3,11 @@ import type { GarageProgress, GarageUpgradeId } from '../../sim/world/garage-upg
 import type { World } from '../../sim/world/world.ts';
 import { clamp, lerp } from '../../sim/math.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
+import { distanceText, UNITS } from '../units.ts';
+import { make } from './dom.ts';
 import { createGarageShop } from './garage-shop.ts';
 import { createHudIcon } from './icons.ts';
+import { createSegmented } from './segmented.ts';
 import { createSwapText } from './swap-text.ts';
 import { arrestVisual, starVisual } from './world-hud-visuals.ts';
 export { arrestVisual, starVisual } from './world-hud-visuals.ts';
@@ -19,11 +22,11 @@ export const MINIMAP = {
   roadScale: 1.6,
   sandColour: 'rgba(170, 150, 110, 0.35)',
   seaColour: 'rgba(40, 70, 95, 0.55)',
-  routeColour: '#62e4ff',
+  routeColour: '#ffc233',
   routeHaloColour: 'rgba(5, 8, 16, 0.85)',
   routeWidth: 4,
   routeHaloWidth: 7,
-  garageColour: '#ffb648',
+  garageColour: '#ffc233',
   garageSize: 5.5,
   playerColour: '#f3f6fb',
   playerHaloColour: 'rgba(5, 8, 16, 0.9)',
@@ -32,7 +35,7 @@ export const MINIMAP = {
   visionConeHalfAngle: 0.42,
   copRed: '#ff4a3d',
   copBlue: '#4aa3ff',
-  friendColour: '#7dffb0',
+  friendColour: '#ffffff',
   dotRadius: 4,
   dotHaloWidth: 1.5,
   rimWidth: 2.5,
@@ -98,13 +101,6 @@ export interface WorldHud {
   flash(text: string, tone: 'wanted' | 'clear' | 'busted' | 'ticket'): void;
 }
 
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
-
 function drawAtlas(world: World): { canvas: HTMLCanvasElement; minX: number; minZ: number } {
   const { minX, maxX, minZ, maxZ } = world.map.bounds;
   const margin = MINIMAP.atlasMargin, scale = MINIMAP.atlasPixelsPerMetre;
@@ -156,7 +152,7 @@ function roundedRectPath(context: CanvasRenderingContext2D, x: number, y: number
 
 export function createWorldHud(world: World): WorldHud {
   const root = make('div', 'world-hud');
-  const wanted = make('div', 'panel wanted');
+  const wanted = make('div', 'wanted');
   const stars = make('div', 'stars');
   const starElements: HTMLElement[] = [];
   for (let i = 0; i < MINIMAP.stars; i++) {
@@ -166,15 +162,15 @@ export function createWorldHud(world: World): WorldHud {
   }
   const heatLabel = createSwapText('heat', '');
   wanted.append(stars, heatLabel.element);
-  const arrest = make('div', 'panel arrest');
+  const arrest = make('div', 'arrest');
   const arrestHead = make('div', 'arrest-head');
-  const arrestLabel = createSwapText('arrest-label', 'ARREST');
+  const arrestLabel = createSwapText('arrest-label', 'Arrest');
   arrestHead.append(createHudIcon('siren', 'hud-icon arrest-icon'), arrestLabel.element);
   const bustBar = make('div', 'bar bust'), bustFill = make('i', '');
   bustBar.append(bustFill);
   arrest.append(arrestHead, bustBar);
 
-  const map = make('div', 'panel minimap');
+  const map = make('div', 'minimap');
   const canvas = make('canvas', 'map');
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(MINIMAP.size * ratio);
@@ -191,34 +187,28 @@ export function createWorldHud(world: World): WorldHud {
   const banner = createSwapText('world-banner', '');
 
   const garage = make('section', 'garage');
-  const garageHead = make('div', 'garage-head');
-  garageHead.append(createHudIcon('garage', 'hud-icon garage-icon'), make('div', 'label', 'Garage'));
   const garageTitle = createSwapText('garage-title', '');
-  const routeList = make('div', 'garage-routes');
+  const routeList = make('div', 'garage-page garage-routes');
   const shop = createGarageShop();
   const garageContent = make('div', 'garage-content');
   garageContent.append(shop.element, routeList);
-  const garageTabs = make('div', 'garage-tabs');
-  const upgradesTab = make('button', 'route-choice', 'Upgrades');
-  const gpsTab = make('button', 'route-choice', 'GPS');
+  const garageTabs = createSegmented([{ value: true, label: 'Upgrades' }, { value: false, label: 'GPS' }], true, { label: 'Garage pages', tabs: true });
   const showUpgrades = (show: boolean): void => {
-    shop.element.hidden = !show;
-    routeList.hidden = show;
-    upgradesTab.setAttribute('aria-pressed', String(show));
-    gpsTab.setAttribute('aria-pressed', String(!show));
+    garageTabs.show(show);
+    shop.element.classList.toggle('on', show);
+    routeList.classList.toggle('on', !show);
+    shop.element.inert = !show;
+    routeList.inert = show;
   };
-  upgradesTab.type = gpsTab.type = 'button';
-  upgradesTab.addEventListener('click', () => showUpgrades(true));
-  gpsTab.addEventListener('click', () => showUpgrades(false));
-  garageTabs.append(upgradesTab, gpsTab);
+  garageTabs.onPick(showUpgrades);
   garage.inert = true;
-  const driveOut = make('button', 'start drive-out', 'Drive out');
+  const driveOut = make('button', 'primary drive-out', 'Drive out');
   driveOut.type = 'button';
   const hatch = make('button', 'route-choice garage-hatch', 'Rear hatch');
   hatch.type = 'button';
   const garageActions = make('div', 'garage-actions');
   garageActions.append(hatch, driveOut);
-  garage.append(garageHead, garageTitle.element, garageTabs, garageContent, garageActions);
+  garage.append(garageTitle.element, garageTabs.element, garageContent, garageActions);
   root.append(wanted, arrest, map, prompt.element, banner.element, garage);
 
   const atlas = drawAtlas(world);
@@ -427,23 +417,23 @@ export function createWorldHud(world: World): WorldHud {
       redrawIn -= dt;
       if (redrawIn > 0) return;
       redrawIn = MINIMAP.redrawSeconds;
-      arrestLabel.set(stopping ? 'PULLING OVER' : 'ARREST');
+      arrestLabel.set(stopping ? 'Pulling over' : 'Arrest');
       heatLabel.set(
         view.wanted === 0
           ? ''
           : stopping
-            ? 'STOPPING FOR TICKET'
+            ? 'Stopping for a ticket'
             : view.bust > MINIMAP.evadeShowFrom
-              ? 'PULL OVER'
+              ? 'Pull over'
               : view.evade > MINIMAP.evadeShowFrom
-                ? `LOSING THEM ${Math.round(view.evade * 100)}%`
+                ? `Losing them ${Math.round(view.evade * 100)}%`
                 : view.wanted === 1
-                  ? 'PULL OVER  ·  STOP FOR TICKET'
-                  : 'WANTED',
+                  ? 'Pull over  ·  Stop for a ticket'
+                  : 'Wanted',
       );
       where.set(view.road);
       gpsRow.classList.toggle('active', view.metres !== null);
-      gps.set(view.metres === null ? '' : `${view.destination}  ·  ${view.metres < 1000 ? `${Math.round(view.metres / 10) * 10} m` : `${(view.metres / 1000).toFixed(1)} km`}`);
+      gps.set(view.metres === null ? '' : `${view.destination}  ·  ${distanceText(UNITS.current, view.metres)}`);
       online.element.classList.toggle('active', view.online.length > 0);
       online.set(view.online);
       prompt.set(view.garagePrompt ?? '');
@@ -460,7 +450,6 @@ export function createWorldHud(world: World): WorldHud {
         button.type = 'button';
         button.classList.toggle('active', choice.id === current);
         button.addEventListener('click', () => {
-          button.blur();
           for (const other of routeList.children) other.classList.toggle('active', other === button);
           for (const handler of destinationHandlers) handler(choice.id);
         });
@@ -473,7 +462,6 @@ export function createWorldHud(world: World): WorldHud {
     closeGarage() {
       garage.inert = true;
       delete root.dataset['garage'];
-      routeList.replaceChildren();
     },
     onDriveOut(handler) { driveHandlers.push(handler); },
     onHatch(handler) { hatchHandlers.push(handler); },

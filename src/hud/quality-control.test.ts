@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_QUALITY, defaultQuality, nextQualityChoice, parseQualityChoice, qualityLabel } from './quality-control.ts';
+import { DEFAULT_QUALITY, defaultQuality, nextQualityChoice, parseQualityChoice, qualityLabel, shortQualityLabel } from './quality-control.ts';
 
 const NAMES = ['Ultra', 'High', 'Medium', 'Low', 'Minimum'];
 
@@ -34,4 +34,9 @@ test('a touch device with nothing saved starts on Auto', () => {
   assert.equal(defaultQuality(false), DEFAULT_QUALITY);
   assert.equal(parseQualityChoice(null, NAMES.length, defaultQuality(true)), 'auto');
   assert.equal(parseQualityChoice('2', NAMES.length, defaultQuality(true)), 2);
+});
+
+test('the settings row uses short names so six choices fit one line', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map((level) => shortQualityLabel(level, NAMES)), ['Ultra', 'High', 'Med', 'Low', 'Min']);
+  assert.equal(shortQualityLabel('auto', NAMES), 'Auto');
 });

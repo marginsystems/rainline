@@ -86,6 +86,9 @@ export const CHASE = {
   orbitFov: 40,
   orbitTurnsPerSecond: 0.035,
   orbitOffsetMetres: 2.0,
+  orbitTargetHeight: 0.68,
+  uprightOrbitRadius: 10.4,
+  uprightOrbitTargetHeight: -0.95,
   confinedLiftPerMetre: 0.7,
   confinedLiftMax: 3,
   liftDampRate: 5,
@@ -165,12 +168,16 @@ export class ChaseCamera {
     return this.cabin !== null && this.inside.active;
   }
 
-  cycleView(): ChaseView {
+  get currentView(): ChaseView { return this.view; }
+
+  chooseView(view: ChaseView): ChaseView {
     this.picked = true;
-    let next = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase';
-    if (next === 'cockpit' && !this.cabin) next = 'chase';
-    this.view = next;
-    return next;
+    this.view = view === 'cockpit' && !this.cabin ? 'chase' : view;
+    return this.view;
+  }
+
+  cycleView(): ChaseView {
+    return this.chooseView(VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase');
   }
 
   setMode(mode: CameraMode, car: CarState): void {
@@ -222,7 +229,7 @@ export class ChaseCamera {
     this.seconds += dt;
     if (this.view === 'cockpit' && !this.cabin) this.view = 'chase';
     if (this.mode === 'chase') this.chase(car, x, z, yaw, dt);
-    else this.orbit(x, z, yaw);
+    else this.orbit(x, z, yaw, camera.aspect < 1);
     this.blend = Math.min(1, this.blend + dt / CHASE.blendSeconds);
     const mix = smoothstep(0, 1, this.blend);
     this.shown.position.lerpVectors(this.from.position, this.wanted.position, mix);
@@ -329,12 +336,13 @@ export class ChaseCamera {
     this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov : this.fov;
   }
 
-  private orbit(x: number, z: number, yaw: number): void {
+  private orbit(x: number, z: number, yaw: number, upright: boolean): void {
+    const radius = upright ? CHASE.uprightOrbitRadius : CHASE.orbitRadius, aside = upright ? 0 : CHASE.orbitOffsetMetres;
     const angle = yaw + Math.PI * 0.8 + this.seconds * CHASE.orbitTurnsPerSecond * Math.PI * 2;
-    this.wanted.position.set(x + Math.sin(angle) * CHASE.orbitRadius, CHASE.orbitHeight + Math.sin(this.seconds * 0.21) * 0.5, z + Math.cos(angle) * CHASE.orbitRadius);
+    this.wanted.position.set(x + Math.sin(angle) * radius, CHASE.orbitHeight + Math.sin(this.seconds * 0.21) * 0.5, z + Math.cos(angle) * radius);
     const towardX = x - this.wanted.position.x, towardZ = z - this.wanted.position.z;
     const reach = Math.hypot(towardX, towardZ) || 1;
-    this.wanted.target.set(x + (towardZ / reach) * CHASE.orbitOffsetMetres, 0.68, z - (towardX / reach) * CHASE.orbitOffsetMetres);
+    this.wanted.target.set(x + (towardZ / reach) * aside, upright ? CHASE.uprightOrbitTargetHeight : CHASE.orbitTargetHeight, z - (towardX / reach) * aside);
     this.wanted.fov = CHASE.orbitFov;
   }
 }

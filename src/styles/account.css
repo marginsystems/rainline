@@ -1,21 +1,20 @@
 .owa-account {
   position: absolute;
-  top: 22px;
-  right: 24px;
+  top: calc(var(--edge) * 1.6);
+  right: calc(var(--edge) * 1.6);
   z-index: 25;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
   opacity: 0;
-  transform: translateY(-10px) scale(0.96);
-  pointer-events: none;
-  transition: opacity var(--spring-smooth-ms) var(--spring-smooth), transform var(--spring-bouncy-ms) var(--spring-bouncy);
+  visibility: hidden;
+  transform: translateY(-10px);
+  transition: opacity var(--fade), transform var(--move), visibility var(--fade);
 }
 
-.hud[data-mode='boot']:not([data-loading='on']) .owa-account:not([data-state='loading']),
-.hud[data-mode='lobby']:not([data-loading='on']) .owa-account:not([data-state='loading']) {
+.hud:is([data-mode='boot'], [data-mode='lobby']):not([data-loading='on']) .owa-account:not([data-state='loading']) {
   opacity: 1;
+  visibility: visible;
   transform: none;
   pointer-events: auto;
 }
@@ -24,216 +23,85 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 12px 0 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: linear-gradient(160deg, rgba(14, 18, 30, 0.86), rgba(7, 9, 16, 0.94));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.44);
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  background: var(--glass);
   color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
   text-decoration: none;
-  cursor: pointer;
-  outline: none;
-  transition: transform var(--spring-bouncy-ms) var(--spring-bouncy), border-color var(--spring-smooth-ms) var(--spring-smooth), background-color var(--spring-smooth-ms) var(--spring-smooth);
+  text-shadow: var(--legible);
+  transition: transform var(--move), background-color var(--fade);
 }
+.hud .owa-account-chip:focus-visible, .owa-account.open .owa-account-chip { background: rgba(66, 72, 78, 0.78); }
+.owa-account-chip:active { transform: scale(0.97); }
 
-.owa-account-chip:hover {
-  transform: translateY(-1px);
-  border-color: rgba(98, 228, 255, 0.42);
-}
-
-.owa-account-chip:active {
-  transform: scale(0.97);
-}
-
-.owa-mark {
-  width: 17px;
-  height: 17px;
-  color: var(--green);
-  flex-shrink: 0;
-}
+.owa-mark { width: 17px; height: 17px; flex: none; }
 
 .owa-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
   overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(98, 228, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 800;
-  flex-shrink: 0;
+  background: var(--fill-on);
 }
+.owa-avatar-lg { width: 36px; height: 36px; }
+.owa-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-.owa-avatar-lg {
-  width: 36px;
-  height: 36px;
-  border-radius: 7px;
-  font-size: 14px;
-}
+.owa-chip-label, .owa-menu-name, .owa-menu-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owa-chip-label { max-width: 150px; }
 
-.owa-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.owa-chip-label {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.owa-chevron {
-  width: 14px;
-  height: 14px;
-  color: var(--dim);
-  transition: transform var(--spring-snappy-ms) var(--spring-snappy);
-}
-
-.owa-account.open .owa-chevron {
-  transform: rotate(180deg);
-}
+.owa-chevron { width: 14px; height: 14px; margin-right: -4px; transition: transform var(--quick); }
+.owa-account.open .owa-chevron { transform: rotate(180deg); }
 
 .owa-account-menu {
-  width: 256px;
+  display: grid;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 236px;
   padding: 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(160deg, rgba(14, 18, 30, 0.98), rgba(7, 9, 16, 0.99));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 36px rgba(0, 0, 0, 0.62);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  opacity: 0;
-  transform: translateY(-8px) scale(0.96);
-  transform-origin: top right;
-  pointer-events: none;
-  transition: opacity var(--spring-snappy-ms) var(--spring-snappy), transform var(--spring-bouncy-ms) var(--spring-bouncy);
-}
-
-.owa-account.open .owa-account-menu {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
-.owa-menu-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.owa-menu-meta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.owa-menu-name {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.owa-menu-handle {
-  font-size: 12px;
-  color: var(--dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.owa-menu-status {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 7px 9px;
   border-radius: 6px;
-  background: rgba(125, 255, 176, 0.08);
-  border: 1px solid rgba(125, 255, 176, 0.22);
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: rgba(226, 255, 237, 0.9);
+  background: var(--sheet);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  transition: opacity var(--quick), transform var(--move), visibility var(--quick);
 }
+.owa-account.open .owa-account-menu { opacity: 1; visibility: visible; transform: none; }
 
-.owa-status-dot {
-  width: 7px;
-  height: 7px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: var(--green);
-  flex-shrink: 0;
-}
-
-.owa-menu-links {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
+.owa-menu-head { display: flex; align-items: center; gap: 10px; }
+.owa-menu-meta { display: grid; min-width: 0; }
+.owa-menu-handle, .owa-menu-status { color: var(--dim); }
+.owa-menu-links { display: grid; }
 
 .owa-menu-item {
   display: flex;
   align-items: center;
-  width: 100%;
   box-sizing: border-box;
-  padding: 8px 9px;
-  border: 0;
-  border-radius: 6px;
+  width: calc(100% + 16px);
+  height: 30px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
   text-decoration: none;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--spring-smooth-ms) var(--spring-smooth), color var(--spring-smooth-ms) var(--spring-smooth);
+  transition: background-color var(--fade);
+}
+.owa-menu-item:focus-visible { background: var(--fill-on); }
+.owa-menu-signout { margin-top: -10px; }
+.owa-menu-signout:disabled { opacity: 0.5; }
+
+@media (hover: hover) {
+  .owa-account-chip:hover { background: rgba(66, 72, 78, 0.78); }
+  .owa-menu-item:hover { background: var(--fill-hover); }
 }
 
-.owa-menu-item:hover {
-  background: rgba(255, 255, 255, 0.09);
-}
-
-.owa-menu-signout {
-  margin-top: 2px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(255, 140, 128, 0.92);
-}
-
-.owa-menu-signout:hover {
-  background: rgba(255, 90, 74, 0.14);
-  color: var(--red);
-}
-
-@media (max-width: 760px) {
-  .owa-account {
-    top: 14px;
-    right: 14px;
-  }
-
-  .owa-chip-label {
-    max-width: 96px;
-  }
-
-  .owa-account-menu {
-    width: min(248px, calc(100vw - 28px));
-  }
+@media (max-width: 760px), (pointer: coarse) {
+  .owa-account { top: max(18px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); }
+  .owa-chip-label { max-width: 110px; }
+  .owa-menu-item { height: 40px; }
 }

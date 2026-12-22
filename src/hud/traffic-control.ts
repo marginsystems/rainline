@@ -1,4 +1,5 @@
 import type { VenueId } from '../world/venue.ts';
+import { createSegmented } from './segmented.ts';
 
 export type TrafficDensity = 'off' | 'low' | 'medium' | 'high';
 
@@ -9,7 +10,7 @@ export const TRAFFIC_DENSITIES: readonly TrafficDensity[] = ['off', 'low', 'medi
 const LABELS: Record<TrafficDensity, string> = {
   off: 'Off',
   low: 'Low',
-  medium: 'Medium',
+  medium: 'Med',
   high: 'High',
 };
 
@@ -47,48 +48,25 @@ function readStored(storage: Storage | null): TrafficDensity {
 export function createTrafficControl(storage: Storage | null, onPick?: () => void): TrafficControl {
   let density = readStored(storage);
   const handlers: ((density: TrafficDensity) => void)[] = [];
-  const element = document.createElement('div');
-  element.className = 'settings-group';
-  const heading = document.createElement('div');
-  heading.className = 'label';
-  heading.textContent = 'Traffic';
-  const row = document.createElement('div');
-  row.className = 'traffic-options';
-  const buttons: { readonly value: TrafficDensity; readonly button: HTMLButtonElement }[] = [];
-  for (const option of TRAFFIC_DENSITIES) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'quality-option';
-    button.textContent = trafficDensityLabel(option);
-    button.addEventListener('click', () => {
-      button.blur();
-      if (option !== density) commit(option);
-      onPick?.();
-    });
-    buttons.push({ value: option, button });
-    row.append(button);
-  }
-  element.append(heading, row);
-
-  function show(): void {
-    for (const entry of buttons) entry.button.classList.toggle('active', entry.value === density);
-  }
+  const picker = createSegmented(TRAFFIC_DENSITIES.map((id) => ({ value: id, label: LABELS[id] })), density, { label: 'Traffic' });
+  picker.onPick((next) => {
+    commit(next);
+    onPick?.();
+  });
 
   function commit(next: TrafficDensity): void {
     density = next;
     try {
       storage?.setItem(TRAFFIC_STORAGE_KEY, next);
     } catch {
-      show();
+      picker.show(next);
     }
-    show();
+    picker.show(next);
     for (const handler of handlers) handler(density);
   }
 
-  show();
-
   return {
-    element,
+    element: picker.element,
     get density() { return density; },
     onChange(handler) { handlers.push(handler); },
     set: commit,

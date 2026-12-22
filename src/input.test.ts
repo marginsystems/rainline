@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createControls } from './input.ts';
+import { createControls, keyBelongsToControl } from './input.ts';
 
 function fakeWindow(): { target: Window; fire: (type: string, event?: Record<string, unknown>) => void } {
   const listeners = new Map<string, ((event: Record<string, unknown>) => void)[]>();
@@ -74,5 +74,28 @@ test('maps gamepad camera, radio, and look-back buttons cleanly', () => {
     assert.equal(controls.look().back, true);
   } finally {
     if (original) Object.defineProperty(globalThis, 'navigator', original);
+  }
+});
+
+test('a focused button keeps Enter, Space and the arrows, and the game keeps every other key', () => {
+  class StubElement {
+    readonly control: boolean;
+    constructor(control: boolean) { this.control = control; }
+    closest(): StubElement | null { return this.control ? this : null; }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'Element');
+  Object.defineProperty(globalThis, 'Element', { configurable: true, value: StubElement });
+  try {
+    const button = new StubElement(true) as unknown as EventTarget, page = new StubElement(false) as unknown as EventTarget;
+    for (const code of ['Enter', 'Space', 'ArrowLeft']) {
+      assert.equal(keyBelongsToControl(code, button), true, code);
+      assert.equal(keyBelongsToControl(code, page), false, code);
+    }
+    assert.equal(keyBelongsToControl('Escape', button), false);
+    assert.equal(keyBelongsToControl('KeyW', button), false);
+    assert.equal(keyBelongsToControl('Enter', undefined), false);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'Element', original);
+    else Reflect.deleteProperty(globalThis, 'Element');
   }
 });

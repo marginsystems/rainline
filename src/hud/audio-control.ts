@@ -1,5 +1,6 @@
 import { soundLocked } from '../audio/silent.ts';
 import { clamp } from '../../sim/math.ts';
+import { make, makeButton } from './dom.ts';
 
 export interface AudioSetting {
   readonly volume: number;
@@ -15,13 +16,6 @@ const ARROW_VOLUME_STEP: Partial<Record<string, number>> = {
   ArrowDown: -KEY_VOLUME_STEP,
   ArrowLeft: -KEY_VOLUME_STEP,
 };
-
-const ICON = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/>
-<path class="wave" d="M16 9.5a4 4 0 0 1 0 5"/>
-<path class="wave far" d="M18.6 7a7.6 7.6 0 0 1 0 10"/>
-<path class="slash" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>
-</svg>`;
 
 export function parseAudioSetting(stored: string | null): AudioSetting {
   if (!stored) return DEFAULT_AUDIO;
@@ -56,26 +50,23 @@ export function createAudioControl(storage: Storage | null): AudioControl {
   const silent = soundLocked(window.location.search);
   if (silent) setting = { ...setting, muted: true };
   const handlers: ((setting: AudioSetting) => void)[] = [];
-  const element = document.createElement('div');
-  element.className = 'audio';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'mute';
-  button.innerHTML = ICON;
-  const slider = document.createElement('input');
+  const element = make('div', 'audio');
+  const button = makeButton({ className: 'icon-button mute', label: 'Mute', icon: 'speaker', keepFocus: true }, () => toggleMute());
+  const slider = make('input', 'volume');
   slider.type = 'range';
   slider.min = '0';
   slider.max = '100';
-  slider.className = 'volume';
   slider.setAttribute('aria-label', 'Volume');
+  const level = make('span', 'volume-level');
   button.disabled = slider.disabled = silent;
-  element.append(button, slider);
+  element.append(button, slider, level);
 
   function show(): void {
     element.classList.toggle('muted', setting.muted || setting.volume === 0);
     button.setAttribute('aria-label', silent ? 'Sound disabled for this session' : setting.muted || setting.volume === 0 ? 'Unmute' : 'Mute');
     slider.value = String(Math.round(setting.volume * 100));
-    slider.style.setProperty('--fill', `${Math.round(setting.volume * 100)}%`);
+    slider.style.setProperty('--level', String(setting.volume));
+    level.textContent = String(Math.round(setting.volume * 100));
   }
 
   function persist(): void {
@@ -106,15 +97,8 @@ export function createAudioControl(storage: Storage | null): AudioControl {
     return commit({ volume: setting.volume, muted: true });
   }
 
-  button.addEventListener('click', () => {
-    button.blur();
-    toggleMute();
-  });
   slider.addEventListener('input', () => apply({ volume: Number(slider.value) / 100, muted: false }));
-  slider.addEventListener('change', () => {
-    persist();
-    slider.blur();
-  });
+  slider.addEventListener('change', persist);
   slider.addEventListener('keydown', (event) => {
     const step = ARROW_VOLUME_STEP[event.key];
     if (step === undefined) return;

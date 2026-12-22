@@ -1,5 +1,7 @@
+import { createHudIcon, type HudIconName } from './icons.ts';
+
 export type TouchAction = 'hold' | 'tap';
-export type TouchCluster = 'steer' | 'drive' | 'kick' | 'menu';
+export type TouchCluster = 'steer' | 'drive' | 'kick' | 'system';
 
 export interface TouchButton {
   readonly label: string;
@@ -7,6 +9,7 @@ export interface TouchButton {
   readonly action: TouchAction;
   readonly cluster: TouchCluster;
   readonly size: 'big' | 'small';
+  readonly icon?: HudIconName;
 }
 
 export interface TouchTarget {
@@ -16,25 +19,25 @@ export interface TouchTarget {
 }
 
 const DRIVING: readonly TouchButton[] = [
-  { label: '◀', code: 'ArrowLeft', action: 'hold', cluster: 'steer', size: 'big' },
-  { label: '▶', code: 'ArrowRight', action: 'hold', cluster: 'steer', size: 'big' },
+  { label: 'Steer left', code: 'ArrowLeft', action: 'hold', cluster: 'steer', size: 'big', icon: 'left' },
+  { label: 'Steer right', code: 'ArrowRight', action: 'hold', cluster: 'steer', size: 'big', icon: 'right' },
   { label: 'Nitro', code: 'ShiftLeft', action: 'hold', cluster: 'drive', size: 'small' },
   { label: 'Drift', code: 'Space', action: 'hold', cluster: 'drive', size: 'small' },
   { label: 'Brake', code: 'ArrowDown', action: 'hold', cluster: 'drive', size: 'small' },
   { label: 'Gas', code: 'ArrowUp', action: 'hold', cluster: 'drive', size: 'big' },
-  { label: 'Menu', code: 'Escape', action: 'tap', cluster: 'menu', size: 'small' },
-  { label: 'Reset', code: 'KeyR', action: 'tap', cluster: 'menu', size: 'small' },
-  { label: 'Cam', code: 'KeyV', action: 'tap', cluster: 'menu', size: 'small' },
+  { label: 'Reset the car', code: 'KeyR', action: 'tap', cluster: 'system', size: 'small', icon: 'reset' },
+  { label: 'Camera', code: 'KeyV', action: 'tap', cluster: 'system', size: 'small', icon: 'camera' },
+  { label: 'Pause', code: 'Escape', action: 'tap', cluster: 'system', size: 'small', icon: 'pause' },
 ];
 
 const KICKS: readonly TouchButton[] = [
-  { label: 'Kick ◀', code: 'KeyZ', action: 'tap', cluster: 'kick', size: 'small' },
-  { label: 'Kick ▶', code: 'KeyC', action: 'tap', cluster: 'kick', size: 'small' },
+  { label: 'Bump left', code: 'KeyZ', action: 'tap', cluster: 'kick', size: 'small' },
+  { label: 'Bump right', code: 'KeyC', action: 'tap', cluster: 'kick', size: 'small' },
 ];
 
 export const touchLayout = (kicks: boolean): readonly TouchButton[] => (kicks ? [...DRIVING, ...KICKS] : DRIVING);
 
-export const TOUCH_CLUSTERS: readonly TouchCluster[] = ['steer', 'drive', 'kick', 'menu'];
+export const TOUCH_CLUSTERS: readonly TouchCluster[] = ['steer', 'drive', 'kick', 'system'];
 
 export function createTouchControls(target: TouchTarget, kicks: boolean): HTMLElement {
   const root = document.createElement('div');
@@ -50,7 +53,8 @@ export function createTouchControls(target: TouchTarget, kicks: boolean): HTMLEl
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `touch-button ${spec.size}`;
-    button.textContent = spec.label;
+    if (spec.icon) button.append(createHudIcon(spec.icon));
+    else button.textContent = spec.label;
     button.setAttribute('aria-label', spec.label);
     const pointers = new Set<number>();
     const press = (event: PointerEvent): void => {

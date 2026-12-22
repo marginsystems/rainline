@@ -1,8 +1,8 @@
 # Rainline
 
-Race the Strada V10 solo on Midnight Loop, a rain-soaked 3.01 km city circuit. Long straights take the car past 210 km/h, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
+Race the Strada V10 solo on Midnight Loop, a rain-soaked 1.9 mile city circuit. Long straights take the car past 130 mph, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
 
-The lobby has a second course, Mirage Coast: 2.6 km that rebuild themselves around you. A vineyard road runs into a concrete tunnel whose panels flip over ahead of the car, the sunset outside folds into a wet city at night, a raised bridge throws you onto the roof of a moving train, and the night breaks into tiles to show a harbour town in the sun. Press V for the cockpit, with working dials and mirrors.
+The lobby has a second course, Mirage Coast: 1.6 miles that rebuild themselves around you. A vineyard road runs into a concrete tunnel whose panels flip over ahead of the car, the sunset outside folds into a wet city at night, a raised bridge throws you onto the roof of a moving train, and the night breaks into tiles to show a harbour town in the sun. Press V for the cockpit, with working dials and mirrors.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
@@ -45,9 +45,9 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | M | Mute or unmute |
 | H | Horn |
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
-| Esc or P | Back to the lobby |
+| Esc or P | Pause, with resume, restart, settings and back to the lobby |
 
-Amber bars across the road edges count down to each of the three drift bends. They all turn right. Arrive at about 140 km/h and stay straight. At the last bar, hold D and tap Space for about a quarter second. Keep D and the throttle down through the bend, then let go of D just before the car points down the exit. A clean slide is faster than gripping the bend. Everywhere else, steer normally and lift for a moment if the car runs wide.
+Amber bars across the road edges count down to each of the three drift bends. They all turn right. Arrive at about 87 mph and stay straight. At the last bar, hold D and tap Space for about a quarter second. Keep D and the throttle down through the bend, then let go of D just before the car points down the exit. A clean slide is faster than gripping the bend. Everywhere else, steer normally and lift for a moment if the car runs wide.
 
 To watch a lap from the chase camera, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=drift). It drives with keyboard inputs at 120 physics ticks per second. Capture runs do not submit scores.
 
@@ -55,18 +55,18 @@ Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six sh
 
 A gamepad works too: left stick steers, the triggers are throttle and brake, A is the handbrake, B or X is nitro.
 
-On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; menu, reset and camera at the top left, or at the top centre when the phone is held sideways. Touch devices start on Auto graphics.
+On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; reset, camera and pause at the top right. Touch devices start on Auto graphics.
 
-The volume slider and mute button sit in the bottom right corner, and the setting is remembered.
+Settings open from the lobby and from the pause screen: speed units (mph or km/h), camera, rain, volume, radio, graphics, a frame rate readout and the full list of controls. Speeds are in mph until you change them, on the HUD and on the cockpit dial, and distances follow. Units, volume, graphics and the frame rate readout are remembered.
 
 ## How to drift
 
-- **Power slide:** stay on the throttle and hold the steering at full lock. After a moment the tail steps out and the car settles into a slide at about 80 km/h. Ease the steering to straighten.
+- **Power slide:** stay on the throttle and hold the steering at full lock. After a moment the tail steps out and the car settles into a slide at about 50 mph. Ease the steering to straighten.
 - **Handbrake turn:** turn in, tap Space for about a quarter second, then release it. Keep the throttle down and let the angle build. Ease the steering to unwind or briefly countersteer to catch the tail.
 - **Brake flick:** at speed, turn in and tap the brake.
 - **Donut:** from a crawl, full throttle and full lock.
 
-The circuit opens with a 500 m acceleration zone. Use the white edge lines to set up each turn. The striped kerbs rise 70 mm above the asphalt, then slope into grass where grip drops.
+The circuit opens with a 0.3 mile acceleration zone. Use the white edge lines to set up each turn. The striped kerbs rise 2.8 inches above the asphalt, then slope into grass where grip drops.
 
 Sliding fills the nitro bar and scores points. The multiplier climbs the longer one run lasts, linked slides count as one run, and touching a wall loses it.
 
@@ -81,7 +81,7 @@ Clip a sign or a light pole hard enough and it breaks loose and skids down the r
 
 ## Frame rate
 
-The game starts on Ultra and stays there. The sliders button beside the volume opens the graphics menu (Ultra, High, Medium, Low, Minimum, Auto), G steps through the same list, and the choice is remembered. The corner of the screen shows frames per second, the tier and the drawn resolution.
+The game starts on Ultra and stays there. Settings has the graphics choice (Auto, Ultra, High, Medium, Low, Minimum), G steps through the same list, and the choice is remembered. Turn on Frame rate in settings to see frames per second, the tier and the drawn resolution under the lap time.
 
 The top three tiers draw at the display's native resolution with 4x anti-aliasing and give up ambient occlusion and reflection detail first; only Low and Minimum lower the resolution. Auto steps down only when most frames in a second are slow, so a few hitches from a busy machine do not count, and it goes back up and stops trying if the lower tier was no faster.
 
@@ -130,7 +130,7 @@ The portal build plus Playgama's Bridge SDK, in `dist-playgama/` and `rainline-p
 - The Bridge script from `bridge.playgama.com` is the first script in `<head>`, and `playgama-bridge-config.json` sits beside `index.html`. It is the only outside address `tools/portal-check.ts` lets through in this build.
 - `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` as soon as the lobby menu is on screen, before the world has finished loading, and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
 - The world and the sound stop while an ad is open or the Bridge reports a pause.
-- P opens the lobby as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
+- P pauses as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
 - Every build opens on the same circuit, including old track links and returning players.
 
 Choose paint in the live preview, then press Race.
@@ -157,7 +157,7 @@ npx wrangler deploy
 | `src/fx/` | Rain, smoke, sparks, nitro flames, skid marks, crash debris. |
 | `src/camera/` | The chase camera and the lobby orbit. |
 | `src/audio/` | Sound manifest, engine layering, music. |
-| `src/hud/` | The lobby and the in-game HUD. |
+| `src/hud/` | The lobby, the pause screen, settings and the in-game HUD. |
 | `blender/` | `strada.py`, which generates the car model (`npm run car`). |
 | `public/` | Models, textures, the sky, sounds. `public/local/` (git-ignored) holds the private assets when present. |
 | `src/portal/` | Portal builds and the Playgama Bridge: which build adds what, `game_ready`, interstitials and pauses. |

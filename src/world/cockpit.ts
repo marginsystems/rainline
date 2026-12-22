@@ -5,6 +5,8 @@ import { CABIN, cabinShows } from '../camera/cabin-view.ts';
 import { mirrorCoordinates } from '../render/rear-view.ts';
 import { MIRROR_LAYER } from '../render/reflection.ts';
 import { paintById } from './car-model.ts';
+import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
+import { speedDial, speedIn, UNITS, type Units } from '../units.ts';
 import { paintedTexture } from './textures.ts';
 
 export const COCKPIT = {
@@ -13,12 +15,12 @@ export const COCKPIT = {
   wheelRate: 16,
   needleRate: 14,
   sweep: [-2.3, 2.3],
-  topSpeed: 320,
   rpm: { idle: 0.9, most: 8.5, dial: 9 },
   dialPixels: 512,
   faceLean: 0.2443,
   dialGlow: 0.3,
   dialDay: 0.16,
+  repaintBelow: 0.03,
   paintRoughness: 0.3,
   mirrorTint: 0.86,
   leather: ['LeatherRed', 'LeatherDark', 'Glove', 'Liner'],
@@ -40,6 +42,8 @@ export interface Cockpit {
   frame(eye: THREE.Vector3, car: THREE.Object3D, boarding: boolean): void;
 }
 
+export const speedNeedle = (units: Units, kmh: number): number => needleAngle(speedIn(units, kmh), speedDial(units).most);
+
 export function needleAngle(value: number, most: number): number {
   const [from, to] = COCKPIT.sweep;
   return from + (to - from) * clamp(value / most, 0, 1);
@@ -54,11 +58,13 @@ interface DialFace {
   readonly scale?: number;
 }
 
+const SPEED_DIAL = 'DialSpeed';
 const FACES: Readonly<Record<string, DialFace>> = {
   DialRpm: { most: COCKPIT.rpm.dial, major: 1, minor: 4, label: 'x1000 r/min', red: 7.6 },
-  DialSpeed: { most: COCKPIT.topSpeed, major: 40, minor: 4, label: 'km/h' },
   DialFuel: { most: 1, major: 0.5, minor: 4, label: 'N2O', scale: 1.5 },
 };
+
+export const dialFace = (name: string): DialFace | undefined => name === SPEED_DIAL ? speedDial(UNITS.current) : FACES[name];
 
 function dialTexture(face: DialFace): THREE.CanvasTexture {
   const size = COCKPIT.dialPixels, texture = paintedTexture(size, size, (context) => {
@@ -137,7 +143,7 @@ export async function loadCockpit(rearView: THREE.Texture): Promise<Cockpit> {
   root.visible = false;
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
-    const { material } = object, face = FACES[material.name];
+    const { material } = object, face = dialFace(material.name);
     object.frustumCulled = false;
     if (material.name === 'MirrorGlass') {
       object.layers.set(MIRROR_LAYER);
@@ -160,20 +166,37 @@ export async function loadCockpit(rearView: THREE.Texture): Promise<Cockpit> {
   });
   const shell = scene.getObjectByName('Shell'), wheel = scene.getObjectByName('Wheel'), rest = wheel?.quaternion.clone(), turn = new THREE.Quaternion(), forward = new THREE.Vector3(0, 0, 1);
   const out = new THREE.Vector3(0, Math.sin(COCKPIT.faceLean), Math.cos(COCKPIT.faceLean)), needles = ['NeedleRpm', 'NeedleSpeed', 'NeedleFuel'].map((name) => ({ object: scene.getObjectByName(name), angle: COCKPIT.sweep[0] as number }));
-  let steer = 0;
+  const speedFace = dials.find((dial) => dial.name === SPEED_DIAL), faceShown: SpringState = { x: 1, v: 0 };
+  let steer = 0, faceUnits = UNITS.current, night = 0;
+  const lightDials = (): void => {
+    for (const dial of dials) dial.emissiveIntensity = (COCKPIT.dialDay + (COCKPIT.dialGlow - COCKPIT.dialDay) * night) * (dial === speedFace ? clamp(faceShown.x, 0, 1) : 1);
+  };
+  const turnFace = (dt: number): void => {
+    if (!speedFace) return;
+    stepSpring(faceShown, faceUnits === UNITS.current ? 1 : 0, UI_SPRINGS.snappy, dt);
+    if (faceUnits !== UNITS.current && faceShown.x < COCKPIT.repaintBelow) {
+      faceUnits = UNITS.current;
+      speedFace.map?.dispose();
+      speedFace.map = speedFace.emissiveMap = dialTexture(speedDial(faceUnits));
+    }
+    speedFace.color.setScalar(clamp(faceShown.x, 0, 1));
+    lightDials();
+  };
   return {
     root,
     update(state, dt) {
+      turnFace(dt);
       steer = damp(steer, state.steer * COCKPIT.wheelTurn, COCKPIT.wheelRate, dt);
       if (wheel && rest) wheel.quaternion.copy(rest).multiply(turn.setFromAxisAngle(forward, steer));
-      const wanted = [needleAngle(COCKPIT.rpm.idle + state.rpm * (COCKPIT.rpm.most - COCKPIT.rpm.idle), COCKPIT.rpm.dial), needleAngle(state.speedKmh, COCKPIT.topSpeed), needleAngle(state.boost, 1)];
+      const wanted = [needleAngle(COCKPIT.rpm.idle + state.rpm * (COCKPIT.rpm.most - COCKPIT.rpm.idle), COCKPIT.rpm.dial), speedNeedle(faceUnits, state.speedKmh), needleAngle(state.boost, 1)];
       needles.forEach((needle, i) => {
         needle.angle = damp(needle.angle, wanted[i] ?? needle.angle, COCKPIT.needleRate, dt);
         needle.object?.quaternion.setFromAxisAngle(out, -needle.angle);
       });
     },
-    setNight(night) {
-      for (const dial of dials) dial.emissiveIntensity = COCKPIT.dialDay + (COCKPIT.dialGlow - COCKPIT.dialDay) * night;
+    setNight(next) {
+      night = next;
+      lightDials();
     },
     setPaint(id) {
       const paint = paintById(id);

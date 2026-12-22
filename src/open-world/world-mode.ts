@@ -268,7 +268,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
         hooks.play('wanted-up', PURSUIT_AUDIO.wantedVolume);
         playPoliceRadio();
         hooks.shake(0.25);
-        hud.flash(event.level === 1 ? 'PULL OVER  ★' : `WANTED  ${'★'.repeat(event.level)}`, 'wanted');
+        hud.flash(event.level === 1 ? 'Pull over  ★' : `Wanted  ${'★'.repeat(event.level)}`, 'wanted');
         if (event.level === 1) {
           const reason = event.crime === 'wrong-lane' ? 'Wrong lane' : event.crime === 'speeding' ? 'Speeding' : 'Traffic stop';
           hooks.toast(`${reason}  ·  slow down to pull over, or run`, 'bad');
@@ -306,7 +306,7 @@ export function createWorldMode(world: World, scene: THREE.Scene, hudRoot: HTMLE
       case 'busted':
         hooks.play('drift-fail', 0.8);
         playPoliceRadio();
-        hud.flash('BUSTED', 'busted');
+        hud.flash('Busted', 'busted');
         link?.event({ kind: 'wanted', level: 0 });
         break;
     }

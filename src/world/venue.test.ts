@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chooseVenue, coolAccentAt, DEFAULT_VENUE, venueAddress, venueInfo, VENUES } from './venue.ts';
+import { chooseVenue, DEFAULT_VENUE, venueAddress, venueInfo, VENUES } from './venue.ts';
 
 test('with nothing saved the game opens in the Midnight Loop', () => {
   assert.equal(DEFAULT_VENUE, 'city');
@@ -36,10 +36,4 @@ test('every track has its own name, tagline and layout', () => {
     assert.equal(venueInfo(venue.id), venue);
     assert.ok(venue.tagline.length > 0 && venue.layout.points.length > 8);
   }
-});
-
-test('Mirage Coast turns its HUD teal between the tunnel and the ramp only', () => {
-  const mirage = venueInfo('mirage');
-  assert.deepEqual([100, 600, 1200, 1400].map((station) => coolAccentAt(mirage, station)), [false, true, true, false]);
-  assert.equal(coolAccentAt(venueInfo('city'), 600), false);
 });

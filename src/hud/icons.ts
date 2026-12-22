@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'rpm' | 'chassis' | 'slipstream' | 'lap' | 'score' | 'radio' | 'skip' | 'pin' | 'garage' | 'siren';
+export type HudIconName = 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
@@ -13,28 +13,10 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
     { tag: 'path', attrs: { d: 'M9.5 6h5a2.5 2.5 0 0 1 2.5 2.5v9.5a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8.5A2.5 2.5 0 0 1 9.5 6z' } },
     { tag: 'path', attrs: { d: 'M12.6 9.5l-2.4 4.2h2.2l-1 4 3.2-4.8h-2.2l.2-3.4z', fill: 'currentColor', stroke: 'none' } },
   ],
-  rpm: [
-    { tag: 'path', attrs: { d: 'M4.5 17.5a8.5 8.5 0 1 1 15 0' } },
-    { tag: 'path', attrs: { d: 'M12 14.5l4.4-4.4' } },
-    { tag: 'circle', attrs: { cx: '12', cy: '14.5', r: '1.5', fill: 'currentColor', stroke: 'none' } },
-    { tag: 'path', attrs: { d: 'M17.2 8.2l1.3-1.1' } },
-  ],
   chassis: [
     { tag: 'path', attrs: { d: 'M8.5 3.5h7l2 3.5v10.5l-1.5 3h-8l-1.5-3V7l2-3.5z' } },
     { tag: 'path', attrs: { d: 'M8.8 9.2h6.4l-.8 4.8H9.6l-.8-4.8z' } },
     { tag: 'path', attrs: { d: 'M5.2 7.2v2.6M18.8 7.2v2.6M5.2 14.4v2.6M18.8 14.4v2.6' } },
-  ],
-  slipstream: [
-    { tag: 'path', attrs: { d: 'M5 6.5l5.5 5.5L5 17.5' } },
-    { tag: 'path', attrs: { d: 'M12.5 6.5L18 12l-5.5 5.5' } },
-  ],
-  lap: [
-    { tag: 'path', attrs: { d: 'M9.5 3h5M12 3v2.5' } },
-    { tag: 'circle', attrs: { cx: '12', cy: '13.5', r: '7.5' } },
-    { tag: 'path', attrs: { d: 'M12 13.5V9.5M12 13.5l2.8 1.8' } },
-  ],
-  score: [
-    { tag: 'path', attrs: { d: 'M12 3.5l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8L12 3.5z' } },
   ],
   radio: [
     { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2', fill: 'currentColor', stroke: 'none' } },
@@ -44,6 +26,40 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
   skip: [
     { tag: 'path', attrs: { d: 'M6 6.5l8 5.5-8 5.5V6.5z', fill: 'currentColor', stroke: 'none' } },
     { tag: 'path', attrs: { d: 'M17.5 6.5v11' } },
+  ],
+  swap: [
+    { tag: 'path', attrs: { d: 'M5 9h13l-3.5-3.5M19 15H6l3.5 3.5' } },
+  ],
+  pause: [
+    { tag: 'path', attrs: { d: 'M8 5.5v13M16 5.5v13', 'stroke-width': '3.4' } },
+  ],
+  reset: [
+    { tag: 'path', attrs: { d: 'M5 12a7.2 7.2 0 1 0 2.4-5.4L4.8 9' } },
+    { tag: 'path', attrs: { d: 'M4.6 4.4V9h4.6' } },
+  ],
+  camera: [
+    { tag: 'path', attrs: { d: 'M4 8.2h3.6L9.2 6h5.6l1.6 2.2H20v10.3H4z' } },
+    { tag: 'circle', attrs: { cx: '12', cy: '13.1', r: '3' } },
+  ],
+  settings: [
+    { tag: 'path', attrs: { d: 'M4 7h8.5M18.5 7H20M4 12h2.5M12.5 12H20M4 17h9.5M19.5 17h.5' } },
+    { tag: 'circle', attrs: { cx: '15.5', cy: '7', r: '2.4' } },
+    { tag: 'circle', attrs: { cx: '9.5', cy: '12', r: '2.4' } },
+    { tag: 'circle', attrs: { cx: '16.5', cy: '17', r: '2.4' } },
+  ],
+  back: [
+    { tag: 'path', attrs: { d: 'M14.5 6L8.5 12l6 6' } },
+  ],
+  left: [
+    { tag: 'path', attrs: { d: 'M15 5.5L7.5 12l7.5 6.5z', fill: 'currentColor' } },
+  ],
+  right: [
+    { tag: 'path', attrs: { d: 'M9 5.5l7.5 6.5L9 18.5z', fill: 'currentColor' } },
+  ],
+  speaker: [
+    { tag: 'path', attrs: { d: 'M4 9v6h4l5 4V5L8 9H4z', fill: 'currentColor', stroke: 'none' } },
+    { tag: 'path', attrs: { class: 'wave', d: 'M16 9.5a4 4 0 0 1 0 5M18.6 7a7.6 7.6 0 0 1 0 10' } },
+    { tag: 'path', attrs: { class: 'slash', d: 'M16.5 9.5l5 5M21.5 9.5l-5 5' } },
   ],
   pin: [
     { tag: 'path', attrs: { d: 'M12 21s-6-5.6-6-10.5a6 6 0 1 1 12 0C18 15.4 12 21 12 21z' } },

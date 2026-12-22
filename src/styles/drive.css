@@ -1,0 +1,102 @@
+.corner { position: absolute; display: flex; flex-direction: column; text-shadow: var(--legible); }
+.top-left { top: var(--edge); left: var(--edge); align-items: flex-start; }
+.top-right { top: var(--edge); right: var(--edge); align-items: flex-end; }
+.bottom-left { bottom: var(--edge); left: var(--edge); align-items: flex-start; gap: 14px; }
+.bottom-right { bottom: var(--edge); right: var(--edge); align-items: flex-end; gap: 8px; }
+
+.readout, .drive-block, .course-map, .radio {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity var(--fade), transform var(--move), visibility var(--fade);
+  visibility: hidden;
+}
+.top-left .readout, .top-right .readout { transform: translateY(-10px); }
+.hud:is([data-mode='racing'], [data-mode='countdown']) :is(.lap, .speedo, .damage, .course-map, .score.on, .perf.on, .radio.on) { opacity: 1; transform: none; visibility: visible; }
+
+.readout { display: grid; gap: 3px; }
+.readout-value { font: var(--large); line-height: 0.92; transform-origin: right center; }
+.score { justify-items: end; text-align: right; }
+.score .best { justify-items: end; }
+.perf { display: flex; gap: 10px; margin-top: 4px; color: var(--dim); }
+
+.course-map { width: var(--map); }
+.course-map svg { display: block; width: 100%; overflow: visible; }
+.course-map path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.course-map .under { stroke: rgba(6, 8, 10, 0.42); stroke-width: 8; }
+.course-map .whole { stroke: var(--ink); stroke-width: 3; }
+.course-map :is(.done, .past) { stroke: var(--accent); stroke-width: 4.4; }
+.course-map .gate { fill: var(--ink); }
+.course-map .mark { fill: var(--ink); stroke: rgba(6, 8, 10, 0.55); stroke-width: 2; }
+
+.radio { display: flex; align-items: center; gap: 9px; transform: translateX(-14px); }
+.radio .hud-icon { width: 20px; height: 20px; color: var(--accent); }
+.radio-words { display: grid; line-height: 1.15; }
+.radio-words .swap { justify-items: start; }
+.radio-station { color: var(--dim); }
+
+.speedo { --part: calc(var(--dial) / 100); position: relative; width: var(--dial); height: var(--dial); }
+.dial { position: absolute; inset: 0; overflow: visible; }
+.dial path { fill: none; stroke-width: 9; transition: stroke var(--quick), stroke-width var(--move), opacity var(--fade); }
+.dial .face { fill: rgba(9, 11, 13, 0.36); }
+.dial .rail { stroke: rgba(9, 11, 13, 0.5); }
+.dial .rail.red { stroke: rgba(150, 28, 18, 0.7); }
+.dial .fill { stroke: var(--ink); opacity: 0; transition: opacity var(--quick), stroke-width var(--move); }
+.dial .fill.lit { opacity: 1; }
+.dial .fill.red { stroke: var(--red); }
+.dial .fill.nitro { stroke: var(--accent); }
+.speedo:is([data-nitro='refill'], [data-nitro='cooling']) .fill.nitro.lit { opacity: 0.5; }
+.speedo[data-nitro='firing'] .fill.nitro { stroke-width: 13; }
+
+.speedo > :is(.speed, .unit, .gear, .nitro-icon) { position: absolute; left: 50%; translate: -50% 0; }
+.speed { top: calc(33 * var(--part)); font: 800 calc(46 * var(--part))/0.76 var(--face); }
+.unit { top: calc(70 * var(--part)); }
+.unit > span, .gear > span { justify-self: center; }
+.gear { top: calc(14 * var(--part)); font: var(--large); transition: color var(--quick); }
+.redline .gear { color: var(--red); }
+.nitro-icon { bottom: calc(9 * var(--part)); color: var(--accent); transition: opacity var(--fade), transform var(--move); }
+.speedo:is([data-nitro='refill'], [data-nitro='cooling']) .nitro-icon { opacity: 0.4; }
+.speedo[data-nitro='firing'] .nitro-icon { transform: scale(1.2); }
+.damage { justify-items: end; transition: opacity var(--fade), transform var(--move), color var(--fade); }
+.damage.bad { color: var(--red); }
+
+.callouts {
+  position: absolute;
+  top: var(--edge);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  text-shadow: var(--legible);
+}
+.drift, .wrong-way { grid-area: 1 / 1; }
+.drift { display: flex; align-items: baseline; gap: 10px; }
+.drift, .wrong-way { opacity: 0; visibility: hidden; transform: translateY(-14px) scale(0.92); transition: opacity var(--fade), transform var(--move), visibility var(--fade); }
+.drift.on, .wrong-way.on { opacity: 1; visibility: visible; transform: none; }
+.drift-points { font: 800 calc(var(--dial) * 0.36)/0.8 var(--face); }
+.drift-times { font: var(--large); }
+.wrong-way { font: var(--large); }
+.toast { margin-top: 12px; font: var(--large); justify-items: center; }
+
+.countdown {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  translate: -50% -50%;
+  justify-items: center;
+  font: 800 clamp(120px, 30vmin, 280px)/0.8 var(--face);
+  text-shadow: var(--legible);
+}
+
+.name-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.name-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  text-shadow: var(--legible);
+  opacity: 0;
+  transition: color var(--fade);
+  will-change: transform, opacity;
+}
+.name-tag-wanted { color: var(--red); }

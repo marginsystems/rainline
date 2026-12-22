@@ -5,7 +5,7 @@ const cashText = (amount: number): string => '$' + amount.toLocaleString('en-US'
 
 export function createGarageShop() {
   const element = document.createElement('div');
-  element.className = 'garage-shop';
+  element.className = 'garage-page garage-shop';
   const cash = createSwapText('garage-cash', '$0');
   cash.element.setAttribute('aria-live', 'polite');
   const balance = document.createElement('div');
@@ -27,8 +27,10 @@ export function createGarageShop() {
     action.addEventListener('click', () => {
       for (const handler of handlers) handler(upgrade.id);
     });
+    const actionText = createSwapText('upgrade-text');
+    action.append(actionText.element);
     row.append(info, action);
-    return { upgrade, row, action };
+    return { upgrade, row, action, actionText };
   });
   const hint = document.createElement('small');
   hint.className = 'garage-hint';
@@ -39,10 +41,10 @@ export function createGarageShop() {
     element,
     set(progress: GarageProgress) {
       cash.set(cashText(progress.cash));
-      for (const { upgrade, row, action } of cards) {
+      for (const { upgrade, row, action, actionText } of cards) {
         const owned = progress.owned.includes(upgrade.id), fitted = progress.fitted.includes(upgrade.id);
         const label = fitted ? 'Remove' : owned ? 'Install' : 'Buy ' + cashText(upgrade.price);
-        action.textContent = label;
+        actionText.set(label);
         action.setAttribute('aria-label', label + ' · ' + upgrade.name);
         action.disabled = !owned && progress.cash < upgrade.price;
         row.toggleAttribute('data-fitted', fitted);

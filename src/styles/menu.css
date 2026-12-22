@@ -1,0 +1,145 @@
+.menu {
+  position: absolute;
+  left: calc(var(--edge) * 1.6);
+  bottom: calc(var(--edge) * 1.6);
+  box-sizing: border-box;
+  display: grid;
+  width: 356px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(18px);
+  transition: opacity var(--fade), transform var(--move), visibility var(--fade);
+}
+
+.hud:not([data-loading='on']):not([data-panel]):is([data-mode='boot'], [data-mode='lobby']) .lobby,
+.hud:not([data-panel])[data-mode='paused'] .pause,
+.hud[data-panel='settings'] .settings {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity var(--fade), transform var(--move);
+}
+
+.hud .title { font: 800 92px/0.8 var(--face); letter-spacing: -0.005em; margin-left: -4px; }
+.menu-title { font: var(--large); }
+.tagline, .menu-detail { min-height: 1.2em; margin-top: 12px; color: var(--dim); }
+
+.tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; transition: opacity var(--fade); }
+.track-card { position: relative; height: 76px; }
+.track-option {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--dim);
+  text-align: left;
+  transition: transform var(--move), background-color var(--fade), color var(--fade);
+}
+.track-option:active { transform: scale(0.98); }
+.track-card.active .track-option { background: var(--fill-on); color: var(--ink); }
+.track-card .track-option:focus-visible { background: var(--fill-focus); color: var(--ink); }
+.track-length { position: absolute; left: 12px; bottom: 9px; color: var(--dim); pointer-events: none; }
+.course-outline { position: absolute; right: 12px; bottom: 11px; width: 58px; overflow: visible; pointer-events: none; }
+.course-outline path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; opacity: 0.5; transition: stroke var(--fade), opacity var(--fade); }
+.track-card.active .course-outline path { stroke: var(--accent); opacity: 1; }
+
+.paints { margin-top: 16px; transition: opacity var(--fade); }
+.paints.empty { visibility: hidden; opacity: 0; }
+.field-head { display: flex; gap: 10px; }
+.field-label { color: var(--dim); }
+.paint-tray { display: grid; grid-template-columns: repeat(auto-fit, minmax(28px, 1fr)); gap: 6px; margin-top: 7px; }
+.paint-swatch { position: relative; height: 32px; padding: 0; border-radius: 4px; background: transparent; transition: background-color var(--fade); }
+.paint-chip {
+  position: absolute;
+  inset: 0 0 7px;
+  border-radius: 4px;
+  overflow: hidden;
+  background-size: cover;
+  transform: scale(0.94);
+  transition: transform var(--move);
+}
+.paint-chip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08) 58%, transparent);
+}
+.paint-swatch::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.2);
+  transform-origin: center bottom;
+  transition: transform var(--move), opacity var(--fade);
+}
+.paint-swatch:active .paint-chip { transform: scale(0.9); }
+.paint-swatch[aria-checked='true'] .paint-chip { transform: none; }
+.paint-swatch[aria-checked='true']::after { opacity: 1; transform: none; }
+.paint-swatch:focus-visible { background: var(--fill-focus); }
+
+.menu-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 16px; }
+.keys { display: flex; justify-content: space-between; color: var(--dim); }
+.menu .keys { margin-top: 16px; }
+.keys li { display: inline-flex; align-items: center; gap: 6px; }
+
+.hud[data-loading='world'] :is(.tracks, .paints) { opacity: 0.45; pointer-events: none; }
+
+.menu.pause { width: 268px; }
+.pause-list { display: grid; gap: 6px; margin-top: 18px; }
+.pause-list .secondary { height: 34px; }
+.pause-list :is(.primary, .secondary) { justify-content: flex-start; padding: 0 14px; }
+
+.menu.settings {
+  width: 404px;
+  padding: 14px 16px 16px;
+  border-radius: 6px;
+  background: var(--sheet);
+}
+.settings-head { display: grid; grid-template-columns: 30px 1fr 152px; align-items: center; gap: 12px; }
+.settings-pages { display: grid; margin-top: 14px; }
+.settings-page { grid-area: 1 / 1; opacity: 0; visibility: hidden; transform: translateX(14px); transition: opacity var(--quick), transform var(--quick), visibility var(--quick); }
+.settings-page:first-child { transform: translateX(-14px); }
+.hud[data-panel='settings'] .settings[data-page='game'] .settings-page:first-child,
+.hud[data-panel='settings'] .settings[data-page='controls'] .settings-page:last-child { opacity: 1; visibility: visible; transform: none; transition: opacity var(--quick), transform var(--quick); }
+.settings-page { display: grid; align-content: start; gap: 8px; }
+.setting { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; }
+.setting-label { color: var(--dim); }
+.controls-list { display: grid; align-content: space-between; grid-template-columns: 1fr 1fr; gap: 9px 20px; }
+.controls-list li { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; min-height: 20px; color: var(--dim); }
+
+@media (hover: hover) {
+  .track-card:not(.active) .track-option:hover { background: var(--fill-hover); color: var(--ink); }
+  .paint-swatch:hover .paint-chip { transform: scale(1.04); }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .menu { left: max(18px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: min(356px, calc(100vw - 36px)); }
+  .menu .keys { display: none; }
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .menu, .menu.pause, .menu.settings { right: 18px; width: auto; max-width: 420px; }
+  .shade { background: linear-gradient(0deg, rgba(7, 9, 11, 0.96), rgba(7, 9, 11, 0.9) 34%, rgba(7, 9, 11, 0.52) 48%, transparent 64%); }
+}
+
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 520px) {
+  .settings-head { grid-template-columns: 30px 1fr; }
+  .settings-head .segmented { display: none; }
+}
+
+@media (max-height: 520px) {
+  .menu { max-height: calc(100vh - 28px); bottom: 14px; }
+  .menu.settings { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+  .hud .title { font-size: 60px; }
+  .tagline, .menu-detail { margin-top: 8px; }
+  .tracks { margin-top: 12px; }
+  .paints, .menu-actions { margin-top: 10px; }
+}

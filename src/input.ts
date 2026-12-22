@@ -4,6 +4,8 @@ const INPUT = {
   deadzone: 0.12,
   lookBackButton: 2,
   lookBackKey: 'KeyC',
+  controlKeys: ['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as readonly string[],
+  controls: 'button, a, input',
   buttonThreshold: 0.5,
   throttleButton: 7,
   brakeButton: 6,
@@ -42,11 +44,17 @@ const PAD_KEYS: readonly (readonly [number, string])[] = [
   [14, 'KeyE'],
 ];
 
+export function keyBelongsToControl(code: string, target: EventTarget | null | undefined): boolean {
+  if (!INPUT.controlKeys.includes(code) || typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  return target.closest(INPUT.controls) !== null;
+}
+
 export function createControls(target: Window): Controls {
   const held = new Set<string>();
   const pressed = new Set<string>();
   const padHeld = new Set<number>();
   target.addEventListener('keydown', (event) => {
+    if (keyBelongsToControl(event.code, event.target)) return;
     if (event.code === 'Space' || event.code === 'Enter' || event.code.startsWith('Arrow')) event.preventDefault();
     if (!event.repeat) pressed.add(event.code);
     held.add(event.code);

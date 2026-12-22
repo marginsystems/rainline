@@ -1,0 +1,48 @@
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('./fonts/barlow-condensed-600.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('./fonts/barlow-condensed-800.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+}
+
+:root {
+  --ink: #f8f7f3;
+  --dim: rgba(248, 247, 243, 0.7);
+  --accent: #ffc233;
+  --accent-ink: #191204;
+  --red: #ff4a38;
+  --fill: rgba(255, 255, 255, 0.1);
+  --fill-hover: rgba(255, 255, 255, 0.18);
+  --fill-on: rgba(255, 255, 255, 0.26);
+  --fill-focus: rgba(255, 255, 255, 0.42);
+  --glass: rgba(66, 72, 78, 0.48);
+  --sheet: rgba(14, 16, 18, 0.82);
+  --radius: 5px;
+  --face: 'Barlow Condensed', 'Arial Narrow', ui-sans-serif, system-ui, sans-serif;
+  --small-size: 16px;
+  --large-size: 32px;
+  --small: 600 var(--small-size)/1.2 var(--face);
+  --large: 800 var(--large-size)/1 var(--face);
+  --legible: 0 0 2px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 0, 0, 0.32);
+  --edge: clamp(14px, 3.4vmin, 34px);
+  --dial: clamp(152px, 23vmin, 224px);
+  --map: clamp(104px, 16vmin, 156px);
+  --fade: var(--spring-smooth-ms) var(--spring-smooth);
+  --move: var(--spring-bouncy-ms) var(--spring-bouncy);
+  --quick: var(--spring-snappy-ms) var(--spring-snappy);
+  font: var(--small);
+}
+
+.hud[data-course='mirage'] {
+  --accent: #ff6a2b;
+  --accent-ink: #1d0a02;
+}

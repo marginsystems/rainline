@@ -7,7 +7,6 @@ import type { Particles } from './fx/particles.ts';
 import { createRain } from './fx/rain.ts';
 import { SkidMarks } from './fx/skid-marks.ts';
 import type { Hud } from './hud/hud.ts';
-import { courseOutline } from './hud/open-look.ts';
 import { createTouchControls } from './hud/touch-controls.ts';
 import { createWorldMode, type WorldMode, type WorldModeHooks } from './open-world/world-mode.ts';
 import { createArcadeScores, readArcade, type ArcadeScores } from './portal/arcade.ts';
@@ -263,7 +262,6 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         kicks: info.id === 'beaver',
         paints: info.id === 'beaver' ? [] : CAR_PAINTS,
         currentPaint: paint,
-        ...info.id === 'mirage' ? { openCourse: courseOutline(track.samples) } : {},
       });
       writeStorage(VENUE_STORAGE_KEY, info.id);
       try {
