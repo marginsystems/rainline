@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mod } from '../../../sim/math.ts';
-import { STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom, type Random } from '../random.ts';

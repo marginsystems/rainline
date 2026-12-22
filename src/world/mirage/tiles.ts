@@ -142,7 +142,7 @@ export function createTileField(tiles: readonly Tile[], material: THREE.Material
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   const bases = tiles.map((tile) => new THREE.Quaternion().setFromAxisAngle(UP, tile.yaw).multiply(new THREE.Quaternion().setFromAxisAngle(ACROSS, tile.pitch)).multiply(new THREE.Quaternion().setFromAxisAngle(ALONG, tile.lean)));
-  const shown = new Float32Array(tiles.length).fill(-1);
+  const shown = new Float64Array(tiles.length).fill(-1);
   const pose: TilePose = { across: 0, up: 0, roll: 0, pitch: 0, scale: 1, width: 1 };
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), turn = new THREE.Quaternion(), scale = new THREE.Vector3();
 

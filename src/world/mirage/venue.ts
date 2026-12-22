@@ -81,7 +81,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
     dispose() {
       sky.dispose();
       group.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
+        if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
         object.geometry.dispose();
         for (const material of [object.material].flat()) material.dispose();
       });
