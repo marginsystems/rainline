@@ -21,19 +21,32 @@ export type TileMotion = 'flip' | 'fold' | 'peel' | 'rise' | 'lift' | 'sink' | '
 export const MOTION = {
   flipPop: 1.15,
   flipShrink: 0.14,
+  flipSpread: [0.55, 0.9],
   foldLift: 4.2,
   foldDrift: 7,
   foldTurn: 2.7,
+  foldPitch: 1.6,
+  foldSpread: 0.5,
   peelLift: 0.85,
   peelTurn: 2.4,
   peelSink: 1.9,
+  peelDrift: 0.9,
+  peelPitch: 1.1,
+  peelSpread: 0.4,
+  peelInward: 0.3,
   liftMetres: 24,
   liftShrinkFrom: 0.72,
   sinkMetres: 9,
   sinkTurn: 0.5,
+  sinkSpread: [0.7, 0.6],
   riseReach: 17,
   riseHeight: 7,
   riseTurn: 1.5,
+  risePitch: 2,
+  riseGrow: 1.6,
+  riseSpread: 0.4,
+  riseAbove: 0.4,
+  riseBelow: 0.7,
   overshoot: 1.25,
   gone: 0.0001,
 } as const;
@@ -58,36 +71,36 @@ export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'si
   if (motion === 'flip') {
     const turn = smoothstep(0, 1, phase);
     into.roll = Math.PI * turn * (tile.seed > 0.5 ? 1 : -1);
-    into.up = Math.sin(Math.PI * turn) * MOTION.flipPop * (0.55 + 0.9 * tile.seed);
+    into.up = Math.sin(Math.PI * turn) * MOTION.flipPop * (MOTION.flipSpread[0] + MOTION.flipSpread[1] * tile.seed);
     into.scale = 1 - Math.sin(Math.PI * turn) * MOTION.flipShrink;
   } else if (motion === 'fold') {
     const away = phase * phase;
-    into.up = Math.sin(phase * Math.PI * 0.5) * MOTION.foldLift * (0.5 + tile.seed);
+    into.up = Math.sin(phase * Math.PI * 0.5) * MOTION.foldLift * (MOTION.foldSpread + tile.seed);
     into.across = away * MOTION.foldDrift * tile.side;
     into.roll = -phase * MOTION.foldTurn * tile.side;
-    into.pitch = (tile.seed - 0.5) * phase * 1.6;
+    into.pitch = (tile.seed - 0.5) * phase * MOTION.foldPitch;
     into.scale = Math.max(MOTION.gone, 1 - away * phase);
   } else if (motion === 'peel') {
     const away = phase * phase;
-    into.up = Math.sin(phase * Math.PI) * MOTION.peelLift * (0.4 + tile.seed) - away * phase * MOTION.peelSink;
-    into.across = away * tile.side * 0.9;
-    into.roll = -phase * MOTION.peelTurn * (tile.seed > 0.3 ? tile.side : -tile.side);
-    into.pitch = (tile.seed - 0.5) * phase * 1.1;
+    into.up = Math.sin(phase * Math.PI) * MOTION.peelLift * (MOTION.peelSpread + tile.seed) - away * phase * MOTION.peelSink;
+    into.across = away * tile.side * MOTION.peelDrift;
+    into.roll = -phase * MOTION.peelTurn * (tile.seed > MOTION.peelInward ? tile.side : -tile.side);
+    into.pitch = (tile.seed - 0.5) * phase * MOTION.peelPitch;
     into.scale = Math.max(MOTION.gone, 1 - away * phase);
   } else if (motion === 'lift') {
     into.up = phase * phase * MOTION.liftMetres;
     into.scale = Math.max(MOTION.gone, 1 - smoothstep(MOTION.liftShrinkFrom, 1, phase));
   } else if (motion === 'sink') {
-    into.up = -phase * phase * MOTION.sinkMetres * (0.7 + tile.seed * 0.6);
+    into.up = -phase * phase * MOTION.sinkMetres * (MOTION.sinkSpread[0] + tile.seed * MOTION.sinkSpread[1]);
     into.roll = phase * phase * MOTION.sinkTurn * tile.side * tile.seed;
     into.scale = Math.max(MOTION.gone, 1 - phase * phase * phase);
   } else if (motion === 'rise') {
     const near = overshoot(phase), far = 1 - near;
-    into.across = far * MOTION.riseReach * tile.side * (0.4 + tile.seed);
-    into.up = far * MOTION.riseHeight * (tile.seed > 0.4 ? 1 : -0.7);
+    into.across = far * MOTION.riseReach * tile.side * (MOTION.riseSpread + tile.seed);
+    into.up = far * MOTION.riseHeight * (tile.seed > MOTION.riseAbove ? 1 : -MOTION.riseBelow);
     into.roll = far * MOTION.riseTurn * tile.side;
-    into.pitch = far * (tile.seed - 0.5) * 2;
-    into.scale = Math.max(MOTION.gone, clamp(phase * 1.6, 0, 1));
+    into.pitch = far * (tile.seed - 0.5) * MOTION.risePitch;
+    into.scale = Math.max(MOTION.gone, clamp(phase * MOTION.riseGrow, 0, 1));
   } else if (motion === 'grow') {
     into.scale = Math.max(MOTION.gone, phase);
   } else {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BAKED, collectLit, prepareLight, slotsOf, spreadLight, takesLight } from './baked.ts';
+import { BAKED, collectLit, prepareLight, readSignature, signatureOf, slotsOf, spreadLight, takesLight } from './baked.ts';
 
 function scene(): THREE.Group {
   const group = new THREE.Group(), wall = takesLight(new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), { key: 'wall' });
@@ -41,4 +41,12 @@ test('a file for another course is refused', () => {
   prepareLight(lit);
   assert.ok(!spreadLight(lit, packed(8)));
   assert.ok(!spreadLight(lit, packed(7, 1)));
+});
+
+test('the signature moves when one value moves or two change places', () => {
+  const [plain] = signatureOf([[1, 2, 3]]), [moved] = signatureOf([[1, 2, 3.01]]), [swapped] = signatureOf([[2, 1, 3]]);
+  assert.ok(plain !== moved && plain !== swapped);
+  const buffer = packed(1), view = new DataView(buffer);
+  for (let i = 0; i < BAKED.signature.values; i++) view.setFloat64(BAKED.signature.at + i * 8, i + 0.5);
+  assert.deepEqual(readSignature(buffer), [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5]);
 });

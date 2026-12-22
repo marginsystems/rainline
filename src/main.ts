@@ -307,7 +307,7 @@ async function boot(): Promise<void> {
       comingDrive = await driveFor(info);
       if (readStorage(PAINT_STORAGE_KEY) === null) selectedPaint = paintById(info.paint ?? null).id;
       await session.switchTo(id);
-      await stage.compile(active.venue.group);
+      await stage.compile(active.venue.group).catch((error: unknown) => console.error(error));
       stage.primeNextFrame();
     },
     end(landed) {
@@ -329,7 +329,8 @@ async function boot(): Promise<void> {
     mode = 'racing';
     hud.setMode('racing');
     const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
-    if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(captureStartKmh(window.location.search)); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
+    const startKmh = captureStartKmh(window.location.search);
+    if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
     ridePose.reset(drive.ride);
     camera.setMode('chase', car);
   }
