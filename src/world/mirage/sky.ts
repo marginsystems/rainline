@@ -229,7 +229,11 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     follow: sun.follow,
     update(camera) { dome.position.setFromMatrixPosition(camera.matrixWorld); },
     setShadowMapSize: sun.setMapSize,
-    setShelter() { return; },
+    setShelter(shelter) {
+      if (shelter === moment.shelter) return;
+      moment = { ...moment, shelter };
+      apply();
+    },
     setMoment(next) {
       moment = next;
       apply();
