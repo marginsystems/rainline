@@ -305,9 +305,15 @@ async function boot(): Promise<void> {
     async load(id) {
       const info = venueInfo(id);
       comingDrive = await driveFor(info);
+      const before = selectedPaint;
       if (readStorage(PAINT_STORAGE_KEY) === null) selectedPaint = paintById(info.paint ?? null).id;
-      await session.switchTo(id);
-      await stage.compile(active.venue.group).catch((error: unknown) => console.error(error));
+      await session.switchTo(id).catch((error: unknown) => {
+        selectedPaint = before;
+        throw error;
+      });
+    },
+    async warm() {
+      await stage.compile(active.venue.group);
       stage.primeNextFrame();
     },
     end(landed) {

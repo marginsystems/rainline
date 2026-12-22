@@ -4,6 +4,7 @@ export interface VenueChangeSteps {
   current(): VenueId;
   begin(): Promise<void>;
   load(id: VenueId): Promise<void>;
+  warm(): Promise<void>;
   end(landed: boolean): void;
 }
 
@@ -17,6 +18,7 @@ export function createVenueChange(steps: VenueChangeSteps): (id: VenueId) => Pro
       await steps.begin();
       await steps.load(id);
       landed = true;
+      await steps.warm();
     } catch (error) {
       console.error(error);
     } finally {

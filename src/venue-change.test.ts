@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createVenueChange } from './venue-change.ts';
 import type { VenueId } from './world/venue.ts';
 
-function setup(load: (id: VenueId) => Promise<void>): { readonly log: string[]; readonly change: (id: VenueId) => Promise<boolean> } {
+function setup(load: (id: VenueId) => Promise<void>, warm: () => Promise<void> = async () => undefined): { readonly log: string[]; readonly change: (id: VenueId) => Promise<boolean> } {
   const log: string[] = [];
   let current: VenueId = 'city';
   return {
@@ -12,6 +12,7 @@ function setup(load: (id: VenueId) => Promise<void>): { readonly log: string[]; 
       current: () => current,
       begin: async () => { log.push('fade out'); },
       load: async (id) => { await load(id); current = id; log.push(id); },
+      warm,
       end: (landed) => { log.push(landed ? 'fade in' : 'failed'); },
     }),
   };
@@ -40,4 +41,12 @@ test('a failed load brings the scene back and allows another try', async (contex
   assert.deepEqual(log, ['fade out', 'failed']);
   fails = false;
   assert.equal(await change('mirage'), true);
+});
+
+test('a course that loaded stays when warming its shaders fails, since they compile on the first draw anyway', async (context) => {
+  context.mock.method(console, 'error', () => undefined);
+  const { log, change } = setup(async () => undefined, async () => { throw new Error('no parallel compile'); });
+  assert.equal(await change('mirage'), true);
+  assert.deepEqual(log, ['fade out', 'mirage', 'fade in']);
+  assert.equal(await change('city'), true);
 });
