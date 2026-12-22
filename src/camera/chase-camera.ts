@@ -161,6 +161,10 @@ export class ChaseCamera {
     if (!this.picked) this.view = view;
   }
 
+  get boarding(): boolean {
+    return this.cabin !== null && this.inside.active;
+  }
+
   cycleView(): ChaseView {
     this.picked = true;
     let next = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase';

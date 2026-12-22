@@ -244,3 +244,14 @@ test('a cockpit view falls back to the near camera on a course whose car has non
   rig.update(camera, car, car.x, car.z, car.yaw, DT);
   assert.equal(rig.cycleView(), 'far');
 });
+
+test('only the cockpit view boards the car, the hood view stays outside', () => {
+  const car = createCar(track), { rig, camera } = settledCamera(car);
+  rig.cabin = new THREE.Object3D();
+  assert.equal(rig.cycleView(), 'hood');
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.equal(rig.boarding, false);
+  assert.equal(rig.cycleView(), 'cockpit');
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.equal(rig.boarding, true);
+});
