@@ -17,8 +17,11 @@ export interface Block extends Skin {
   readonly size: Triple;
 }
 
+const TIE = 0.001;
 const WHITE: Triple = [1, 1, 1];
 const PLAIN: Quad = [0, 0, 0, 0];
+
+export const cellsAcross = (metres: number, cell: number): number => Math.max(1, Math.round(metres / cell - TIE));
 
 export class Solid {
   readonly positions: number[] = [];
@@ -50,7 +53,7 @@ export class Solid {
     let run = 0;
     outline.forEach((from, i) => {
       const to = outline[(i + 1) % outline.length] ?? from, wide = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      const columns = skin.cell ? Math.max(1, Math.round(wide / skin.cell[0])) : 1, rows = skin.cell ? Math.max(1, Math.round((high - low) / skin.cell[1])) : 1;
+      const columns = skin.cell ? cellsAcross(wide, skin.cell[0]) : 1, rows = skin.cell ? cellsAcross(high - low, skin.cell[1]) : 1;
       for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
         const left = column / columns, right = (column + 1) / columns, floor = (high - low) * row / rows, ceiling = (high - low) * (row + 1) / rows;
         const at = (share: number, y: number): Triple => [from[0] + (to[0] - from[0]) * share, low + y, from[1] + (to[1] - from[1]) * share];
@@ -69,7 +72,7 @@ export class Solid {
   private sheet(outline: readonly (readonly [number, number])[], y: number, skin: Skin, cell: readonly [number, number]): void {
     const [a, b, , d] = outline;
     if (!a || !b || !d) return;
-    const wide = Math.hypot(b[0] - a[0], b[1] - a[1]), deep = Math.hypot(d[0] - a[0], d[1] - a[1]), columns = Math.max(1, Math.round(wide / cell[0])), rows = Math.max(1, Math.round(deep / cell[0]));
+    const wide = Math.hypot(b[0] - a[0], b[1] - a[1]), deep = Math.hypot(d[0] - a[0], d[1] - a[1]), columns = cellsAcross(wide, cell[0]), rows = cellsAcross(deep, cell[0]);
     const at = (u: number, v: number): readonly [number, number] => [a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v, a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v];
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
       const corners = [at(column / columns, (row + 1) / rows), at((column + 1) / columns, (row + 1) / rows), at((column + 1) / columns, row / rows), at(column / columns, row / rows)];
