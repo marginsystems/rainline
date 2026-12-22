@@ -112,7 +112,7 @@ export function planHarbour(track: Track): { readonly walls: Solid; readonly tri
   return { walls, trim, quay, boats };
 }
 
-function hullGeometry(): THREE.BufferGeometry {
+export function hullGeometry(): THREE.BufferGeometry {
   const solid = new Solid(), rings = 9, deck: Triple[] = [], keel: Triple[] = [];
   const shape = (t: number): number => 0.17 * Math.sqrt(Math.max(0, 1 - Math.max(0, t * 2 - 0.75) ** 2 / 1.56)) * (t < 0.08 ? 0.82 : 1);
   for (let i = 0; i <= rings; i++) {
@@ -124,12 +124,12 @@ function hullGeometry(): THREE.BufferGeometry {
   for (let i = 0; i < rings; i++) {
     const a = deck[i], b = deck[i + 1], c = keel[i + 1], d = keel[i];
     if (!a || !b || !c || !d) continue;
-    solid.face([a, d, c, b], flat, white);
-    solid.face([flip(b), flip(c), flip(d), flip(a)], flat, white);
-    solid.face([a, b, flip(b), flip(a)], flat, wood);
+    solid.face([b, c, d, a], flat, white);
+    solid.face([flip(a), flip(d), flip(c), flip(b)], flat, white);
+    solid.face([flip(a), flip(b), b, a], flat, wood);
   }
   const [stern, bottom] = [deck[0], keel[0]];
-  if (stern && bottom) solid.face([stern, flip(stern), flip(bottom), bottom], flat, white);
+  if (stern && bottom) solid.face([bottom, flip(bottom), flip(stern), stern], flat, white);
   solid.box({ x: 0, y: 0.21, z: 0.02, yaw: 0, size: [0.17, 0.15, 0.26], colour: [0.94, 0.92, 0.86] });
   solid.box({ x: 0, y: 0.23, z: 0.02, yaw: 0, size: [0.176, 0.05, 0.264], colour: [0.03, 0.04, 0.05] });
   return solid.geometry();
@@ -157,7 +157,7 @@ diffuseColor.rgb *= mix(vec3(0.42, 0.46, 0.36), vec3(1.0), smoothstep(-6.8, -5.0
 export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView {
   const group = new THREE.Group(), plan = planHarbour(track), vertex = { declare: 'attribute vec4 aTag;\nvarying vec4 vTag;\nvarying vec2 vFacade;\nvarying vec3 vFace;', body: 'vTag = aTag;\nvFacade = uv;\nvFace = normal;' };
   const skin = (solid: Solid, name: 'stucco', scale: number, key: string, options: FinishOptions): void => {
-    const maps = surfaceMaps(name, 1 / scale), mesh = takesLight(new THREE.Mesh(solid.geometry(), finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, color: new THREE.Color().setScalar(HARBOUR.paint), vertexColors: true, roughness: 0.93 }), shared, key, { ...options, baked: true })), { key });
+    const maps = surfaceMaps(name, 1 / scale), mesh = takesLight(new THREE.Mesh(solid.geometry(), finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, color: new THREE.Color().setScalar(HARBOUR.paint), roughnessMap: maps.roughnessMap, vertexColors: true, roughness: 1 }), shared, key, { ...options, baked: true })), { key });
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.layers.set(UNREFLECTED_LAYER);
