@@ -61,6 +61,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       const moment = worldAt(station);
       night = moment.night;
       shared.uTime.value = performance.now() / 1000;
+      shared.uTall.value = view.viewportHeight;
       light.update(shared.uTime.value);
       sky.setMoment(moment);
       water.update(moment.night, moment.dusk, sky.sunWay);
