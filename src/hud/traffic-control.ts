@@ -18,6 +18,7 @@ const COUNTS: Record<VenueId, Record<TrafficDensity, number>> = {
   coast: { off: 0, low: 10, medium: 22, high: 36 },
   city: { off: 0, low: 6, medium: 12, high: 22 },
   beaver: { off: 0, low: 16, medium: 30, high: 38 },
+  mirage: { off: 0, low: 0, medium: 0, high: 0 },
 };
 
 export function parseTrafficDensity(stored: string | null): TrafficDensity {

@@ -8,9 +8,12 @@ test('with nothing saved the game opens in the Midnight Loop', () => {
   assert.equal(chooseVenue('', 'somewhere'), 'city');
 });
 
-test('only Midnight Loop is playable even through retired links and saved choices', () => {
+test('Midnight Loop stays the default and retired links and saved choices fall back to it', () => {
   assert.equal(venueInfo('city').traffic, 'none');
-  assert.deepEqual(VENUES.map(({ id }) => id), ['city']);
+  assert.deepEqual(VENUES.map(({ id }) => id), ['city', 'mirage']);
+  assert.equal(chooseVenue('', null), 'city');
+  assert.equal(chooseVenue('?track=mirage', null), 'mirage');
+  assert.equal(chooseVenue('', 'mirage'), 'mirage');
   for (const id of ['coast', 'world', 'beaver'] as const) {
     assert.equal(chooseVenue('?track=' + id, id, id), 'city');
   }

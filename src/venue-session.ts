@@ -20,6 +20,7 @@ export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
+import { buildMirageVenue } from './world/mirage/venue.ts';
 import { loadTownTreeAssets, type TownTreeAssets } from './world/open-world/town-trees.ts';
 import { OPEN_WORLD_SCENERY } from './world/open-world/scenery-list.ts';
 import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
@@ -165,11 +166,17 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return cached;
   };
 
+  const buildVenue = (key: BackdropKey, initiallyActive: boolean): Venue => {
+    if (key === 'city') return buildCityVenue(venueInfo('city'), stage, initiallyActive);
+    if (key === 'mirage') return buildMirageVenue(venueInfo('mirage'), stage, initiallyActive);
+    return buildCoastVenue(venueInfo('coast'), stage, initiallyActive);
+  };
+
   const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean): CachedBackdrop => {
     const existing = backdrops.get(key);
     if (existing) return existing;
     const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees, OPEN_WORLD_SCENERY) : null;
-    const venue = openWorld?.venue ?? (key === 'city' ? buildCityVenue(venueInfo('city'), stage, initiallyActive) : buildCoastVenue(venueInfo('coast'), stage, initiallyActive));
+    const venue = openWorld?.venue ?? buildVenue(key, initiallyActive);
     const rain = createRain(venue.rainColour, venue.rainDensity);
     rain.object.layers.set(UNREFLECTED_LAYER);
     venue.group.visible = initiallyActive;
@@ -300,6 +307,6 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
 
   return {
     get current() { return switcher.current; },
-    switchTo() { return switcher.switchTo('city'); },
+    switchTo(id) { return switcher.switchTo(id); },
   };
 }

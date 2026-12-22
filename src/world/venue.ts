@@ -1,11 +1,12 @@
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type * as THREE from 'three';
 import type { Terrain } from '../../sim/body.ts';
+import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import { MIDNIGHT_LOOP, type Track, type TrackLayout } from '../../sim/track.ts';
 import type { Sky } from '../render/sky.ts';
 import type { RoadSurface } from './road-material.ts';
 
-export type VenueId = 'world' | 'coast' | 'city' | 'beaver';
+export type VenueId = 'world' | 'coast' | 'city' | 'beaver' | 'mirage';
 
 export type TrafficMode = 'none' | 'kicks' | 'ram';
 
@@ -15,10 +16,13 @@ export interface VenueInfo {
   readonly tagline: string;
   readonly layout: TrackLayout;
   readonly traffic: TrafficMode;
+  readonly paint?: string;
+  readonly view?: 'chase' | 'far';
 }
 
 export const VENUES: readonly VenueInfo[] = [
   { id: 'city', name: 'Midnight Loop', tagline: 'Strada V10 · Midnight Loop', layout: MIDNIGHT_LOOP, traffic: 'none' },
+  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'teal', view: 'chase' },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'city';

@@ -7,6 +7,7 @@ test('coast highway and beaver run share the same cached coast backdrop', () => 
   assert.equal(backdropKeyFor('coast'), 'coast');
   assert.equal(backdropKeyFor('beaver'), 'coast');
   assert.equal(backdropKeyFor('city'), 'city');
+  assert.equal(backdropKeyFor('mirage'), 'mirage');
 });
 
 test('all car venues share the persistent car and only night circuit drops coast fallback reflections', () => {
@@ -17,13 +18,16 @@ test('all car venues share the persistent car and only night circuit drops coast
   assert.equal(usesCoastReflections('world'), true);
   assert.equal(usesCoastReflections('coast'), true);
   assert.equal(usesCoastReflections('city'), false);
+  assert.equal(usesCarVehicle('mirage'), true);
+  assert.equal(usesCoastReflections('mirage'), false);
 });
 
 test('prewarmBackdropOrder queues only the other unique backdrops', () => {
-  assert.deepEqual(prewarmBackdropOrder('world'), ['coast', 'city']);
-  assert.deepEqual(prewarmBackdropOrder('coast'), ['city', 'world']);
-  assert.deepEqual(prewarmBackdropOrder('beaver'), ['city', 'world']);
-  assert.deepEqual(prewarmBackdropOrder('city'), ['coast', 'world']);
+  assert.deepEqual(prewarmBackdropOrder('world'), ['coast', 'city', 'mirage']);
+  assert.deepEqual(prewarmBackdropOrder('coast'), ['city', 'world', 'mirage']);
+  assert.deepEqual(prewarmBackdropOrder('beaver'), ['city', 'world', 'mirage']);
+  assert.deepEqual(prewarmBackdropOrder('city'), ['coast', 'world', 'mirage']);
+  assert.deepEqual(prewarmBackdropOrder('mirage'), ['coast', 'city', 'world']);
 });
 
 test('compileWhileShown compiles every part visible and then restores each part as it was', () => {

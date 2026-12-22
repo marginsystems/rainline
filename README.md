@@ -2,6 +2,8 @@
 
 Race the Strada V10 solo on Midnight Loop, a rain-soaked 3.01 km city circuit. Long straights take the car past 210 km/h, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
 
+The second course, Mirage Coast (`?track=mirage`), is 2.6 km that rebuild themselves around you. A vineyard road runs into a concrete tunnel whose panels flip over ahead of the car, the sunset outside folds into a wet city at night, a raised bridge throws you onto the roof of a moving train, and the night breaks into tiles to show a harbour town in the sun.
+
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
 **Play it:** https://rainline.openwebarcade.com · [Open Web Arcade listing](https://openwebarcade.com/games/rainline)
@@ -182,6 +184,18 @@ python cad/axle.py
 The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, fixed arch lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or breakable fixtures. Streetlights and their bounce are dynamic. Repeat it when the layout or lights change.
 
 Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 146 × 3 × 108 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
+
+## Rebuilding Mirage Coast
+
+The course geometry is built in code, so the bake reads it from the game instead of from drawings. Use Node 22 and Blender 4.4 or later, and choose an empty work directory outside the source tree.
+
+```sh
+work=$(mktemp -d)
+node tools/mirage.ts "$work"
+blender -b --factory-startup --python-exit-code 1 -P blender/mirage.py -- "$work" public/mirage/light.bin
+```
+
+`tools/mirage.ts` writes every lit surface, lamp and sample point. Cycles then measures the sky, the bounced sun, how much of the day and dusk sun reaches each point, and the lamps at night. `light.bin` holds one day colour and one night colour per vertex or instance, in the order the scene lists them. Bake again after any change to the geometry or the lamps: `test/mirage-light.test.ts` fails until you do. The game itself only checks the count, and falls back to live light if it does not match.
 
 ## Rebuilding the Strada
 

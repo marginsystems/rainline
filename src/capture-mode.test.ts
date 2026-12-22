@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../sim/car.ts';
 import { createCircuitDrive } from '../sim/coastline/race.ts';
 import { buildTrack, driftEntries, MIDNIGHT_LOOP } from '../sim/track.ts';
-import { CAPTURE, captureInput, captureModeOf, createDriftLap } from './capture-mode.ts';
+import { CAPTURE, captureEndMetres, captureInput, captureModeOf, captureStartKmh, createDriftLap } from './capture-mode.ts';
 
 const REPLAY = { limitSeconds: 110, restSpeed: 0.5 } as const;
 
@@ -44,4 +44,13 @@ test('the replay drives one clean lap, tucks into every drift bend and stops pas
   } finally {
     drive.dispose();
   }
+});
+
+test('a capture can start at speed and stop after a set distance', () => {
+  assert.equal(captureStartKmh('?kmh=180'), 180);
+  assert.equal(captureStartKmh('?kmh=9000'), CAPTURE.maxStartKmh);
+  assert.equal(captureStartKmh('?kmh=fast'), 0);
+  assert.equal(captureEndMetres('?for=120'), 120);
+  assert.equal(captureEndMetres(''), null);
+  assert.equal(captureEndMetres('?for=-4'), null);
 });

@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { MIRAGE_COAST, STATION } from '../sim/mirage/course.ts';
+import type { RideSample } from '../sim/suspension.ts';
+import { buildTrack, locate, sampleAt } from '../sim/track.ts';
+import { wheelSurface } from '../sim/track-surface.ts';
+import { createRidePose, RIDE_POSE } from './ride-pose.ts';
+
+const track = buildTrack(MIRAGE_COAST), DT = 1 / 60;
+const WHEELS = [-1, 1].flatMap((side) => [-1.3, 1.3].map((z) => ({ x: side * 0.8, z, rear: z < 0 })));
+const rideOf = (bodyY: number, grounded: boolean): RideSample => ({ bodyY, grounded, landingSpeed: 0, sport: true, offsets: new Float32Array(4) });
+
+function carAt(station: number): { readonly root: THREE.Object3D; readonly index: number } {
+  const index = Math.round(station / track.spacing) % track.samples.length, sample = sampleAt(track, index), root = new THREE.Object3D();
+  root.position.set(sample.x, 0, sample.z);
+  root.rotation.y = Math.atan2(sample.tx, sample.tz);
+  return { root, index: locate(track, sample.x, sample.z, index).index };
+}
+
+test('on the flat the car stays level at its ride height', () => {
+  const pose = createRidePose(), { root, index } = carAt(60), ride = rideOf(wheelSurface(track, 60, root.position.x, root.position.z), true);
+  pose.reset(ride);
+  for (let i = 0; i < 60; i++) { pose.settle(ride); pose.pose(root, track, index, ride, 40, 1, DT); }
+  assert.ok(Math.abs(root.rotation.x) < 0.01, String(root.rotation.x));
+  assert.equal(root.position.y, ride.bodyY);
+});
+
+test('on the ramp the nose follows the slope and the wheels touch it', () => {
+  const pose = createRidePose(), { root, index } = carAt((STATION.rampFrom + STATION.rampTo) / 2 + 6), ride = rideOf(wheelSurface(track, index, root.position.x, root.position.z), true);
+  pose.reset(ride);
+  for (let i = 0; i < 90; i++) { pose.settle(ride); pose.pose(root, track, index, ride, 60, 1, DT); }
+  assert.ok(root.rotation.x < -0.03, String(root.rotation.x));
+  const sample = pose.sample(track, index, root, WHEELS, ride);
+  for (const offset of sample.offsets ?? []) assert.ok(Math.abs(offset) < 0.09, String(offset));
+});
+
+test('the height is drawn between two physics steps, so it never jumps', () => {
+  const pose = createRidePose(), { root, index } = carAt(60);
+  pose.reset(rideOf(1, false));
+  pose.settle(rideOf(1, false));
+  pose.pose(root, track, index, rideOf(2, false), 60, 0.25, DT);
+  assert.equal(root.position.y, 1.25);
+  assert.ok(Math.abs(root.rotation.x) <= RIDE_POSE.maxAirPitch);
+});
+
+test('the nose stays up while the front wheels leave the ramp and the train', () => {
+  for (const [lip, tilt] of [[STATION.rampTo, 0.2], [STATION.roofTo, 0.2]] as const) {
+    const pose = createRidePose();
+    let height = 0;
+    for (let station = lip - 20; station < lip + 20; station += 1) {
+      const { root, index } = carAt(station), ground = wheelSurface(track, index, root.position.x, root.position.z), grounded = ground > 0;
+      height = grounded ? ground : height + 0.1;
+      const ride = rideOf(height, grounded);
+      if (station === lip - 20) pose.reset(ride);
+      pose.settle(ride);
+      pose.pose(root, track, index, ride, 58, 1, DT);
+      assert.ok(Math.abs(root.rotation.x) < tilt, `${station} ${root.rotation.x}`);
+    }
+  }
+});
