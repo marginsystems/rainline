@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { QUALITY_TIERS } from './quality.ts';
-import { edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { speedLines } from './quality/speed-lines.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
@@ -63,11 +63,20 @@ test('wide driving lenses bend more gently at parking FOV and stay bounded at bo
   assert.ok(barrelStrength(95) < 0.05);
 });
 
-test('peripheral trails ramp smoothly at road speed and cap at full nitro', () => {
-  for (const speed of [-40, 0, 16]) assert.equal(edgeBlur(speed, true), 0);
-  assert.ok(edgeBlur(30, false) > 0);
-  assert.ok(edgeBlur(30, false) < edgeBlur(45, false));
-  assert.ok(edgeBlur(45, false) < edgeBlur(45, true));
-  assert.equal(edgeBlur(56, true), edgeBlur(100, true));
-  assert.ok(edgeBlur(100, true) <= 0.02);
+test('edge blur builds with speed, jumps with nitro and stays off when standing or reversing', () => {
+  for (const speed of [-40, 0]) assert.equal(edgeBlur(0, speed, true), 0);
+  assert.equal(edgeBlur(0, EDGE_BLUR.onset, false), 0);
+  let last = 0;
+  for (let speed = EDGE_BLUR.onset + 2; speed <= EDGE_BLUR.peak; speed += 2) {
+    const blur = edgeBlur(0, speed, false);
+    assert.ok(blur > last);
+    last = blur;
+  }
+  assert.ok(edgeBlur(0, 45, false) < edgeBlur(0, 45, true));
+  assert.equal(edgeBlur(1, EDGE_BLUR.peak, true), EDGE_BLUR.trail + EDGE_BLUR.nitro);
+});
+
+test('edge blur leaves the player car sharp', () => {
+  const shader = createLensShader().fragmentShader;
+  assert.match(shader, /edge > 0\.0\) && !insideVehicle\(source, depth\)/);
 });
