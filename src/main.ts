@@ -129,6 +129,7 @@ async function boot(): Promise<void> {
       void next.vehicleProbe?.compile().catch((error: unknown) => console.error(error));
       if (!booted) return;
       active = next;
+      settleCamera();
       rainTarget = next.openWorld ? null : 1;
       rainStrength = next.openWorld ? 0 : 1;
       wrongWaySeconds = 0;
@@ -149,8 +150,11 @@ async function boot(): Promise<void> {
   let active: ActiveVenue = mounted;
   activeVenue = mounted;
 
-  camera.floats = active.track.relief !== undefined;
-  camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
+  const settleCamera = (): void => {
+    camera.floats = active.track.relief !== undefined;
+    camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
+  };
+  settleCamera();
   camera.confine = (position) => {
     if (active.roam) return active.roam.confine(position);
     const location = locate(active.track, position.x, position.z, car.trackIndex);
@@ -284,7 +288,8 @@ async function boot(): Promise<void> {
     mode = 'racing';
     hud.setMode('racing');
     const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
-    if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(captureStartKmh(window.location.search)); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
+    const startKmh = captureStartKmh(window.location.search);
+    if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
     ridePose.reset(drive.ride);
     camera.setMode('chase', car);
   }

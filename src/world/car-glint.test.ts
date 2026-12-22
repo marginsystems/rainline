@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { GLINT, glintShader, softened, softenGlints } from './car-glint.ts';
+import { GLINT, glintCeilingOf, glintShader, softened, softenGlints } from './car-glint.ts';
 
 test('a soft ceiling holds the sun back and an open one changes nothing', () => {
   assert.ok(softened(8, 0.8) < 0.8);
@@ -26,4 +26,10 @@ test('a softened material keeps its earlier shader changes', () => {
   assert.equal(earlier, 1);
   assert.ok('uGlintCeiling' in shader.uniforms);
   assert.ok(material.customProgramCacheKey().endsWith('|glint'));
+});
+
+test('a ceiling of zero or less never reaches the shader', () => {
+  assert.equal(glintCeilingOf(null), GLINT.open);
+  assert.equal(glintCeilingOf(0.85), 0.85);
+  for (const bad of [0, -1]) assert.equal(glintCeilingOf(bad), GLINT.least);
 });

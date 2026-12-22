@@ -11,6 +11,7 @@ import { LAND } from './ground-plan.ts';
 import { footprint, Solid, type Triple } from './solid.ts';
 
 export const HARBOUR = {
+  shownFrom: 868,
   rows: [{ station: 1806, lift: 3.4, storeys: [3, 5] }, { station: 1824, lift: 9.5, storeys: [3, 5] }, { station: 1843, lift: 18, storeys: [2, 4] }, { station: 1862, lift: 27, storeys: [2, 4] }],
   lateral: [17.5, 236],
   width: [8.5, 13.5],
@@ -183,7 +184,7 @@ export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView 
   return {
     group,
     update(station) {
-      group.visible = station > STATION.funnelFrom - 420;
+      group.visible = station > HARBOUR.shownFrom;
       if (!group.visible) return;
       const time = shared.uTime.value;
       plan.boats.forEach((boat, i) => {

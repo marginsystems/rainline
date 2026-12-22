@@ -3,8 +3,9 @@ import type { MirageUniforms } from './finish.ts';
 
 export const BAKED = {
   file: 'mirage/light.bin',
-  mark: 0x4d494c31,
-  header: 8,
+  mark: 0x4d494c32,
+  signature: { at: 8, values: 8 },
+  header: 72,
   channels: 8,
   easeSeconds: 0.6,
 } as const;
@@ -84,6 +85,15 @@ export function spreadLight(lit: readonly LitMesh[], buffer: ArrayBuffer): boole
     }
   }
   return true;
+}
+
+export function signatureOf(lists: readonly (readonly number[])[]): number[] {
+  return lists.map((list) => list.reduce((sum, value, i) => sum + value * (1 + (i % 251) / 251), 0));
+}
+
+export function readSignature(buffer: ArrayBuffer): number[] {
+  const view = new DataView(buffer);
+  return Array.from({ length: BAKED.signature.values }, (_, i) => view.getFloat64(BAKED.signature.at + i * 8));
 }
 
 export interface BakedLight {

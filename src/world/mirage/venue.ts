@@ -78,6 +78,13 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       harbour.update(station);
       return moment.shelter;
     },
-    dispose() { return; },
+    dispose() {
+      sky.dispose();
+      group.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        for (const material of [object.material].flat()) material.dispose();
+      });
+    },
   };
 }
