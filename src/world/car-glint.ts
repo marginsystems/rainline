@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
 
-export const GLINT = { open: 1e6 } as const;
+export const GLINT = { open: 1e6, least: 0.01 } as const;
 
 const TARGET = '#include <lights_fragment_end>';
+
+export const glintCeilingOf = (ceiling: number | null): number => Math.max(ceiling ?? GLINT.open, GLINT.least);
 
 export const softened = (light: number, ceiling: number): number => light / (1 + light / ceiling);
 
@@ -26,5 +28,5 @@ export function softenGlints(materials: readonly THREE.MeshStandardMaterial[]): 
     };
     material.customProgramCacheKey = () => `${key()}|glint`;
   }
-  return (ceiling) => { uniform.value = ceiling ?? GLINT.open; };
+  return (ceiling) => { uniform.value = glintCeilingOf(ceiling); };
 }

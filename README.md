@@ -195,7 +195,7 @@ node tools/mirage.ts "$work"
 blender -b --factory-startup --python-exit-code 1 -P blender/mirage.py -- "$work" public/mirage/light.bin
 ```
 
-`tools/mirage.ts` writes every lit surface, lamp and sample point. Cycles then measures the sky, the bounced sun, how much of the day and dusk sun reaches each point, and the lamps at night. `light.bin` holds one day colour and one night colour per vertex or instance, in the order the scene lists them. Bake again after any change to the geometry or the lamps: the game refuses a file whose count does not match and falls back to live light.
+`tools/mirage.ts` writes every lit surface, lamp and sample point. Cycles then measures the sky, the bounced sun, how much of the day and dusk sun reaches each point, and the lamps at night. `light.bin` holds one day colour and one night colour per vertex or instance, in the order the scene lists them. Bake again after any change to the geometry or the lamps: `test/mirage-light.test.ts` fails until you do. The game itself only checks the count, and falls back to live light if it does not match.
 
 The cockpit is `blender -b --factory-startup --python-exit-code 1 -P blender/cockpit.py -- preview.png public/models/cockpit.glb`.
 

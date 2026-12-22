@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { STATION } from './course.ts';
-import { duskShare, nightPhase, nightShare, PLATE_WAVE, tilePhase, TRAIN_WAVE, tunnelShelter, WAVES, worldAt } from './world.ts';
+import { duskShare, nightPhase, nightShare, PLATE_WAVE, tilePhase, TRAIN_WAVE, TURN, tunnelShelter, WAVES, worldAt } from './world.ts';
 
 test('the lap starts and ends in the same daylight', () => {
   assert.deepEqual(worldAt(0), { station: 0, night: 0, dusk: 0, shelter: 0 });
@@ -46,4 +46,22 @@ test('every road plate has folded away before the car reaches it', () => {
 test('the train falls apart behind the car and never under its wheels', () => {
   for (let station = TRAIN_WAVE.trigger; station < STATION.roofTo; station += 1) assert.equal(tilePhase(TRAIN_WAVE, station, station - 4), 0);
   assert.equal(tilePhase(TRAIN_WAVE, STATION.shoreFrom, STATION.roofTo), 1);
+});
+
+test('dusk becomes day only while every tile and the sky are fully night', () => {
+  for (let station = TURN.duskFadeFrom; station <= TURN.duskFadeTo; station += 2) {
+    assert.equal(nightShare(station), 1);
+    for (let tile = 0; tile < 2595; tile += 5) assert.equal(nightPhase(station, tile, 20), 1, `${station} ${tile}`);
+  }
+  assert.equal(duskShare(TURN.duskFadeTo), 0);
+  assert.ok(TURN.duskFadeTo < WAVES.dissolve.trigger);
+});
+
+test('no part of the world jumps between two metres of road', () => {
+  let last = worldAt(0);
+  for (let station = 1; station < 2595; station += 1) {
+    const now = worldAt(station);
+    for (const part of ['night', 'dusk', 'shelter'] as const) assert.ok(Math.abs(now[part] - last[part]) < 0.05, `${part} at ${station}`);
+    last = now;
+  }
 });

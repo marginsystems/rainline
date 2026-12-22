@@ -197,7 +197,19 @@ function ridge(): THREE.BufferGeometry {
   return geometry;
 }
 
-function headwall(track: Track, station: number, facing: number): THREE.BufferGeometry {
+export function turnedOut(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  for (const attribute of Object.values(geometry.attributes)) {
+    const held = Array.from({ length: attribute.itemSize }, () => 0);
+    for (let i = 0; i < attribute.count; i += 3) {
+      held.forEach((_, k) => { held[k] = attribute.getComponent(i + 1, k); });
+      held.forEach((_, k) => attribute.setComponent(i + 1, k, attribute.getComponent(i + 2, k)));
+      held.forEach((value, k) => attribute.setComponent(i + 2, k, value));
+    }
+  }
+  return geometry;
+}
+
+export function headwall(track: Track, station: number, facing: number): THREE.BufferGeometry {
   const outline = new THREE.Shape(), laterals = COAST.headland.filter((lateral) => lateral <= 40);
   outline.moveTo(laterals[0] ?? 0, -4);
   for (const lateral of laterals) outline.lineTo(lateral, headlandHeight(lateral, station) + 0.2);
@@ -210,7 +222,7 @@ function headwall(track: Track, station: number, facing: number): THREE.BufferGe
   const face = new THREE.ExtrudeGeometry(outline, { depth: 1.3, bevelEnabled: false });
   const at = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
   const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(at.nx, 0, at.nz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(at.tx * facing, 0, at.tz * facing)).setPosition(at.x, 0, at.z);
-  return face.applyMatrix4(basis);
+  return basis.determinant() < 0 ? turnedOut(face.applyMatrix4(basis)) : face.applyMatrix4(basis);
 }
 
 function strip(track: Track, from: number, to: number, lateral: number, low: number, high: number, atlas: readonly [number, number]): THREE.BufferGeometry {

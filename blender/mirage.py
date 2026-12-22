@@ -253,7 +253,7 @@ def pack(rgb: np.ndarray, alpha: np.ndarray, reach: float) -> np.ndarray:
 
 both = np.round(np.stack([pack(day, day_shade, RANGE['day']), pack(night, dusk_shade, RANGE['night'])]) * 255).astype(np.uint8)
 parts = [both[which, first:first + slots].tobytes() for _, first, slots in plan['meshes'] for which in (0, 1)]
-head = np.array([plan['mark'], len(counts)], dtype='>u4').tobytes()
+head = np.array([plan['mark'], len(counts)], dtype='>u4').tobytes() + np.array(plan['signature'], dtype='>f8').tobytes()
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_bytes(head + b''.join(parts))
 for key, first, slots in plan['meshes']:

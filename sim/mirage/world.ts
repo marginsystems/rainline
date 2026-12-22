@@ -26,7 +26,8 @@ export const TURN = {
   dayTo: STATION.roofTo + 8,
   duskFrom: STATION.tunnelTo - 130,
   duskTo: STATION.tunnelTo - 70,
-  duskUntil: STATION.shoreFrom - 90,
+  duskFadeFrom: STATION.rampTo + 24,
+  duskFadeTo: STATION.roofFrom + 70,
   shelterMetres: 26,
 } as const;
 
@@ -47,7 +48,7 @@ export function nightShare(station: number): number {
 }
 
 export function duskShare(station: number): number {
-  return station >= TURN.duskUntil ? 0 : smoothstep(TURN.duskFrom, TURN.duskTo, station);
+  return smoothstep(TURN.duskFrom, TURN.duskTo, station) * (1 - smoothstep(TURN.duskFadeFrom, TURN.duskFadeTo, station));
 }
 
 export function tunnelShelter(station: number): number {
