@@ -1,3 +1,4 @@
+import { softenGlints } from './car-glint.ts';
 import { CHASSIS, wheelAt } from '../../sim/chassis.ts';
 import { articulateBody } from './crash-body.ts';
 import { cockpit, corner } from './coupe.ts';
@@ -28,6 +29,7 @@ export interface CarPaint {
 export const CAR_PAINTS: readonly CarPaint[] = [
   { id: 'white', name: 'Pearl White', swatch: '#e2e6eb', colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
   { id: 'silver', name: 'Midnight Silver', swatch: '#7d8896', colour: 0x7a8594, metalness: 0.56, roughness: 0.22 },
+  { id: 'teal', name: 'Lagoon Teal', swatch: '#1f5f66', colour: 0x1c626b, metalness: 0.42, roughness: 0.22 },
   { id: 'blue', name: 'Bayside Blue', swatch: '#1e5cc4', colour: 0x154aa3, metalness: 0.62, roughness: 0.2 },
   { id: 'cream', name: 'Heritage Cream', swatch: '#c8bea4', colour: 0xc8bea4, metalness: 0.14, roughness: 0.26 },
   { id: 'black', name: 'Obsidian Black', swatch: '#1d222b', colour: 0x151920, metalness: 0.54, roughness: 0.2 },
@@ -153,6 +155,7 @@ export interface CarVisual {
   setReflectionProbe?(texture: THREE.Texture | null): void;
   setCoastFallback?(enabled: boolean): void;
   setDaylight?(day: number): void;
+  setGlintCeiling?(ceiling: number | null): void;
 }
 
 function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THREE.MeshStandardMaterial[] {
@@ -223,6 +226,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
+  const setGlintCeiling = softenGlints(materials);
   for (const material of named('Headlight')) {
     material.emissive.setRGB(1, 0.96, 0.88);
     material.emissiveIntensity = CAR_LOOK.headlightEmissive;
@@ -381,6 +385,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         tuneSunHighlights();
       }
     },
+    setGlintCeiling,
     setHatchOpen(open) {
       hatch?.setOpen(open);
     },
