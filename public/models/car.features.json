@@ -1,23 +1,23 @@
 [
   {
-    "name": "wheelSpoke",
-    "minWidthMetres": 0.032
+    "name": "wheelSpokeCluster",
+    "minWidthMetres": 0.016
   },
   {
     "name": "wheelSpokeDepth",
-    "minWidthMetres": 0.036
+    "minWidthMetres": 0.023
   },
   {
-    "name": "accentRimLip",
-    "minWidthMetres": 0.012
+    "name": "accentRimBarrel",
+    "minWidthMetres": 0.016
   },
   {
     "name": "accentBlade",
-    "minWidthMetres": 0.021
+    "minWidthMetres": 0.026
   },
   {
     "name": "accentLamp",
-    "minWidthMetres": 0.027
+    "minWidthMetres": 0.025
   },
   {
     "name": "accentSill",
@@ -28,8 +28,8 @@
     "minWidthMetres": 0.027
   },
   {
-    "name": "wheelLug",
-    "minWidthMetres": 0.02
+    "name": "brakeCaliper",
+    "minWidthMetres": 0.068
   },
   {
     "name": "mirror",
@@ -48,7 +48,7 @@
     "minWidthMetres": 0.012
   },
   {
-    "name": "splitter",
-    "minWidthMetres": 0.067
+    "name": "exhaustBore",
+    "minWidthMetres": 0.092
   }
 ]

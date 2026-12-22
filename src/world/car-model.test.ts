@@ -49,3 +49,18 @@ test('the widebody ships a complete surface set for every finish', () => {
     assert.ok(material.pbrMetallicRoughness.metallicRoughnessTexture, material.name);
   }
 });
+
+test('the widebody retains the credited donor, intact hood, four rim sets and a glazed V10', () => {
+  const doc = JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+  assert.match(doc.asset.copyright,/SDC PERFORMANCE/);
+  assert.match(doc.asset.copyright,/creativecommons.org\/licenses\/by\/4.0/);
+  assert.ok(nodes.some(n => n.name === 'Powertrain'));
+  assert.ok(nodes.some(n => n.name === 'HoodSkin'));
+  assert.ok(materials.some(m => m.name === 'EngineGlass'));
+  for (const wheel of nodes.filter(n => n.name.endsWith('_Spin'))) {
+    assert.ok(wheel.children?.some(i => nodes[i]?.name.startsWith('Forging')));
+  }
+  for (const outlet of nodes.filter(n => n.name.startsWith('Exhaust'))) {
+    assert.ok(outlet.translation && Math.abs(Number(outlet.translation[0]))>0.65 && Number(outlet.translation[2]) < -2);
+  }
+});

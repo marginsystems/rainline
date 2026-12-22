@@ -90,7 +90,7 @@ for name,relief,wear,depth in [('clear',0.34,4,1),('alloy',1.2,8,2),('rubber',2.
 
 for m in doc['materials']:
     n=m['name']
-    key='clear' if n in ('Glass','EngineGlass','Headlight','Taillight','BrakeLens','ReverseLight','RearIndicator','Marker') else 'rubber' if n in ('Tyre','Trim','CargoCarpet','PanelGap') else 'alloy' if n in ('Titanium','Graphite','Brass','Chrome','Rim','Disc','BrakeRotor','Accent') else 'enamel'
+    key='clear' if n in ('Optic','Glass','EngineGlass','Headlight','Taillight','BrakeLens','ReverseLight','RearIndicator','Marker') else 'rubber' if n in ('Tyre','Trim','CargoCarpet','PanelGap') else 'alloy' if n in ('Titanium','Graphite','Brass','Chrome','Rim','Disc','BrakeRotor','Accent') else 'enamel'
     color,bump,packed,shade,relief=finish[key]
     p=m['pbrMetallicRoughness']
     if 'baseColorTexture' in p:
@@ -111,6 +111,7 @@ for m in doc['materials']:
     p['roughnessFactor']=min(1,p.get('roughnessFactor',1)*255/233)
     m.setdefault('normalTexture',{})['index']=bump
 
+doc['asset']['copyright']='Widebody geometry adapted from SDC PERFORMANCE, https://sketchfab.com/models/f61f211f21c442e68fb4a1fc0cc0d6ea under https://creativecommons.org/licenses/by/4.0/ . Rainline conversion, new materials, wheels, engine, badging and lights.'
 doc['asset'].setdefault('extras',{})['finish']=1
 doc['buffers'][0]['byteLength']=len(data)
 data.extend(bytes(-len(data)%4))

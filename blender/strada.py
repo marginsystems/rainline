@@ -1,11 +1,12 @@
 from __future__ import annotations
 from collections.abc import Sequence
-from math import sin, cos, pi, sqrt, exp
+from math import sin, cos, pi
 from pathlib import Path
 import json
 import sys
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 root = Path(__file__).resolve().parents[1]/'public/models'
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -92,10 +93,6 @@ def beam(m: str, a: Position, b: Position, w: float, h: float | None=None, paren
     face(m,q,parent)
     strip(m,p+p[:1],q+q[:1],parent)
 
-def path(m: str, pts: Sequence[Position], w: float, h: float | None=None, parent: Object=body) -> None:
-    for a,b in zip(pts,pts[1:]):
-        beam(m,a,b,w,h,parent)
-
 def turn(m: str, profile: Profile, axis: Point, origin: Point, parent: Object=body, n: int=80) -> None:
     a=Vector(axis).normalized()
     u=Vector((0,0,1))
@@ -107,178 +104,129 @@ def turn(m: str, profile: Profile, axis: Point, origin: Point, parent: Object=bo
             strip(m,last,row,parent)
         last=row
 
-def smooth(y: float, keys: Profile) -> float:
-    for i,((a,p),(b,q)) in enumerate(zip(keys,keys[1:])):
-        if y<=b:
-            l,r=keys[max(0,i-1)],keys[min(len(keys)-1,i+2)]
-            t=max(0,(y-a)/(b-a))
-            return p+(q-p)*t*t*(3-2*t)+t*(1-t)*(b-a)*((1-t)*(q-l[1])/(b-l[0])-t*(r[1]-p)/(r[0]-a))
-    return keys[-1][1]
-
-def section(y: float, s: int) -> list[Point]:
-    arch=min(abs(y-1.325),abs(y+1.325))
-    w=smooth(y,[(-2.29,.87),(-2,.98),(-1.325,1.04),(-.5,.97),(.26,.965),(1.25,1.112),(1.9,1.064),(2.19,.98)])
-    z=smooth(y,[(-2.29,.435),(-1.78,.587),(-.99,.713),(-.3,.76),(.6,.81),(1.38,.889),(1.93,.84),(2.19,.899)])
-    f=z+(.15 if y<0 else .052)*exp(-(arch/.49)**2)
-    low=.158 if arch>.433 else .362+sqrt(max(0,.433**2-arch**2))
-    f=max(f,low+.022)
-    return [(s*x*w,y,h) for x,h in [(0,z),(.54,z-.012),(.68,z-.038),(.793,f-.018),(.876,f+.009),(.932,f),(.987,f-.048), (1,max(low,f-.1)),(.976,max(low,.67*f)),(.965,max(low,.42*f)),(.996,low),(.86,low)]]
-
-for s in [-1,1]:
-    prev=None
-    for i in range(481):
-        y=-2.29+i*4.48/480
-        row=section(y,s)
-        if prev:
-            opening=315<i<=446
-            edge=1 if opening else 0
-            strip(paint,prev[edge:],row[edge:],flip=s<0)
-            if opening:
-                wallA,wallB=prev[1],row[1]
-                strip(graphite,[wallA,(wallA[0],wallA[1],.2),(0,wallA[1],.2)],
-                      [wallB,(wallB[0],wallB[1],.2),(0,wallB[1],.2)],flip=s>0)
-            if i in (315,446):
-                face(graphite,[row[0],row[1],(row[1][0],y,.2),(0,y,.2)],reverse=(i==315)==(s>0))
-        prev=row
-    for y,rev in [(-2.29,s>0)]:
-        row=section(y,s)
-        strip(paint,row[:7],[(x,y,.154) for x,_,z in row[:7]],flip=rev)
-        face(paint,row[6:11]+[(row[6][0],y,.154)],reverse=rev)
-    for axle in (-1.325,1.325):
-        last=None
-        for j in range(81):
-            a=pi*j/80
-            y=axle+.438*cos(a)
-            x=abs(section(y,s)[7][0])
-            row=[(s*(x+xx),axle+r*cos(a),.36+r*sin(a)) for xx,r in [(-.035,.408),(.008,.408),(.016,.422),(.008,.446),(-.045,.464)]]
-            if last:
-                strip(paint,last,row,flip=s<0)
-            last=row
-
-    def skin(y: float, z: float, proud: float=.002) -> Point:
-        r=section(y,s)
-        for a,b in zip(r[6:],r[7:]):
-            if a[2]>=z>=b[2] and a[2]>b[2]:
-                return (a[0]+(b[0]-a[0])*(a[2]-z)/(a[2]-b[2])+s*proud,y,z)
-        return (r[7][0]+s*proud,y,z)
-    def seam(points: Profile, thickness: float=.005, finish: str=black) -> None:
-        for (a,b),(c,d) in zip(points,points[1:]):
-            count=1+int(42*max(abs(c-a),abs(d-b)))
-            path(finish,[skin(a+(c-a)*i/count,b+(d-b)*i/count) for i in range(count+1)],thickness)
-    seam([(-.712,.674),(-.751,.385),(-.691,.241),(-.61,.227),(.19,.227),(.469,.535),(.512,.717)])
-    seam([(-.71,.674),(-.1,.677),(.512,.717)])
-    seam([(.181,.624),(.327,.633)],.025,graphite)
-    seam([(.187,.629),(.317,.637)],.009,satin)
-    for layer in range(3):
-        z=.122+layer*.021
-        path([carbon,paint,paint][layer],[(skin(y,.19)[0]+s*.032,y,z) for y in [-.907,-.59,-.04,.38,.66,.915]],.106,.024)
-    for j in range(6):
-        h=.312+j*.046
-        a=.319+j*.045
-        path(graphite,[skin(a+(.826-a)*k/12,h+.055*k/12,.003) for k in range(13)],.046,.047)
-        path(carbon,[skin(a+(.826-a)*k/12,h+.055*k/12,.024) for k in range(13)],.009,.01)
-    if s>0:
-        for radius,finish,width in [(.074,black,.006),(.068,satin,.003)]:
-            seam([(.784+radius*cos(i*pi/24),.705+radius*sin(i*pi/24)) for i in range(49)],width,finish)
-    beam(carbon,(s*.812,-.55,.777),(s*1.043,-.625,.858),.041)
-    for j in range(19):
-        a=pi*j/18
-        mirror=[(s*(1.07+.11*cos(a)),-.62+.082*sin(a)*cos(t*pi/16),.885+.049*sin(a)*sin(t*pi/16)) for t in range(33)]
-        if j: strip(paint,oldMirror,mirror,flip=s>0)
-        oldMirror=mirror
-    beam(glass,(s*1.005,-.548,.881),(s*1.154,-.548,.889),.016,.042)
-
-canopy=[(-1.073,.711,.703,.705,.708),(-.83,.768,.835,.742,.77),(-.45,.79,1.042,.745,.672),(-.15,.8,1.164,.766,.617),(.08,.795,1.201,.771,.594),(.49,.785,1.196,.796,.59),(.70,.787,1.18,.804,.61),(1.22,.782,1.077,.854,.641),(1.66,.771,.982,.871,.677),(1.89,.72,.936,.859,.674)]
-def cabin(y: float, s: int) -> list[Point]:
-    w,h,base,top=[smooth(y,[(row[0],row[k]) for row in canopy]) for k in range(1,5)]
-    return [(s*x,y,z) for x,z in [(0,h),(.54*top,h-.008),(.91*top,h-.029),(top,h-.046),(top+.036,h-.073),(w,base), (w+.071,base-.073)]]
-for s in [-1,1]:
-    prev=None
-    for i in range(121):
-        y=-1.073+2.963*i/120
-        row=cabin(y,s)
-        if prev:
-            finish=glass if y<-.12 else window if .722<y<1.875 else paint
-            strip(finish,prev[:4],row[:4],flip=s<0)
-            if finish==window:
-                beam(trim,prev[3],row[3],.025,.02)
-                beam(satin,prev[4],row[4],.006,.006)
-            strip(paint,prev[3:5],row[3:5],flip=s<0)
-            strip(glass if -.82<y<.505 else paint,prev[4:6],row[4:6],flip=s<0)
-            strip(trim if y<.51 else paint,prev[5:],row[5:],flip=s<0)
-            if y>.51:
-                strip(paint,[prev[-1],section(prev[-1][1],s)[3]],[row[-1],section(y,s)[3]],flip=s<0)
-        prev=row
-    edge=cabin(1.89,s)
-    lip=section(1.935,s)
-    strip(paint,edge[:6],[(0,1.935,lip[0][2]),(.366*s,1.935,lip[0][2]-.006),lip[1],lip[2],lip[3],lip[4]],flip=s<0)
-    for y in (.732,1.864):
-        path(trim,cabin(y,s)[:4],.026,.021)
-    for y,h,sign in [(-2.302,.275,-1)]:
-        points=[(s*x,y,h+z) for x,z in [(.045,.095),(.928,.095),(.81,-.107),(.232,-.107)]]
-        face(trim,points,reverse=s!=sign)
-        path(carbon,points+[points[0]],.033)
-        for j in range(3):
-            beam(black,(s*.24,y+sign*.012,h-.06+.05*j),(s*.809,y+sign*.012,h-.06+.05*j),.026,.025)
-    end=section(2.19,s)
-    def rail(w: float, y: float, z: float, bow: float, sweep: float) -> list[Point]:
-        return [(s*w*u,y-bow*u**4,z+sweep*u**3) for u in [i/48 for i in range(49)]]
-    lastEdge=rail(.98,2.211,.896,.017,-.058)
-    for i in range(7):
-        start=round(abs(end[i][0])/.98*48)
-        stop=round(abs(end[i+1][0])/.98*48)
-        face(paint,[end[i],end[i+1]]+lastEdge[start:stop+1][::-1],reverse=s<0)
-    for finish,w,y,z,bow,rise in [
-        (paint,.987,2.25,.891,.05,-.058),(paint,.997,2.272,.876,.063,-.054),
-        (paint,1.0,2.271,.85,.062,-.043),(paint,.98,2.247,.818,.04,-.018),
-        (paint,.953,2.224,.807,.02,-.016),(trim,.947,2.204,.798,.008,-.014),
-        (trim,.926,2.204,.701,.005,.041),(paint,.932,2.238,.683,.027,.044),
-        (paint,.964,2.252,.651,.035,.068),(paint,.956,2.245,.624,.033,.069),
-        (graphite,.891,2.202,.597,.006,.067),(black,.79,2.201,.414,.005,-.018),
-        (paint,.812,2.257,.379,.052,-.02),(paint,.89,2.265,.325,.064,-.012),
-        (paint,.953,2.229,.277,.033,-.05),(carbon,.94,2.209,.261,.012,-.06),
-        (carbon,.919,2.23,.229,.03,-.059),(graphite,.886,2.288,.213,.084,-.065),
-        (graphite,.83,2.25,.178,.049,-.046)]:
-        band=rail(w,y,z,bow,rise)
-        strip(finish,lastEdge,band,flip=s<0)
-        if lastEdge[-1][1]>2.19:
-            face(paint,[lastEdge[-1],band[-1],(s*.98,2.19,band[-1][2]),(s*.98,2.19,lastEdge[-1][2])],reverse=s>0)
-        lastEdge=band
-    strip(carbon,lastEdge,rail(.82,2.136,.143,0,0),flip=s<0)
-    for j in range(3):
-        lens=[(s*x,2.228-.015*x**4,.774+.017*x**3-j*.018) for x in [.23+j*.08,.53,.756,.874-j*.025]]
-        path(tail if j!=1 else brake,lens,.017,.012)
-    path(reverseLens,[(s*.73,2.215,.733),(s*.858,2.215,.748)],.009,.009)
-    for j in range(8):
-        for k in range(17):
-            x=.273+k*.033+(j%2)*.0165
-            z=.427+j*.024
-            if x>.765+(z-.427)*.39: continue
-            for a,b in [((x-.016,z),(x,z+.012)),((x,z+.012),(x+.016,z))]:
-                beam(graphite,(s*a[0],2.211,a[1]),(s*b[0],2.211,b[1]),.004,.004)
-    for u in [.268,.606,.814]:
-        x=s*u
+def mount_shell(source: Path) -> None:
+    bpy.ops.import_scene.gltf(filepath=str(source))
+    bpy.context.view_layer.update()
+    donor=list(bpy.context.selected_objects)
+    assert len(donor)==57
+    lens=material('Optic',(.10,.13,.16),.26,.078,.92)
+    mats[lens].node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.18
+    mats[lens].surface_render_method='BLENDED'
+    darkMetal=material('Mesh',(.018,.021,.023),.55,.34)
+    finishes={
+        'Carrosserie':paint,'Black_fond':trim,'Black_metal':graphite,'Chrome':darkMetal,
+        'material':brake,'FrontColor':graphite,'window':window,'Vitres':glass,
+        'Color_B04':head,'f_light3':head,'f_light1':darkMetal,'f_light2':chrome,
+        'black':trim,'black5':black,'Miroir':chrome,'r_light0':lens,'r_light3':brake,
+        'r_light2':reverseLens,'r_light4':tail,'Material.013':glass,'Color_B04_2':graphite,
+        'Cabonne':carbon,'Head':lens,'Toit':paint,
+    }
+    scale=2.65/(69.091+61.8385)
+    for obj in donor:
+        if obj.type!='MESH' or obj.name.startswith('Roues'): continue
+        key=obj.data.materials[0].name
+        if key not in finishes: continue
+        mesh=obj.data.copy()
+        mesh.transform(obj.matrix_world)
+        coords=[v.co.copy() for v in mesh.vertices]
+        faces=[]
+        for polygon in mesh.polygons:
+            x,y,z=polygon.center
+            if key=='Carrosserie' and abs(x)<15.1 and 70<y<81 and 10<z<15.2: continue
+            if key in ('Black_fond','Black_metal','Chrome','FrontColor') and abs(x)<20 and 32<y<75 and z>8.8: continue
+            if abs(x)<2 and -108<y<-106 and -5.3<z<-4.45 and key!='Carrosserie': continue
+            faces.append(tuple(polygon.vertices))
+        coords=[((x-.335)*.0218,(y-3.62625)*scale,(z+28.9)*.0214) for x,y,z in coords]
+        target=bpy.data.meshes.new('Shell')
+        target.from_pydata(coords,[],faces)
+        target.validate()
+        target.update()
+        finish=paint if obj.name.startswith('Elargissement') or obj.name.startswith('Capot_Cabonne') else finishes[key]
+        target.materials.append(mats[finish])
+        target.set_sharp_from_angle(angle=.51)
+        for poly in target.polygons: poly.use_smooth=True
+        part=bpy.data.objects.new('HoodSkin' if obj.name.startswith('Capot_Cabonne') else 'Coachwork',target)
+        bpy.context.collection.objects.link(part)
+        part.parent=body
+    for obj in donor:
+        if obj.type!='MESH' or not obj.name.startswith('Roues arri'): continue
+        key=obj.data.materials[0].name
+        if key not in ('RIMS_BLACK','RIMS_WHITE'): continue
+        mesh=obj.data.copy()
+        mesh.transform(obj.matrix_world)
         for sign in [-1,1]:
-            face(carbon,[(x+sign*.009,y,z) for y,z in [(1.75,.122),(2.245,.103),(2.306,.129),(2.268,.209-.055*u**3),(2.06,.149)]],reverse=sign<0)
-        path(graphite,[(x,1.75,.122),(x,2.245,.103),(x,2.306,.129),(x,2.268,.209-.055*u**3)],.018,.008)
-    x=s*.126
-    for k,(y,r,finish) in enumerate([(2.207,1.14,graphite),(2.258,1.04,graphite),(2.282,1,satin),(2.286,.93,satin),(2.274,.88,graphite),(2.21,.84,black)]):
-        ring=[(x+.106*r*(1 if cos(t)>=0 else -1)*abs(cos(t))**.62,y+.014*sin(t),.504+.072*r*(1 if sin(t)>=0 else -1)*abs(sin(t))**.62) for t in [i*pi/24 for i in range(49)]]
-        if k: strip(finish,prior,ring,flip=True)
-        prior=ring
-    face(black,prior)
-    empty('ExhaustL' if s<0 else 'ExhaustR',(x,2.305,.504))
-    beam(carbon,(0,-2.327,.127),(s*.916,-2.217,.127),.178,.067)
-    lamp=[(s*x,y,z) for x,y,z in [(.41,-2.296,.435),(.789,-2.296,.438),(.955,-1.873,.641),(.797,-1.89,.667)]]
-    face(trim,lamp,reverse=s<0)
-    path(head,[lamp[0],lamp[1],lamp[2]],.027)
-    path(head,[(s*.643,-2.282,.453),(s*.796,-2.091,.559),(s*.828,-1.941,.637)],.023)
-    beam(carbon,(s*.788,-2.319,.156),(s*.891,-2.231,.422),.06)
+            side='R' if sign>0 else 'L'
+            spin=bpy.data.objects['WheelR'+side+'_Spin']
+            width,radius=.18,.299
+            vertices=[]
+            faces=[]
+            ids={}
+            for poly in mesh.polygons:
+                if poly.center.x*sign<=0: continue
+                row=[]
+                for idx in poly.vertices:
+                    if idx not in ids:
+                        x,y,z=mesh.vertices[idx].co
+                        ids[idx]=len(vertices)
+                        vertices.append((sign*(width+(abs(x)-50.18)*width/17.6),(y-69.09)*radius/14.76,(z+9.74)*radius/14.76))
+                    row.append(ids[idx])
+                faces.append(row)
+            target=bpy.data.meshes.new('Forging')
+            target.from_pydata(vertices,[],faces)
+            target.validate()
+            target.update()
+            target.materials.append(mats[rim if key=='RIMS_BLACK' else satin])
+            target.set_sharp_from_angle(angle=.53)
+            for poly in target.polygons: poly.use_smooth=True
+            part=bpy.data.objects.new('Forging',target)
+            bpy.context.collection.objects.link(part)
+            part.parent=spin
+            front=part.copy()
+            front.parent=bpy.data.objects['WheelF'+side+'_Spin']
+            front.scale=(.137/width,.277/radius,.277/radius)
+            bpy.context.collection.objects.link(front)
+    for obj in donor: bpy.data.objects.remove(obj,do_unlink=True)
+    for side in [-1,1]:
+        for x,y,r in [(.706,2.047,.067),(.841,1.997,.059)]:
+            turn(graphite,[(-.164,r),(-.006,r),(0,r-.004),(0,r-.009),(-.006,r-.012)],(0,1,0),(side*x,y,.36))
+            turn(black,[(-.005,r-.011),(-.045,r-.013),(-.045,0)],(0,1,0),(side*x,y,.36))
+        empty('ExhaustL' if side<0 else 'ExhaustR',(side*.706,2.062,.36))
 
-beam(carbon,(-.855,0,.143),(.855,0,.143),4.31,.067)
-beam(brake,(-.14,2.214,.766),(.14,2.214,.766),.012,.013)
-for i in range(5):
-    beam(satin,(-.057+i*.022,2.216,.718),(-.045+i*.022,2.216,.744),.007,.007)
+
+def lettering(label: str, loc: Point, size: float, finish: str, lean: float) -> None:
+    font=bpy.data.curves.new('Lettering','FONT')
+    font.body=label
+    font.size=size
+    font.space_character=1.3
+    font.align_x='CENTER'
+    font.align_y='CENTER'
+    font.extrude=.001
+    font.bevel_depth=.00045
+    font.materials.append(mats[finish])
+    obj=bpy.data.objects.new(label,font)
+    bpy.context.collection.objects.link(obj)
+    obj.parent=body
+    obj.location=loc
+    obj.rotation_euler=(pi/2+lean,0,pi)
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active=obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target='MESH')
+    bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+
+lettering('S T R A D A',(0,2.03,.851),.034,graphite,.42)
+lettering('RL  610',(0,2.058,.409),.062,satin,.28)
+for row in range(4):
+    for i in range(-25,26):
+        x=(i+.5*(row%2))*.031
+        z=.739+row*.024-.054*max(0,abs(x)-.45)
+        if abs(x)>.75 or (row==3 and abs(x)>.435): continue
+        y=2.008-.194*x*x
+        for k in range(3):
+            a,b=pi*(k+.5)/3,pi*(k+1.5)/3
+            def edge(t: float) -> Point:
+                return (x+.018*cos(t),y,z+.016*sin(t))
+            beam(graphite,edge(a),edge(b),.003,.005)
 engine=json.loads(Path(sys.argv[-1]).read_text())
 for component in engine['parts']:
     vertices=component['points']
@@ -297,21 +245,14 @@ for s in [-1,1]:
         for k in [-.58,-.19,.19,.58]:
             prof.extend([(k*w+off,r-dr) for off,dr in [(-.008,0),(-.005,.006),(.005,.006),(.008,0)]])
         lathe(tire,prof+[(w-.038,r),(w-.014,r-.012),(w,r-.038),(w,lip),(-w,lip)])
-        lathe(rim,[(-w,lip-.016),(-w,lip),(w,lip),(w+.004,lip-.018),(-w,lip-.018)])
-        lathe(chrome,[(w+.005,lip),(w+.005,lip-.012)])
+        lathe(rim,[(-w,lip-.016),(-w,lip),(w-.023,lip),(w-.023,lip-.018),(-w,lip-.018)])
+
         lathe(disc,[(.018,0),(.018,.212),(.045,.212),(.045,0)])
-        lathe(rim,[(.047,0),(.047,.072),(.102,.072),(.114,.058),(.114,0)])
-        lathe(carbon,[(.114,.036),(.12,.033),(.12,0)])
-        beam(caliper,(s*.064,.164,-.098),(s*.064,.164,.098),.084,.072,pivot)
-        for j in range(5):
-            a=2*pi*j/5
-            def pos(d: float, t: float, b: float=a) -> Point:
-                return (s*d,t*cos(b),t*sin(b))
-            lathe(chrome,[(0,.01),(.014,.01),(.014,0)],pos(.107,.049),16)
-            for k in [-1,1]:
-                path(rim,[pos(.091,.051),pos(w-.036,.152,a+.09),pos(w-.013,lip-.006,a+.117+k*.196)],.032,.036,spin)
-            for i in range(6):
-                lathe(trim,[(0,.006),(0,0)],pos(.046,.182,a+i*.206),10)
+        beam(caliper,(s*.058,.164,-.098),(s*.058,.164,.098),.068,.072,pivot)
+        for i in range(32):
+            a=i*pi/16
+            lathe(trim,[(.046,.005),(.046,0)],(0,.185*cos(a),.185*sin(a)),10)
+mount_shell(Path(sys.argv[-2]).resolve())
 for (parent,m),(verts,faces,_) in groups.items():
     mesh=bpy.data.meshes.new(m)
     mesh.from_pydata(verts,[],faces)
@@ -329,6 +270,11 @@ for (parent,m),(verts,faces,_) in groups.items():
         mod.width=.0035
         mod.segments=3
         mod.harden_normals=True
-features=dict(wheelSpoke=.032,wheelSpokeDepth=.036,accentRimLip=.012,accentBlade=.021,accentLamp=.027,accentSill=.024,brakeDisc=.027,wheelLug=.02,mirror=.071,vent=.025,diffuser=.018,tailLens=.012,splitter=.067)
+glazing=[o for o in body.children if o.type=='MESH' and o.data.materials[0].name==window]
+trees=[BVHTree.FromPolygons([v.co for v in o.data.vertices],[p.vertices[:] for p in o.data.polygons]) for o in glazing]
+gap=min(tree.find_nearest(v.co)[3] for obj in bay.children for v in obj.data.vertices for tree in trees)
+print('Clearance to donor glass',gap,flush=True)
+assert gap>.015
+features=dict(wheelSpokeCluster=.016,wheelSpokeDepth=.023,accentRimBarrel=.016,accentBlade=.026,accentLamp=.025,accentSill=.024,brakeDisc=.027,brakeCaliper=.068,mirror=.071,vent=.025,diffuser=.018,tailLens=.012,exhaustBore=.092)
 (root/'car.features.json').write_text(json.dumps([dict(name=k,minWidthMetres=v) for k,v in features.items()],indent=2)+'\n')
 bpy.ops.export_scene.gltf(filepath=str(root/'strada.glb'),export_apply=True,export_yup=True)

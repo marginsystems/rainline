@@ -67,9 +67,10 @@ export const CAR_LOOK = {
   headlampAngle: 0.26,
   headlampPenumbra: 0.82,
   headlampAim: [0.6, 0.5, 34],
-  headlampX: 0.55,
-  headlampY: 0.72,
-  headlampZ: 2.26,
+  shellHalfLength: 2.25,
+  headlampX: 0.69,
+  headlampY: 0.59,
+  headlampZ: 2.14,
   headlampNearWallMetres: 6,
   headlampNearWallShare: 0.12,
   offRoadLampShare: 0.58,
@@ -103,7 +104,7 @@ export const CAR_LOOK = {
   brakeGlowBehind: 3.9,
   nitroGlowIntensity: 4.0,
   nitroGlowColour: 0x4ca8ff,
-  nitroGlowPosition: [0, 0.34, -2.5],
+  nitroGlowPosition: [0, 0.36, -2.26],
   backfireMinSpeed: 18,
   backfireUpshiftThrottle: 0.5,
   backfireLiftFrom: 0.7,
@@ -159,7 +160,7 @@ function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THR
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const materials: THREE.Material[] = Array.isArray(child.material) ? child.material : [child.material];
-    const glazed = materials.every((material) => (material.name === 'Glass' || material.name === 'EngineGlass') && material.transparent);
+    const glazed = materials.every((material) => (material.name === 'Glass' || material.name === 'EngineGlass' || material.name === 'Optic') && material.transparent);
     child.castShadow = !glazed && child.parent?.name !== 'Inboard suspension';
     child.receiveShadow = !glazed;
     if (glazed) glass.push(child);
@@ -196,11 +197,13 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const body = chassis.getObjectByName('Body');
 
   const damage = new CarDamage(body ?? chassis);
-  const articulate = body ? articulateBody(body) : undefined;
+  const articulate = body ? articulateBody(body, true, CAR_LOOK.shellHalfLength) : undefined;
   const pilot = cockpit(chassis);
   const corners = wheels.map(wheel => corner(root, axle.scene, wheel.pivot, wheel.spin));
   chassis.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.material.name !== 'EngineGlass') return;
+    if (!(node instanceof THREE.Mesh)) return;
+    if (node.material.name === 'Optic') node.material.depthWrite = false;
+    if (node.material.name !== 'EngineGlass') return;
     node.material.transparent = true;
     node.material.opacity = CAR_LOOK.bayTint;
     node.material.side = THREE.FrontSide;

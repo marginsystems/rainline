@@ -173,7 +173,7 @@ Cycles samples four walls per tier, 48 points across each metre of road and 14 d
 
 ## Rebuilding the Strada
 
-Run `npm run car` with Blender on macOS and uv installed. CadQuery builds the 111-solid V10 first. Run `uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py /tmp/strada` to keep the STEP assembly and engine mesh. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and dual exhaust anchors. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
+Run `npm run car` with Blender on macOS, Python 3, curl and uv installed. The build downloads and verifies the [licensed shell and wheels by SDC PERFORMANCE](credits/widebody.md) and uses our own finishes. CadQuery builds the 111-solid V10 first. Run `uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py /tmp/strada` to keep the STEP assembly and engine mesh. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and two exhaust anchors on the inboard tips of the four outlets. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
 
 
 For a muted inspection, open `/?track=city&mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.

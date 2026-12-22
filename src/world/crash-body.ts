@@ -7,7 +7,7 @@ import { clamp } from '../../sim/math.ts';
 export type Section = Panel | 'hood' | 'windshield' | 'fixed';
 const TRIM = {
   end: 0.824, edge: 0.745, sill: 0.31, upper: 0.63, sideTop: 0.88,
-  hoodMinZ: 0.62, hoodMinY: 0.56, hoodMaxX: 0.76, hoodHingeY: 0.86, hoodHingeZ: 0.58,
+  hoodMinZ: 1.32, hoodMinY: 0.51, hoodMaxX: 0.84, hoodHingeY: 0.84, hoodHingeZ: 1.32,
   hoodCrushStart: 0.14, hoodMaxPitch: 0.92, hoodLift: 0.08,
   height: 0.39, sag: 0.23, tilt: 0.14, trail: 0.08, flare: 0.26, crease: 0.1,
   rail: 0x282830, low: 0.235, width: 0.58, railLength: 3.78, crossbar: 1.75,
@@ -67,7 +67,7 @@ export function panelMotion() {
       if (looseHood) {
         if (looseHood.age >= CHASSIS.debrisLife) return hidden;
         const back = Math.min(looseHood.age, DT * (1 - clamp(alpha, 0, 1)));
-        centre.set(0, TRIM.hoodHingeY, TRIM.hoodHingeZ + 0.62);
+        centre.set(0, TRIM.hoodHingeY, TRIM.hoodHingeZ + 0.45);
         shifted.set(
           looseHood.x - looseHood.vx * back,
           looseHood.y - (looseHood.vy ?? 0) * back,
@@ -154,6 +154,11 @@ export function articulateBody(body: THREE.Object3D, includeFallbackFrame = true
   body.add(rail, intactGroup, splitGroup);
   for (const child of originals) {
     if (!(child instanceof THREE.Mesh) || child.geometry === geometry) continue;
+    if (child.name === 'HoodSkin') {
+      child.matrixAutoUpdate = false;
+      pieces.push({ tag: 'hood', mesh: child });
+      continue;
+    }
     const matName = Array.isArray(child.material) ? child.material[0]?.name : child.material.name;
     const sections = splitBody(child.geometry, matName === 'Glass', bodyLength);
     const [only] = sections;

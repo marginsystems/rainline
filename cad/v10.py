@@ -9,6 +9,7 @@ assembly = cq.Assembly(name='StradaV10')
 parts: list[dict] = []
 Vec = tuple[float,float,float]
 def add(name: str, finish: str, shape: cq.Shape) -> None:
+    shape=shape.translate((0,-85,42))
     assembly.add(shape,name=name)
     verts, triangles = shape.tessellate(.25,.28)
     parts.append(dict(name=name,finish=finish,points=[(v.x/1000,v.y/1000,v.z/1000) for v in verts],triangles=triangles))
@@ -58,7 +59,7 @@ rod('OilCap','Brass',(-385,972,758),(-385,972,782),47)
 add('Grip','Graphite',casting((17,75,12),4).translate((-385,972,785)))
 add('Yoke','Ceramic',casting((89,77,27),11).translate((0,1595,888)))
 engine=assembly.toCompound()
-cover=cq.Workplane('YZ').polyline([(700,1123),(1870,899),(1870,950),(700,1174)]).close().extrude(650,both=True).val()
+cover=cq.Workplane('YZ').polyline([(650,1138),(1740,923),(1740,974),(650,1189)]).close().extrude(650,both=True).val()
 gap=engine.distance(cover)
 assert gap>15 and engine.BoundingBox().xlen<1080
 print('cover clearance mm',gap,'solids',len(engine.Solids()),flush=True)
