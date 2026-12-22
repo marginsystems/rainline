@@ -48,7 +48,11 @@ test('braking and landing push the head, within limits', () => {
 });
 
 test('the body hides only once the eye is inside it', () => {
-  assert.deepEqual(cabinShows(5), { body: true, cabin: false });
-  assert.deepEqual(cabinShows(1.5), { body: true, cabin: true });
-  assert.deepEqual(cabinShows(0.2), { body: false, cabin: true });
+  assert.deepEqual(cabinShows(5, true), { body: true, cabin: false });
+  assert.deepEqual(cabinShows(1.5, true), { body: true, cabin: true });
+  assert.deepEqual(cabinShows(0.2, true), { body: false, cabin: true });
+});
+
+test('the hood camera keeps the car body although it sits near the driver', () => {
+  assert.deepEqual(cabinShows(0.2, false), { body: true, cabin: false });
 });
