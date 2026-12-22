@@ -289,12 +289,15 @@ async function boot(): Promise<void> {
     const loudness = MIX.impact * clamp(impact / 16, 0.3, 1);
     audio.play(impact > FX.heavyImpact ? 'impact-heavy' : impact > FX.mediumImpact ? 'impact' : 'impact-light', loudness, 0.9 + Math.random() * 0.2);
     camera.shake(clamp(impact / 16, 0.15, 1));
-    const { x, z } = bodyContact(car, car.impactNx, car.impactNz);
+    const wallLanding = car.wallContact && car.impactNx === 0 && car.impactNz === 0;
+    const nx = wallLanding ? car.wallNx : car.impactNx;
+    const nz = wallLanding ? car.wallNz : car.impactNz;
+    const { x, z } = bodyContact(car, nx, nz);
     point.set(x, (active.roam?.air.y ?? 0) + FX.impactContactHeight, z);
     burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, [3.2, 1.6, 0.4]);
     if (impact <= CAR.damageFreeImpact) return;
     if (impact < FX.debrisFromImpact) return;
-    debris.spawn(point.x, point.y, point.z, -car.impactNx, -car.impactNz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours);
+    debris.spawn(point.x, point.y, point.z, -nx, -nz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours);
   }
 
   function simulate(input: CarInput): void {

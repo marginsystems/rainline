@@ -1,4 +1,5 @@
-import { strikeCar, type CarState } from '../car.ts';
+import type { CarState } from '../car.ts';
+import { strikeCar } from './drive.ts';
 import { clamp } from '../math.ts';
 import { VEHICLES } from './spec.ts';
 
