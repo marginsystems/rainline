@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { STATION, WIDTH } from '../../../sim/mirage/course.ts';
+import { nightPhase } from '../../../sim/mirage/world.ts';
+import { railOffset } from '../../../sim/relief.ts';
+import { sampleAt, type Track } from '../../../sim/track.ts';
+import { WATER_LAYER } from '../../render/reflection.ts';
+import { seededRandom } from '../random.ts';
+import { surfaceMaps } from '../surfaces.ts';
+import { planCity } from './city.ts';
+import { FACADE, facadeMaterial } from './facade.ts';
+import { givesLight, takesLight, WALL_FACES } from './baked.ts';
+import { finish, LAMPS, type MirageUniforms } from './finish.ts';
+import { extrude, tileAt } from './place.ts';
+import { roadSign, ROAD_SIGNS } from './signs.ts';
+import type { Triple } from './solid.ts';
+import { createTileField, type Tile, type TileField } from './tiles.ts';
+
+export const NIGHT = {
+  from: STATION.plateFrom - 22,
+  barrierMetres: 3.9,
+  barrier: { height: 0.86, thickness: 0.46, rail: 1.14 },
+  strip: { colour: [4.6, 1.75, 0.55], height: 0.6, across: -0.236, size: [0.03, 0.055] },
+  jitter: 34,
+  beam: { lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
+  bulb: { every: 11.6, size: 0.52, candela: 26, colour: [2.5, 1.95, 1.28] },
+  lamp: { lateral: 13.6, height: 7.4, reach: 3, candela: 260, colour: [4.2, 2.9, 1.6] },
+  paving: [0.62, 0.6, 0.57],
+  quay: [0.72, 0.68, 0.62],
+  metal: 0x2b3033,
+  concrete: [0.74, 0.72, 0.69],
+  gantries: [770, 868, 1066, 1236],
+  streetLight: [1, 0.76, 0.52],
+} as const;
+
+export interface NightView {
+  readonly group: THREE.Group;
+  readonly glowing: THREE.Object3D[];
+  update(station: number, visible: boolean): void;
+}
+
+const glow = (colour: Triple): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...colour) });
+
+export function railLateral(track: Track, station: number, side: number): number {
+  return side * ((track.relief ? railOffset(track, track.relief, station) : WIDTH.wall) + 0.28);
+}
+
+const streetGlow = (gain: number, soften: number): string => `totalEmissiveRadiance += diffuseColor.rgb * vec3(${NIGHT.streetLight.join(', ')}) * ${gain.toFixed(2)} * exp(-max(vMirage.y - 1.0, 0.0) * ${soften.toFixed(3)});`;
+
+function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: Tile[]; readonly strips: Tile[] } {
+  const random = seededRandom(52), walls: Tile[] = [], rails: Tile[] = [], strips: Tile[] = [], { barrier } = NIGHT;
+  for (let station: number = NIGHT.from; station < STATION.rampFrom - 4; station += NIGHT.barrierMetres) for (const side of [-1, 1]) {
+    const at = station + NIGHT.barrierMetres / 2, lateral = railLateral(track, at, side), seed = random(), delay = random() * NIGHT.jitter;
+    const turn = Math.atan2(railLateral(track, at + 1, side) - railLateral(track, at - 1, side), 2), long = NIGHT.barrierMetres * (1.004 + Math.abs(sampleAt(track, Math.round(at)).curvature * lateral));
+    const tile = (across: number, y: number, size: Triple): Tile => tileAt(track, { station: at, lateral: lateral + side * across, y, size, seed, delay, side, turn });
+    walls.push(tile(0, barrier.height / 2, [barrier.thickness, barrier.height, long]), tile(-0.08, 0.13, [barrier.thickness + 0.16, 0.26, long]));
+    rails.push(tile(0.05, barrier.rail, [0.13, 0.09, long]), tile(0.05, barrier.height + 0.12, [0.07, 0.34, 0.09]));
+    strips.push(tile(NIGHT.strip.across, NIGHT.strip.height, [...NIGHT.strip.size, long]));
+  }
+  return { walls, rails, strips };
+}
+
+export function buildNight(track: Track, shared: MirageUniforms): NightView {
+  const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(88);
+  const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
+  const field = (tiles: readonly Tile[], material: THREE.Material, geometry: THREE.BufferGeometry = box(), shines = false): TileField => {
+    const made = createTileField(tiles, material, 'rise', geometry);
+    made.mesh.receiveShadow = !shines;
+    group.add(made.mesh);
+    if (shines) glowing.push(made.mesh);
+    fields.push(made);
+    return made;
+  };
+  const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
+    tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
+  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true });
+  const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { fragment: streetGlow(0.3, 0.12) });
+
+  const barrier = barrierTiles(track);
+  takesLight(field(barrier.walls, concrete).mesh, { key: 'barrier', faces: WALL_FACES });
+  field(barrier.rails, steel);
+  field(barrier.strips, glow(NIGHT.strip.colour), box(), true);
+
+  const { beam, bulb } = NIGHT, beams: Tile[] = [], bulbs: Tile[] = [], posts: Tile[] = [];
+  for (let station: number = NIGHT.from + 10; station < STATION.rampFrom - 40; station += beam.metres) {
+    const long = beam.metres * (1.01 + Math.abs(sampleAt(track, Math.round(station)).curvature * beam.lateral));
+    beams.push(spot(station, beam.lateral, beam.y, [beam.width, beam.depth, long]), spot(station, beam.lateral, beam.y + beam.depth / 2 + 0.05, [beam.width + 0.5, 0.18, long]));
+  }
+  for (let station: number = NIGHT.from + 12; station < STATION.rampFrom - 40; station += bulb.every) bulbs.push(spot(station, beam.lateral + 1.2, beam.y - 1.1, [bulb.size, bulb.size, bulb.size]));
+  for (let station: number = NIGHT.from + 16; station < STATION.rampFrom - 40; station += beam.every) {
+    posts.push(spot(station, beam.lateral, beam.y / 2 - 5.2, [1.3, beam.y + 5.4, 1.7]), spot(station, beam.lateral, beam.y - 1.5, [3, 1.2, 1.9]), spot(station, beam.lateral, -6.6, [3.6, 1.8, 3.6]));
+  }
+  takesLight(field([...beams, ...posts], concrete).mesh, { key: 'monorail', faces: WALL_FACES });
+  givesLight(field(bulbs, glow(bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: bulb.candela, colour: NIGHT.streetLight });
+
+  const poles: Tile[] = [], heads: Tile[] = [], { lamp } = NIGHT;
+  for (let station: number = LAMPS.streetFrom; station < STATION.funnelFrom + 30; station += LAMPS.streetSpacing) {
+    if (station < NIGHT.from) continue;
+    poles.push(spot(station, lamp.lateral, lamp.height / 2, [0.15, lamp.height, 0.15]), spot(station, lamp.lateral - lamp.reach / 2, lamp.height, [lamp.reach, 0.1, 0.12]), spot(station, lamp.lateral - lamp.reach, lamp.height + 0.02, [0.9, 0.12, 0.34]));
+    heads.push(spot(station, lamp.lateral - lamp.reach, lamp.height - 0.06, [0.76, 0.04, 0.24]));
+  }
+  field(poles, steel);
+  givesLight(field(heads, glow(lamp.colour), box(), true).mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
+
+  const frames: Tile[] = [];
+  NIGHT.gantries.forEach((station, i) => {
+    frames.push(spot(station + 0.5, 0, 8.7, [31, 0.3, 0.3]), spot(station + 0.5, 0, 6.5, [31, 0.2, 0.2]), spot(station + 0.5, 15.4, 4.4, [0.36, 9.2, 0.36]), spot(station + 0.5, -15.2, 4.4, [0.36, 9.2, 0.36]));
+    for (let k = -7; k <= 7; k++) frames.push(spot(station + 0.5, k * 2.05, 7.6, [0.1, 2.4, 0.1], 0, k % 2 === 0 ? 0.7 : -0.7));
+    const sign = ROAD_SIGNS[i % ROAD_SIGNS.length];
+    if (sign) field([spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1])], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }));
+  });
+  field(frames, steel);
+
+  const night = { world: 'night', near: true } as const;
+  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number): void => {
+    const mesh = takesLight(new THREE.Mesh(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { ...night, baked: true })), { key });
+    mesh.receiveShadow = true;
+    mesh.layers.enable(WATER_LAYER);
+    group.add(mesh);
+  };
+  ground(extrude(track, NIGHT.from, STATION.funnelFrom + 26, 4, [{ lateral: 12.9, y: 0.1 }, { lateral: 13.1, y: 0.16 }, { lateral: 16, y: 0.17 }, { lateral: 19.5, y: 0.18 }, { lateral: 24, y: 0.18 }, { lateral: 32, y: 0.19 }, { lateral: 58, y: 0.2 }]), NIGHT.paving, 'paving', 3.2);
+  ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2);
+  ground(mergeGeometries([1].map(() => extrude(track, STATION.funnelFrom + 20, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2);
+
+  const plan = planCity(track), solids: readonly (readonly [string, THREE.BufferGeometry, THREE.Material])[] = [
+    ['facade', plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })],
+    ['trim', plan.trim.geometry(), finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 4), color: new THREE.Color().setScalar(FACADE.paint), vertexColors: true, roughness: 0.9 }), shared, 'trim', { world: 'night', baked: true })],
+  ];
+  for (const [key, geometry, material] of solids) {
+    const mesh = takesLight(new THREE.Mesh(geometry, material), { key });
+    mesh.frustumCulled = false;
+    mesh.layers.enable(WATER_LAYER);
+    group.add(mesh);
+    glowing.push(mesh);
+  }
+  const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), glow([2.4, 0.12, 0.06]), plan.beacons.length), matrix = new THREE.Matrix4();
+  plan.beacons.forEach((at, i) => beacons.setMatrixAt(i, matrix.makeTranslation(...at)));
+  beacons.frustumCulled = false;
+  group.add(beacons);
+  glowing.push(beacons);
+
+  return {
+    group, glowing,
+    update(station, visible) {
+      group.visible = visible;
+      if (!visible) return;
+      beacons.visible = shared.uTurn.value >= 1;
+      for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay));
+    },
+  };
+}
