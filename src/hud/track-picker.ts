@@ -13,18 +13,22 @@ export function createTrackPicker(options: readonly TrackOption[], current: stri
   const handlers: ((id: string) => void)[] = [];
   const element = document.createElement('div');
   element.className = 'tracks';
+  element.setAttribute('role', 'group');
+  element.setAttribute('aria-label', 'Track');
   let active = current;
   const buttons: { readonly id: string; readonly button: HTMLButtonElement }[] = [];
   const syncActive = (id: string): void => {
     active = id;
-    for (const entry of buttons) entry.button.classList.toggle('active', entry.id === active);
+    for (const entry of buttons) {
+      entry.button.classList.toggle('active', entry.id === active);
+      entry.button.setAttribute('aria-pressed', String(entry.id === active));
+    }
   };
   for (const option of options) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'track-option';
     button.textContent = option.name;
-    button.classList.toggle('active', option.id === active);
     button.addEventListener('click', () => {
       button.blur();
       if (option.id === active) return;
@@ -33,6 +37,7 @@ export function createTrackPicker(options: readonly TrackOption[], current: stri
     buttons.push({ id: option.id, button });
     element.append(button);
   }
+  syncActive(current);
   return {
     element,
     setCurrent: syncActive,

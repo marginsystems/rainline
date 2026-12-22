@@ -2,7 +2,7 @@
 
 Race the Strada V10 solo on Midnight Loop, a rain-soaked 3.01 km city circuit. Long straights take the car past 210 km/h, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
 
-The second course, Mirage Coast (`?track=mirage`), is 2.6 km that rebuild themselves around you. A vineyard road runs into a concrete tunnel whose panels flip over ahead of the car, the sunset outside folds into a wet city at night, a raised bridge throws you onto the roof of a moving train, and the night breaks into tiles to show a harbour town in the sun. Press V for the cockpit, with working dials and mirrors.
+The lobby has a second course, Mirage Coast: 2.6 km that rebuild themselves around you. A vineyard road runs into a concrete tunnel whose panels flip over ahead of the car, the sunset outside folds into a wet city at night, a raised bridge throws you onto the roof of a moving train, and the night breaks into tiles to show a harbour town in the sun. Press V for the cockpit, with working dials and mirrors.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 

@@ -18,11 +18,14 @@ export interface VenueInfo {
   readonly traffic: TrafficMode;
   readonly paint?: string;
   readonly view?: 'chase' | 'far';
+  readonly coolAccent?: readonly [number, number];
 }
+
+export const coolAccentAt = (info: VenueInfo, station: number): boolean => info.coolAccent !== undefined && station >= info.coolAccent[0] && station < info.coolAccent[1];
 
 export const VENUES: readonly VenueInfo[] = [
   { id: 'city', name: 'Midnight Loop', tagline: 'Strada V10 · Midnight Loop', layout: MIDNIGHT_LOOP, traffic: 'none' },
-  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'teal', view: 'chase' },
+  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'teal', view: 'chase', coolAccent: [470, 1290] },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'city';

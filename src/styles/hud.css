@@ -617,7 +617,7 @@ body:not([data-scene='shown']) #game {
 .radio-btn:disabled { opacity: 0.35; cursor: default; transform: none; }
 
 .track-option {
-  height: 40px;
+  height: 32px;
   padding: 0 16px;
   border: 0;
   border-radius: var(--radius);
@@ -714,6 +714,7 @@ body:not([data-scene='shown']) #game {
   .keys { display: none; }
   .lobby { left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); }
   .tracks { flex-wrap: wrap; }
+  .track-option { height: 40px; }
   .lap { top: var(--top); left: max(14px, env(safe-area-inset-left)); min-width: 0; padding: 8px 12px; }
   .score { top: var(--top); right: max(14px, env(safe-area-inset-right)); min-width: 0; padding: 8px 12px; }
   .lap .now, .score .total { font-size: 22px; }
