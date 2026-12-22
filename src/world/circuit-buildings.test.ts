@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildTrack, DUSK_CIRCUIT } from '../../sim/track.ts';
+import { buildTrack, MIDNIGHT_LOOP } from '../../sim/track.ts';
 import { planCircuitBuildings } from './circuit-buildings.ts';
 import { circuitLots } from './circuit-lots.ts';
 import { planSkyline } from './skyline.ts';
 
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 const lots = circuitLots(planSkyline(track).streetBlocks);
 const plan = planCircuitBuildings(lots.remaining);
 

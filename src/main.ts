@@ -11,7 +11,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, driftLapInput, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
+import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
 import { burst, Particles } from './fx/particles.ts';
@@ -50,6 +50,7 @@ const METRES_PER_SECOND_TO_KMH = 3.6;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
 const WRONG_WAY_DELAY_SECONDS = 1.2;
+const ROAD = { circuitWetness: 0 } as const;
 const FX = {
   flamesPerSecond: 65,
   flameStartSize: 0.28,
@@ -280,6 +281,8 @@ async function boot(): Promise<void> {
     if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
     camera.setMode('chase', car);
   }
+  const driftLap = capture === 'drift' ? createDriftLap(active.track) : null;
+  let scripted: CarInput = IDLE_INPUT;
 
   function crash(): void {
     const impact = car.impact;
@@ -300,7 +303,7 @@ async function boot(): Promise<void> {
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     const gearBefore = car.gear;
-    drive.step(car, input, active.track, STEP, rainStrength, active.venue.fixtures);
+    drive.step(car, input, active.track, STEP, active.openWorld ? rainStrength : ROAD.circuitWetness, active.venue.fixtures);
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
       const contact = bodyContact(car, car.wallNx, car.wallNz);
@@ -461,7 +464,7 @@ async function boot(): Promise<void> {
     const parked = capture === 'wreck' && seconds > CAPTURE.wreckParkSeconds;
     if (parked) camera.setMode('orbit', car);
     let input: CarInput;
-    if (capture === 'drift') input = driftLapInput(car.distance, car.speed, active.track.length);
+    if (capture === 'drift') input = scripted;
     else if (parked) input = { ...IDLE_INPUT, brake: car.forwardSpeed > 0.5 ? 1 : 0 };
     else if (capture === 'cruise') {
       const tangent = sampleAt(active.track, car.trackIndex);
@@ -516,7 +519,7 @@ async function boot(): Promise<void> {
       accumulator += dt;
       let steps = 0;
       while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
-        if (capture === 'drift') driving = driftLapInput(car.distance, car.speed, active.track.length);
+        if (driftLap) driving = scripted = driftLap(car, STEP);
         simulate(driving);
         accumulator -= STEP;
         steps++;

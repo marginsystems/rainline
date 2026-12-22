@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar } from '../../sim/car.ts';
-import { buildTrack, DUSK_CIRCUIT } from '../../sim/track.ts';
+import { buildTrack, MIDNIGHT_LOOP } from '../../sim/track.ts';
 import { bodyContact, SCRAPE, WallScrape } from './wall-scrape.ts';
 
-const track = buildTrack(DUSK_CIRCUIT);
+const track = buildTrack(MIDNIGHT_LOOP);
 const dt = 1 / 120;
 
 test('scrapes follow tangential motion, ignore crashes, and stop on separation', () => {

@@ -35,8 +35,8 @@ test('only a faster lap is reported, in milliseconds', () => {
   scores.lap(63.1, 0);
   scores.lap(58.25, 0);
   assert.deepEqual(sent, [
-    [62400, 'ms', 'switchback-ring'],
-    [58250, 'ms', 'switchback-ring'],
+    [62400, 'ms', 'midnight-loop'],
+    [58250, 'ms', 'midnight-loop'],
   ]);
 });
 

@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCar } from '../car.ts';
-import { buildTrack, DUSK_CIRCUIT, sampleAt } from '../track.ts';
+import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../track.ts';
 import { createCircuitDrive, raceDrive } from './race.ts';
 import { profile } from './garage.ts';
 import { finishCarStep } from './drive.ts';
 
 test('default wet drive matches Coastline 3a77823 through entry, countersteer, grip recovery and boost', () => {
-  const car = createCar(buildTrack(DUSK_CIRCUIT));
+  const car = createCar(buildTrack(MIDNIGHT_LOOP));
   Object.assign(car, { x: 0, z: 0, yaw: 0, vz: 32 });
   const samples = new Map([
     [127, [2.3754877391, -0.310635562, 34.776497024, true]],
@@ -40,7 +40,7 @@ function replay(i: number) {
 }
 
 test('720 default wet asphalt ticks match Coastline 3a77823 Rapier supercar replay without barriers', async () => {
-  const track = { ...buildTrack(DUSK_CIRCUIT), halfWidth: 1000, wallOffset: 1100 };
+  const track = { ...buildTrack(MIDNIGHT_LOOP), halfWidth: 1000, wallOffset: 1100 };
   const car = createCar(track);
   Object.assign(car, { x: 0, z: 0, yaw: 0, vz: 32 });
   const physics = await createCircuitDrive(track);
@@ -58,7 +58,7 @@ test('720 default wet asphalt ticks match Coastline 3a77823 Rapier supercar repl
   }
 });
 
-const pad = { ...buildTrack(DUSK_CIRCUIT), halfWidth: 1000, wallOffset: 1100 };
+const pad = { ...buildTrack(MIDNIGHT_LOOP), halfWidth: 1000, wallOffset: 1100 };
 
 const coastlineRuns = [
   ['launch', 0, 1, 1, '331c882b78ac7e8a4cefc2a2fcb6929ae2247e06ed8ea25f3a7bb2e94510229f'],
@@ -102,7 +102,7 @@ for (const [entry, speed, wet, direction, expected] of coastlineRuns) {
 }
 
 test('wheel heights distinguish the kerb crown from the inside asphalt in both directions', async () => {
-  const track = buildTrack(DUSK_CIRCUIT);
+  const track = buildTrack(MIDNIGHT_LOOP);
   const physics = await createCircuitDrive(track);
   const start = track.samples[80];
   assert.ok(start);
@@ -120,7 +120,7 @@ test('wheel heights distinguish the kerb crown from the inside asphalt in both d
 });
 
 test('a wet lap with steering, throttle and braking keeps the car on the pavement', async () => {
-  const track = buildTrack(DUSK_CIRCUIT);
+  const track = buildTrack(MIDNIGHT_LOOP);
   const car = createCar(track);
   const physics = await createCircuitDrive(track);
   const finish = car.distance + track.length;

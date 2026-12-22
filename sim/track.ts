@@ -34,44 +34,64 @@ export interface TrackLayout {
   readonly spacing: number;
 }
 
-export const SWITCHBACK = {
-  entry: 77, leftTransfer: 282, leftTap: 308, rightTransfer: 396, rightTap: 422, exit: 463,
-} as const;
+interface CircuitSection {
+  readonly metres: number;
+  readonly degrees: number;
+}
 
-function switchbackPoints(): [number, number][] {
-  const half: [number, number][] = [];
+const MIDNIGHT = { stepMetres: 5, blendSteps: 3, centre: [-12, 66] } as const;
+
+export const DRIFT_BEND = { radius: 125, gapMetres: 60, exitMetres: 30 } as const;
+
+const straight = (metres: number): CircuitSection => ({ metres, degrees: 0 });
+const bend = (radius: number, degrees: number): CircuitSection => ({ metres: radius * Math.abs(degrees) * Math.PI / 180, degrees });
+
+const MIDNIGHT_SECTIONS: readonly CircuitSection[] = [
+  straight(500.72), bend(210, 75),
+  straight(176.82), bend(50, 90),
+  straight(164.33), bend(320, -40),
+  straight(74.59), bend(320, 40),
+  straight(134.33), bend(50, 90),
+  straight(163.18), bend(260, -55),
+  straight(69.01), bend(50, 90),
+  straight(199.96), bend(200, 70),
+  straight(80),
+];
+
+function circuitPoints(sections: readonly CircuitSection[]): [number, number][] {
+  const walked: [number, number][] = [];
   let x = 0, z = 0, heading = 0;
-  const sections = [
-    { metres: 76, degrees: 0 },
-    { metres: 60 * Math.PI * 225 / 180, degrees: 225 },
-    { metres: 58 * Math.PI * 117 / 180, degrees: -117 },
-    { metres: 60 * Math.PI * 72 / 180, degrees: 72 },
-    { metres: 30, degrees: 0 },
-  ];
   for (const { metres, degrees } of sections) {
-    const steps = Math.round(metres / 5);
+    const steps = Math.max(1, Math.round(metres / MIDNIGHT.stepMetres));
     const turn = degrees * Math.PI / (180 * steps);
     for (let i = 0; i < steps; i++) {
-      half.push([x, z]);
+      walked.push([x, z]);
       x += Math.cos(heading + turn / 2) * metres / steps;
       z += Math.sin(heading + turn / 2) * metres / steps;
       heading += turn;
     }
   }
-  const loop = half.concat(half.map(([a, b]): [number, number] => [x - a, z - b]));
-  return loop.map((_, i) => {
+  const closed = walked.map(([a, b], i): [number, number] => [a - x * i / walked.length, b - z * i / walked.length]);
+  const eased = closed.map((_, i): [number, number] => {
     let sx = 0, sz = 0;
-    for (let j = -3; j <= 3; j++) {
-      const [a, b] = pointAt(loop, i + j);
+    for (let j = -MIDNIGHT.blendSteps; j <= MIDNIGHT.blendSteps; j++) {
+      const [a, b] = pointAt(closed, i + j);
       sx += a;
       sz += b;
     }
-    return [sx / 7 - x / 2 - 12, sz / 7 - z / 2 + 66];
+    const count = MIDNIGHT.blendSteps * 2 + 1;
+    return [sx / count, sz / count];
   });
+  const middle = (axis: 0 | 1): number => {
+    const values = eased.map((point) => point[axis]);
+    return (Math.min(...values) + Math.max(...values)) / 2;
+  };
+  const dx = MIDNIGHT.centre[0] - middle(0), dz = MIDNIGHT.centre[1] - middle(1);
+  return eased.map(([a, b]) => [a + dx, b + dz]);
 }
 
-export const DUSK_CIRCUIT: TrackLayout = {
-  points: switchbackPoints(),
+export const MIDNIGHT_LOOP: TrackLayout = {
+  points: circuitPoints(MIDNIGHT_SECTIONS),
   halfWidth: 12,
   kerbWidth: 1.2,
   wallOffset: 17,
@@ -211,4 +231,16 @@ export function minimumRadius(track: Track): number {
   let tightest = 0;
   for (const sample of track.samples) tightest = Math.max(tightest, Math.abs(sample.curvature));
   return tightest > 0 ? 1 / tightest : Number.POSITIVE_INFINITY;
+}
+
+export function driftEntries(track: Track): number[] {
+  const tight = (index: number): boolean => Math.abs(sampleAt(track, index).curvature) > 1 / DRIFT_BEND.radius;
+  const lead = Math.round(DRIFT_BEND.gapMetres / track.spacing);
+  const entries: number[] = [];
+  for (let i = 0; i < track.samples.length; i++) {
+    if (!tight(i)) continue;
+    if (Array.from({ length: lead }, (_, k) => i - 1 - k).some(tight)) continue;
+    entries.push(sampleAt(track, i).s);
+  }
+  return entries;
 }

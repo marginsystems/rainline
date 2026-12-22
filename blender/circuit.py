@@ -152,9 +152,10 @@ for d in dirs:
     a=Vector(d).orthogonal().normalized()
     b=Vector(d).cross(a)
     facets.append(np.array([-a-b,a-b,2*b])*.006)
-w,h,l = 100,3,84
+volume = plan['volume']
+w,h,l = volume['cells']
 centers = np.array([(x,y,z) for z in range(l) for y in range(h) for x in range(w)])
-centers = [-12,3,66]+((centers+.5)/[w,h,l]-.5)*[600,6,504]
+centers = np.array(volume['centre'])+((centers+.5)/[w,h,l]-.5)*np.array(volume['extent'])
 pts = centers[:,None,None,:]+np.array(facets)[None,:,:,:]
 rgb = np.concatenate([bake(batch) for batch in np.array_split(pts,4)]).reshape(-1,14,3)
 coeff = np.einsum('ij,njk->nik',np.linalg.pinv(B),np.minimum(rgb,1.5))
