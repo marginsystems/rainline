@@ -46,6 +46,8 @@ export function sheet(points: readonly SheetPoint[], smooth: boolean, lengths = 
   return geometry;
 }
 
+export const HOOP = { chamfer: 0.05, grain: 0.25 } as const;
+
 export function hoop(half: number, foot: number, top: number, corner: number, wide: number, deep: number): THREE.BufferGeometry {
   const spine: { readonly x: number; readonly y: number; readonly nx: number; readonly ny: number }[] = [{ x: half, y: foot, nx: 1, ny: 0 }];
   for (const [centre, from] of [[half - corner, 0], [corner - half, Math.PI / 2]] as const) for (let i = 0; i <= 10; i++) {
@@ -53,7 +55,7 @@ export function hoop(half: number, foot: number, top: number, corner: number, wi
     spine.push({ x: centre + Math.cos(angle) * corner, y: top - corner + Math.sin(angle) * corner, nx: Math.cos(angle), ny: Math.sin(angle) });
   }
   spine.push({ x: -half, y: foot, nx: -1, ny: 0 });
-  const chamfer = 0.05, a = wide / 2, b = deep / 2;
+  const { chamfer } = HOOP, a = wide / 2, b = deep / 2;
   const ring: readonly (readonly [number, number])[] = [[-a, -b + chamfer], [-a + chamfer, -b], [a - chamfer, -b], [a, -b + chamfer], [a, b - chamfer], [a - chamfer, b], [-a + chamfer, b], [-a, b - chamfer]];
   const positions: number[] = [], uvs: number[] = [];
   let run = 0;
@@ -66,7 +68,7 @@ export function hoop(half: number, foot: number, top: number, corner: number, wi
       const place = (s: typeof from, c: readonly [number, number]): Triple => [s.x + s.nx * c[0], s.y + s.ny * c[0], c[1]];
       for (const [s, c, u, v] of [[from, p, run, k], [from, q, run, k + 1], [to, q, next, k + 1], [from, p, run, k], [to, q, next, k + 1], [to, p, next, k]] as const) {
         positions.push(...place(s, c));
-        uvs.push(u, v * 0.3);
+        uvs.push(u, v * HOOP.grain);
       }
     });
     run = next;

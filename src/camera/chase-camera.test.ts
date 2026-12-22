@@ -224,3 +224,34 @@ test('a course may pick the opening view until the player picks one', () => {
   rig.startView('chase');
   assert.ok(Math.abs(reach() - far) < 0.1);
 });
+
+test('the cockpit is skipped on V when the car has none', () => {
+  const rig = new ChaseCamera();
+  assert.equal(rig.cycleView(), 'hood');
+  assert.equal(rig.cycleView(), 'chase');
+  rig.cabin = new THREE.Object3D();
+  rig.cycleView();
+  rig.cycleView();
+  assert.equal(rig.cycleView(), 'cockpit');
+});
+
+test('a cockpit view falls back to the near camera on a course whose car has none', () => {
+  const car = createCar(track), { rig, camera } = settledCamera(car);
+  rig.cabin = new THREE.Object3D();
+  rig.cycleView();
+  assert.equal(rig.cycleView(), 'cockpit');
+  rig.cabin = null;
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.equal(rig.cycleView(), 'far');
+});
+
+test('only the cockpit view boards the car, the hood view stays outside', () => {
+  const car = createCar(track), { rig, camera } = settledCamera(car);
+  rig.cabin = new THREE.Object3D();
+  assert.equal(rig.cycleView(), 'hood');
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.equal(rig.boarding, false);
+  assert.equal(rig.cycleView(), 'cockpit');
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.equal(rig.boarding, true);
+});

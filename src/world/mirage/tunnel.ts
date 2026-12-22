@@ -5,12 +5,14 @@ import { tilePhase, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
-import { finish, type MirageUniforms } from './finish.ts';
+import { finish, FRONT_AWAY, type MirageUniforms } from './finish.ts';
 import { extrude, tileAt, type ProfilePoint, type Spot } from './place.ts';
 import { exitSign } from './signs.ts';
 import { createTileField, type Tile } from './tiles.ts';
 
 export const TUNNEL = {
+  shownUntil: 900,
+  shownBeforeEnd: 200,
   wall: 12.9,
   skirt: 0.62,
   bandTop: 2.9,
@@ -119,7 +121,7 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aStation;\nuniform float uFront;\nuniform float uFlipMetres;\nvarying float vTurning;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurning = sin(clamp((uFront - aStation.y) / uFlipMetres, 0.0, 1.0) * 3.14159265);');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvTurning = sin(clamp((uFront - aStation.y) / uFlipMetres, 0.0, 1.0) * ${Math.PI});`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vTurning;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTurning * vTurning;');
@@ -187,11 +189,11 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
     group,
     glowing: [...lights.map((field) => field.mesh), mouth],
     update(station) {
-      group.visible = station < 900 || station > track.length - 200;
+      group.visible = station < TUNNEL.shownUntil || station > track.length - TUNNEL.shownBeforeEnd;
       if (!group.visible) return;
       const phase = (tile: Tile): number => tilePhase(wave, station, tile.station, tile.delay);
       shared.uFlipMetres.value = wave.flipMetres;
-      shared.uFront.value = station < wave.trigger || station >= wave.until ? -1e6 : wave.from + (station - wave.trigger) * wave.rate;
+      shared.uFront.value = station < wave.trigger || station >= wave.until ? FRONT_AWAY : wave.from + (station - wave.trigger) * wave.rate;
       vault.update(phase);
       band.update(phase);
       sodium.update((tile) => 1 - tilePhase(wave, station, tile.station, 26));

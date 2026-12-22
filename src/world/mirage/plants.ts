@@ -25,6 +25,15 @@ export const PLANTS = {
   trunk: 0x6a4f3a,
 } as const;
 
+export const PLANTING = {
+  bushes: { from: 1800, beyond: 900, upShare: 0.7, up: [26, 190], down: [-118, 40], wet: 0.02, clear: 26, headland: 16, terraceClear: 50, noise: 0.032, noiseShift: 40, sparse: [0.34, 0.24], width: [2.4, 7], pineShare: 0.16, pineWidth: 0.42, pineHeight: 2.1, height: [0.7, 1.05], sink: 0.5 },
+  verge: { duskEvery: 5, duskAfter: 6, duskUntil: 900, from: 1830, lowShare: 0.34, terraceShare: 0.35, terraceLateral: 14.3, terraceWidth: [1.6, 3], terraceHeight: [1.2, 2.2], blossomShare: 0.45, low: [-17, -13.8], high: [16.5, 27], lowShelf: -5.4, highShelf: 10.7, slope: 0.62, width: [1.8, 4.6], height: [0.75, 1.3], lowLift: 2.6, sink: 0.4 },
+  pines: { count: 34, duskEvery: 4, duskAfter: 14, duskUntil: 880, from: 1850, beyond: 90, lateral: [18, 30], shelf: 11.6, shelfFrom: 17, height: [5.5, 9], sink: 1, trunk: 0.34, crownAt: 0.72, crownWidth: 0.95, crownHeight: 0.46 },
+  vines: { gapShare: 0.16, stagger: 0.8, inset: 1.05, riseShare: 0.94, lift: 0.34, width: [1.3, 2.3], height: [0.7, 1.25], greenShare: 0.6, goldShare: 0.4 },
+  weeds: { from: 1874, before: 8, width: [0.4, 1], lateral: [11.9, 12.8], y: 0.05, height: [0.34, 0.62], goldShare: 0.5 },
+  turns: 6,
+} as const;
+
 export interface Plant {
   readonly x: number;
   readonly y: number;
@@ -90,39 +99,40 @@ export function planPlants(track: Track): { readonly clumps: Plant[]; readonly v
     const at = frameAlong(track, mod(station, track.length), frame);
     return { x: at.x + at.nx * lateral, z: at.z + at.nz * lateral };
   };
+  const { bushes, verge, pines, turns } = PLANTING, rows = PLANTING.vines, weeds = PLANTING.weeds;
   for (let attempt = 0; attempt < PLANTS.hillside * 5 && clumps.length < PLANTS.hillside; attempt++) {
-    const station = between(random, 1800, track.length + 900), lateral = random() < 0.7 ? between(random, 26, 190) : between(random, -118, 40);
+    const station = between(random, bushes.from, track.length + bushes.beyond), lateral = random() < bushes.upShare ? between(random, ...bushes.up) : between(random, ...bushes.down);
     const { x, z } = beside(station, lateral), at = locate(x, z);
-    if (overWater(at.station) > 0.02 || (at.lateral < 26 && !(inHeadland(at.station) && Math.abs(at.lateral) > 16)) || (terraced(at.station) && at.lateral < 50)) continue;
+    if (overWater(at.station) > bushes.wet || (at.lateral < bushes.clear && !(inHeadland(at.station) && Math.abs(at.lateral) > bushes.headland)) || (terraced(at.station) && at.lateral < bushes.terraceClear)) continue;
     const y = groundAt(at, x, z);
-    if (y < LAND.seaLevel + 1 || layeredNoise(x * 0.032 + 40, z * 0.032) < 0.34 + random() * 0.24) continue;
-    const width = between(random, 2.4, 7), tall = random() < 0.16;
-    clumps.push({ x, y: y - 0.5, z, width: tall ? width * 0.42 : width, height: tall ? width * 2.1 : width * between(random, 0.7, 1.05), colour: tall ? PLANTS.pine : pick(random), turn: random() * 6, fleeting: at.lateral < COAST.nightCut && at.station > STATION.tunnelTo && at.station < STATION.funnelFrom });
+    if (y < LAND.seaLevel + 1 || layeredNoise(x * bushes.noise + bushes.noiseShift, z * bushes.noise) < bushes.sparse[0] + random() * bushes.sparse[1]) continue;
+    const width = between(random, ...bushes.width), tall = random() < bushes.pineShare;
+    clumps.push({ x, y: y - bushes.sink, z, width: tall ? width * bushes.pineWidth : width, height: tall ? width * bushes.pineHeight : width * between(random, ...bushes.height), colour: tall ? PLANTS.pine : pick(random), turn: random() * turns, fleeting: at.lateral < COAST.nightCut && at.station > STATION.tunnelTo && at.station < STATION.funnelFrom });
   }
   for (let i = 0; i < PLANTS.roadside; i++) {
-    const station = i % 5 === 0 ? between(random, STATION.tunnelTo + 6, 900) : between(random, 1830, track.length + STATION.tunnelFrom - 6), low = random() < 0.34, on = mod(station, track.length);
+    const dusk = i % verge.duskEvery === 0, station = dusk ? between(random, STATION.tunnelTo + verge.duskAfter, verge.duskUntil) : between(random, verge.from, track.length + STATION.tunnelFrom - verge.duskAfter), low = random() < verge.lowShare, on = mod(station, track.length);
     if (terraced(on)) {
-      if (random() < 0.35) clumps.push({ ...beside(station, 14.3), y: LAND.terraceTop, width: between(random, 1.6, 3), height: between(random, 1.2, 2.2), colour: random() < 0.45 ? PLANTS.blossom : pick(random), turn: random() * 6, fleeting: false });
+      if (random() < verge.terraceShare) clumps.push({ ...beside(station, verge.terraceLateral), y: LAND.terraceTop, width: between(random, ...verge.terraceWidth), height: between(random, ...verge.terraceHeight), colour: random() < verge.blossomShare ? PLANTS.blossom : pick(random), turn: random() * turns, fleeting: false });
       continue;
     }
-    const lateral = low ? between(random, -17, -13.8) : between(random, 16.5, 27);
-    const shelf = low ? -5.4 : 10.7 + (lateral - 16.5) * 0.62, width = between(random, 1.8, 4.6);
-    clumps.push({ ...beside(station, lateral), y: shelf - 0.4, width, height: width * between(random, 0.75, 1.3) + (low ? 2.6 : 0), colour: pick(random), turn: random() * 6, fleeting: i % 5 === 0 });
+    const lateral = low ? between(random, ...verge.low) : between(random, ...verge.high);
+    const shelf = low ? verge.lowShelf : verge.highShelf + (lateral - verge.high[0]) * verge.slope, width = between(random, ...verge.width);
+    clumps.push({ ...beside(station, lateral), y: shelf - verge.sink, width, height: width * between(random, ...verge.height) + (low ? verge.lowLift : 0), colour: pick(random), turn: random() * turns, fleeting: dusk });
   }
-  for (let i = 0; i < 34; i++) {
-    const station = i % 4 === 0 ? between(random, STATION.tunnelTo + 14, 880) : between(random, 1850, track.length + 90), lateral = between(random, 18, 30), { x, z } = beside(station, lateral);
-    const y = 11.6 + (lateral - 17) * 0.62, height = between(random, 5.5, 9);
-    trunks.push({ x, y: y - 1, z, width: 0.34, height: height + 1, colour: PLANTS.trunk, turn: random() * 6, fleeting: i % 4 === 0 });
-    clumps.push({ x, y: y + height * 0.72, z, width: height * 0.95, height: height * 0.46, colour: PLANTS.pine, turn: random() * 6, fleeting: i % 4 === 0 });
+  for (let i = 0; i < pines.count; i++) {
+    const dusk = i % pines.duskEvery === 0, station = dusk ? between(random, STATION.tunnelTo + pines.duskAfter, pines.duskUntil) : between(random, pines.from, track.length + pines.beyond), lateral = between(random, ...pines.lateral), { x, z } = beside(station, lateral);
+    const y = pines.shelf + (lateral - pines.shelfFrom) * verge.slope, height = between(random, ...pines.height);
+    trunks.push({ x, y: y - pines.sink, z, width: pines.trunk, height: height + pines.sink, colour: PLANTS.trunk, turn: random() * turns, fleeting: dusk });
+    clumps.push({ x, y: y + height * pines.crownAt, z, width: height * pines.crownWidth, height: height * pines.crownHeight, colour: PLANTS.pine, turn: random() * turns, fleeting: dusk });
   }
   for (let step = 0; step < COAST.terraceSteps - 1; step++) for (let station: number = LAND.terracesFrom + 2; station < LAND.terracesTo - 1; station += PLANTS.vineMetres) {
-    if (random() < 0.16) continue;
-    const at = station + random() * 0.8, edge = terraceEdge(at, step), spot = beside(at, edge.lateral + 1.05);
-    vines.push({ ...spot, y: edge.y + COAST.terraceRise * 0.94 + 0.34, width: between(random, 1.3, 2.3), height: between(random, 0.7, 1.25), colour: random() < 0.6 ? PLANTS.vine : random() < 0.4 ? PLANTS.vineGold : pick(random), turn: random() * 6, fleeting: false });
+    if (random() < rows.gapShare) continue;
+    const at = station + random() * rows.stagger, edge = terraceEdge(at, step), spot = beside(at, edge.lateral + rows.inset);
+    vines.push({ ...spot, y: edge.y + COAST.terraceRise * rows.riseShare + rows.lift, width: between(random, ...rows.width), height: between(random, ...rows.height), colour: random() < rows.greenShare ? PLANTS.vine : random() < rows.goldShare ? PLANTS.vineGold : pick(random), turn: random() * turns, fleeting: false });
   }
   for (let i = 0; i < PLANTS.weeds; i++) {
-    const station = between(random, 1874, track.length + STATION.tunnelFrom - 8), width = between(random, 0.4, 1);
-    vines.push({ ...beside(station, between(random, 11.9, 12.8)), y: 0.05, width, height: width * between(random, 0.34, 0.62), colour: random() < 0.5 ? PLANTS.vineGold : pick(random), turn: random() * 6, fleeting: false });
+    const station = between(random, weeds.from, track.length + STATION.tunnelFrom - weeds.before), width = between(random, ...weeds.width);
+    vines.push({ ...beside(station, between(random, ...weeds.lateral)), y: weeds.y, width, height: width * between(random, ...weeds.height), colour: random() < weeds.goldShare ? PLANTS.vineGold : pick(random), turn: random() * turns, fleeting: false });
   }
   return { clumps, vines, trunks };
 }

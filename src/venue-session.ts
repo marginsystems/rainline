@@ -18,6 +18,7 @@ import { backdropKeyFor, usesCarVehicle, usesCoastReflections, type BackdropKey 
 import { createVenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
+import { loadCockpit, type Cockpit } from './world/cockpit.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
 import { buildMirageVenue } from './world/mirage/venue.ts';
@@ -37,6 +38,7 @@ export interface ActiveVenue {
   readonly sky: Sky;
   readonly rider: Rider | null;
   readonly carVisual: CarVisual;
+  readonly cockpit: Cockpit | null;
   readonly rearWheels: readonly CarVisual['wheels'][number][];
   readonly rain: ReturnType<typeof createRain>;
   readonly skids: SkidMarks;
@@ -88,6 +90,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
   let carCache: Promise<CarVisual> | null = null;
   let loadedCar: CarVisual | null = null;
+  let loadedCockpit: Cockpit | null = null;
   let carbonSpoiler = parseGarageProgress(worldHooks.storage.read(GARAGE_ECONOMY.storageKey)).fitted.includes('carbon-spoiler');
   const garageHooks: WorldModeHooks = {
     ...worldHooks,
@@ -115,6 +118,13 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         loadedCar = car;
         car.root.visible = false;
         stage.scene.add(car.root);
+        void loadCockpit(stage.rearView.target.texture).then((cockpit) => {
+          car.root.add(cockpit.root);
+          cockpit.setPaint(getPaint());
+          loadedCockpit = cockpit;
+        }).catch((error: unknown) => {
+          console.error(error);
+        });
         return car;
       });
       void carCache.catch(() => {
@@ -213,6 +223,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       carVisual.damage.repair();
       carVisual.setCoastFallback?.(usesCoastReflections(id));
       carVisual.setPaint?.(paint);
+      loadedCockpit?.setPaint(paint);
       carVisual.setCarbonSpoiler?.(carbonSpoiler);
       carVisual.root.position.set(0, 0, 0);
       carVisual.root.rotation.set(0, 0, 0);
@@ -267,6 +278,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         sky,
         rider,
         carVisual,
+        get cockpit() { return rider ? null : loadedCockpit; },
         rearWheels: carVisual.wheels.filter((wheel) => wheel.rear),
         rain,
         skids,
@@ -281,6 +293,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           venue.group.visible = false;
           rain.object.visible = false;
           sky.setActive(false);
+          stage.reflection.height = 0;
           if (active.trafficView) active.trafficView.group.visible = false;
           touchElement.remove();
           stage.clearAoHidden();
