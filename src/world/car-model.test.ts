@@ -64,3 +64,33 @@ test('the widebody retains the credited donor, intact hood, four rim sets and a 
     assert.ok(outlet.translation && Math.abs(Number(outlet.translation[0]))>0.65 && Number(outlet.translation[2]) < -2);
   }
 });
+
+test('the Strada tapers between the axles and keeps the glass deck above the V10', () => {
+  const end = 20 + glb.readUInt32LE(12);
+  const doc = JSON.parse(glb.toString('utf8', 20, end));
+  let waist = 0, haunch = 0, glassBottom = Infinity, glassRear = 0;
+  for (const mesh of doc.meshes) for (const primitive of mesh.primitives) {
+    const finish = materials[primitive.material]?.name;
+    if (finish !== 'Paint' && finish !== 'EngineGlass') continue;
+    const points = doc.accessors[primitive.attributes.POSITION];
+    if (finish === 'EngineGlass') {
+      glassBottom = Math.min(glassBottom, points.min[1]);
+      glassRear = Math.min(glassRear, points.min[2]);
+      continue;
+    }
+    const view = doc.bufferViews[points.bufferView];
+    const start = end + 8 + (view.byteOffset ?? 0) + (points.byteOffset ?? 0);
+    for (let i = 0; i < points.count; i++) {
+      const offset = start + i * (view.byteStride ?? 12);
+      const width = Math.abs(glb.readFloatLE(offset));
+      const height = glb.readFloatLE(offset + 4);
+      const z = glb.readFloatLE(offset + 8);
+      if (height < 0.26 || height > 0.75) continue;
+      if (Math.abs(z) < 0.09) waist = Math.max(waist, width);
+      if (Math.abs(z + 1.325) < 0.09) haunch = Math.max(haunch, width);
+    }
+  }
+  assert.ok(waist > 0.89 && haunch - waist > 0.13);
+  assert.ok(Math.abs(glassBottom - 0.9223) < 0.001);
+  assert.ok(Math.abs(glassRear + 1.7431) < 0.001);
+});

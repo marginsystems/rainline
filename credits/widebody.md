@@ -13,7 +13,7 @@ The body and forged wheel geometry are adapted from [this original model by SDC 
 Run `npm run car` from the repository root with curl, Python 3, uv and Blender 4.4 installed at the macOS application path. No remote files are required during play.
 
 1. `cad/source.py` verifies SHA-256 hashes for the artist's glTF and binary geometry from [a pinned redistribution](https://github.com/zien0709/3d-race/tree/1a496fc9a008821ac09484279a45dd7802b05ce7/Car%20Model/Huracan%20Black-Panther). It discards the original texture bindings.
-2. `cad/v10.py` builds the engine. `blender/strada.py` converts the body to metres, replaces the finishes and badges, opens the engine bay, checks glass clearance, rebuilds the exhaust outlets and grille and fits the rims to the independently animated tyres. Front and rear wheels share the forging geometry at different scales.
+2. `cad/v10.py` builds the engine. `blender/strada.py` converts the body to metres, narrows the waist, rounds the rear shoulders, sweeps the tail and trim forward, replaces the finishes and badges, opens the engine bay, checks glass clearance, rebuilds the exhaust outlets and grille and fits the rims to the independently animated tyres. Front and rear wheels share the forging geometry at different scales.
 3. `cad/finish.py` adds the Rainline surface maps and embedded credit. `npm run car:cover` renders the studio cover from the exported car.
 
 For redistribution, retain the creator, original model link, licence link and this modification notice. The game code remains MIT.

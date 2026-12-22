@@ -104,6 +104,26 @@ def turn(m: str, profile: Profile, axis: Point, origin: Point, parent: Object=bo
             strip(m,last,row,parent)
         last=row
 
+def ramp(a: float, b: float, u: float) -> float:
+    t=min(1.,max(0.,(u-a)/(b-a)))
+    return t*t*(3-2*t)
+
+def sculpt(x: float, y: float, z: float) -> Point:
+    width=abs(x)
+    waist=1-ramp(.04,.94,abs(y+.04))
+    flank=ramp(.46,.99,width)
+    belt=ramp(.14,.52,z)*(1-ramp(.52,.92,z))
+    quarter=ramp(.37,1.21,y)*(1-ramp(1.48,2.06,y))
+    shoulder=ramp(.49,.89,width)*ramp(.65,.87,z)
+    tail=ramp(1.75,2.01,y)
+    upper=ramp(.45,.79,z)
+    corner=ramp(.32,1.13,width)
+    inset=waist*flank*(.039+.061*belt)+.042*tail*upper*corner
+    crown=quarter*shoulder*(.049-.095*ramp(.88,1.14,width))
+    sweep=tail*upper*(.021+.076*corner)
+    tuck=tail*(.057*ramp(.54,.77,z)+.012*ramp(.89,1.02,z))
+    return (x-inset*(1 if x>0 else -1),y-sweep,z+crown-tuck-.041*waist*flank*upper)
+
 def mount_shell(source: Path) -> None:
     bpy.ops.import_scene.gltf(filepath=str(source))
     bpy.context.view_layer.update()
@@ -270,6 +290,16 @@ for (parent,m),(verts,faces,_) in groups.items():
         mod.width=.0035
         mod.segments=3
         mod.harden_normals=True
+for panel in body.children:
+    if panel.type!='MESH': continue
+    if panel.data.materials[0].name==paint:
+        lip=[p for p in panel.data.polygons if p.center.y>2.055 and p.center.z>.99]
+        if lip:
+            panel.data.materials.append(mats[carbon])
+            for p in lip: p.material_index=1
+    for vertex in panel.data.vertices:
+        vertex.co=sculpt(*vertex.co)
+    panel.data.update()
 glazing=[o for o in body.children if o.type=='MESH' and o.data.materials[0].name==window]
 trees=[BVHTree.FromPolygons([v.co for v in o.data.vertices],[p.vertices[:] for p in o.data.polygons]) for o in glazing]
 gap=min(tree.find_nearest(v.co)[3] for obj in bay.children for v in obj.data.vertices for tree in trees)
