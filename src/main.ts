@@ -50,7 +50,7 @@ const METRES_PER_SECOND_TO_KMH = 3.6;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
 const WRONG_WAY_DELAY_SECONDS = 1.2;
-const ROAD = { circuitWetness: 0 } as const;
+const ROAD = { dryVenue: 'city', circuitWetness: 0 } as const;
 const FX = {
   flamesPerSecond: 65,
   flameStartSize: 0.28,
@@ -303,7 +303,7 @@ async function boot(): Promise<void> {
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     const gearBefore = car.gear;
-    drive.step(car, input, active.track, STEP, active.openWorld ? rainStrength : ROAD.circuitWetness, active.venue.fixtures);
+    drive.step(car, input, active.track, STEP, active.venue.info.id === ROAD.dryVenue ? ROAD.circuitWetness : rainStrength, active.venue.fixtures);
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
       const contact = bodyContact(car, car.wallNx, car.wallNz);
