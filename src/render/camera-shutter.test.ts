@@ -42,3 +42,12 @@ test('the first frame, cuts, tier changes, pauses and parking clear the shutter 
   shutter.reset();
   assert.equal(step(), 0);
 });
+
+test('the car can still be found on screen on tiers without a shutter', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter();
+  const vehicle = new THREE.Matrix4().makeTranslation(3, 0, -8), roof = new THREE.Vector3(0.4, 1.1, -0.5);
+  camera.updateMatrixWorld();
+  assert.equal(shutter.update(camera, vehicle, 1 / 60, 40, false), 0);
+  const clip = roof.clone().applyMatrix4(vehicle).project(camera);
+  assert.ok(clip.applyMatrix4(shutter.vehicleFromClip).distanceTo(roof) < 1e-6);
+});

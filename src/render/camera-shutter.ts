@@ -36,10 +36,10 @@ export class CameraShutter {
       && camera.quaternion.angleTo(this.rotation) < SHUTTER.cutRotation
       && Math.abs(camera.fov - this.previousFov) < SHUTTER.cutFov;
     this.active = engaged;
-    if (!engaged) return 0;
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-    this.previousClipFromClip.multiplyMatrices(this.previousViewProjection, this.worldFromClip);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
+    if (!engaged) return 0;
+    this.previousClipFromClip.multiplyMatrices(this.previousViewProjection, this.worldFromClip);
     this.previousViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.position.copy(camera.position);
     this.rotation.copy(camera.quaternion);
