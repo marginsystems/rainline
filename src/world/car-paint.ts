@@ -1,0 +1,64 @@
+import * as THREE from 'three';
+import { createWrapUniforms, LIVERIES, loadWrap, wrapGlsl, type LiveryId } from './car-livery.ts';
+import { createMarkUniforms, MARKS_GLSL, placeMarks } from './car-marks.ts';
+import type { Dressing } from './car-coat.ts';
+
+export const FLAKE = {
+  size: 0.0011,
+  tilt: 0.5,
+  pixels: 1.6,
+  fade: 0.75,
+} as const;
+
+const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+const FLAKE_GLSL = `
+uniform mat3 normalMatrix;
+vec3 flakeHash(vec3 p){
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx) - 0.5;
+}
+vec3 flakeTilt(vec3 p, float pixel){
+  float level = max(log2(max(pixel * ${glsl(FLAKE.pixels)} / ${glsl(FLAKE.size)}, 1.0)), 0.0);
+  float low = floor(level), blend = level - low;
+  float size = ${glsl(FLAKE.size)} * exp2(low);
+  vec3 near = flakeHash(floor(p / size) + 71.0), far = flakeHash(floor(p / (size * 2.0)) + 71.0);
+  return (near * (1.0 - blend) + far * blend) * ${glsl(FLAKE.tilt)} * exp2(-level * ${glsl(FLAKE.fade)});
+}`;
+
+const SURFACE = `
+vec3 restAcross = dFdx(vRest), restDown = dFdy(vRest);
+vec3 wrapColour;
+vec2 wrapSheen;
+if (uWrapLayers > 0) wrapAt(vRest, restAcross, restDown, wrapColour, wrapSheen);
+else { wrapColour = uInk[0].rgb; wrapSheen = uInkSheen[0]; }
+stampMarks(vRest, restAcross, restDown, normalize(vRestNormal), wrapColour, wrapSheen);
+diffuseColor.rgb = wrapColour;
+metalnessFactor = wrapSheen.x;
+roughnessFactor = max(wrapSheen.y, roughness);
+normal = normalize(normal + normalMatrix * flakeTilt(vRest, max(length(restAcross), length(restDown))) * wrapSheen.x);`;
+
+export interface PlainPaint {
+  readonly colour: number;
+  readonly metalness: number;
+  readonly roughness: number;
+  readonly livery?: LiveryId;
+}
+
+export interface PaintShop {
+  readonly dressing: Dressing;
+  spray(paint: PlainPaint): void;
+}
+
+export function createPaintShop(marks: THREE.Texture | null): PaintShop {
+  const wrap = createWrapUniforms(), stamps = createMarkUniforms(marks);
+  return {
+    dressing: { key: 'paint', declare: `${wrapGlsl()}\n${MARKS_GLSL}\n${FLAKE_GLSL}`, surface: SURFACE, uniforms: { ...wrap, ...stamps }, spill: true },
+    spray(paint) {
+      const livery = paint.livery ? LIVERIES[paint.livery] : null;
+      loadWrap(wrap, livery, { colour: paint.colour, metalness: paint.metalness, roughness: paint.roughness, tone: 0 });
+      placeMarks(stamps, livery?.marks ?? []);
+    },
+  };
+}

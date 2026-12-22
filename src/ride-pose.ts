@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { damp, lerp } from '../sim/math.ts';
+import { clamp, damp, lerp, smoothstep } from '../sim/math.ts';
 import { wheelRoadOffset, type RideSample, type WheelFootprint } from '../sim/suspension.ts';
 import type { Track } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
@@ -11,6 +11,9 @@ export const RIDE_POSE = {
   airPitchShare: 0.42,
   maxAirPitch: 0.16,
   ledge: 1.2,
+  squat: 0.03,
+  liftFade: [0.6, 1.2],
+  liftSpeed: 20,
 } as const;
 
 export interface RidePose {
@@ -22,17 +25,20 @@ export interface RidePose {
 }
 
 export function createRidePose(): RidePose {
-  let before = 0, height = 0, pitch = 0, climb = 0;
+  let before = 0, height = 0, pitch = 0, climb = 0, lift = 0;
   const offsets = new Float32Array(4);
   return {
     get height() { return height; },
     settle(ride) { before = ride.bodyY ?? 0; },
     reset(ride) {
       before = height = ride.bodyY ?? 0;
-      pitch = climb = 0;
+      pitch = climb = lift = 0;
     },
     pose(root, track, index, ride, speed, alpha, dt) {
-      const now = ride.bodyY ?? 0, shown = lerp(before, now, alpha);
+      const body = lerp(before, ride.bodyY ?? 0, alpha), road = wheelSurface(track, index, root.position.x, root.position.z);
+      const wanted = ride.grounded ? Math.max(0, road - RIDE_POSE.squat - body) * (1 - smoothstep(...RIDE_POSE.liftFade, road - body)) : 0, step = RIDE_POSE.liftSpeed * dt;
+      lift += clamp(wanted - lift, -step, step);
+      const shown = body + lift;
       if (dt > 0) climb = damp(climb, (shown - height) / dt, RIDE_POSE.groundRate, dt);
       height = shown;
       const { x, z } = root.position, yaw = root.rotation.y, sine = Math.sin(yaw) * RIDE_POSE.wheelbase, cosine = Math.cos(yaw) * RIDE_POSE.wheelbase;

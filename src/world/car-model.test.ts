@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CAR_LOOK, shouldTriggerBackfire } from './car-model.ts';
+import { LIVERY_IDS } from './car-livery.ts';
+import { CAR_LOOK, CAR_PAINTS, paintById, shouldTriggerBackfire } from './car-model.ts';
 import { EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
+import { venueInfo } from './venue.ts';
 
 const glb = readFileSync(new URL('../../public/models/strada.glb', import.meta.url));
 const { nodes, scenes, materials }: {
@@ -93,4 +95,25 @@ test('the Strada tapers between the axles and keeps the glass deck above the V10
   assert.ok(waist > 0.89 && haunch - waist > 0.13);
   assert.ok(Math.abs(glassBottom - 0.9223) < 0.001);
   assert.ok(Math.abs(glassRear + 1.7431) < 0.001);
+});
+
+test('the rear end carries its lamps, tips, plate and diffuser as separate shaded parts', () => {
+  const doc: { nodes: { name: string; mesh?: number }[]; meshes: { primitives: { material: number; attributes: Record<string, number> }[] }[]; materials: { name: string }[] } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+  const finishes: Readonly<Record<string, string>> = {
+    TailPipes: 'TipMetal', TailBlades: 'Slat', TailVoids: 'PanelGap', TailShell: 'Shell', TailLip: 'Accent', TailCores: 'TailCore', BrakeLights: 'BrakeLens',
+    LampPods: 'LampHousing', LicencePlate: 'Plate', PlateLamps: 'PlateLamp', TowHook: 'Caliper',
+  };
+  for (const [name, finish] of Object.entries(finishes)) {
+    const primitive = doc.meshes[doc.nodes.find((node) => node.name === name)?.mesh ?? -1]?.primitives[0];
+    assert.ok(primitive, name);
+    assert.equal(doc.materials[primitive.material]?.name, finish, name);
+    assert.ok('_AO' in primitive.attributes, name);
+  }
+});
+
+test('every paint has its own id and name, and Mirage Coast opens in a wrap', () => {
+  assert.equal(new Set(CAR_PAINTS.map(({ id }) => id)).size, CAR_PAINTS.length);
+  assert.equal(new Set(CAR_PAINTS.map(({ name }) => name)).size, CAR_PAINTS.length);
+  assert.ok(paintById(venueInfo('mirage').paint ?? null).livery);
+  assert.ok(LIVERY_IDS.every((id) => CAR_PAINTS.some(({ livery }) => livery === id)));
 });

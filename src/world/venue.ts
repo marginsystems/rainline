@@ -25,7 +25,7 @@ export const coolAccentAt = (info: VenueInfo, station: number): boolean => info.
 
 export const VENUES: readonly VenueInfo[] = [
   { id: 'city', name: 'Midnight Loop', tagline: 'Strada V10 · Midnight Loop', layout: MIDNIGHT_LOOP, traffic: 'none' },
-  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'teal', view: 'chase', coolAccent: [470, 1290] },
+  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'faultline', view: 'chase', coolAccent: [470, 1290] },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'city';

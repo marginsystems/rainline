@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MIRAGE_COAST, STATION } from '../sim/mirage/course.ts';
-import type { RideSample } from '../sim/suspension.ts';
+import { VEHICLE_PHYS } from '../sim/coastline/spec.ts';
+import { JUMP, MIRAGE_COAST, ROOF, STATION } from '../sim/mirage/course.ts';
+import { SUSPENSION, type RideSample } from '../sim/suspension.ts';
 import { buildTrack, locate, sampleAt } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
 import { createRidePose, RIDE_POSE } from './ride-pose.ts';
@@ -57,5 +58,53 @@ test('the nose stays up while the front wheels leave the ramp and the train', ()
       pose.pose(root, track, index, ride, 58, 1, DT);
       assert.ok(Math.abs(root.rotation.x) < tilt, `${station} ${root.rotation.x}`);
     }
+  }
+});
+
+test('a hard landing never draws the body under the road', () => {
+  const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z);
+  pose.reset(rideOf(road + 1, false));
+  for (const depth of [0.2, 0.4, 0.3, 0.1]) {
+    const ride = rideOf(road - depth, true);
+    pose.settle(ride);
+    pose.pose(root, track, index, ride, 58, 1, DT);
+    assert.ok(root.position.y > road - RIDE_POSE.squat - 1e-9, `${depth} ${root.position.y - road}`);
+    for (const offset of pose.sample(track, index, root, WHEELS, ride).offsets) assert.ok(offset < SUSPENSION.wheelBump, String(offset));
+  }
+});
+
+test('a car that hangs far below a deck is drawn where it is', () => {
+  const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z), ride = rideOf(road - RIDE_POSE.liftFade[1] - 1, true);
+  pose.reset(ride);
+  pose.pose(root, track, index, ride, 58, 1, DT);
+  assert.equal(root.position.y, ride.bodyY);
+});
+
+test('the drawn height never jumps, however deep the body sinks or when the wheels let go', () => {
+  const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z), sink = 0.01, most = RIDE_POSE.liftSpeed * DT + sink;
+  let last = road;
+  const draw = (depth: number, grounded: boolean): void => {
+    const ride = rideOf(road - depth, grounded);
+    pose.settle(ride);
+    pose.pose(root, track, index, ride, 58, 1, DT);
+    assert.ok(Math.abs(root.position.y - last) <= most, `${depth} ${grounded} ${root.position.y - last}`);
+    last = root.position.y;
+  };
+  pose.reset(rideOf(road, true));
+  for (let depth = 0; depth < 0.5; depth += sink) draw(depth, true);
+  for (let depth = 0.5; depth < 0.6; depth += sink) draw(depth, false);
+  for (let depth = 0.6; depth < 2; depth += sink) draw(depth, true);
+});
+
+test('the lift keeps up with the fastest fall the jumps allow', () => {
+  const [, heaviest] = JUMP.gravityScale, fall = Math.hypot(JUMP.shoreClimb, Math.sqrt(2 * VEHICLE_PHYS.earthGravity * heaviest * ROOF.height));
+  assert.ok(RIDE_POSE.liftSpeed > fall * 1.2, String(fall));
+  const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z);
+  pose.reset(rideOf(road, true));
+  for (let depth = fall * DT; depth < 0.5; depth += fall * DT) {
+    const ride = rideOf(road - depth, true);
+    pose.settle(ride);
+    pose.pose(root, track, index, ride, 58, 1, DT);
+    assert.ok(root.position.y > road - RIDE_POSE.squat - 1e-9, `${depth} ${root.position.y - road}`);
   }
 });

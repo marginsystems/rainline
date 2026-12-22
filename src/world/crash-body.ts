@@ -144,7 +144,7 @@ export function articulateBody(body: THREE.Object3D, includeFallbackFrame = true
   const pieces: { tag: Section; mesh: THREE.Mesh }[] = [];
   const geometry = frameGeometry();
   const rail = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: TRIM.rail, roughness: 0.57, metalness: 0.62 }));
-  rail.visible = includeFallbackFrame;
+  rail.visible = false;
   const intactGroup = new THREE.Group();
   intactGroup.name = 'IntactBody';
   const splitGroup = new THREE.Group();
@@ -180,6 +180,7 @@ export function articulateBody(body: THREE.Object3D, includeFallbackFrame = true
     const active = isChassisArticulated(frame);
     intactGroup.visible = !active;
     splitGroup.visible = active;
+    rail.visible = includeFallbackFrame && active;
     if (!active && !displaced) return;
     displaced = active;
     body.updateWorldMatrix(true, false);
