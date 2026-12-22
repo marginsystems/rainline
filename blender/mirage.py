@@ -158,7 +158,9 @@ def bake_batch(places: np.ndarray, normals: np.ndarray, passes: set, samples: in
     values = np.zeros(len(corners) * 12, dtype=np.float32)
     layer.data.foreach_get('color', values)
     rgb = values.reshape(-1, 3, 4)[:, :, :3].mean(axis=1)
+    mesh = thing.data
     bpy.data.objects.remove(thing, do_unlink=True)
+    bpy.data.meshes.remove(mesh)
     assert np.isfinite(rgb).all()
     return rgb
 
