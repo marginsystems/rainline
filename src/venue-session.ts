@@ -281,6 +281,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           venue.group.visible = false;
           rain.object.visible = false;
           sky.setActive(false);
+          stage.reflection.height = 0;
           if (active.trafficView) active.trafficView.group.visible = false;
           touchElement.remove();
           stage.clearAoHidden();
