@@ -133,11 +133,11 @@ test('a wet lap with steering, throttle and braking keeps the car on the pavemen
       let target = 37;
       for (let d=0;d<=65;d+=4) {
         const radius = 1/Math.max(0.001,Math.abs(ahead(d).curvature));
-        target = Math.min(target,Math.sqrt(9*radius+d*15));
+        target = Math.min(target,Math.sqrt(9.5*radius+d*15));
       }
-      const look = ahead(Math.max(9,speed*0.64));
+      const look = ahead(Math.max(9,speed*1.1));
       const error = Math.atan2(look.x-car.x,look.z-car.z)-car.yaw;
-      const steer = Math.max(-1,Math.min(1,Math.sin(error)*2.45-car.yawRate*0.075));
+      const steer = Math.max(-1,Math.min(1,Math.sin(error)*3.6-car.yawRate*0.075));
       const throttle = Math.min(1,Math.max(0,target-speed));
       const brake = Math.max(0,Math.min(1,speed-target-1));
       physics.step(car,{steer,throttle,brake,boost:false,handbrake:false},track,1/120,1);

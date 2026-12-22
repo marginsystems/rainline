@@ -1,6 +1,6 @@
 # Rainline
 
-Race the Strada V10 solo on a wet, floodlit circuit. The road stays clear of traffic and ghost cars. Link slides to build your score and earn nitrous for the straights.
+Race the Strada V10 solo on Switchback Ring, a wet 1.06 km circuit with two 225° sweepers. Each leads into a left–right transition and a short straight. The road stays clear of traffic and ghost cars. Link slides to build your score and earn nitrous for the straights.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
@@ -42,6 +42,10 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | H | Horn |
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
 | Esc or P | Back to the lobby |
+
+For the opening drift, hold W from the grid. At the last amber stripe, hold D and tap Space for about a quarter second. Stay on the throttle through the long right. Switch to A as the left chevrons appear, then tap Space at the next amber bars. Repeat to the right and unwind for the straight.
+
+To watch the wet lap from the chase camera, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=drift). It drives with keyboard inputs at 120 physics ticks per second. Capture runs do not submit scores.
 
 Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six short comedy breaks. ElevenLabs voices Roger, Jessica and Daniel play Vic, Jules and the announcer respectively. Radio Off is remembered across visits.
 
@@ -159,7 +163,7 @@ Credits and licences for every asset are in [ASSETS.md](ASSETS.md); licence text
 
 The code and the files made for this project are MIT ([LICENSE](LICENSE)). Third-party assets keep their own licences, listed in [ASSETS.md](ASSETS.md).
 
-## Rebuilding Night Circuit
+## Rebuilding Switchback Ring
 
 Use Node 22, Python 3.12 with ezdxf 1.4.5, CadQuery 2.8.0 and trimesh 5.2.5, and Blender 4.4.3. From the repository root after npm ci, choose an empty work directory outside the source tree.
 

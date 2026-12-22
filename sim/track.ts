@@ -34,17 +34,47 @@ export interface TrackLayout {
   readonly spacing: number;
 }
 
+export const SWITCHBACK = {
+  entry: 77, leftTransfer: 282, leftTap: 308, rightTransfer: 396, rightTap: 422, exit: 463,
+} as const;
+
+function switchbackPoints(): [number, number][] {
+  const half: [number, number][] = [];
+  let x = 0, z = 0, heading = 0;
+  const sections = [
+    { metres: 76, degrees: 0 },
+    { metres: 60 * Math.PI * 225 / 180, degrees: 225 },
+    { metres: 58 * Math.PI * 117 / 180, degrees: -117 },
+    { metres: 60 * Math.PI * 72 / 180, degrees: 72 },
+    { metres: 30, degrees: 0 },
+  ];
+  for (const { metres, degrees } of sections) {
+    const steps = Math.round(metres / 5);
+    const turn = degrees * Math.PI / (180 * steps);
+    for (let i = 0; i < steps; i++) {
+      half.push([x, z]);
+      x += Math.cos(heading + turn / 2) * metres / steps;
+      z += Math.sin(heading + turn / 2) * metres / steps;
+      heading += turn;
+    }
+  }
+  const loop = half.concat(half.map(([a, b]): [number, number] => [x - a, z - b]));
+  return loop.map((_, i) => {
+    let sx = 0, sz = 0;
+    for (let j = -3; j <= 3; j++) {
+      const [a, b] = pointAt(loop, i + j);
+      sx += a;
+      sz += b;
+    }
+    return [sx / 7 - x / 2 - 12, sz / 7 - z / 2 + 66];
+  });
+}
+
 export const DUSK_CIRCUIT: TrackLayout = {
-  points: [
-    [-150, -150], [-30, -150], [65, -149], [145, -130], [216, -95], [250, -24],
-    [219, 26], [150, 38], [112, 87], [143, 142], [198, 167], [224, 227],
-    [178, 281], [100, 262], [46, 201], [-3, 197], [-50, 230], [-120, 270],
-    [-190, 230], [-180, 150], [-110, 110], [-100, 38], [-160, 0], [-228, -4],
-    [-272, -56], [-238, -123],
-  ],
-  halfWidth: 8,
+  points: switchbackPoints(),
+  halfWidth: 12,
   kerbWidth: 1.2,
-  wallOffset: 12.5,
+  wallOffset: 17,
   spacing: 1,
 };
 

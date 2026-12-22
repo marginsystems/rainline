@@ -18,7 +18,7 @@ export interface VenueInfo {
 }
 
 export const VENUES: readonly VenueInfo[] = [
-  { id: 'city', name: 'Night Circuit', tagline: 'Strada V10 · Rain Circuit', layout: DUSK_CIRCUIT, traffic: 'none' },
+  { id: 'city', name: 'Switchback Ring', tagline: 'Strada V10 · Switchback Ring', layout: DUSK_CIRCUIT, traffic: 'none' },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'city';

@@ -11,7 +11,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
+import { CAPTURE, driftLapInput, captureInput, captureModeOf, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
 import { burst, Particles } from './fx/particles.ts';
@@ -276,7 +276,7 @@ async function boot(): Promise<void> {
   if (capture) {
     mode = 'racing';
     hud.setMode('racing');
-    const startMetres = captureStartMetres(window.location.search);
+    const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
     if (startMetres > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; }
     camera.setMode('chase', car);
   }
@@ -460,7 +460,13 @@ async function boot(): Promise<void> {
 
     const parked = capture === 'wreck' && seconds > CAPTURE.wreckParkSeconds;
     if (parked) camera.setMode('orbit', car);
-    const input = parked ? { ...IDLE_INPUT, brake: car.forwardSpeed > 0.5 ? 1 : 0 } : capture === 'cruise' ? cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(sampleAt(active.track, car.trackIndex).tx, sampleAt(active.track, car.trackIndex).tz))) : capture ? captureInput(seconds) : controls.read();
+    let input: CarInput;
+    if (capture === 'drift') input = driftLapInput(car.distance, car.speed, active.track.length);
+    else if (parked) input = { ...IDLE_INPUT, brake: car.forwardSpeed > 0.5 ? 1 : 0 };
+    else if (capture === 'cruise') {
+      const tangent = sampleAt(active.track, car.trackIndex);
+      input = cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(tangent.tx, tangent.tz)));
+    } else input = capture ? captureInput(seconds) : controls.read();
     if (controls.consume('Enter')) advance();
     const escape = controls.consume('Escape'), menu = controls.consume('KeyP');
     if ((escape || menu) && (mode === 'racing' || mode === 'countdown')) {
@@ -505,11 +511,12 @@ async function boot(): Promise<void> {
       }
     }
 
-    const driving = mode === 'racing' ? input : IDLE_INPUT;
+    let driving = mode === 'racing' ? input : IDLE_INPUT;
     if (mode === 'racing') {
       accumulator += dt;
       let steps = 0;
       while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
+        if (capture === 'drift') driving = driftLapInput(car.distance, car.speed, active.track.length);
         simulate(driving);
         accumulator -= STEP;
         steps++;
