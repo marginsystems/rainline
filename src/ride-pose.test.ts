@@ -43,3 +43,19 @@ test('the height is drawn between two physics steps, so it never jumps', () => {
   assert.equal(root.position.y, 1.25);
   assert.ok(Math.abs(root.rotation.x) <= RIDE_POSE.maxAirPitch);
 });
+
+test('the nose stays up while the front wheels leave the ramp and the train', () => {
+  for (const [lip, tilt] of [[STATION.rampTo, 0.2], [STATION.roofTo, 0.2]] as const) {
+    const pose = createRidePose();
+    let height = 0;
+    for (let station = lip - 20; station < lip + 20; station += 1) {
+      const { root, index } = carAt(station), ground = wheelSurface(track, index, root.position.x, root.position.z), grounded = ground > 0;
+      height = grounded ? ground : height + 0.1;
+      const ride = rideOf(height, grounded);
+      if (station === lip - 20) pose.reset(ride);
+      pose.settle(ride);
+      pose.pose(root, track, index, ride, 58, 1, DT);
+      assert.ok(Math.abs(root.rotation.x) < tilt, `${station} ${root.rotation.x}`);
+    }
+  }
+});

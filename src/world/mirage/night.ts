@@ -4,7 +4,7 @@ import { STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { nightPhase } from '../../../sim/mirage/world.ts';
 import { railOffset } from '../../../sim/relief.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
-import { WATER_LAYER } from '../../render/reflection.ts';
+import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { planCity } from './city.ts';
@@ -74,7 +74,7 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
   const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
     tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
   const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true });
-  const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { fragment: streetGlow(0.3, 0.12) });
+  const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { slim: true, fragment: streetGlow(0.3, 0.12) });
 
   const barrier = barrierTiles(track);
   takesLight(field(barrier.walls, concrete).mesh, { key: 'barrier', faces: WALL_FACES });
@@ -112,15 +112,16 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
   field(frames, steel);
 
   const night = { world: 'night', near: true } as const;
-  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number): void => {
+  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number, belowRoad = false): void => {
     const mesh = takesLight(new THREE.Mesh(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { ...night, baked: true })), { key });
     mesh.receiveShadow = true;
+    if (belowRoad) mesh.layers.set(UNREFLECTED_LAYER);
     mesh.layers.enable(WATER_LAYER);
     group.add(mesh);
   };
   ground(extrude(track, NIGHT.from, STATION.funnelFrom + 26, 4, [{ lateral: 12.9, y: 0.1 }, { lateral: 13.1, y: 0.16 }, { lateral: 16, y: 0.17 }, { lateral: 19.5, y: 0.18 }, { lateral: 24, y: 0.18 }, { lateral: 32, y: 0.19 }, { lateral: 58, y: 0.2 }]), NIGHT.paving, 'paving', 3.2);
-  ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2);
-  ground(mergeGeometries([1].map(() => extrude(track, STATION.funnelFrom + 20, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2);
+  ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2, true);
+  ground(mergeGeometries([1].map(() => extrude(track, STATION.funnelFrom + 20, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2, true);
 
   const plan = planCity(track), solids: readonly (readonly [string, THREE.BufferGeometry, THREE.Material])[] = [
     ['facade', plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })],
