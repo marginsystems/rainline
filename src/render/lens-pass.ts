@@ -114,6 +114,17 @@ bool insideVehicle(vec2 uv, float depth){
   vec3 body = local.xyz / max(local.w, 0.000001) - vec3(0.0, ${SHUTTER.carCentreY}, 0.0);
   return all(lessThan(abs(body), vec3(${SHUTTER.carHalfExtents.join(', ')})));
 }
+bool vehicleOnRay(vec2 uv){
+  vec4 nearClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
+  vec4 farClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+  vec3 halfExtents = vec3(${SHUTTER.carHalfExtents.join(', ')});
+  vec3 from = nearClip.xyz / nearClip.w - vec3(0.0, ${SHUTTER.carCentreY}, 0.0);
+  vec3 ray = farClip.xyz / farClip.w - nearClip.xyz / nearClip.w;
+  ray = mix(ray, vec3(0.000001), lessThan(abs(ray), vec3(0.000001)));
+  vec3 first = (-halfExtents - from) / ray, second = (halfExtents - from) / ray;
+  vec3 enter = min(first, second), leave = max(first, second);
+  return min(min(leave.x, leave.y), leave.z) > max(max(max(enter.x, enter.y), enter.z), 0.0);
+}
 vec2 shutterTrail(vec2 uv, float depth){
   if(depth >= 1.0) return vec2(0.0);
   vec4 previous = uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
@@ -199,7 +210,7 @@ void main(){
   vec2 side = source - vec2(0.5, ${EDGE_BLUR.focusY});
   float edge = uBlur > 0.0 ? smoothstep(${EDGE_BLUR.start}, ${EDGE_BLUR.full}, length(side * vec2(${EDGE_BLUR.sideWeight.join(', ')}))) * (1.0 - wet) : 0.0;
   float depth = uShutter > 0.0 ? texture2D(uHeatDepth, source).x : 1.0;
-  if((uShutter > 0.0 || edge > 0.0) && !insideVehicle(source, depth)){
+  if((uShutter > 0.0 || edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))){
     vec2 shutter = uShutter > 0.0 ? shutterTrail(source, depth) * (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) : vec2(0.0);
     vec2 trail = shutter - side * vec2(${EDGE_BLUR.pull.join(', ')}) * uBlur * edge;
     if(length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){

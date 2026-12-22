@@ -76,7 +76,7 @@ test('edge blur builds with speed, jumps with nitro and stays off when standing 
   assert.equal(edgeBlur(1, EDGE_BLUR.peak, true), EDGE_BLUR.trail + EDGE_BLUR.nitro);
 });
 
-test('edge blur leaves the player car sharp', () => {
+test('edge blur leaves the player car sharp with and without scene depth', () => {
   const shader = createLensShader().fragmentShader;
-  assert.match(shader, /edge > 0\.0\) && !insideVehicle\(source, depth\)/);
+  assert.ok(shader.includes('edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))'));
 });
