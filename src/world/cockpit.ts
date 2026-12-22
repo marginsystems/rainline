@@ -13,6 +13,7 @@ export const COCKPIT = {
   needleRate: 14,
   sweep: [-2.3, 2.3],
   topSpeed: 320,
+  rpm: { idle: 0.9, most: 8.5, dial: 9 },
   dialPixels: 512,
   faceLean: 0.2443,
   dialGlow: 0.3,
@@ -53,7 +54,7 @@ interface DialFace {
 }
 
 const FACES: Readonly<Record<string, DialFace>> = {
-  DialRpm: { most: 9, major: 1, minor: 4, label: 'x1000 r/min', red: 7.6 },
+  DialRpm: { most: COCKPIT.rpm.dial, major: 1, minor: 4, label: 'x1000 r/min', red: 7.6 },
   DialSpeed: { most: COCKPIT.topSpeed, major: 40, minor: 4, label: 'km/h' },
   DialFuel: { most: 1, major: 0.5, minor: 4, label: 'N2O', scale: 1.5 },
 };
@@ -163,7 +164,7 @@ export async function loadCockpit(rearView: THREE.Texture): Promise<Cockpit> {
     update(state, dt) {
       steer = damp(steer, state.steer * COCKPIT.wheelTurn, COCKPIT.wheelRate, dt);
       if (wheel && rest) wheel.quaternion.copy(rest).multiply(turn.setFromAxisAngle(forward, steer));
-      const wanted = [needleAngle(state.rpm * 8.5, 9), needleAngle(state.speedKmh, COCKPIT.topSpeed), needleAngle(state.boost, 1)];
+      const wanted = [needleAngle(COCKPIT.rpm.idle + state.rpm * (COCKPIT.rpm.most - COCKPIT.rpm.idle), COCKPIT.rpm.dial), needleAngle(state.speedKmh, COCKPIT.topSpeed), needleAngle(state.boost, 1)];
       needles.forEach((needle, i) => {
         needle.angle = damp(needle.angle, wanted[i] ?? needle.angle, COCKPIT.needleRate, dt);
         needle.object?.quaternion.setFromAxisAngle(out, -needle.angle);

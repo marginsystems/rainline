@@ -86,7 +86,10 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       group.traverse((object) => {
         if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
         object.geometry.dispose();
-        for (const material of [object.material].flat()) material.dispose();
+        for (const material of [object.material].flat()) {
+          if ('map' in material && material.map instanceof THREE.CanvasTexture) material.map.dispose();
+          material.dispose();
+        }
       });
     },
   };

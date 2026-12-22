@@ -234,3 +234,13 @@ test('the cockpit is skipped on V when the car has none', () => {
   rig.cycleView();
   assert.equal(rig.cycleView(), 'cockpit');
 });
+
+test('a cockpit view falls back to the near camera on a course whose car has none', () => {
+  const car = createCar(track), { rig, camera } = settledCamera(car);
+  rig.cabin = new THREE.Object3D();
+  rig.cycleView();
+  assert.equal(rig.cycleView(), 'cockpit');
+  rig.cabin = null;
+  rig.update(camera, car, car.x, car.z, car.yaw, DT);
+  assert.equal(rig.cycleView(), 'far');
+});

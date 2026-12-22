@@ -216,6 +216,7 @@ export class ChaseCamera {
   update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number, altitude = 0): void {
     this.placed = true;
     this.seconds += dt;
+    if (this.view === 'cockpit' && !this.cabin) this.view = 'chase';
     if (this.mode === 'chase') this.chase(car, x, z, yaw, dt);
     else this.orbit(x, z, yaw);
     this.blend = Math.min(1, this.blend + dt / CHASE.blendSeconds);

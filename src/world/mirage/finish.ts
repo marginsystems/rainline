@@ -27,6 +27,8 @@ export const LAMPS = {
   streetFrom: 13,
 } as const;
 
+export const FRONT_AWAY = -1e6;
+
 export interface MirageUniforms {
   readonly uTurn: THREE.IUniform<number>;
   readonly uOutdoor: THREE.IUniform<number>;
@@ -43,7 +45,7 @@ export interface MirageUniforms {
 
 export function createMirageUniforms(): MirageUniforms {
   return {
-    uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: -1e6 }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
+    uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
     uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) },
   };
 }

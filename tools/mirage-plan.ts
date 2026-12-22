@@ -26,6 +26,7 @@ const SURFACE: Readonly<Record<string, string>> = {
 };
 const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014], harbour: [0.07, 0.045, 0.022] } as const;
 const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'];
+const SOUP = { reach: 900, flat: 1e-7, brightest: 0.9, sea: [0.03, 0.06, 0.07] } as const;
 
 const handler: ProxyHandler<object> = {
   get: (_, key) => key === 'measureText' ? () => ({ width: 40 }) : key === 'getImageData' || key === 'createImageData' ? (...size: number[]) => ({ data: new Uint8ClampedArray((size.at(-2) ?? 1) * (size.at(-1) ?? 1) * 4), width: size.at(-2), height: size.at(-1) }) : () => new Proxy({}, handler),
@@ -117,7 +118,7 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
       if (object instanceof THREE.InstancedMesh) {
         object.getMatrixAt(copy, instance);
         matrix.multiply(instance);
-        if (Math.abs(instance.determinant()) < 1e-7) continue;
+        if (Math.abs(instance.determinant()) < SOUP.flat) continue;
         if (object.instanceColor) tint.multiply(new THREE.Color(object.instanceColor.getX(copy), object.instanceColor.getY(copy), object.instanceColor.getZ(copy)));
         if (giver && shared.uTurn.value > 0) lamps.push({ at: p.setFromMatrixPosition(matrix).toArray(), ...giver });
       }
@@ -125,7 +126,7 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
         const first = index ? index.getX(i) : i;
         if (shared.uTurn.value > 0 && cut && cut.getX(first) > 0.5) continue;
         for (let k = 0; k < 3; k++) soup.corners.push(...p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(matrix).toArray());
-        const paint = colours ? [colours.getX(first), colours.getY(first), colours.getZ(first)] : [1, 1, 1], colour = [tint.r * map[0], tint.g * map[1], tint.b * map[2]].map((value, k) => Math.min(0.9, value * (paint[k] ?? 1)));
+        const paint = colours ? [colours.getX(first), colours.getY(first), colours.getZ(first)] : [1, 1, 1], colour = [tint.r * map[0], tint.g * map[1], tint.b * map[2]].map((value, k) => Math.min(SOUP.brightest, value * (paint[k] ?? 1)));
         soup.paint.push(...(shines ? [0, 0, 0] : colour));
         const lights = shared.uTurn.value > 0 && !giver;
         if (lights && key === 'facade' && tags && uv) soup.glow.push(...(uv.getY(first) < tags.getW(first) ? [0, 0, 0] : uv.getY(first) < tags.getZ(first) - 0.5 ? GLOW.shop : GLOW.room));
@@ -135,9 +136,9 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
       }
     }
   });
-  const reach = 900, level = LAND.seaLevel;
+  const { reach } = SOUP, level = LAND.seaLevel;
   soup.corners.push(-reach, level, -reach, -reach, level, reach, reach, level, reach, -reach, level, -reach, reach, level, reach, reach, level, -reach);
-  soup.paint.push(0.03, 0.06, 0.07, 0.03, 0.06, 0.07);
+  soup.paint.push(...SOUP.sea, ...SOUP.sea);
   soup.glow.push(0, 0, 0, 0, 0, 0);
   return { soup, lamps };
 }

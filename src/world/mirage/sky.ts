@@ -30,6 +30,10 @@ export const MIRAGE_SKY = {
   shelteredExposure: 0.86,
   shelteredFog: [0.03, 0.022, 0.016],
   switchDip: 0.34,
+  switchPace: 3.2,
+  nightTurn: 0.5,
+  moonBlend: [0.3, 0.7],
+  shelteredFogShare: 0.82,
   dayTint: [1.34, 1.38, 1.46],
   duskTint: [2.5, 1.78, 1.36],
   duskLift: 1.16,
@@ -187,7 +191,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     shared.uDusk.value = dusk;
     shared.uDayTint.value.setRGB(...MIRAGE_SKY.duskTint).lerp(DAY_TINT, 1 - dusk);
     uniforms.uDusk.value = dusk;
-    const dip = 1 - (1 - MIRAGE_SKY.switchDip) * Math.max(0, 1 - Math.abs(night - 0.5) * 3.2);
+    const dip = 1 - (1 - MIRAGE_SKY.switchDip) * Math.max(0, 1 - Math.abs(night - MIRAGE_SKY.nightTurn) * MIRAGE_SKY.switchPace);
     const open = blend((act) => act.environment) * dip, scale = lerp(1, MIRAGE_SKY.shelteredEnvironment, shelter);
     shared.uOutdoor.value = 1 / scale;
     shared.uIndoor.value = MIRAGE_SKY.indoorEnvironment / scale;
@@ -195,15 +199,15 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     exposure = lerp(blend((act) => act.exposure), MIRAGE_SKY.shelteredExposure, shelter);
     const [dayColour, duskColour, nightColour] = colours, [dayFog, duskFog, nightFog] = fogs, [dayWay, duskWay, nightWay] = directions;
     if (!dayColour || !duskColour || !nightColour || !dayFog || !duskFog || !nightFog || !dayWay || !duskWay || !nightWay) return;
-    sun.light.color.copy(dayColour).lerp(duskColour, dusk).lerp(nightColour, smoothstep(0.3, 0.7, night));
+    sun.light.color.copy(dayColour).lerp(duskColour, dusk).lerp(nightColour, smoothstep(...MIRAGE_SKY.moonBlend, night));
     sun.light.intensity = blend((act) => act.sunIntensity) * dip;
     sun.direction.copy(dayWay).lerp(duskWay, dusk);
-    if (night > 0.5) sun.direction.copy(nightWay);
+    if (night > MIRAGE_SKY.nightTurn) sun.direction.copy(nightWay);
     sun.direction.normalize();
-    fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, night).lerp(shelteredFog, shelter * 0.82);
+    fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, night).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
     fog.density = blend((act) => act.fogDensity);
     if (!active) return;
-    scene.environment = night > 0.5 ? environments.night : dusk > 0.5 ? environments.dusk : environments.day;
+    scene.environment = night > MIRAGE_SKY.nightTurn ? environments.night : dusk > MIRAGE_SKY.nightTurn ? environments.dusk : environments.day;
     scene.environmentIntensity = open * scale;
   }
 
