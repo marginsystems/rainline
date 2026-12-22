@@ -7,6 +7,7 @@ import type { Particles } from './fx/particles.ts';
 import { createRain } from './fx/rain.ts';
 import { SkidMarks } from './fx/skid-marks.ts';
 import type { Hud } from './hud/hud.ts';
+import { courseOutline } from './hud/open-look.ts';
 import { createTouchControls } from './hud/touch-controls.ts';
 import { createWorldMode, type WorldMode, type WorldModeHooks } from './open-world/world-mode.ts';
 import { createArcadeScores, readArcade, type ArcadeScores } from './portal/arcade.ts';
@@ -15,11 +16,13 @@ import type { Sky } from './render/sky.ts';
 import type { Stage } from './render/stage.ts';
 import { VehicleProbe } from './render/vehicle-probe.ts';
 import { backdropKeyFor, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
-import { createVenueSwitcher } from './venue-switcher.ts';
+import { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
+import { loadCockpit, type Cockpit } from './world/cockpit.ts';
 import { buildCityVenue } from './world/city-venue.ts';
 import { buildCoastVenue } from './world/coast/venue.ts';
+import { buildMirageVenue } from './world/mirage/venue.ts';
 import { loadTownTreeAssets, type TownTreeAssets } from './world/open-world/town-trees.ts';
 import { OPEN_WORLD_SCENERY } from './world/open-world/scenery-list.ts';
 import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
@@ -36,6 +39,7 @@ export interface ActiveVenue {
   readonly sky: Sky;
   readonly rider: Rider | null;
   readonly carVisual: CarVisual;
+  readonly cockpit: Cockpit | null;
   readonly rearWheels: readonly CarVisual['wheels'][number][];
   readonly rain: ReturnType<typeof createRain>;
   readonly skids: SkidMarks;
@@ -87,6 +91,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
   let carCache: Promise<CarVisual> | null = null;
   let loadedCar: CarVisual | null = null;
+  let loadedCockpit: Cockpit | null = null;
   let carbonSpoiler = parseGarageProgress(worldHooks.storage.read(GARAGE_ECONOMY.storageKey)).fitted.includes('carbon-spoiler');
   const garageHooks: WorldModeHooks = {
     ...worldHooks,
@@ -114,6 +119,13 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         loadedCar = car;
         car.root.visible = false;
         stage.scene.add(car.root);
+        void loadCockpit(stage.rearView.target.texture).then((cockpit) => {
+          car.root.add(cockpit.root);
+          cockpit.setPaint(getPaint());
+          loadedCockpit = cockpit;
+        }).catch((error: unknown) => {
+          console.error(error);
+        });
         return car;
       });
       void carCache.catch(() => {
@@ -165,11 +177,17 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return cached;
   };
 
+  const buildVenue = (key: BackdropKey, initiallyActive: boolean): Venue => {
+    if (key === 'city') return buildCityVenue(venueInfo('city'), stage, initiallyActive);
+    if (key === 'mirage') return buildMirageVenue(venueInfo('mirage'), stage, initiallyActive);
+    return buildCoastVenue(venueInfo('coast'), stage, initiallyActive);
+  };
+
   const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean): CachedBackdrop => {
     const existing = backdrops.get(key);
     if (existing) return existing;
     const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees, OPEN_WORLD_SCENERY) : null;
-    const venue = openWorld?.venue ?? (key === 'city' ? buildCityVenue(venueInfo('city'), stage, initiallyActive) : buildCoastVenue(venueInfo('coast'), stage, initiallyActive));
+    const venue = openWorld?.venue ?? buildVenue(key, initiallyActive);
     const rain = createRain(venue.rainColour, venue.rainDensity);
     rain.object.layers.set(UNREFLECTED_LAYER);
     venue.group.visible = initiallyActive;
@@ -181,9 +199,10 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return entry;
   };
 
-  const switcher = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
+  const switcher: VenueSwitcher<ActiveVenue> = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
     async id => {
       const [vehicle] = await Promise.all([loadVehicle(id), prepareSurfaceScans(stage.renderer)]);
+      if (switcher.current) ensureBackdrop(backdropKeyFor(id), false);
       return vehicle;
     },
     (id, { rider, carVisual }) => {
@@ -206,6 +225,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       carVisual.damage.repair();
       carVisual.setCoastFallback?.(usesCoastReflections(id));
       carVisual.setPaint?.(paint);
+      loadedCockpit?.setPaint(paint);
       carVisual.setCarbonSpoiler?.(carbonSpoiler);
       carVisual.root.position.set(0, 0, 0);
       carVisual.root.rotation.set(0, 0, 0);
@@ -243,6 +263,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         kicks: info.id === 'beaver',
         paints: info.id === 'beaver' ? [] : CAR_PAINTS,
         currentPaint: paint,
+        ...info.id === 'mirage' ? { openCourse: courseOutline(track.samples) } : {},
       });
       writeStorage(VENUE_STORAGE_KEY, info.id);
       try {
@@ -260,6 +281,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         sky,
         rider,
         carVisual,
+        get cockpit() { return rider ? null : loadedCockpit; },
         rearWheels: carVisual.wheels.filter((wheel) => wheel.rear),
         rain,
         skids,
@@ -274,6 +296,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           venue.group.visible = false;
           rain.object.visible = false;
           sky.setActive(false);
+          stage.reflection.height = 0;
           if (active.trafficView) active.trafficView.group.visible = false;
           touchElement.remove();
           stage.clearAoHidden();
@@ -300,6 +323,6 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
 
   return {
     get current() { return switcher.current; },
-    switchTo() { return switcher.switchTo('city'); },
+    switchTo(id) { return switcher.switchTo(id); },
   };
 }

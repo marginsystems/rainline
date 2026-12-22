@@ -3,9 +3,10 @@ import { wheelSurface, surfaceHeight } from '../track-surface.ts';
 import { createChassis, stepChassis } from '../chassis.ts';
 import type { Fixtures } from './fixtures.ts';
 import { groundedDownforceImpulse, quatFromEulerYXZ, quatToEulerYXZ, rotateVecByQuat, VEHICLE_PHYS, vehicleBodySpec, wheelCompressionSpeed } from './spec.ts';
-import { CAR, followTrack, type CarState, type CarInput } from '../car.ts';
-import { clamp, damp, lerp, smoothstep } from '../math.ts';
-import type { Track } from '../track.ts';
+import { CAR, followTrack, moveAlongTrack, type CarState, type CarInput } from '../car.ts';
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../math.ts';
+import { guideAlongRails, launch, rescueAt, type Flight } from '../relief.ts';
+import { sampleAt, type Track } from '../track.ts';
 import { COASTING, strikeCar, driveCar, finishCarStep } from './drive.ts';
 import { profile } from './garage.ts';
 
@@ -21,7 +22,7 @@ export function raceDrive(car: CarState, input: CarInput, dt: number, wetness: n
   });
 }
 
-const RIG = { maxTiltRate: 3.2, substeps: 2, wallHeight: 2, wallStep: 2, yawShare: 0.25, impactBias: 0.45, spinDelta: 1.2 } as const;
+const RIG = { maxTiltRate: 3.2, substeps: 2, wallHeight: 2, wallStep: 2, maxClimb: 16, flightSettle: 3.2, flightCentre: 0.5, reliefSink: -0.5, railAlign: 9, railScrape: 1.8, railImpact: 0.7, yawShare: 0.25, impactBias: 0.45, spinDelta: 1.2 } as const;
 const spec = vehicleBodySpec('supercar');
 const visualTrack = [0.896, 0.896, 0.929, 0.929] as const;
 const ready = import('@dimforge/rapier3d-deterministic-compat').then(async ({ default: api }) => {
@@ -29,11 +30,13 @@ const ready = import('@dimforge/rapier3d-deterministic-compat').then(async ({ de
   return api;
 });
 
+export type CircuitDrive = Awaited<ReturnType<typeof createCircuitDrive>>;
+
 export async function createCircuitDrive(track: Track) {
   const R = await ready;
   const world = new R.World({ x: 0, y: -VEHICLE_PHYS.earthGravity, z: 0 });
   const points: number[] = [], indices: number[] = [];
-  for (const side of [-1, 1]) {
+  for (const side of track.relief ? [] : [-1, 1]) {
     const start = points.length / 3;
     for (let i = 0; i < track.samples.length; i += RIG.wallStep) {
       const sample = track.samples[i];
@@ -46,7 +49,7 @@ export async function createCircuitDrive(track: Track) {
       indices.push(a, b, a + 1, b, b + 1, a + 1);
     }
   }
-  world.createCollider(R.ColliderDesc.trimesh(new Float32Array(points), new Uint32Array(indices)));
+  if (points.length > 0) world.createCollider(R.ColliderDesc.trimesh(new Float32Array(points), new Uint32Array(indices)));
   const body = world.createRigidBody(R.RigidBodyDesc.dynamic()
     .setGravityScale(VEHICLE_PHYS.gravityScale)
     .setLinearDamping(VEHICLE_PHYS.linearDamping)
@@ -57,7 +60,7 @@ export async function createCircuitDrive(track: Track) {
     .setMassProperties(spec.mass, { x: 0, y: spec.comY, z: 0 }, spec.inertia, { x: 0, y: 0, z: 0, w: 1 })
     .setFriction(VEHICLE_PHYS.hullFriction).setRestitution(VEHICLE_PHYS.hullRestitution), body);
   body.recomputeMassPropertiesFromColliders();
-  const ride = { bodyY: 0, grounded: true, landingSpeed: 0, sport: true, gradient: new Float32Array(8), offsets: new Float32Array(4) };
+  const ride = { bodyY: 0, grounded: true, landingSpeed: 0, rescued: false, guided: 0, flight: null as Flight | null, sport: true, gradient: new Float32Array(8), offsets: new Float32Array(4) };
   let flippedSeconds = 0;
   let spinHold = 0;
   function sampleRide(index: number, x: number, z: number, yaw: number) {
@@ -79,9 +82,12 @@ export async function createCircuitDrive(track: Track) {
     flippedSeconds = 0;
     ride.landingSpeed = 0;
     spinHold = 0;
-    ride.bodyY = surfaceHeight(track, car.lateral);
+    ride.bodyY = track.relief ? wheelSurface(track, car.trackIndex, car.x, car.z) : surfaceHeight(track, car.lateral);
     sampleRide(car.trackIndex, car.x, car.z, car.yaw);
     ride.grounded = true;
+    ride.guided = 0;
+    ride.flight = null;
+    body.setGravityScale(VEHICLE_PHYS.gravityScale, true);
     body.setTranslation({ x: car.x, y: ride.bodyY, z: car.z }, true);
     body.setRotation(quatFromEulerYXZ(car.yaw, 0, 0), true);
     body.setLinvel({ x: car.vx, y: 0, z: car.vz }, true);
@@ -125,14 +131,16 @@ export async function createCircuitDrive(track: Track) {
         const mz = pos.z + mountRel.z;
         const nx = 0, ny = 1, nz = 0;
         const upSafe = Math.max(0.55, upW.y);
-        const height = my - wheelSurface(circuit, car.trackIndex, mx, mz);
-        const dist = height >= -0.12 && height <= spec.maxRay * upSafe ? height / upSafe : null;
+        const surface = wheelSurface(circuit, car.trackIndex, mx, mz);
+        const height = my - surface;
+        const climb = circuit.relief ? clamp((wheelSurface(circuit, car.trackIndex, mx + lv.x * subDt, mz + lv.z * subDt) - surface) / subDt, -RIG.maxClimb, RIG.maxClimb) : 0;
+        const dist = height >= (circuit.relief ? RIG.reliefSink : -0.12) && height <= spec.maxRay * upSafe ? height / upSafe : null;
         if (dist !== null) {
           const comp = clamp(spec.restLen - dist, 0, spec.maxComp);
           if (comp > 0) {
             grounded++;
             comps[i] = comp;
-            const vComp = wheelCompressionSpeed(lv, av, mountRel, nx, ny, nz);
+            const vComp = wheelCompressionSpeed(lv, av, mountRel, nx, ny, nz) + climb;
             const dampScale = vComp >= 0 ? VEHICLE_PHYS.bumpDampScale : VEHICLE_PHYS.reboundDampScale;
             const force = clamp(spec.springK * comp + spec.dampC * dampScale * vComp, 0, spec.mass * VEHICLE_PHYS.maxSuspForcePerKg);
             const imp = clamp(force * subDt, 0, maxImpulse);
@@ -230,6 +238,31 @@ export async function createCircuitDrive(track: Track) {
         if (Math.hypot(vel.x - targetX, vel.z - targetZ) > RIG.spinDelta) spinHold = VEHICLE_PHYS.spinHoldSeconds;
       }
     }
+    if (circuit.relief) {
+      const at = body.translation(), going = body.linvel();
+      const flight = ride.grounded ? null : wasAirborne ? ride.flight : launch(circuit.relief, car.progress, car.speed, at.y, going.y, VEHICLE_PHYS.earthGravity);
+      if (flight && !ride.flight) body.setLinvel({ x: going.x, y: flight.climb, z: going.z }, true);
+      ride.flight = flight;
+      body.setGravityScale(flight?.gravityScale ?? VEHICLE_PHYS.gravityScale, true);
+      if (flight) {
+        const sample = sampleAt(circuit, car.trackIndex), held = body.linvel(), lean = quatToEulerYXZ(body.rotation()), spin = body.angvel();
+        const drift = held.x * sample.nx + held.z * sample.nz;
+        const wanted = -((at.x - sample.x) * sample.nx + (at.z - sample.z) * sample.nz) * RIG.flightCentre;
+        const shift = damp(drift, wanted, RIG.flightSettle, dt) - drift;
+        body.setLinvel({ x: held.x + sample.nx * shift, y: held.y, z: held.z + sample.nz * shift }, true);
+        const ahead = Math.atan2(sample.tx, sample.tz);
+        body.setRotation(quatFromEulerYXZ(lean.yaw + damp(0, wrapAngle(ahead - lean.yaw), RIG.flightSettle, dt), lean.pitch, lean.roll), true);
+        body.setAngvel({ x: spin.x, y: damp(spin.y, 0, RIG.flightSettle, dt), z: spin.z }, true);
+      }
+      const guided = guideAlongRails(circuit, circuit.relief, car.trackIndex, at.x, at.z, going.x, going.z, spec.halfWidth);
+      if (guided) {
+        body.setTranslation({ x: guided.x, y: at.y, z: guided.z }, true);
+        body.setLinvel({ x: guided.vx, y: body.linvel().y, z: guided.vz }, true);
+        const along = quatToEulerYXZ(body.rotation());
+        body.setRotation(quatFromEulerYXZ(damp(along.yaw, along.yaw + wrapAngle(guided.yaw - along.yaw), RIG.railAlign, dt), along.pitch, along.roll), true);
+      }
+      ride.guided = guided ? guided.closing : 0;
+    }
     const pose = body.translation(), velocity = body.linvel();
     ride.bodyY = pose.y;
     car.x = pose.x;
@@ -247,7 +280,7 @@ export async function createCircuitDrive(track: Track) {
       spinHold = VEHICLE_PHYS.spinHoldSeconds;
     }
     ride.landingSpeed = wasAirborne && ride.grounded ? Math.max(0, -minVy) : 0;
-    if (ride.landingSpeed > DRIVE.hardLanding) strikeCar(car, ride.landingSpeed * 0.5, 0, 0);
+    if (ride.landingSpeed > (circuit.relief?.hardLanding ?? DRIVE.hardLanding)) strikeCar(car, ride.landingSpeed * 0.5, 0, 0);
     if (fixtures?.step(car, dt)) {
       body.setTranslation({ x: car.x, y: pose.y, z: car.z }, true);
       body.setLinvel({ x: car.vx, y: velocity.y, z: car.vz }, true);
@@ -257,6 +290,24 @@ export async function createCircuitDrive(track: Track) {
       reset(car);
     }
     followTrack(car, circuit, car.trackIndex);
+    if (ride.guided > 0) {
+      const sample = sampleAt(circuit, car.trackIndex), side = Math.sign(car.lateral);
+      car.wallContact = true;
+      car.wallNx = sample.nx * side;
+      car.wallNz = sample.nz * side;
+      if (ride.guided > RIG.railScrape) strikeCar(car, ride.guided * RIG.railImpact, car.wallNx, car.wallNz);
+    }
+    ride.rescued = false;
+    const rescue = circuit.relief ? rescueAt(circuit.relief, car.progress, pose.y, wheelSurface(circuit, car.trackIndex, car.x, car.z)) : null;
+    if (rescue) {
+      const travelled = car.distance - car.progress;
+      moveAlongTrack(car, circuit, rescue.station);
+      car.distance = travelled + car.progress;
+      car.vx = Math.sin(car.yaw) * rescue.speed;
+      car.vz = Math.cos(car.yaw) * rescue.speed;
+      reset(car);
+      ride.rescued = true;
+    }
     if (!ride.grounded) car.drifting = false;
     finishCarStep(car, input, offRoad, drive, dt, ride.grounded, profile.tune);
     car.onRoad = Math.abs(car.lateral) <= circuit.halfWidth + circuit.kerbWidth;

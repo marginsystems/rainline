@@ -19,6 +19,12 @@ function textureOf(canvas: HTMLCanvasElement, colour: boolean): THREE.CanvasText
   return texture;
 }
 
+export function paintedTexture(width: number, height: number, paint: (context: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const { canvas, context } = canvasOf(width, height);
+  paint(context);
+  return textureOf(canvas, true);
+}
+
 export function radialGlowTexture(): THREE.CanvasTexture {
   const { canvas, context } = canvasOf(128, 128);
   const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);

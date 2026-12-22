@@ -1,12 +1,13 @@
 import type { VenueId } from './world/venue.ts';
 
-export type BackdropKey = 'world' | 'coast' | 'city';
+export type BackdropKey = 'world' | 'coast' | 'city' | 'mirage';
 
-const BACKDROP_ORDER: readonly BackdropKey[] = ['coast', 'city', 'world'];
+const BACKDROP_ORDER: readonly BackdropKey[] = ['coast', 'city', 'world', 'mirage'];
 
 export function backdropKeyFor(id: VenueId): BackdropKey {
   if (id === 'world') return 'world';
   if (id === 'city') return 'city';
+  if (id === 'mirage') return 'mirage';
   return 'coast';
 }
 
@@ -15,7 +16,7 @@ export function usesCarVehicle(id: VenueId): boolean {
 }
 
 export function usesCoastReflections(id: VenueId): boolean {
-  return id !== 'city';
+  return id !== 'city' && id !== 'mirage';
 }
 
 export function prewarmBackdropOrder(current: VenueId): BackdropKey[] {

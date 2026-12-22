@@ -6,9 +6,11 @@ import type { VenueId } from '../world/venue.ts';
 import { createAccountMenu } from './account-menu.ts';
 import { createAudioControl, type AudioSetting } from './audio-control.ts';
 import { createHudIcon, type HudIconName } from './icons.ts';
+import { createOpenLook, type CoursePoint } from './open-look.ts';
 import { createQualityControl, defaultQuality, type QualityChoice } from './quality-control.ts';
 import { createRadioControl } from './radio-control.ts';
 import { createSwapText } from './swap-text.ts';
+import { createTrackPicker, type TrackOption } from './track-picker.ts';
 
 export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'leaving';
 
@@ -20,11 +22,13 @@ export interface PaintOption {
 
 export interface HudTracks {
   readonly current: VenueId;
+  readonly options: readonly TrackOption[];
   readonly tagline: string;
   readonly kicks: boolean;
   readonly paints?: readonly PaintOption[];
   readonly currentPaint?: string;
 }
+export type HudAccent = 'warm' | 'cool';
 export type ToastTone = 'good' | 'best' | 'bad';
 
 export interface HudView {
@@ -46,6 +50,8 @@ export interface HudView {
   readonly total: number;
   readonly bestDrift: number;
   readonly wrongWay?: boolean;
+  readonly courseShare?: number;
+  readonly accent?: HudAccent;
 }
 
 export interface HudVenueUpdate {
@@ -54,16 +60,19 @@ export interface HudVenueUpdate {
   readonly kicks?: boolean;
   readonly paints?: readonly PaintOption[];
   readonly currentPaint?: string;
+  readonly openCourse?: readonly CoursePoint[];
 }
 
 export interface Hud {
   setMode(mode: GameMode): void;
   showMenu(): void;
   setReady(): void;
+  setLoading(loading: boolean): void;
   setVenue(venue: HudVenueUpdate): void;
   onStart(handler: () => void): void;
   onHover(handler: () => void): void;
   onPaint(handler: (id: string) => void): void;
+  onTrack(handler: (id: string) => void): void;
   onRadioStation(handler: () => void): void;
   onRadioNext(handler: () => void): void;
   setRadio(station: string, track: string, hasNext: boolean): void;
@@ -216,7 +225,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   };
   fillPaints(tracks.paints, tracks.currentPaint);
   const tagline = createSwapText('tagline', tracks.tagline);
-  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, paintRow, start, keys);
+  const picker = createTrackPicker(tracks.options, tracks.current);
+  picker.element.hidden = tracks.options.length < 2;
+  lobby.append(make('h1', 'title', 'RAINLINE'), tagline.element, picker.element, paintRow, start, keys);
   const curtain = make('div', 'curtain');
 
   const lap = make('div', 'panel lap');
@@ -259,7 +270,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const rpmMeter = makeMeter('rpm', 'RPM', 'rpm', '1.0k');
   const nitroMeter = makeMeter('nitro', 'Nitro', 'boost', 'READY');
   const damageMeter = makeMeter('chassis', 'Chassis', 'damage', 'OK');
-  speedo.append(speedRow, rpmMeter.root, nitroMeter.root, damageMeter.root);
+  const open = createOpenLook();
+  let openLook = false;
+  speedo.append(open.dial, speedRow, rpmMeter.root, nitroMeter.root, damageMeter.root);
 
   const storage = localStorageOrNull();
   const audio = createAudioControl(storage);
@@ -279,7 +292,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     toastTimer = window.setTimeout(() => toast.set(''), HUD.toastSeconds * 1000);
   };
   const accountMenu = createAccountMenu((text, tone) => showToast(text, tone));
-  const hudItems: HTMLElement[] = [shade, swipe, bootLoader, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, radio.element, audio.element, perf, curtain];
+  const hudItems: HTMLElement[] = [shade, swipe, bootLoader, lobby, lap, score, drift, wrongWay, toast.element, countdown.element, speedo, open.map, radio.element, audio.element, perf, curtain];
   if (accountMenu) hudItems.push(accountMenu.element);
   root.append(...hudItems);
 
@@ -305,16 +318,23 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     showMenu() {
       if (readyShown) return;
       root.dataset['loading'] = 'world';
-      paintRow.inert = true;
+      paintRow.inert = picker.element.inert = true;
     },
     setReady() {
       readyShown = true;
       delete root.dataset['loading'];
-      paintRow.inert = false;
+      paintRow.inert = picker.element.inert = false;
       start.disabled = false;
       startLabel.set('Race');
     },
+    setLoading(loading) {
+      if (loading) root.dataset['loading'] = 'world';
+      else delete root.dataset['loading'];
+      paintRow.inert = picker.element.inert = start.disabled = loading;
+      startLabel.set(loading ? 'Loading' : 'Race');
+    },
     setVenue(venue) {
+      picker.setCurrent(venue.current);
       tagline.set(venue.tagline);
       fillPaints(venue.paints, venue.currentPaint);
       fillKeys(Boolean(venue.kicks));
@@ -322,6 +342,10 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       bestDrift.set(`${bestLabel} 0`);
       if (venue.kicks) root.dataset['meme'] = 'on';
       else delete root.dataset['meme'];
+      openLook = venue.openCourse !== undefined;
+      open.setCourse(venue.openCourse ?? null);
+      if (openLook) root.dataset['look'] = 'open';
+      else delete root.dataset['look'];
       if (readyShown) {
         swipe.animate(
           [{ opacity: 0.52, transform: 'translateX(-10%)' }, { opacity: 0, transform: 'translateX(10%)' }],
@@ -339,11 +363,17 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       start.addEventListener('pointerenter', handler);
     },
     onPaint(handler) { paintHandlers.push(handler); },
+    onTrack(handler) { picker.onChange(handler); },
     onRadioStation(handler) { radio?.onStation(handler); },
     onRadioNext(handler) { radio?.onNext(handler); },
     setRadio(station, track, hasNext) { radio?.setDisplay(station, track, hasNext); },
     update(view, dt) {
       stepSpring(totalSpring, view.total, UI_SPRINGS.smooth, dt);
+      if (openLook) {
+        open.update(view.rpm, view.courseShare ?? 0, dt);
+        const accent = view.accent ?? 'warm';
+        if (root.dataset['accent'] !== accent) root.dataset['accent'] = accent;
+      }
       const rpmFill = meterScaleText(view.rpm);
       if (rpmFill !== lastRpmFill) {
         lastRpmFill = rpmFill;
@@ -437,7 +467,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       showToast(text, tone);
     },
     driftBanked() {
-      pulse(total, [{ transform: 'scale(1.35)', color: '#7dffb0' }, { transform: 'scale(1)', color: '#f3f6fb' }]);
+      pulse(total, [{ transform: 'scale(1.35)', color: openLook ? '#f2693a' : '#7dffb0' }, { transform: 'scale(1)', color: openLook ? '#f8f1de' : '#f3f6fb' }]);
     },
     driftFailed() {
       pulse(score, [{ transform: 'translateX(-12px)' }, { transform: 'translateX(0)' }]);
