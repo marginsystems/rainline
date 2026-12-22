@@ -53,7 +53,7 @@ Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six sh
 
 A gamepad works too: left stick steers, the triggers are throttle and brake, A is the handbrake, B or X is nitro.
 
-On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; menu and reset at the top left. Touch devices start on Auto graphics.
+On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; menu, reset and camera at the top left, or at the top centre when the phone is held sideways. Touch devices start on Auto graphics.
 
 The volume slider and mute button sit in the bottom right corner, and the setting is remembered.
 
