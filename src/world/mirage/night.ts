@@ -11,7 +11,9 @@ import { CITY_PLAN, planCity } from './city.ts';
 import { FACADE, facadeMaterial } from './facade.ts';
 import { givesLight, takesLight, WALL_FACES } from './baked.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
+import { boxShape, partField, partMaterial, PARTS, roundShape } from './parts.ts';
 import { extrude, tileAt } from './place.ts';
+import { buildShopfronts } from './shopfront.ts';
 import { roadSign, ROAD_SIGNS } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { createTileField, type Tile, type TileField } from './tiles.ts';
@@ -124,17 +126,21 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
   ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2, true);
   ground(mergeGeometries([1].map(() => extrude(track, NIGHT.plazaTo - 4, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2, true);
 
-  const plan = planCity(track), solids: readonly (readonly [string, THREE.BufferGeometry, THREE.Material])[] = [
-    ['facade', plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })],
-    ['trim', plan.trim.geometry(), finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 4), color: new THREE.Color().setScalar(FACADE.paint), vertexColors: true, roughness: 0.9 }), shared, 'trim', { world: 'night', baked: true })],
-  ];
-  for (const [key, geometry, material] of solids) {
-    const mesh = takesLight(new THREE.Mesh(geometry, material), { key });
+  const plan = planCity(track), shops = buildShopfronts(plan.street, shared), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint);
+  const show = (mesh: THREE.Mesh, reflected = true): void => {
     mesh.frustumCulled = false;
-    mesh.layers.enable(WATER_LAYER);
+    if (reflected) mesh.layers.enable(WATER_LAYER);
+    else mesh.layers.set(UNREFLECTED_LAYER);
     group.add(mesh);
     glowing.push(mesh);
-  }
+  };
+  show(takesLight(new THREE.Mesh(plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }));
+  show(takesLight(new THREE.Mesh(plan.trim.geometry(), finish(new THREE.MeshStandardMaterial({ ...maps, color: paint, vertexColors: true, roughness: 0.9 }), shared, 'trim', { world: 'night', baked: true })), { key: 'trim' }));
+  const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }, false), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, false);
+  show(partField(plan.stone, masonry, boxShape(), 'trim'));
+  show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal'), false);
+  show(partField(plan.round, ironwork, roundShape(), 'part-metal'), false);
+  for (const mesh of shops.meshes) show(mesh);
   const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), glow([2.4, 0.12, 0.06]), plan.beacons.length), matrix = new THREE.Matrix4();
   plan.beacons.forEach((at, i) => beacons.setMatrixAt(i, matrix.makeTranslation(...at)));
   beacons.frustumCulled = false;

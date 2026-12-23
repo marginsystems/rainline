@@ -1,121 +1,188 @@
 import * as THREE from 'three';
-import { surfaceMaps } from '../surfaces.ts';
+import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { meanGlow, STYLE_NAMES, STYLES, styleList } from './facade-styles.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
-import { SHOP_SHEET, shopSigns } from './signs.ts';
+import { glslList, glslNumber, glslVector, glslVectors } from './glsl.ts';
+import { ROOM_GLSL, ROOMS, roomSheet } from './rooms.ts';
+import { SHOPS } from './shop-list.ts';
 
 export const FACADE = {
-  storey: 3.3,
-  bays: [3.6, 2.4, 3],
-  roomDepth: 5.2,
-  slab: 0.13,
-  jamb: 0.045,
-  litShare: [0.44, 0.3, 0.52],
-  shopLit: 0.86,
-  roomGain: 0.62,
-  shopGain: 0.62,
-  warm: [1, 0.66, 0.36],
-  neutral: [1, 0.86, 0.68],
-  cool: [0.6, 0.86, 1],
-  glass: [0.012, 0.016, 0.02],
+  shopStyle: 10,
+  nearTag: 0.4,
   shopBay: 5.2,
-  signGain: 1.15,
-  signFrom: 0.83,
-  signTo: 0.985,
+  shopHeight: 4.6,
+  shopDepth: 7.5,
+  shopGlass: { riser: 0.52, head: 3.32, bar: 2.62, edge: 0.42, door: [0.7, 1.75], doorRecess: 1.15, recess: 0.12 },
+  roomDepth: { home: 4.4, office: 8 },
+  frame: 0.055,
+  mullion: 0.03,
+  homeGain: 1.45,
+  officeGain: 1.25,
+  shopGain: 1.55,
+  roomMean: 0.3,
+  shopMean: 0.16,
+  warm: [[1, 0.6, 0.32], [1, 0.72, 0.46], [1, 0.84, 0.64]],
+  neutral: [[1, 0.88, 0.72], [1, 0.95, 0.86], [0.94, 0.97, 1]],
+  glass: [0.01, 0.012, 0.014],
+  glassRough: 0.1,
+  mirror: { horizon: [0.105, 0.078, 0.05], sky: [0.01, 0.0125, 0.017], spark: [0.55, 0.42, 0.27], base: 0.09, tilt: 0.035 },
   paint: 1.9,
   calm: 0.72,
+  wash: [0.33, 0.27, 0.2],
+  shutter: { slat: 0.095, colour: [0.15, 0.155, 0.15] },
 } as const;
 
-const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
-const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
-const pick = (values: readonly number[], style: string): string => `(${style} < 0.5 ? ${glsl(values[0] ?? 0)} : ${style} < 1.5 ? ${glsl(values[1] ?? 0)} : ${glsl(values[2] ?? 0)})`;
-
-const DECLARE = `uniform sampler2D tSigns;
-varying vec4 vTag;
-varying vec2 vFacade;
-varying vec3 vFace;
-float facadeHash(vec2 p){ return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
-vec3 roomAt = vec3(0.0);
-float roomSide = 0.0;
-vec3 roomLight(vec2 inside, vec2 size, float depth, vec3 way, float seed, vec3 tint){
-  vec3 from = vec3(inside * size, 0.0);
-  vec3 reach = vec3((step(0.0, way.x) * size.x - from.x) / (abs(way.x) < 0.0001 ? 0.0001 : way.x), (step(0.0, way.y) * size.y - from.y) / (abs(way.y) < 0.0001 ? 0.0001 : way.y), depth / max(way.z, 0.02));
-  float hit = min(min(reach.x, reach.y), reach.z);
-  vec3 at = from + way * hit;
-  roomAt = at;
-  roomSide = hit == reach.y ? 0.0 : hit == reach.x ? 1.0 : 2.0;
-  float fall = 1.0 / (1.0 + 0.22 * dot(at - vec3(size.x * 0.5, size.y * 0.92, depth * 0.45), at - vec3(size.x * 0.5, size.y * 0.92, depth * 0.45)));
-  vec3 paint = mix(vec3(0.86, 0.8, 0.72), vec3(0.6, 0.66, 0.68), step(0.6, seed));
-  if (hit == reach.y) paint = way.y > 0.0 ? vec3(0.95) : vec3(0.34, 0.25, 0.18);
-  float lampAt = way.y > 0.0 && hit == reach.y ? 1.0 - smoothstep(0.25, 0.55, length((at.xz - vec2(size.x * 0.5, depth * 0.4)) / vec2(0.8, 0.8))) : 0.0;
-  float shelf = hit == reach.z ? step(0.5, facadeHash(floor(at.xy * vec2(1.6, 2.2)) + seed * 71.0)) * step(at.y, size.y * 0.62) : 0.0;
-  return tint * (paint * (0.16 + 1.5 * fall) * (1.0 - shelf * 0.72) + lampAt * 2.4);
-}
-vec3 shopLight(vec2 inside, vec2 size, vec3 way, float seed, vec3 tint){
-  vec3 room = roomLight(inside, size, 6.0, way, seed, tint);
-  float along = roomSide < 1.5 ? roomAt.z : roomAt.x, racks = step(0.5, roomSide) * step(0.25, roomAt.y) * step(roomAt.y, 2.35);
-  vec2 slot = vec2(along * 3.1, roomAt.y * 2.6);
-  float full = step(0.24, facadeHash(floor(slot) + seed * 37.0)) * step(abs(fract(slot.x) - 0.5), 0.2 + 0.26 * facadeHash(floor(slot) + 4.0)) * step(0.14, fract(slot.y)) * step(fract(slot.y), 0.5 + 0.46 * facadeHash(floor(slot) + 8.0));
-  vec3 goods = vec3(0.62, 0.5, 0.38) * (0.35 + 0.65 * facadeHash(floor(slot) + 14.0)) + 0.07 * vec3(facadeHash(floor(slot) + 11.0), facadeHash(floor(slot) + 12.0), facadeHash(floor(slot) + 13.0));
-  room *= mix(vec3(1.0), mix(vec3(0.34), goods, full), racks);
-  vec3 near = vec3(inside * size, 0.0) + way * (0.9 / max(way.z, 0.05));
-  float stand = near.x * 0.95, who = facadeHash(vec2(floor(stand), seed * 19.0));
-  float lean = abs(fract(stand) - 0.5), tall = 0.5 + 1.15 * who, body = step(near.y, tall) * step(lean, mix(0.34, 0.13 + 0.05 * sin(near.y * 5.0), step(0.55, who))) * step(0.3, facadeHash(vec2(floor(stand), seed * 7.0)));
-  vec3 cloth = mix(vec3(0.08, 0.07, 0.07), vec3(0.62, 0.3, 0.2), facadeHash(vec2(floor(stand), 3.0)));
-  room = mix(room, tint * cloth * (0.35 + 0.5 * near.y / size.y), body);
-  float bar = min(abs(inside.x - 0.34), abs(inside.x - 0.67)) * size.x;
-  return room * smoothstep(0.03, 0.055, bar);
-}`;
-
-const FRAGMENT = `vec3 wallGrain = texture2D(map, vMapUv).rgb, wallCalm = texture2D(map, vMapUv, 7.0).rgb;
-diffuseColor.rgb *= mix(vec3(1.0), wallCalm / max(wallGrain, vec3(0.05)), ${glsl(FACADE.calm)});
-if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
-  float seed = vTag.x, style = vTag.y, shopTop = vTag.z;
-  vec3 out3 = normalize(vFace), along = vec3(out3.z, 0.0, -out3.x);
-  vec3 ray = normalize(vMirage - cameraPosition);
-  vec3 way = vec3(-dot(ray, along), ray.y, max(-dot(ray, out3), 0.02));
-  bool shop = vFacade.y < shopTop;
-  vec2 size = shop ? vec2(${glsl(FACADE.shopBay)}, shopTop) : vec2(${pick(FACADE.bays, 'style')}, ${glsl(FACADE.storey)});
-  vec2 grid = vec2(vFacade.x, shop ? vFacade.y : vFacade.y - shopTop) / size, cell = floor(grid), inside = fract(grid);
-  vec2 blur = max(fwidth(vFacade) / size, vec2(0.0001));
-  float crisp = 1.0 - smoothstep(0.3, 0.95, max(blur.x, blur.y));
-  float jamb = shop ? 0.035 : style < 0.5 ? 0.24 : ${glsl(FACADE.jamb)}, sill = shop ? 0.06 : style < 0.5 ? 0.2 : ${glsl(FACADE.slab)}, head = shop ? 0.78 : style < 0.5 ? 0.86 : 0.97;
-  float pane = smoothstep(jamb - blur.x, jamb + blur.x, inside.x) * (1.0 - smoothstep(1.0 - jamb - blur.x, 1.0 - jamb + blur.x, inside.x))
-    * smoothstep(sill - blur.y, sill + blur.y, inside.y) * (1.0 - smoothstep(head - blur.y, head + blur.y, inside.y));
-  float mullion = shop ? 1.0 : 1.0 - (1.0 - smoothstep(0.012, 0.012 + blur.x, abs(inside.x - 0.5))) * 0.85;
-  float who = facadeHash(cell + seed * 53.0), whoFloor = facadeHash(vec2(cell.y, seed * 91.0)), share = shop ? ${glsl(FACADE.shopLit)} : ${pick(FACADE.litShare, 'style')} * (0.5 + 1.0 * whoFloor);
-  float lit = step(who, share);
-  float warmth = facadeHash(cell * 1.7 + seed * 17.0);
-  vec3 tint = warmth < 0.44 ? ${vec3(FACADE.warm)} : warmth < 0.68 ? ${vec3(FACADE.neutral)} : ${vec3(FACADE.cool)};
-  if (style > 0.5 && style < 1.5 && !shop) tint = mix(tint, ${vec3(FACADE.cool)}, 0.7);
-  float level = 0.3 + 0.9 * facadeHash(cell * 2.3 + 7.0);
-  vec3 room = shop ? shopLight(inside, size, way, facadeHash(cell + 3.1), tint) : roomLight(inside, size, ${glsl(FACADE.roomDepth)}, way, facadeHash(cell + 3.1), tint);
-  float curtain = shop ? 0.0 : step(0.42, facadeHash(cell * 3.7 + seed)) * smoothstep(0.16, 0.2, abs(inside.x - 0.5) + 0.22 * facadeHash(cell + 19.0));
-  room = mix(room, tint * (0.42 + 0.12 * sin(inside.x * size.x * 34.0)), curtain * 0.8);
-  vec3 mean = ${vec3(FACADE.warm)} * share * 0.62 * (shop ? 0.7 : style < 0.5 ? 0.3 : 0.66) * 0.5;
-  float gain = shop ? ${glsl(FACADE.shopGain)} : ${glsl(FACADE.roomGain)};
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(FACADE.glass)}, pane * crisp);
-  roughnessFactor = mix(roughnessFactor, 0.07, pane * crisp);
-  totalEmissiveRadiance += mix(mean, room * lit * level * pane * mullion, crisp) * gain;
-  vec2 signPlace = vec2(1.0 - inside.x, (inside.y - ${glsl(FACADE.signFrom)}) / ${glsl(FACADE.signTo - FACADE.signFrom)}), signScale = vec2(${glsl(SHOP_SHEET.columns)}, ${glsl(SHOP_SHEET.rows)});
-  vec2 signEast = dFdx(vFacade) / size * vec2(-1.0, 1.0), signNorth = dFdy(vFacade) / size * vec2(-1.0, 1.0);
-  if (shop && signPlace.y > 0.0 && signPlace.y < 1.0 && inside.x > 0.03 && inside.x < 0.97 && facadeHash(cell + seed * 9.0) > 0.22) {
-    float hue = facadeHash(cell + seed * 31.0) * signScale.x * signScale.y;
-    vec2 signSquare = vec2(mod(floor(hue), signScale.x), floor(hue / signScale.x)), signGrow = vec2(1.0, 1.0 / ${glsl(FACADE.signTo - FACADE.signFrom)}) / signScale;
-    vec3 sign = texture2DGradEXT(tSigns, (signSquare + clamp(signPlace, 0.01, 0.99)) / signScale, signEast * signGrow, signNorth * signGrow).rgb;
-    diffuseColor.rgb = sign * 0.5;
-    roughnessFactor = 0.4;
-    totalEmissiveRadiance = sign * ${glsl(FACADE.signGain)} * (0.55 + 0.6 * facadeHash(cell + 5.0));
-  }
-}`;
-
-export const FACADE_VERTEX = {
+const VERTEX = {
   declare: 'attribute vec4 aTag;\nvarying vec4 vTag;\nvarying vec2 vFacade;\nvarying vec3 vFace;',
   body: 'vTag = aTag;\nvFacade = uv;\nvFace = normal;',
 } as const;
 
+const { shopGlass, mirror, shutter } = FACADE;
+
+const DECLARE = `uniform sampler2D tBrick;
+varying vec4 vTag;
+varying vec2 vFacade;
+varying vec3 vFace;
+${ROOM_GLSL}
+${glslList('BAY', styleList((style) => style.bay))}
+${glslList('STOREY', styleList((style) => style.storey))}
+${glslList('JAMB', styleList((style) => style.jamb))}
+${glslList('SILL', styleList((style) => style.sill))}
+${glslList('HEAD', styleList((style) => style.head))}
+${glslList('RECESS', styleList((style) => style.recess))}
+${glslList('SHARE', styleList((style) => style.share))}
+${glslList('PANES', styleList((style) => style.panes))}
+${glslList('TRANSOM', styleList((style) => style.transom))}
+${glslList('OFFICE', styleList((style) => (style.office ? 1 : 0)))}
+${glslList('BRICK', styleList((style) => style.brick))}
+${glslList('SPANDREL', styleList((style) => style.spandrel))}
+${glslList('MEAN', styleList((style) => meanGlow(style, FACADE.roomMean)))}
+${glslVectors('FRAME', STYLE_NAMES.map((name) => STYLES[name].frame))}
+${glslVectors('WARM', FACADE.warm)}
+${glslVectors('NEUTRAL', FACADE.neutral)}
+${glslList('SHOPROOM', SHOPS.map((shop) => shop.room))}
+float facadeHash(vec2 p){ return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
+float inBox(vec2 p, vec2 low, vec2 high, vec2 soft){
+  vec2 a = smoothstep(low - soft, low + soft, p) * (1.0 - smoothstep(high - soft, high + soft, p));
+  return a.x * a.y;
+}
+vec3 cityMirror(vec3 ray, vec3 face, vec2 pane, float crisp){
+  vec3 leaned = normalize(face + (vec3(facadeHash(pane + 2.7), facadeHash(pane + 8.1), facadeHash(pane + 5.3)) - 0.5) * ${glslNumber(mirror.tilt)});
+  vec3 way = reflect(ray, leaned);
+  float facing = clamp(dot(-ray, leaned), 0.0, 1.0), grazing = 1.0 - facing, share = ${glslNumber(mirror.base)} + (1.0 - ${glslNumber(mirror.base)}) * grazing * grazing * grazing * grazing;
+  vec3 seen = mix(${glslVector(mirror.horizon)}, ${glslVector(mirror.sky)}, smoothstep(-0.02, 0.42, way.y));
+  vec2 far = vec2(atan(way.x, way.z) * 34.0, way.y * 46.0), home = floor(far), spot = abs(fract(far) - 0.5);
+  float block = step(way.y, 0.05 + 0.42 * facadeHash(vec2(floor(far.x / 5.0), 3.0)));
+  seen = mix(seen, seen * 0.45, block);
+  seen += ${glslVector(mirror.spark)} * step(0.86, facadeHash(home)) * block * step(-0.02, way.y) * smoothstep(0.42, 0.24, max(spot.x, spot.y)) * crisp;
+  return seen * share;
+}`;
+
+const FRAGMENT = `vec3 wallGrain = texture2D(map, vMapUv).rgb, wallCalm = texture2D(map, vMapUv, 7.0).rgb;
+diffuseColor.rgb *= mix(vec3(1.0), wallCalm / max(wallGrain, vec3(0.05)), ${glslNumber(FACADE.calm)});
+if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
+  float seed = vTag.x;
+  bool shop = vTag.y > ${glslNumber(FACADE.shopStyle - 0.5)};
+  int style = shop ? 0 : int(vTag.y + 0.5);
+  vec3 face = normalize(vFace), along = vec3(face.z, 0.0, -face.x), ray = normalize(vMirage - cameraPosition);
+  vec3 way = vec3(-dot(ray, along), ray.y, max(-dot(ray, face), 0.02));
+  vec2 size = shop ? vec2(${glslNumber(FACADE.shopBay)}, ${glslNumber(FACADE.shopHeight)}) : vec2(BAY[style], STOREY[style]);
+  vec2 grid = vFacade / size, cell = floor(grid), inside = fract(grid), at = inside * size;
+  vec2 soft = max(fwidth(vFacade) * 0.75, vec2(0.0004));
+  float footprint = max(soft.x, soft.y) * 1.4, crisp = 1.0 - smoothstep(0.3, 0.95, max(soft.x / size.x, soft.y / size.y) * 1.33);
+  vec2 low = shop ? vec2(${glslNumber(shopGlass.edge)}, ${glslNumber(shopGlass.riser)}) : vec2(JAMB[style], SILL[style]) * size;
+  vec2 high = shop ? vec2(size.x - ${glslNumber(shopGlass.edge)}, ${glslNumber(shopGlass.head)}) : vec2(1.0 - JAMB[style], HEAD[style]) * size;
+  float recess = shop ? ${glslNumber(shopGlass.recess)} : RECESS[style], door = 0.0, shut = 0.0, blank = 0.0;
+  if (shop) {
+    shut = step(fract(seed * 13.7), 0.13);
+    float turned = step(0.5, fract(seed * 5.3)), doorLow = mix(${glslNumber(shopGlass.door[0])}, size.x - ${glslNumber(shopGlass.door[1])}, turned), doorHigh = doorLow + ${glslNumber(shopGlass.door[1] - shopGlass.door[0])};
+    door = step(doorLow, at.x) * step(at.x, doorHigh) * (1.0 - shut);
+    if (door > 0.5) { low = vec2(doorLow, 0.0); high.x = doorHigh; recess = ${glslNumber(shopGlass.doorRecess)}; }
+    else if (shut < 0.5) { if (turned > 0.5) high.x = doorLow - 0.14; else low.x = doorHigh + 0.14; }
+    if (shut > 0.5) low.y = 0.0;
+  }
+  if (!shop && style == 6) blank = step(0.36, facadeHash(vec2(cell.x, seed * 77.0)));
+  float open = inBox(at, low, high, soft) * (1.0 - blank);
+  vec2 deep = at + way.xy / way.z * recess;
+  float clear = inBox(deep, low, high, soft * (1.0 + recess)) * open;
+  float reveal = open - clear;
+  vec2 pane = clamp((deep - low) / max(high - low, vec2(0.01)), 0.0, 1.0), wide = high - low, edge = min(pane, 1.0 - pane) * wide;
+  float frameWide = ${glslNumber(FACADE.frame)};
+  float bars = 1.0 - smoothstep(frameWide - soft.x, frameWide + soft.x, min(edge.x, edge.y));
+  float count = shop ? (door > 0.5 ? 1.0 : 2.0) : PANES[style], split = (0.5 - abs(fract(pane.x * count) - 0.5)) * wide.x / count;
+  bars = max(bars, 1.0 - smoothstep(${glslNumber(FACADE.mullion)} - soft.x, ${glslNumber(FACADE.mullion)} + soft.x, split));
+  float transom = shop ? (${glslNumber(shopGlass.bar)} - low.y) / wide.y : TRANSOM[style];
+  if (transom > 0.0) bars = max(bars, 1.0 - smoothstep(${glslNumber(FACADE.mullion)} - soft.y, ${glslNumber(FACADE.mullion)} + soft.y, abs(pane.y - transom) * wide.y));
+
+  float brick = shop ? 0.0 : BRICK[style] * step(0.2, BRICK[style] + fract(seed * 3.1) - 0.5);
+  if (brick > 0.5) diffuseColor.rgb = mix(texture2D(tBrick, vFacade / 2.4).rgb * vec3(1.0, 0.82, 0.72), diffuseColor.rgb, 0.12);
+  float streak = texture2D(map, vec2(vFacade.x * 0.31 + seed, vFacade.y * 0.021)).g, cloud = texture2D(map, vFacade * 0.043 + seed).g;
+  diffuseColor.rgb *= 0.62 + 0.5 * cloud;
+  diffuseColor.rgb *= mix(1.0, 0.58, smoothstep(0.42, 0.7, streak) * (1.0 - smoothstep(low.y - 1.5, low.y, at.y) * 0.4));
+  float panel = shop ? 0.0 : SPANDREL[style] * inBox(at, vec2(low.x, 0.0), vec2(high.x, size.y), soft) * (1.0 - open);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.032, 0.034) * (0.7 + 0.6 * facadeHash(cell + 1.9)), panel * crisp);
+
+  float lit = 0.0, level = 1.0, office = shop ? 0.0 : OFFICE[style], blind = 0.0, tile = 0.0, cellWho = facadeHash(cell + seed * 53.0);
+  vec3 tint = NEUTRAL[1], roomSize = vec3(size, ${glslNumber(FACADE.roomDepth.home)}), from = vec3(deep, 0.0), cloth = vec3(0.0);
+  if (shop) {
+    int which = int(vTag.y - ${glslNumber(FACADE.shopStyle - 0.5)});
+    lit = 1.0 - shut;
+    tile = SHOPROOM[which];
+    tint = mix(WARM[2], NEUTRAL[1], fract(seed * 7.9));
+    level = 0.75 + 0.5 * fract(seed * 11.3);
+    roomSize = vec3(size.x, 3.5, ${glslNumber(FACADE.shopDepth)});
+  } else if (office > 0.5) {
+    float run = 3.0 + floor(facadeHash(vec2(cell.y, seed * 31.0)) * 6.0), team = floor((cell.x + floor(seed * 9.0)) / run), teamWho = facadeHash(vec2(team, cell.y) + seed * 91.0);
+    lit = max(step(teamWho, SHARE[style] * 0.94), step(0.965, facadeHash(vec2(cell.y, seed * 17.0)))) * step(cellWho, 0.93);
+    level = 0.42 + 0.75 * facadeHash(vec2(team, cell.y) * 3.1 + 7.0);
+    tint = NEUTRAL[int(facadeHash(vec2(team, cell.y) + 4.0) * 2.99)];
+    float joined = size.x < 2.0 ? 3.0 : 2.0;
+    roomSize = vec3(size.x * joined, size.y, ${glslNumber(FACADE.roomDepth.office)});
+    from.x += mod(cell.x, joined) * size.x;
+    tile = ${glslNumber(ROOMS.office[0])} + step(0.35, teamWho / max(SHARE[style], 0.01));
+    blind = step(0.55, facadeHash(cell * 3.7 + seed)) * step(1.0 - 0.75 * facadeHash(cell + 19.0), pane.y);
+    cloth = tint * 0.3;
+  } else {
+    float family = floor(cell.x / 2.0), familyWho = facadeHash(vec2(family, cell.y) + seed * 47.0), draw = facadeHash(cell * 3.7 + seed);
+    lit = step(familyWho, SHARE[style] * 1.25) * step(cellWho, 0.8);
+    float dim = facadeHash(cell * 2.3 + 7.0);
+    level = 0.22 + 1.1 * dim * dim;
+    tint = WARM[int(facadeHash(cell * 1.7 + seed * 17.0) * 2.99)];
+    tile = ${glslNumber(ROOMS.home[0])} + floor(facadeHash(cell + 3.1) * ${glslNumber(ROOMS.home.length - 0.01)});
+    float hang = draw < 0.32 ? 1.0 : draw < 0.72 ? step(0.5 - 0.3 * facadeHash(cell + 11.0), abs(pane.x - 0.5)) : 0.0;
+    blind = max(hang, step(0.86, draw) * step(1.0 - 0.8 * facadeHash(cell + 19.0), pane.y));
+    cloth = tint * (0.2 + 0.05 * sin(pane.x * wide.x * 41.0 + sin(pane.x * 9.0) * 3.0)) * (0.7 + 0.6 * pane.y);
+  }
+  vec3 room = vec3(0.0);
+  if (lit > 0.5 && clear > 0.0) room = roomSeen(from, way, roomSize, tile, step(0.5, facadeHash(cell + 23.0)), footprint / max(way.z, 0.12));
+  float gain = shop ? ${glslNumber(FACADE.shopGain)} : mix(${glslNumber(FACADE.homeGain)}, ${glslNumber(FACADE.officeGain)}, office);
+  vec3 glow = mix(room * tint, cloth, blind) * lit * level * gain;
+
+  float glass = clear * (1.0 - bars) * crisp;
+  if (shut > 0.5) {
+    float slat = fract(at.y / ${glslNumber(shutter.slat)}), clean = 1.0 - smoothstep(0.012, 0.05, footprint);
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(shutter.colour)} * (0.75 + 0.5 * cloud) * mix(1.0, 0.55 + 0.6 * slat, clean) * (0.7 + 0.3 * smoothstep(0.0, 0.8, at.y)), clear);
+    roughnessFactor = mix(roughnessFactor, 0.55, clear);
+    normal = normalize(normal + (viewMatrix * vec4(0.0, (slat - 0.5) * 0.8 * clear * clean, 0.0, 0.0)).xyz);
+    glass = 0.0;
+  }
+  if (shop && at.y < ${glslNumber(shopGlass.riser)} && door < 0.5) diffuseColor.rgb *= 0.42;
+  diffuseColor.rgb *= 1.0 - 0.45 * reveal * crisp * (deep.y > high.y ? 1.5 : deep.y < low.y ? 0.2 : 1.0);
+  float framed = clear * bars * crisp * (1.0 - shut);
+  diffuseColor.rgb = mix(diffuseColor.rgb, shop ? vec3(0.045, 0.04, 0.036) : FRAME[style], framed);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(FACADE.glass)} + (1.0 - lit) * blind * 0.05, glass);
+  float shiny = max(glass, panel * crisp * 0.8);
+  roughnessFactor = mix(roughnessFactor, ${glslNumber(FACADE.glassRough)}, shiny);
+  normal = normalize(mix(normal, nonPerturbedNormal, shiny));
+  vec3 mean = (office > 0.5 ? NEUTRAL[0] : WARM[1]) * (shop ? ${glslNumber(FACADE.shopMean)} * (1.0 - shut) : MEAN[style] * 0.62);
+  totalEmissiveRadiance += mix(mean, glow * glass + tint * reveal * lit * level * 0.05, crisp);
+  totalEmissiveRadiance += cityMirror(ray, face, cell + seed * 9.0, crisp) * shiny * (1.0 - lit * 0.55 * (1.0 - blind));
+  totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(FACADE.wash)} * step(${glslNumber(FACADE.nearTag / 2)}, vTag.z) * exp(-max(vMirage.y - 2.0, 0.0) * 0.13) * (1.0 - uBaked);
+}`;
+
 export function facadeMaterial(shared: MirageUniforms, key: string, options: FinishOptions): THREE.MeshStandardMaterial {
   const maps = surfaceMaps('concrete', 1 / 4);
   return finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), color: new THREE.Color().setScalar(FACADE.paint), vertexColors: true, roughness: 0.86 }), shared, key, {
-    ...options, uniforms: { ...options.uniforms, tSigns: { value: shopSigns() } }, declare: DECLARE, fragment: FRAGMENT, vertex: FACADE_VERTEX,
+    ...options, uniforms: { ...options.uniforms, tRooms: { value: roomSheet() }, tBrick: { value: tiledTexture(surfaceUrl('brick', 'diff'), true, 1, 1) } }, declare: DECLARE, fragment: FRAGMENT, vertex: VERTEX,
   });
 }
