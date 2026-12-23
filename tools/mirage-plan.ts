@@ -6,6 +6,7 @@ import { buildTrack } from '../sim/track.ts';
 import { PlanarReflection } from '../src/render/reflection.ts';
 import { BAKED, collectLit, giverOf, signatureOf, type LightGiver, type LitMesh } from '../src/world/mirage/baked.ts';
 import { lerp, smoothstep } from '../sim/math.ts';
+import { buildBridge } from '../src/world/mirage/bridge.ts';
 import { buildCoast } from '../src/world/mirage/coast.ts';
 import { createMirageUniforms } from '../src/world/mirage/finish.ts';
 import { buildGround } from '../src/world/mirage/ground.ts';
@@ -17,7 +18,6 @@ import { PLANT_ROW } from '../src/world/mirage/dress.ts';
 import { PROBES, probeSpot } from '../src/world/mirage/probes.ts';
 import { townShare } from './coast/land.ts';
 import { DAY, DUSK, NIGHT, SKY_SHOT, skyTurn } from '../src/world/mirage/sky.ts';
-import { buildTrain } from '../src/world/mirage/train.ts';
 import { buildTunnel } from '../src/world/mirage/tunnel.ts';
 
 type Triple = readonly [number, number, number];
@@ -28,7 +28,7 @@ const MAPS: Readonly<Record<string, Triple>> = {
 const SURFACE: Readonly<Record<string, string>> = {
   land: 'land', rocks: 'stone', town: 'town', leaves: 'leaf', verge: 'land',
   cliff: 'rock', 'cliff-dusk': 'rock', shore: 'rock', 'shore-dusk': 'rock', bank: 'stone', terraces: 'land', hill: 'grass', cape: 'grass', ridge: 'grass', plaster: 'stucco', murals: 'stucco', parapet: 'stucco',
-  headwall: 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
+  headwall: 'concrete', 'bridge-curb': 'concrete', 'bridge-piers': 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
 };
 const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014] } as const;
 const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'];
@@ -65,10 +65,10 @@ function crowns(): THREE.InstancedMesh {
 }
 
 const track = buildTrack(MIRAGE_COAST), shared = createMirageUniforms(), reflection = new PlanarReflection(0);
-const ground = buildGround(track, reflection, shared), tunnel = buildTunnel(track, shared), coast = buildCoast(track, shared, mirageAssets()), harbour = buildHarbour(track, shared), city = buildNight(track, shared), train = buildTrain(track, shared, reflection);
+const ground = buildGround(track, reflection, shared), tunnel = buildTunnel(track, shared), coast = buildCoast(track, shared, mirageAssets()), harbour = buildHarbour(track, shared), city = buildNight(track, shared), bridge = buildBridge(track, shared);
 coast.group.add(crowns());
 const root = new THREE.Group();
-root.add(ground.group, tunnel.group, coast.group, city.group, train.group, harbour.group);
+root.add(ground.group, tunnel.group, coast.group, city.group, bridge.group, harbour.group);
 
 const settle = (station: number, dark: boolean): void => {
   shared.uTurn.value = dark ? 1 : 0;
@@ -76,7 +76,7 @@ const settle = (station: number, dark: boolean): void => {
   tunnel.update(dark ? STATE.tunnel : station);
   coast.update(station, !dark, { x: FAR_OFF, z: FAR_OFF, yaw: 0, detail: 1 });
   city.update(station, dark);
-  train.update(station, dark);
+  bridge.update(dark ? 1 : 0);
   harbour.update(2400);
   root.updateMatrixWorld(true);
 };

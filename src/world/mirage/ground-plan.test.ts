@@ -25,8 +25,8 @@ test('the ground under the harbour houses is cut to their terraces', () => {
   assert.ok(!insideHarbour({ lateral: 60, back: 200 }));
 });
 
-test('the train crosses water and the road runs on land', () => {
-  const over = beside((STATION.roofFrom + STATION.roofTo) / 2, 30), dry = beside(200, 60);
+test('the bridge crosses water and the road runs on land', () => {
+  const over = beside((STATION.spanFrom + STATION.spanTo) / 2, 30), dry = beside(200, 60);
   assert.ok(groundAt(locate(over.x, over.z), over.x, over.z) < LAND.seaLevel);
   assert.ok(groundAt(locate(dry.x, dry.z), dry.x, dry.z) > LAND.seaLevel);
 });

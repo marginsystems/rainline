@@ -39,11 +39,10 @@ export const TUNNEL = {
   stripColour: [1.7, 1.86, 1.9],
   globeColour: [3, 1.85, 0.92],
   lampAngle: 0.98,
-  stripAngles: [1.16, 1.36],
+  stripAngles: [1.22],
+  strip: { size: [0.3, 0.07, 1.34], every: 5, housing: [0.46, 0.14, 1.52], steel: 0x8d9293 },
   markerColour: [1.7, 1.05, 0.45],
   exitGlow: 0.95,
-  ringColour: [2.7, 1.75, 0.92],
-  ringRadius: 0.17,
 } as const;
 
 export function vaultPoint(angle: number, inset = 0): ProfilePoint {
@@ -103,12 +102,6 @@ export interface TunnelView {
 }
 
 const glow = (colour: readonly [number, number, number]): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...colour), fog: false });
-
-function archTube(track: Track, station: number, colour: readonly [number, number, number], radius: number, inset: number): THREE.Mesh {
-  const at = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
-  const points = tunnelProfile(inset).map((point) => new THREE.Vector3(at.x + at.nx * point.lateral, Math.max(point.y, 0.1) + roadLift(station), at.z + at.nz * point.lateral));
-  return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'centripetal'), 90, radius, 10), glow(colour));
-}
 
 export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   const group = new THREE.Group();
@@ -175,7 +168,7 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   const both = (angles: readonly number[], inset: number, size: readonly [number, number, number], every: number): Tile[] =>
     angles.flatMap((angle) => [...segment(angle, inset, size, every), ...segment(Math.PI - angle, inset, size, every)]);
   const sodium = createTileField(both([TUNNEL.lampAngle], 0.32, [0.42, 0.14, 1.15], 10), glow(TUNNEL.sodiumColour), 'grow', box());
-  const strips = createTileField(both(TUNNEL.stripAngles, 0.24, [0.3, 0.08, 2.44], 2.4), glow(TUNNEL.stripColour), 'grow', box());
+  const strips = createTileField(both(TUNNEL.stripAngles, 0.3, TUNNEL.strip.size, TUNNEL.strip.every), glow(TUNNEL.stripColour), 'grow', box());
   const globes = createTileField(both([0.36], 0.4, [0.66, 0.66, 0.66], 10), glow(TUNNEL.globeColour), 'grow', new THREE.SphereGeometry(0.5, 20, 14));
   const markers: Tile[] = [];
   for (const side of [1, -1]) for (let station = tunnelFrom + 3; station < tunnelTo; station += 6) markers.push(tileAt(track, { station, lateral: side * 12.36, y: 0.36, size: [0.06, 0.09, 1.1] }));
@@ -183,8 +176,10 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   const exits: Tile[] = [];
   for (let station = tunnelFrom + 30; station < tunnelTo; station += 56) for (const side of [1, -1]) exits.push(tileAt(track, { station, lateral: side * 12.2, y: 3.5, size: [1.15, 0.42, 0.12] }));
   const signs = createTileField(exits, new THREE.MeshBasicMaterial({ map: exitSign(), color: new THREE.Color().setScalar(TUNNEL.exitGlow), fog: false }), 'grow', box());
-  const rails = createTileField(both([0.03], 0.14, [0.05, 0.05, 3.16], 3.2), glow(TUNNEL.stripColour), 'grow', box());
-  const lights = [sodium, strips, globes, reflectors, signs, rails];
+  const metal = finish(new THREE.MeshStandardMaterial({ color: TUNNEL.strip.steel, roughness: 0.45, metalness: 0.6 }), shared, 'tunnel-metal', { indoor: true, lamps: true });
+  const rails = createTileField([...both([0.03], 0.14, [0.07, 0.09, 3.16], 3.2), ...both(TUNNEL.stripAngles, 0.2, TUNNEL.strip.housing, TUNNEL.strip.every)], metal, 'grow', box());
+  const lights = [sodium, strips, globes, reflectors, signs];
+  group.add(rails.mesh);
   for (const field of lights) group.add(field.mesh);
 
   const fanTiles: Tile[] = [];
@@ -192,14 +187,12 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   const barrel = new THREE.CylinderGeometry(0.5, 0.5, 1, 26, 1, true).rotateX(Math.PI / 2);
   const fans = createTileField(fanTiles, finish(new THREE.MeshStandardMaterial({ color: 0x70757a, roughness: 0.42, metalness: 0.8, side: THREE.DoubleSide }), shared, 'tunnel-fan', { indoor: true, lamps: true }), 'grow', barrel);
   group.add(fans.mesh);
-  const mouth = archTube(track, tunnelFrom - 0.4, TUNNEL.ringColour, TUNNEL.ringRadius, 0.12);
-  group.add(mouth);
 
   for (const field of [reflectors, signs, fans]) field.update(() => 1);
   const wave = WAVES.tunnel;
   return {
     group,
-    glowing: [...lights.map((field) => field.mesh), mouth],
+    glowing: lights.map((field) => field.mesh),
     update(station) {
       group.visible = station < TUNNEL.shownUntil || station > track.length - TUNNEL.shownBeforeEnd;
       if (!group.visible) return;

@@ -10,7 +10,6 @@ import { createRoadSurface, ROAD, roadPaint, type RoadSurface } from '../road-ma
 import { surfaceMaps } from '../surfaces.ts';
 import { takesLight } from './baked.ts';
 import { finish, lampLit, type MirageUniforms } from './finish.ts';
-import { NIGHT } from './night.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { ROAD_WEAR_BODY, ROAD_WEAR_PARS } from './road-wear.ts';
 import { createTileField, type Tile } from './tiles.ts';
@@ -22,6 +21,7 @@ export const GROUND = {
   lineWidth: 0.28,
   lineLift: 0.006,
   dash: [4.5, 12],
+  bridge: { spread: [-8.8, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, 8.8], edge: 8.3, lanes: [-4.15, 0, 4.15], short: 0.02 },
   paintColour: 0xd6d2c6,
   paintRoughness: 0.62,
   plateColumns: 10,
@@ -35,7 +35,6 @@ export const GROUND = {
   plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
-  stripGlow: { colour: [1, 0.68, 0.4], gain: 1.5, reach: 2.6, inset: 12.2 },
   dayGain: { road: [0.98, 1.06, 1.2], paint: [0.72, 0.72, 0.72] },
 } as const;
 
@@ -78,24 +77,33 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   const road = createRoadSurface(reflection, WIDTH.road / 2, WIDTH.road, GROUND.mirrorGain);
   road.tarSeal.value = 0;
   const spread = [-GROUND.edge, -11, -WIDTH.road, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, WIDTH.road, 11, GROUND.edge];
-  const surface = extrude(track, from, to, GROUND.step, riding(spread, 0));
-  const uv = surface.getAttribute('uv'), across = spread.length;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (spread[i % across] ?? 0) / ROAD.tileMetres, uv.getY(i) / ROAD.tileMetres);
+  const { bridge } = GROUND, decks = [[STATION.rampFrom, STATION.rampTo - bridge.short], [STATION.spanFrom, STATION.shoreFrom]] as const;
+  const strip = (start: number, end: number, laterals: readonly number[], back: number): THREE.BufferGeometry => {
+    const made = extrude(track, start, end, GROUND.step, riding(laterals, 0)), uv = made.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (laterals[i % laterals.length] ?? 0) / ROAD.tileMetres, uv.getY(i) / ROAD.tileMetres);
+    markStations(made, ROAD.tileMetres, back);
+    return made;
+  };
+  const surface = mergeGeometries([strip(from, to, spread, track.length), ...decks.map(([start, end]) => strip(start, end - bridge.short, bridge.spread, 0))]);
   const tunnel = [STATION.tunnelFrom, STATION.tunnelTo] as const;
-  markStations(surface, ROAD.tileMetres, track.length);
-  const { stripGlow } = GROUND;
-  const strips = `float stripGap = max(${stripGlow.inset.toFixed(1)} - abs(vMapUv.x * ${ROAD.tileMetres.toFixed(1)}), 0.0);
-totalEmissiveRadiance += diffuseColor.rgb * vec3(${stripGlow.colour.join(', ')}) * ${stripGlow.gain.toFixed(1)} * exp(-stripGap / ${stripGlow.reach.toFixed(1)}) * uTurn * smoothstep(${NIGHT.from.toFixed(1)}, ${(NIGHT.from + 30).toFixed(1)}, vStation.x) * (1.0 - smoothstep(${(STATION.rampFrom - 20).toFixed(1)}, ${STATION.rampFrom.toFixed(1)}, vStation.x));`;
-  const tarmac = takesLight(new THREE.Mesh(surface, lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, strips, { pars: ROAD_WEAR_PARS, body: ROAD_WEAR_BODY })), { key: 'road' });
+  const tarmac = takesLight(new THREE.Mesh(surface, lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, '', { pars: ROAD_WEAR_PARS, body: ROAD_WEAR_BODY })), { key: 'road' });
   tarmac.receiveShadow = true;
   tarmac.layers.set(UNREFLECTED_LAYER);
   group.add(tarmac);
 
   const stripes: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) stripes.push(extrude(track, from, to, GROUND.step, riding([side * GROUND.lineLateral - GROUND.lineWidth / 2, side * GROUND.lineLateral + GROUND.lineWidth / 2], GROUND.lineLift)));
-  for (let station = from; station < to; station += GROUND.dash[1]) stripes.push(extrude(track, station, station + GROUND.dash[0], GROUND.dash[0] / 2, riding([-GROUND.lineWidth / 2, GROUND.lineWidth / 2], GROUND.lineLift)));
+  const paint = (start: number, end: number, lateral: number, step: number, back: number): void => {
+    const made = extrude(track, start, end, step, riding([lateral - GROUND.lineWidth / 2, lateral + GROUND.lineWidth / 2], GROUND.lineLift));
+    markStations(made, 1, back);
+    stripes.push(made);
+  };
+  for (const side of [-1, 1]) paint(from, to, side * GROUND.lineLateral, GROUND.step, track.length);
+  for (let station = from; station < to; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], 0, GROUND.dash[0] / 2, track.length);
+  for (const [start, end] of decks) {
+    for (const side of [-1, 1]) paint(start, end - bridge.short, side * bridge.edge, GROUND.step, 0);
+    for (const lane of bridge.lanes) for (let station = start + 1; station < end - GROUND.dash[0]; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], lane, GROUND.dash[0] / 2, 0);
+  }
   for (const stripe of stripes) {
-    markStations(stripe, 1, track.length);
     const place = stripe.getAttribute('uv');
     for (let i = 0; i < place.count; i++) place.setX(i, i % 2);
   }

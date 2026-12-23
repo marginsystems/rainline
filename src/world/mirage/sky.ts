@@ -18,9 +18,9 @@ interface ActLight {
   readonly exposure: number;
 }
 
-export const DAY: ActLight = { sun: [0.55, 0.4, 0.73], sunColour: 0xffd9b0, sunIntensity: 4.7, environment: 0.95, fog: [0.56, 0.54, 0.52], fogDensity: 0.00095, exposure: 1 };
+export const DAY: ActLight = { sun: [0.55, 0.4, 0.73], sunColour: 0xffd9b0, sunIntensity: 4.7, environment: 0.95, fog: [0.52, 0.52, 0.53], fogDensity: 0.0007, exposure: 1 };
 export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.62, 0.45, 0.38], fogDensity: 0.00092, exposure: 1.06 };
-export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0x9fb4d8, sunIntensity: 0.32, environment: 1.5, fog: [0.021, 0.029, 0.043], fogDensity: 0.00105, exposure: 1.2 };
+export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.027, 0.03, 0.034], fogDensity: 0.00105, exposure: 1.2 };
 
 export const MIRAGE_SKY = {
   domeRadius: 1450,
@@ -40,18 +40,18 @@ export const MIRAGE_SKY = {
   duskTint: [1.95, 1.52, 1.44],
   probeDay: [1, 1, 1],
   probeDusk: [1.72, 1.24, 1.18],
-  bloomCeiling: 1.8,
+  bloomCeiling: 1.35,
   probeCeiling: 1.5,
   glintCeiling: 0.34,
 } as const;
 
 export const SKY_SHOT = {
-  day: { file: 'mirage/sky/evening.webp', sunAt: 0.6065, gain: 0.76, tint: [1.02, 0.97, 1.06] },
+  day: { file: 'mirage/sky/evening.webp', sunAt: 0.6065, gain: 0.62, tint: [1.04, 0.97, 1.02] },
   dusk: { file: 'mirage/sky/sunset.webp', sunAt: 0.6093, gain: 0.7, tint: [1.22, 0.94, 0.78] },
-  shoulder: { from: 0.62, reach: 0.72, soft: 2.6, disc: [0.9991, 0.99985], discBright: 5 },
+  shoulder: { from: 0.5, reach: 0.74, soft: 2.2, disc: [0.9991, 0.99985], discBright: 5 },
   encodeGain: 4,
   encodeStops: 6.7,
-  dayHaze: { near: [1, 0.87, 0.79], far: [0.62, 0.64, 0.67], fall: 10, share: 0.6 },
+  dayHaze: { near: [0.84, 0.72, 0.64], far: [0.58, 0.61, 0.66], fall: 14, share: 0.4 },
   duskHaze: { near: [1.2, 0.74, 0.48], far: [0.6, 0.43, 0.38], fall: 8, share: 0.7 },
 } as const;
 
@@ -99,11 +99,11 @@ vec3 duskLook(vec3 dir){ return photoLook(tDusk, dir, uDuskSun, ${skyTurn.dusk.t
 vec3 nightLook(vec3 dir){
   float low = 1.0 - clamp(dir.y, 0.0, 1.0);
   float low4 = low * low; low4 *= low4;
-  vec3 colour = mix(vec3(0.009, 0.026, 0.078), vec3(0.03, 0.058, 0.118), low4);
-  colour += vec3(0.05, 0.036, 0.022) * low4 * low4 * low4;
+  vec3 colour = mix(vec3(0.0085, 0.0125, 0.0195), vec3(0.036, 0.041, 0.048), low4);
+  colour += vec3(0.042, 0.031, 0.021) * low4 * low4 * low4;
   vec3 photo = skyPhoto(tClear, dir, 0.3);
   float cloud = smoothstep(0.5, 0.84, photo.r / max(photo.b, 0.001)) * uPhotos;
-  colour = mix(colour, vec3(0.02, 0.033, 0.062) + vec3(0.034, 0.026, 0.018) * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
+  colour = mix(colour, vec3(0.027, 0.03, 0.035) + vec3(0.03, 0.024, 0.018) * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
   return colour;
 }
 void main(){

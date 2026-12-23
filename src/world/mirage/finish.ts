@@ -29,7 +29,7 @@ export const LAMPS = {
   streetFrom: 13,
 } as const;
 
-export const THIN_AIR = { toward: [1.36, 1.2, 1.1], away: [0.84, 0.96, 1.12], curve: 3, clearMetres: 30 } as const;
+export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.82, 0.96, 1.14], curve: 5, clearMetres: 70 } as const;
 
 export const FRONT_AWAY = -1e6;
 

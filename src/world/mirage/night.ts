@@ -20,7 +20,7 @@ export const NIGHT = {
   from: STATION.plateFrom - 22,
   barrierMetres: 3.9,
   barrier: { height: 0.86, thickness: 0.46, rail: 1.14 },
-  strip: { colour: [1.7, 1.22, 0.74], height: 0.6, across: -0.236, size: [0.03, 0.055] },
+  strip: { colour: [0.62, 0.4, 0.16], height: 0.6, across: -0.236, size: [0.03, 0.07, 0.13] },
   plazaTo: CITY_PLAN.street.to - 6,
   jitter: 34,
   beam: { lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
@@ -56,7 +56,7 @@ function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: T
     const tile = (across: number, y: number, size: Triple): Tile => tileAt(track, { station: at, lateral: lateral + side * across, y, size, seed, delay, side, turn });
     walls.push(tile(0, barrier.height / 2, [barrier.thickness, barrier.height, long]), tile(-0.08, 0.13, [barrier.thickness + 0.16, 0.26, long]));
     rails.push(tile(0.05, barrier.rail, [0.13, 0.09, long]), tile(0.05, barrier.height + 0.12, [0.07, 0.34, 0.09]));
-    strips.push(tile(NIGHT.strip.across, NIGHT.strip.height, [...NIGHT.strip.size, long]));
+    strips.push(tile(NIGHT.strip.across, NIGHT.strip.height, NIGHT.strip.size));
   }
   return { walls, rails, strips };
 }

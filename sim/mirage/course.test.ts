@@ -4,7 +4,7 @@ import { createCar } from '../car.ts';
 import { createKeyboardDriver } from '../circuit-driver.ts';
 import { createCircuitDrive } from '../coastline/race.ts';
 import { buildTrack, minimumRadius } from '../track.ts';
-import { CLIMBS, COURSE_METRES, courseHeight, MIRAGE_COAST, roadGrade, roadLift, STATION, VOID } from './course.ts';
+import { CLIMBS, COURSE_METRES, courseHeight, deckHeight, MIRAGE_COAST, roadGrade, roadLift, SPAN, STATION, VOID } from './course.ts';
 
 const track = buildTrack(MIRAGE_COAST);
 
@@ -25,12 +25,23 @@ test('the coast road climbs and dips, and the wet city stays level for its refle
   assert.ok(Math.abs(roadLift(track.length - 0.01) - roadLift(0)) < 0.01);
 });
 
-test('the crests, the ramp and the train rise above the road', () => {
+test('the crests, the ramp and the bridge rise above the road', () => {
   for (const crest of STATION.crests) assert.ok(courseHeight(crest + 12, 0, 0) - roadLift(crest + 12) > 0.5);
   assert.ok(courseHeight(STATION.rampTo - 1, 0, 0) > 2.5);
   assert.equal(courseHeight(STATION.rampTo - 1, 9, 0), 0);
   assert.equal(courseHeight(STATION.rampTo + 10, 0, 0), VOID);
-  assert.ok(courseHeight(1600, 0, 0) > 4);
+  assert.equal(courseHeight(1600, SPAN.halfWidth, 0), SPAN.height);
+});
+
+test('the bridge comes down to the shore without a step', () => {
+  let last = courseHeight(STATION.spanFrom, 0, 0);
+  for (let station = STATION.spanFrom; station < STATION.shoreFrom + 10; station += 1) {
+    const height = courseHeight(station, 0, 0);
+    assert.ok(Math.abs(height - last) < 0.075, `${station} ${height}`);
+    last = height;
+  }
+  assert.equal(last, 0);
+  assert.ok(deckHeight(STATION.rampTo - 1) < courseHeight(STATION.rampTo - 1, 0, 0));
 });
 
 test('a keyboard driver finishes a lap without falling in or getting stuck', async () => {

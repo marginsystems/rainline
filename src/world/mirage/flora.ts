@@ -28,16 +28,17 @@ export const FLORA = {
   cutTo: 1332,
   alpha: 0.42,
   shadows: 2,
+  mirrored: { from: 3, tallest: 1000 },
   fade: 0.12,
   behind: 120,
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.66, 0.72, 0.54], glow: 0.22, sway: 0.05 },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.92, 0.96, 0.6], glow: 0.22, sway: 0.05 },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05 },
     olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04 },
     vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], tint: [0.66, 0.7, 0.42], glow: 0.42, sway: 0.03 },
     bougain: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [24, 64, 170, 460], tint: [0.88, 0.8, 0.86], glow: 0.4, sway: 0.03 },
     agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], tint: [0.94, 1, 0.94], glow: 0.2, sway: 0 },
-    grass: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [8, 24, 70, 210], tint: [0.8, 0.82, 1.12], glow: 0.35, sway: 0.09 },
+    grass: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [8, 24, 70, 210], tint: [0.84, 0.8, 1.42], glow: 0.35, sway: 0.09 },
     scrub: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [14, 42, 120, 460], tint: [0.86, 0.9, 0.68], glow: 0.4, sway: 0.03 },
     lucida: { folder: 'scans', sheets: ['leaf'], reach: [11, 40, 110, 420], tint: [0.8, 0.86, 0.6], glow: 0.55, sway: 0.03 },
     burchell: { folder: 'scans', sheets: ['leaf'], reach: [11, 42, 115, 450], tint: [0.92, 0.94, 0.66], glow: 0.55, sway: 0.035 },
@@ -151,7 +152,7 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
         mesh.castShadow = step < FLORA.shadows;
         mesh.receiveShadow = true;
         mesh.layers.set(UNREFLECTED_LAYER);
-        if (step >= FLORA.shadows) mesh.layers.enable(WATER_LAYER);
+        if (step >= FLORA.mirrored.from && outer > FLORA.mirrored.tallest) mesh.layers.enable(WATER_LAYER);
         group.add(mesh);
         return [{ mesh, cut, grow }];
       });

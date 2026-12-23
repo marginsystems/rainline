@@ -14,12 +14,12 @@ export const ROCKS = {
   room: 9,
   mirrored: 70,
   restep: 5,
-  tints: { long: [1.06, 0.95, 0.86], round: [1.04, 0.92, 0.82], layer: [1, 0.9, 0.82], ledge: [0.98, 0.9, 0.82] },
-  warm: [1.02, 0.93, 0.81],
-  greyed: 0.62,
+  tints: { long: [0.72, 0.68, 0.65], round: [0.72, 0.67, 0.63], layer: [0.7, 0.66, 0.63], ledge: [0.68, 0.65, 0.62] },
+  warm: [1.03, 0.95, 0.85],
+  greyed: 0.72,
   dust: { metres: 0.9, tint: [1.4, 1.24, 1.04], share: 0.7 },
   cut: { from: 654, to: 1332 },
-  relief: 1.35,
+  relief: 1.8,
 } as const;
 
 type RockSet = keyof typeof ROCKS.tints;
@@ -79,7 +79,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / 3.0).rgb 
       mesh.count = 0;
       mesh.userData[DETAIL] = true;
       mesh.layers.set(level === 'mirror' ? PROBE.layer : UNREFLECTED_LAYER);
-      if (level === 'mid' || level === 'far') mesh.layers.enable(WATER_LAYER);
+      if (level === 'far') mesh.layers.enable(WATER_LAYER);
       group.add(mesh);
       return { mesh, cut, stand };
     });

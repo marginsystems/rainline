@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { VEHICLE_PHYS } from '../sim/coastline/spec.ts';
-import { JUMP, MIRAGE_COAST, roadLift, ROOF, STATION } from '../sim/mirage/course.ts';
+import { JUMP, MIRAGE_COAST, roadLift, STATION } from '../sim/mirage/course.ts';
 import { SUSPENSION, type RideSample } from '../sim/suspension.ts';
 import { buildTrack, locate, sampleAt } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
@@ -55,8 +54,8 @@ test('the height is drawn between two physics steps, so it never jumps', () => {
   assert.ok(Math.abs(root.rotation.x) <= RIDE_POSE.maxAirPitch);
 });
 
-test('the nose stays up while the front wheels leave the ramp and the train', () => {
-  for (const [lip, tilt] of [[STATION.rampTo, 0.2], [STATION.roofTo, 0.2]] as const) {
+test('the nose stays up while the front wheels leave the ramp', () => {
+  for (const [lip, tilt] of [[STATION.rampTo, 0.2]] as const) {
     const pose = createRidePose();
     let height = 0;
     for (let station = lip - 20; station < lip + 20; station += 1) {
@@ -107,7 +106,7 @@ test('the drawn height never jumps, however deep the body sinks or when the whee
 });
 
 test('the lift keeps up with the fastest fall the jumps allow', () => {
-  const [, heaviest] = JUMP.gravityScale, fall = Math.hypot(JUMP.shoreClimb, Math.sqrt(2 * VEHICLE_PHYS.earthGravity * heaviest * ROOF.height));
+  const fall = JUMP.climb;
   assert.ok(RIDE_POSE.liftSpeed > fall * 1.2, String(fall));
   const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z);
   pose.reset(rideOf(road, true));

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { pixelsAcross } from '../../render/pixel-footprint.ts';
 import { createMirageUniforms, finish, SLIM } from './finish.ts';
-import { TRAIN } from './train.ts';
+import { BRIDGE } from './bridge-plan.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
 
@@ -14,8 +14,8 @@ function vertexOf(slim: boolean): { readonly source: string; readonly uniforms: 
   return { source: shader.vertexShader, uniforms: shader.uniforms };
 }
 
-test('the handrail is thinner than a pixel from the approach, so it takes the slim finish', () => {
-  for (const { thick } of TRAIN.handrail.bars) assert.ok(pixelsAcross(thick, VIEW.metres, VIEW.fov, VIEW.tall) < SLIM.pixels);
+test('a bridge rope is thinner than a pixel from the approach, so it takes the slim finish', () => {
+  assert.ok(pixelsAcross(BRIDGE.hanger.thick, VIEW.metres, VIEW.fov, VIEW.tall) < SLIM.pixels);
   const { source, uniforms } = vertexOf(true);
   assert.ok(source.indexOf('transformed *= slimGrow') > 0 && source.indexOf('transformed *= slimGrow') < source.indexOf('vec4 miragePlace'));
   assert.ok('uTall' in uniforms);
