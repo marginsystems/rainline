@@ -44,6 +44,8 @@ export function captureStartKmh(search: string): number {
   return Number.isFinite(speed) && speed > 0 ? Math.min(speed, CAPTURE.maxStartKmh) : 0;
 }
 
+export const captureRace = (search: string): boolean => new URLSearchParams(search).get('race') === '1';
+
 export function captureInput(seconds: number): CarInput {
   if (seconds < CAPTURE.launchSeconds) return { ...IDLE_INPUT, throttle: 1 };
   const cycle = CAPTURE.flickSeconds + CAPTURE.slideSeconds + CAPTURE.restSeconds;

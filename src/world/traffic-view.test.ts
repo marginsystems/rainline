@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { shouldUploadInstances, trafficGroundYaw } from './traffic-view.ts';
+import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { buildTrack } from '../../sim/track.ts';
+import { groundPitch, groundUnder, shouldUploadInstances, trafficGroundYaw } from './traffic-view.ts';
 
 test('trafficGroundYaw combines track yaw, oncoming reversal, and steer angle on the ground plane', () => {
   assert.equal(trafficGroundYaw(0.4, 1, 0), 0.4);
@@ -13,4 +15,16 @@ test('shouldUploadInstances skips empty-to-empty frames while syncing non-empty 
   assert.equal(shouldUploadInstances(3, 0), true);
   assert.equal(shouldUploadInstances(3, 3), true);
   assert.equal(shouldUploadInstances(0, 3), true);
+});
+
+test('cars stand on the climbs with their nose along the slope, whichever way they face', () => {
+  const track = buildTrack(MIRAGE_COAST), climb = 2300, lap = track.length;
+  assert.ok(groundUnder(track, climb, 4) > 8);
+  assert.equal(groundUnder(track, climb + lap, 4), groundUnder(track, climb, 4));
+  assert.ok(groundPitch(track, climb, -4, 1) < -0.05);
+  assert.ok(Math.abs(groundPitch(track, climb, 4, -1) + groundPitch(track, climb, 4, 1)) < 1e-9);
+  const flat = { ...track };
+  delete (flat as { relief?: unknown }).relief;
+  assert.equal(groundUnder(flat, climb, 4), 0);
+  assert.equal(groundPitch(flat, climb, 4, 1), 0);
 });
