@@ -171,6 +171,7 @@ async function boot(): Promise<void> {
   const settleCamera = (): void => {
     camera.floats = active.track.relief !== undefined;
     camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
+    camera.film(window.location.search);
     hud.setCamera(camera.currentView);
   };
   settleCamera();
@@ -636,7 +637,7 @@ async function boot(): Promise<void> {
 
     let driving = mode === 'racing' ? input : IDLE_INPUT;
     if (mode === 'racing') {
-      accumulator += dt;
+      accumulator += dt * camera.pace;
       let steps = 0;
       while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
         if (endMetres !== null && car.distance - captureFrom >= endMetres) { accumulator = 0; break; }
@@ -759,6 +760,7 @@ async function boot(): Promise<void> {
       rain: liveRain * (1 - shelter),
       shelter,
       pursuit: active.roam?.pursuit ?? 0,
+      course: active.track.relief ? { station: car.progress, lateral: car.lateral, air: camera.air, cabin: camera.boarding, pace: camera.pace } : undefined,
     });
 
     if (observeFrame(governor, frameMs)) applyQuality();

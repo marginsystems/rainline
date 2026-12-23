@@ -108,6 +108,7 @@ export const CHASE = {
   hoodMomentShare: 0.45,
   cabinMomentShare: 0.4,
   momentLookShare: 0.75,
+  viewParameter: 'view',
   reducedMotion: '(prefers-reduced-motion: reduce)',
 } as const;
 
@@ -181,6 +182,16 @@ export class ChaseCamera {
   }
 
   get air(): AirTime { return this.moments.air; }
+
+  get pace(): number { return this.moments.pace; }
+
+  film(search: string): void {
+    const wanted = VIEWS.find((view) => view === new URLSearchParams(search).get(CHASE.viewParameter));
+    if (!wanted || this.picked) return;
+    this.picked = true;
+    this.view = wanted;
+    if (wanted === 'cockpit') this.inside.sit();
+  }
 
   open(target: Window): void {
     if (!this.floats || !this.placed || target.matchMedia(CHASE.reducedMotion).matches) return;

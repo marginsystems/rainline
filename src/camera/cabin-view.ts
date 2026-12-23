@@ -65,6 +65,10 @@ export class CabinView {
     return this.share >= 1;
   }
 
+  sit(): void {
+    this.share = 1;
+  }
+
   leave(): void {
     this.share = 0;
   }

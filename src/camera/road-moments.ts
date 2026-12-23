@@ -9,8 +9,9 @@ export const MOMENTS = {
   airFloatRate: 11.5,
   airFallSpeed: [0, -5],
   airGradeRate: 0.95,
-  airDistance: 0.72,
-  airFov: 4.2,
+  airDistance: 0.95,
+  airFov: 6,
+  slow: { most: 0.5, down: [1412, 1432], up: [1474, 1506], fast: [34, 46] },
   airLow: 0.34,
   hit: { response: 0.42, dampingFraction: 0.42 },
   hitSpeed: 5.2,
@@ -44,6 +45,7 @@ export interface RoadMoments {
   readonly lift: number;
   readonly distance: number;
   readonly fov: number;
+  readonly pace: number;
   floatRate(normal: number): number;
   reset(): void;
   step(car: CarState, ride: Flight | null, height: number, grade: number, seconds: number, dt: number): void;
@@ -51,9 +53,14 @@ export interface RoadMoments {
 
 const gust = (seconds: number, phase: number): number => MOMENTS.buffetWaves.reduce((sum, [rate, offset, share]) => sum + Math.sin(seconds * rate + offset + phase) * share, 0);
 
+export function slowTime(station: number, speed: number, share: number): number {
+  const { most, down, up, fast } = MOMENTS.slow;
+  return 1 - most * smoothstep(...down, station) * (1 - smoothstep(...up, station)) * smoothstep(...fast, speed) * share;
+}
+
 export function createRoadMoments(): RoadMoments {
   const air = createAirTime(), hit: SpringState = { x: 0, v: 0 }, joint: SpringState = { x: 0, v: 0 };
-  let blow = 0, lean = 0, sway = 0, lift = 0, station = Number.NaN;
+  let pace = 1, blow = 0, lean = 0, sway = 0, lift = 0, station = Number.NaN;
   const strike = (from: number, to: number, speed: number): void => {
     for (const axle of [MOMENTS.axle, -MOMENTS.axle]) if (crossed(JOINTS, from + axle, to + axle)) joint.v -= MOMENTS.jointSpeed * clamp(speed / MOMENTS.jointFull, 0, 1);
   };
@@ -68,11 +75,13 @@ export function createRoadMoments(): RoadMoments {
     get lift() { return lift; },
     get distance() { return air.share * MOMENTS.airDistance; },
     get fov() { return air.share * MOMENTS.airFov + hit.x * MOMENTS.hitFov; },
+    get pace() { return pace; },
     floatRate(normal) { return lerp(normal, Math.max(normal, MOMENTS.airFloatRate), air.share * smoothstep(0, 1, (air.climb - MOMENTS.airFallSpeed[0]) / (MOMENTS.airFallSpeed[1] - MOMENTS.airFallSpeed[0]))); },
     reset() {
       air.reset();
       hit.x = hit.v = joint.x = joint.v = blow = lean = sway = lift = 0;
       station = Number.NaN;
+      pace = 1;
     },
     step(car, ride, height, grade, seconds, dt) {
       if (dt <= 0) return;
@@ -81,6 +90,7 @@ export function createRoadMoments(): RoadMoments {
       const passed = blow * (1 - Math.exp(-dt / MOMENTS.hitSeconds));
       blow -= passed;
       hit.v -= passed;
+      pace = ride && air.flying ? slowTime(car.progress, car.speed, air.share) : 1;
       if (ride?.grounded && Number.isFinite(station)) strike(station, car.progress, car.speed);
       station = car.progress;
       stepSpring(hit, 0, MOMENTS.hit, dt);
