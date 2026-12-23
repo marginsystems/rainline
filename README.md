@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://openwebarcade.com/games/rainline"><b>Play it on Open Web Arcade</b></a> &nbsp;·&nbsp;
-  <a href="https://rainline.openwebarcade.com/?track=mirage"><b>Straight to Mirage Coast</b></a> &nbsp;·&nbsp;
+  <a href="https://rainline.openwebarcade.com/"><b>Play it full screen</b></a> &nbsp;·&nbsp;
   <a href="#run-it"><b>Run it yourself</b></a>
 </p>
 
@@ -14,16 +14,14 @@ An open source racing game where the world rebuilds itself around you while you 
 
 <p align="center"><img src="docs/mirage.webp" alt="Mirage Coast: the sunset folds into a wet city at night, the car jumps the missing stretch of a suspension bridge, and the night breaks into tiles to show a harbour town in the sun"></p>
 
-## Two courses
+## Mirage Coast
 
-**Mirage Coast** is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials and mirrors.
+The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials and mirrors.
 
 | | |
 |---|---|
 | ![The coast road, with a bus coming the other way](docs/mirage-coast.jpg) | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) |
 | ![The night city folding up around the car while the sunset sky breaks into squares](docs/mirage-night.jpg) | ![In the air over the missing stretch of the bridge, a rival alongside](docs/mirage-jump.jpg) |
-
-**Midnight Loop** is a rain-soaked 1.9 mile city circuit that you drive solo in the Strada V10. Long straights take the car past 130 mph, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
@@ -63,9 +61,7 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
 | Esc or P | Pause, with resume, restart, settings and back to the lobby |
 
-Amber bars across the road edges count down to each of the three drift bends. They all turn right. Arrive at about 87 mph and stay straight. At the last bar, hold D and tap Space for about a quarter second. Keep D and the throttle down through the bend, then let go of D just before the car points down the exit. A clean slide is faster than gripping the bend. Everywhere else, steer normally and lift for a moment if the car runs wide.
-
-To watch a lap from the chase camera, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=drift). It drives with keyboard inputs at 120 physics ticks per second. Capture runs do not submit scores.
+To watch a race drive itself, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=lap&race=1). It does not submit scores.
 
 Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six short comedy breaks. ElevenLabs voices Roger, Jessica and Daniel play Vic, Jules and the announcer respectively. Radio Off is remembered across visits.
 
@@ -82,11 +78,9 @@ Settings open from the lobby and from the pause screen: speed units (mph or km/h
 - **Brake flick:** at speed, turn in and tap the brake.
 - **Donut:** from a crawl, full throttle and full lock.
 
-The circuit opens with a 0.3 mile acceleration zone. Use the white edge lines to set up each turn. The striped kerbs rise 2.8 inches above the asphalt, then slope into grass where grip drops.
-
 Sliding fills the nitro bar and scores points. The multiplier climbs the longer one run lasts, linked slides count as one run, and touching a wall loses it.
 
-The rain is for the eyes: tyres on the circuit grip like Coastline's dry road, so the car handles the way it does there. `sim/circuit-driver.ts` drives the loop with human reaction times, and the tests lap it with five different drivers, first gripping and then using the handbrake.
+The rain is for the eyes: the tyres grip like Coastline's dry road, so the car handles the way it does there. `sim/circuit-driver.ts` drives a test circuit with human reaction times, and the tests lap it with five different drivers, first gripping and then using the handbrake.
 
 ## Damage
 
@@ -147,7 +141,7 @@ The portal build plus Playgama's Bridge SDK, in `dist-playgama/` and `rainline-p
 - `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` as soon as the lobby menu is on screen, before the world has finished loading, and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
 - The world and the sound stop while an ad is open or the Bridge reports a pause.
 - P pauses as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
-- Every build opens on the same circuit, including old track links and returning players.
+- Every build opens on Mirage Coast, including old track links and returning players.
 
 Choose paint in the live preview, then press Race.
 
@@ -169,7 +163,7 @@ npx wrangler deploy
 |---|---|
 | `sim/` | Track spline, Rapier vehicle dynamics, chassis damage, breakable posts, drift scoring and lap timing. |
 | `src/render/` | Renderer and post-processing: quality tiers, MSAA, ambient occlusion, bloom, the lens pass with its raindrops, the planar reflection for the wet road, the overcast day sky and the night sky. |
-| `src/world/` | The circuit, car, roadside fixtures, asphalt, glass and reflections. |
+| `src/world/` | Mirage Coast, the car, roadside fixtures, asphalt, glass and reflections. |
 | `src/fx/` | Rain, smoke, sparks, nitro flames, skid marks, crash debris. |
 | `src/camera/` | The chase camera and the lobby orbit. |
 | `src/audio/` | Sound manifest, engine layering, music. |
@@ -184,22 +178,6 @@ Credits and licences for every asset are in [ASSETS.md](ASSETS.md); licence text
 ## Licence
 
 The code and the files made for this project are MIT ([LICENSE](LICENSE)). Third-party assets keep their own licences, listed in [ASSETS.md](ASSETS.md).
-
-## Rebuilding Midnight Loop
-
-Use Node 22, Python 3.12 with ezdxf 1.4.5, CadQuery 2.8.0 and trimesh 5.2.5, and Blender 4.4.3. From the repository root after npm ci, choose an empty work directory outside the source tree.
-
-```sh
-work=$(mktemp -d)
-node tools/circuit.ts > "$work/plan.json"
-python cad/draw.py "$work"
-blender -b --factory-startup --python-exit-code 1 -P blender/circuit.py -- "$work"
-python cad/axle.py
-```
-
-The DXF sheets describe horizontal sections by layer, elevation and extrusion thickness. Each tower tier has its own sheet. Blender reads the CAD solids, adds barriers, the road, moon, fixed arch lights and emissive rooms, then saves circuit.blend. The render geometry uses the same procedural dimensions as the drawings. The bake uses simplified cladding, representative lit windows, and no foliage or breakable fixtures. Streetlights and their bounce are dynamic. Repeat it when the layout or lights change.
-
-Cycles samples four walls per tier, 48 points across each metre of road and 14 directions per cell of a 146 × 3 × 108 volume. Three.js r187 reads the half-float spherical harmonics atlas with LightProbeGridWebGL. The RGB files are linear irradiance. Keep them together in public/circuit. The axle generator also writes axle.step in the current directory for CAD inspection.
 
 ## Rebuilding Mirage Coast
 
@@ -239,7 +217,7 @@ The cockpit is `blender -b --factory-startup --python-exit-code 1 -P blender/coc
 Run `npm run car` with Blender on macOS, Python 3, curl and uv installed. The build downloads and verifies the [licensed shell and wheels by SDC PERFORMANCE](credits/widebody.md) and uses our own finishes. CadQuery builds the 111-solid V10 first. Run `uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py /tmp/strada` to keep the STEP assembly and engine mesh. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and two exhaust anchors on the inboard tips of the four outlets. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
 
 
-For a muted inspection, open `/?track=city&mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.
+For a muted inspection, open `/?mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.
 
 ## Built by Mergestorm
 

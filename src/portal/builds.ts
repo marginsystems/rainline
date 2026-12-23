@@ -2,7 +2,7 @@ import type { VenueId } from '../world/venue.ts';
 
 export const PORTAL_BUILDS = {
   portal: { mode: 'portal', outDir: 'dist-portal', zip: 'rainline-portal.zip', startVenue: null },
-  playgama: { mode: 'playgama', outDir: 'dist-playgama', zip: 'rainline-playgama.zip', startVenue: 'city' },
+  playgama: { mode: 'playgama', outDir: 'dist-playgama', zip: 'rainline-playgama.zip', startVenue: 'mirage' },
 } as const;
 
 export type PortalBuild = (typeof PORTAL_BUILDS)[keyof typeof PORTAL_BUILDS];

@@ -2,32 +2,30 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chooseVenue, DEFAULT_VENUE, venueAddress, venueInfo, VENUES } from './venue.ts';
 
-test('with nothing saved the game opens in the Midnight Loop', () => {
-  assert.equal(DEFAULT_VENUE, 'city');
-  assert.equal(chooseVenue('', null), 'city');
-  assert.equal(chooseVenue('', 'somewhere'), 'city');
+test('with nothing saved the game opens on Mirage Coast', () => {
+  assert.equal(DEFAULT_VENUE, 'mirage');
+  assert.equal(chooseVenue('', null), 'mirage');
+  assert.equal(chooseVenue('', 'somewhere'), 'mirage');
 });
 
-test('Midnight Loop stays the default and retired links and saved choices fall back to it', () => {
-  assert.equal(venueInfo('city').traffic, 'none');
-  assert.deepEqual(VENUES.map(({ id }) => id), ['city', 'mirage']);
-  assert.equal(chooseVenue('', null), 'city');
+test('Mirage Coast is the only course, and retired links and saved choices open it', () => {
+  assert.deepEqual(VENUES.map(({ id }) => id), ['mirage']);
   assert.equal(chooseVenue('?track=mirage', null), 'mirage');
   assert.equal(chooseVenue('', 'mirage'), 'mirage');
-  for (const id of ['coast', 'world', 'beaver'] as const) {
-    assert.equal(chooseVenue('?track=' + id, id, id), 'city');
+  for (const id of ['city', 'coast', 'world', 'beaver'] as const) {
+    assert.equal(chooseVenue('?track=' + id, id, id), 'mirage');
   }
 });
 
 test('venueAddress always carries the picked track in the URL and preserves other query parameters', () => {
-  const plain = venueAddress('/', 'city');
-  assert.equal(plain, '/?track=city');
-  assert.equal(chooseVenue(plain.slice(plain.indexOf('?')), null), 'city');
+  const plain = venueAddress('/', 'mirage');
+  assert.equal(plain, '/?track=mirage');
+  assert.equal(chooseVenue(plain.slice(plain.indexOf('?')), null), 'mirage');
   const switched = venueAddress('/b/abc/', 'beaver', '?mp=ws%3A%2F%2Flocalhost%3A8798&track=world');
   const params = new URLSearchParams(switched.slice(switched.indexOf('?')));
   assert.equal(params.get('track'), 'beaver');
   assert.equal(params.get('mp'), 'ws://localhost:8798');
-  assert.equal(chooseVenue(switched.slice(switched.indexOf('?')), null), 'city');
+  assert.equal(chooseVenue(switched.slice(switched.indexOf('?')), null), 'mirage');
 });
 
 test('every track has its own name, tagline and layout', () => {
