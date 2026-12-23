@@ -3,6 +3,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { fetchParcel } from '../../render/parcel.ts';
 import { fillTexture } from '../../render/pictures.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
+import { DRAW_ORDER } from './draw-order.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { HILLSIDE_GLSL } from './hillside.ts';
 import { openPack } from './pack.ts';
@@ -245,6 +246,7 @@ nonPerturbedNormal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);`,
   });
   const mesh = new THREE.Mesh(assets.geometry, material);
   mesh.name = 'land';
+  mesh.renderOrder = DRAW_ORDER.land;
   mesh.receiveShadow = mesh.castShadow = true;
   mesh.layers.set(UNREFLECTED_LAYER);
   mesh.layers.enable(WATER_LAYER);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DETAIL } from '../../render/vehicle-probe.ts';
+import { DRAW_ORDER } from './draw-order.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { createStepper, unseen, type Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
@@ -159,6 +160,7 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
         geometry.setAttribute('aCut', cut);
         geometry.setAttribute('aGrow', grow);
         mesh.name = 'flora';
+        mesh.renderOrder = DRAW_ORDER.plants;
         mesh.userData[DETAIL] = true;
         mesh.count = 0;
         mesh.frustumCulled = false;

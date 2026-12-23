@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
+import { DRAW_ORDER } from './draw-order.ts';
 import type { MirageUniforms } from './finish.ts';
 import { coarseLocator, groundAt, inHeadland, LAND, overWater } from './ground-plan.ts';
 import { PROBE_PARS } from './probes.ts';
@@ -231,6 +232,7 @@ export function buildWater(track: Track, mirror: PlanarReflection, shared: Mirag
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WATER.size, WATER.size, 24, 24).rotateX(-Math.PI / 2), material);
   mesh.name = 'Mirage bay';
+  mesh.renderOrder = DRAW_ORDER.sea;
   mesh.position.y = LAND.seaLevel;
   mesh.layers.set(UNREFLECTED_LAYER);
   const { day, dusk: sunset, night: dark } = WATER_MOODS;
