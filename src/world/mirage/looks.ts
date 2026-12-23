@@ -2,11 +2,11 @@ import { tilePhase, WAVES, type WorldMoment } from '../../../sim/mirage/world.ts
 import { blendLooks, type GradeLook } from '../../render/world-grade.ts';
 
 export const LOOKS = {
-  riviera: { shadows: [0.9, 1.01, 1.05], lights: [1.02, 1, 0.98], contrast: 1.16, saturation: 1.12, vibrance: 0.34 },
+  riviera: { shadows: [0.94, 1, 1.07], lights: [1.03, 1, 0.96], contrast: 1.36, saturation: 0.96, vibrance: 0.2 },
   amber: { shadows: [1.02, 0.98, 1.02], lights: [1.05, 0.98, 0.92], contrast: 1.02, saturation: 1.08, vibrance: 0.2 },
   gallery: { shadows: [0.9, 1.02, 1.05], lights: [1.02, 1.01, 0.97], contrast: 1.14, saturation: 1.24, vibrance: 0.4 },
   sunset: { shadows: [0.92, 1.02, 0.98], lights: [1.05, 0.99, 0.94], contrast: 1.18, saturation: 1.14, vibrance: 0.34 },
-  downtown: { shadows: [0.88, 1, 1.1], lights: [1.04, 1, 0.95], contrast: 1.06, saturation: 1.22, vibrance: 0.4 },
+  downtown: { shadows: [0.98, 1, 1.02], lights: [1.02, 1, 0.97], contrast: 1.14, saturation: 1.02, vibrance: 0.24 },
 } as const satisfies Record<string, GradeLook>;
 
 export function lookAt(moment: WorldMoment): GradeLook {

@@ -7,7 +7,7 @@ import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
-import { planCity } from './city.ts';
+import { CITY_PLAN, planCity } from './city.ts';
 import { FACADE, facadeMaterial } from './facade.ts';
 import { givesLight, takesLight, WALL_FACES } from './baked.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
@@ -20,7 +20,8 @@ export const NIGHT = {
   from: STATION.plateFrom - 22,
   barrierMetres: 3.9,
   barrier: { height: 0.86, thickness: 0.46, rail: 1.14 },
-  strip: { colour: [1.7, 1.22, 0.74], height: 0.6, across: -0.236, size: [0.03, 0.055] },
+  strip: { colour: [0.62, 0.4, 0.16], height: 0.6, across: -0.236, size: [0.03, 0.07, 0.13] },
+  plazaTo: CITY_PLAN.street.to - 6,
   jitter: 34,
   beam: { lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
   bulb: { every: 11.6, size: 0.52, candela: 26, colour: [2.5, 1.95, 1.28] },
@@ -55,7 +56,7 @@ function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: T
     const tile = (across: number, y: number, size: Triple): Tile => tileAt(track, { station: at, lateral: lateral + side * across, y, size, seed, delay, side, turn });
     walls.push(tile(0, barrier.height / 2, [barrier.thickness, barrier.height, long]), tile(-0.08, 0.13, [barrier.thickness + 0.16, 0.26, long]));
     rails.push(tile(0.05, barrier.rail, [0.13, 0.09, long]), tile(0.05, barrier.height + 0.12, [0.07, 0.34, 0.09]));
-    strips.push(tile(NIGHT.strip.across, NIGHT.strip.height, [...NIGHT.strip.size, long]));
+    strips.push(tile(NIGHT.strip.across, NIGHT.strip.height, NIGHT.strip.size));
   }
   return { walls, rails, strips };
 }
@@ -119,9 +120,9 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
     mesh.layers.enable(WATER_LAYER);
     group.add(mesh);
   };
-  ground(extrude(track, NIGHT.from, STATION.funnelFrom + 26, 4, [{ lateral: 12.9, y: 0.1 }, { lateral: 13.1, y: 0.16 }, { lateral: 16, y: 0.17 }, { lateral: 19.5, y: 0.18 }, { lateral: 24, y: 0.18 }, { lateral: 32, y: 0.19 }, { lateral: 58, y: 0.2 }]), NIGHT.paving, 'paving', 3.2);
+  ground(extrude(track, NIGHT.from, NIGHT.plazaTo, 4, [{ lateral: 12.9, y: 0.1 }, { lateral: 13.1, y: 0.16 }, { lateral: 16, y: 0.17 }, { lateral: 19.5, y: 0.18 }, { lateral: 24, y: 0.18 }, { lateral: 32, y: 0.19 }, { lateral: 58, y: 0.2 }]), NIGHT.paving, 'paving', 3.2);
   ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2, true);
-  ground(mergeGeometries([1].map(() => extrude(track, STATION.funnelFrom + 20, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2, true);
+  ground(mergeGeometries([1].map(() => extrude(track, NIGHT.plazaTo - 4, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2, true);
 
   const plan = planCity(track), solids: readonly (readonly [string, THREE.BufferGeometry, THREE.Material])[] = [
     ['facade', plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })],

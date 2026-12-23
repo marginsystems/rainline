@@ -8,6 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import delaunay_2d_cdt
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,6 +17,8 @@ from tail_glb import Model, compact, islands, smooth
 TARGET = Path(__file__).resolve().parents[1] / 'public/models/strada.glb'
 Point = tuple[float, float, float]
 Mesh = tuple[np.ndarray, np.ndarray, np.ndarray]
+Line = tuple[np.ndarray, np.ndarray, np.ndarray]
+Corner = tuple[float, float, float]
 
 CREASE = cos(radians(38))
 MEND_REACH = .0006
@@ -25,34 +28,51 @@ LAMP_PODS = ((.42, .70, -2.0), (.94, .86, -1.7))
 OLD_PIPES = ((.60, .30, -2.0), (.90, .53, -1.70))
 ENGINE_LID = ((0, .82, -1.86), (.35, .94, -1.2))
 TAIL_FRAME = ((0, .24, -2.12), (1.04, .545, -1.7))
-OLD_DIFFUSER = ((0, .12, -2.02), (1.0, .285, -1.7))
+OLD_DIFFUSER = ((0, .12, -2.02), (1.0, .29, -1.7))
+OLD_LINER = ((0, .22, -2.02), (.95, .53, -1.74))
+OLD_WINGS = ((.3, .28, -1.95), (.6, .39, -1.75))
+OLD_FLOOR = dict(behind=-1.42, half=.75, below=.27, facing=-.5)
+OLD_FOOT = dict(behind=-1.42, half=.97, below=.24)
 GRILLE_FRAME = ((0, .57, -2.03), (.95, .775, -1.7))
 SHROUD = ((.40, .80, -2.06), (.765, .905, -1.80))
 BACKING_NUDGES = (0, .006, -.006, .012, -.012, .03, -.03)
 BACKING = dict(half=.70, rows=(.55, .58, .62, .65), depth=.016, steps=61)
 TWIN = dict(gap=.0016, align=.94)
 SHADE = dict(rays=40, reach=.42, lift=.002, floor=.06, ground=(1.02, 2.2))
-TIPS = [(.706, .36, .070, -2.070), (.846, .36, .060, -2.014)]
-TIP_WALL = [(-.24, -.010), (-.06, -.002), (-.02, 0), (-.007, .0025), (-.002, .0015), (0, -.002), (0, -.008), (-.003, -.012), (-.012, -.0135), (-.05, -.0145)]
-TIP_HEAT = [(-.24, (.16, .15, .15)), (-.105, (.20, .24, .32)), (-.070, (.30, .40, .52)), (-.034, (.70, .47, .22)), (-.014, (.88, .72, .47)), (-.004, (.90, .86, .79)), (0, (.92, .90, .86))]
-TIP_BORE = [(-.03, -.0142), (-.17, -.018), (-.17, -.055)]
-TIP_CORE = dict(depth=-.055, share=.56, wall=.007)
-FIN = [(-1.90, .190), (-1.94, .290), (-2.045, .305), (-2.110, .286), (-2.134, .206), (-2.122, .176), (-1.92, .172)]
-FIN_SPOTS = [-.36, -.15, .15, .36]
-FIN_WIDTH = .017
-RAMP = [(-1.30, .150), (-1.90, .165), (-1.935, .185), (-1.985, .310)]
-RAMP_HALF = .57
-BLADE = [(-1.90, .183), (-2.090, .185), (-2.128, .197), (-2.131, .211), (-2.085, .201), (-1.90, .197)]
-CHEEK = [(-1.62, .170), (-1.80, .300), (-2.05, .312), (-2.116, .286), (-2.144, .208), (-2.128, .166), (-1.66, .160)]
-PLATE = dict(y=.409, z=-2.055, wide=.36, tall=.092)
+PLAN = [(0, -2.056), (.3, -2.052), (.5, -2.040), (.6, -2.022), (.7, -1.988), (.8, -1.943), (.9, -1.885), (.97, -1.828), (1.02, -1.768), (1.06, -1.705), (1.2, -1.46)]
+BROW = [(0, .528), (.42, .527), (.56, .521), (.64, .511), (.72, .496), (.8, .477), (.88, .453), (.96, .416), (1.0, .396), (1.06, .366), (1.2, .296)]
+EASE = dict(reach=1.10, count=881, spread=11, span=33)
+LIP_STEP = dict(start=.012, end=.023, deep=.011, lean=.045, bow=.25)
+SKIN_GRID = dict(along=.022, drops=(.012, .0148, .0175, .0202, .023, .034, .055, .08, .105, .13, .155, .18, .205, .23, .255, .28), clear=.0045, probe=.0005)
+LINE = dict(pitch=.018, arc=.17)
+SHELL_LEG = (1.032, .264, .030)
+SHELL_TIP = (.757, .204, .012)
+ARCH = [(.700, .322, .024), (.238, .322, .022), (.196, .277, .022)]
+SHELL_EDGE = dict(radius=.0065, deep=.048)
+HOLE_EDGE = dict(radius=.0035, deep=.06)
+TUNNEL = dict(front=-1.44, floor=.122, knee=(.050, .236), soft=.62, reach=.16, rows=10, tuck=.45, narrow=.852)
+TRAY_WALL = dict(side=.115, front=.24)
+UNDERLEG = dict(back=-1.735, lift=.006, inset=.025, level=3, rows=9)
+VENT = [(.292, .372, .010), (.662, .372, .010), (.690, .447, .010), (.346, .468, .010)]
+VENT_BOX = dict(deep=.052, slats=(.27, .52, .77), sink=.012, steps=22, reach=.006)
+VENT_SLAT = [(0, -.0030), (.0006, 0), (0, .0030), (-.0045, .0056), (-.030, .0135), (-.030, .0075), (-.0045, -.0056)]
+HOUSING = [(-.165, .306, .036), (.165, .306, .036), (.240, .401, .036), (.165, .496, .036), (-.165, .496, .036), (-.240, .401, .036)]
+HOUSING_GAP = .0028
+HOUSING_RIM = [(-.014, .030, 0), (0, .030, .001), (0, -.0035, .0035), (.0165, -.0005, .0025), (.0265, .0125, .003), (.0315, .118, 0)]
+HOUSING_WALL = dict(inset=.0315, deep=.116)
+TIPS = [(.091, .401)]
+TIP = dict(end=-2.024, tube=.0478, bead=.0052, wall=.0026, long=.118, shade=.055, deep=.185, sides=64, roll=(235, -55, 15), steps=9, neck=2.25, crown=.35)
+TIP_HEAT = [(-.13, (.10, .10, .105)), (-.095, (.15, .165, .20)), (-.062, (.20, .27, .38)), (-.042, (.32, .35, .42)), (-.026, (.52, .39, .26)), (-.012, (.66, .54, .36)), (-.004, (.66, .62, .55)), (.002, (.66, .63, .59))]
+TIP_SOOT = [(0, .85), (.008, .5), (.022, .22), (.055, .09)]
+SLEEVE = dict(start=-.046, radius=.0350, wall=.0030, shade=.22)
+COLLAR = dict(radius=.0545, deep=.020, edge=.003)
+STRAKES = [(.158, .03), (.440, .14)]
+STRAKE = dict(root=.006, foot=.005, edge=.013, rings=4, grid=.022, soft=.0156)
+STRAKE_SHAPE = dict(toe=(-2.092, .188, .015), heel=(-1.965, .172, .22), belly=(-1.66, .158, .10), front=(-1.62, .215), top=(-2.012, .016), shoulder=(-2.068, .001, .024))
 GRILLE_TOP = ((0, .766, -1.862), 1.02, .075, .012, .002)
-RECESS = dict(wide=.50, tall=.128, deep=.012)
-LAMPS = dict(x=.115, y=.468, z=-2.066, wide=.05)
 SLAT_CURVE = dict(reach=1.984, bow=.245, bend=.40, drop=.008, over=.26, steps=25)
-SLATS = dict(rows=(.697, .7235, .750), half=.66, thick=.0105, deep=.030)
-RAIN = dict(y=.250, z=-2.095, wide=.13, tall=.042)
-CASE = dict(top=.084, foot=.062, half=.034)
-HOOK = dict(x=-.50, y=.515, z=-2.10, radius=.026, wire=.0065)
+SLATS = dict(rows=(.697, .7235, .750), half=.735, thick=.0105, deep=.030)
+HOOK = dict(y=.228, z=-2.062, radius=.0250, wide=.0078, thick=.0062, sides=48, ring=14, shank=(.0075, .075), boss=(.017, .006))
 LIP = dict(half=.745, end=.76, fade=.16, steps=41, rise=.026, back=.020, thick=.0055)
 CORE = dict(tall=.0056, deep=.004, lift=.0025)
 LEG = ((.786, .806, -1.8335), (.797, .797, -1.8275), (.812, .776, -1.814), (.827, .755, -1.801), (.836, .742, -1.793))
@@ -174,6 +194,166 @@ def lettering(text: str, size: float, depth: float) -> Mesh:
     return exported(mesh)
 
 
+def unit(ways: np.ndarray) -> np.ndarray:
+    return ways / np.maximum(np.linalg.norm(ways, axis=-1, keepdims=True), 1e-12)
+
+
+def ease(share: np.ndarray) -> np.ndarray:
+    held = np.clip(share, 0, 1)
+    return held * held * (3 - 2 * held)
+
+
+def eased(table: Sequence[tuple[float, float]]) -> np.ndarray:
+    span = EASE['span']
+    bell = np.exp(-.5 * (np.arange(-span, span + 1) / EASE['spread']) ** 2)
+    return np.convolve(np.pad(np.interp(np.abs(ACROSS), *np.array(table).T), span, 'reflect', reflect_type='odd'), bell / bell.sum(), 'valid')
+
+
+ACROSS = np.linspace(-EASE['reach'], EASE['reach'], EASE['count'])
+BACK, EDGE = eased(PLAN), eased(BROW)
+SLOPE = np.gradient(BACK, ACROSS)
+RUN = np.concatenate([[0], np.cumsum(np.hypot(np.diff(ACROSS), np.diff(BACK)))])
+RUN -= RUN[EASE['count'] // 2]
+
+
+def on(corner: Corner) -> Corner:
+    return float(np.interp(corner[0], ACROSS, RUN)), corner[1], corner[2]
+
+
+def skin(spots: np.ndarray) -> np.ndarray:
+    along, high = spots[:, 0], spots[:, 1]
+    slope, drop = np.interp(along, RUN, SLOPE), np.interp(along, RUN, EDGE) - high
+    deep = LIP_STEP['deep'] * ease((drop - LIP_STEP['start']) / (LIP_STEP['end'] - LIP_STEP['start'])) + LIP_STEP['lean'] * drop + LIP_STEP['bow'] * drop * drop
+    out = np.stack([slope, -np.ones(len(slope))], 1) / np.hypot(slope, 1)[:, None]
+    return np.stack([np.interp(along, RUN, ACROSS) - out[:, 0] * deep, high, np.interp(along, RUN, BACK) - out[:, 1] * deep], 1)
+
+
+def heading(spots: np.ndarray, ways: np.ndarray) -> np.ndarray:
+    return unit(skin(spots + ways * SKIN_GRID['probe']) - skin(spots - ways * SKIN_GRID['probe']))
+
+
+def facing(spots: np.ndarray) -> np.ndarray:
+    return unit(np.cross(heading(spots, np.array([[0., 1.]])), heading(spots, np.array([[1., 0.]]))))
+
+
+def rounded(corners: Sequence[Corner], closed: bool, pitch: float = LINE['pitch'], arc: float = LINE['arc']) -> Line:
+    spots, count = np.array([corner[:2] for corner in corners], float), len(corners)
+    found: list[tuple[np.ndarray, np.ndarray, float]] = []
+    for i, here in enumerate(spots):
+        into = unit(here - spots[i - 1]) if closed or i else unit(spots[1] - here)
+        away = unit(spots[(i + 1) % count] - here) if closed or i < count - 1 else into
+        turn, radius = float(np.arctan2(into[0] * away[1] - into[1] * away[0], into @ away)), corners[i][2]
+        if radius <= 0 or abs(turn) < .02:
+            found.append((here, unit(into + away), i))
+            continue
+        sense, steps = np.sign(turn), max(2, int(np.ceil(abs(turn) / arc)))
+        centre = here - into * radius * np.tan(abs(turn) / 2) + np.array([-into[1], into[0]]) * radius * sense
+        for step in range(steps + 1):
+            angle = turn * step / steps
+            way = np.array([into[0] * cos(angle) - into[1] * sin(angle), into[0] * sin(angle) + into[1] * cos(angle)])
+            found.append((centre - np.array([-way[1], way[0]]) * radius * sense, way, i + (step / steps - .5) * .8))
+    result: list[tuple[np.ndarray, np.ndarray, float]] = []
+    for i, (point, way, owner) in enumerate(found):
+        if not closed and i == len(found) - 1:
+            result.append((point, way, owner))
+            break
+        after = found[(i + 1) % len(found)][0] - point
+        gap = float(np.hypot(*after))
+        if gap < 1e-6:
+            continue
+        result.append((point, way, owner))
+        pieces = int(np.ceil(gap / pitch))
+        result.extend((point + after * piece / pieces, after / gap, owner + .05) for piece in range(1, pieces))
+    points, ways, owners = (np.array([item[k] for item in result]) for k in range(3))
+    return points, np.stack([ways[:, 1], -ways[:, 0]], 1), owners
+
+
+def shifted(line: Line, by: float) -> np.ndarray:
+    return line[0] + line[1] * by
+
+
+def flipped(corners: Sequence[Corner]) -> list[Corner]:
+    return [(-x, y, radius) for x, y, radius in reversed(corners)]
+
+
+def faced(points: np.ndarray, normals: np.ndarray, triangles: np.ndarray) -> Mesh:
+    a, b, c = (points[triangles[:, side]] for side in range(3))
+    across = np.cross(b - a, c - a)
+    solid = np.linalg.norm(across, axis=1) > 1e-10
+    wrong = (across * normals[triangles].sum(1)).sum(1) < 0
+    turned = np.where(wrong[:, None], triangles[:, ::-1], triangles)
+    return points, unit(normals), turned[solid]
+
+
+def lofted(points: np.ndarray, normals: np.ndarray, closed: bool) -> Mesh:
+    rows, count = points.shape[:2]
+    row, column = np.meshgrid(np.arange(rows - 1), np.arange(count if closed else count - 1), indexing='ij')
+    near, far = (row * count + column).ravel(), (row * count + (column + 1) % count).ravel()
+    return faced(points.reshape(-1, 3), normals.reshape(-1, 3), np.vstack([np.stack([near, far, far + count], 1), np.stack([near, far + count, near + count], 1)]))
+
+
+def draped(points: np.ndarray, toward: np.ndarray) -> Mesh:
+    normals = unit(np.cross(np.gradient(points, axis=1), np.gradient(points, axis=0)))
+    return lofted(points, normals * np.sign((normals[1] * toward).sum()), False)
+
+
+def spun(points: np.ndarray, ways: np.ndarray, centre: Point, sides: int) -> Mesh:
+    angle = np.arange(sides) * 2 * pi / sides
+    ring = np.stack([np.cos(angle), np.sin(angle), np.zeros(sides)], 1)
+    axis = np.array([0, 0, -1.])
+    return lofted(np.array(centre) + ring[None] * points[:, 1, None, None] + axis * points[:, 0, None, None], ring[None] * ways[:, 1, None, None] + axis * ways[:, 0, None, None], True)
+
+
+def rim(loop: Line, profile: Line, side: float) -> Mesh:
+    points, normals = [], []
+    for (across, deep), (lean, sink) in zip(profile[0], profile[1]):
+        spots = shifted(loop, side * across)
+        out = facing(spots)
+        points.append(skin(spots) - out * deep)
+        normals.append(heading(spots, loop[1] * side) * lean - out * sink)
+    return lofted(np.array(points), np.array(normals), True)
+
+
+def inside(spots: np.ndarray, loop: np.ndarray) -> np.ndarray:
+    after = np.roll(loop, -1, 0)
+    x, y = spots[:, :1], spots[:, 1:]
+    spans = (loop[:, 1] > y) != (after[:, 1] > y)
+    rise = np.where(after[:, 1] == loop[:, 1], 1e-12, after[:, 1] - loop[:, 1])
+    return (spans & (x < loop[:, 0] + (y - loop[:, 1]) / rise * (after[:, 0] - loop[:, 0]))).sum(1) % 2 == 1
+
+
+def fill(outer: np.ndarray, holes: Sequence[np.ndarray], inner: np.ndarray, strands: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    loops = [outer, *holes]
+    rims = np.vstack(loops)
+    apart = np.array([np.hypot(*(rims - spot).T).min() for spot in inner])
+    held = np.flatnonzero(apart > SKIN_GRID['clear'])
+    spots = np.vstack([rims, inner[held]])
+    edges, start = [], 0
+    for loop in loops:
+        edges += [(start + i, start + (i + 1) % len(loop)) for i in range(len(loop))]
+        start += len(loop)
+    if strands is not None:
+        edges += [(start + i, start + i + 1) for i in range(len(held) - 1) if held[i + 1] == held[i] + 1 and strands[held[i]] == strands[held[i + 1]]]
+    cut = delaunay_2d_cdt([Vector(spot) for spot in spots], edges, [], 0, 1e-7)
+    made, triangles = np.array([tuple(vertex) for vertex in cut[0]]), np.array(cut[2])
+    middle = made[triangles].mean(1)
+    kept = inside(middle, outer)
+    for hole in holes:
+        kept &= ~inside(middle, hole)
+    return made, triangles[kept]
+
+
+def grid(loop: np.ndarray, pitch: float) -> np.ndarray:
+    (left, low), (right, high) = loop.min(0), loop.max(0)
+    return np.stack(np.meshgrid(np.arange(left, right, pitch), np.arange(low, high, pitch)), -1).reshape(-1, 2)
+
+
+def panel(outer: np.ndarray, holes: Sequence[np.ndarray], inner: np.ndarray, deep: float = 0, strands: np.ndarray | None = None) -> Mesh:
+    spots, triangles = fill(outer, holes, inner, strands)
+    out = facing(spots)
+    return faced(skin(spots) - out * deep, out, triangles)
+
+
 model = Model(TARGET)
 doc = model.doc
 
@@ -288,9 +468,21 @@ def shroud() -> None:
     print('brow', int(inside.sum()), flush=True)
 
 
+def trim_floor() -> None:
+    _, primitive = donor('Coachwork')
+    points, tris = model.read(primitive['attributes']['POSITION']), triangles_of(primitive)
+    corner = points[tris]
+    middle = corner.mean(1)
+    way = unit(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]))
+    under = (middle[:, 2] < OLD_FLOOR['behind']) & (np.abs(middle[:, 0]) < OLD_FLOOR['half']) & (middle[:, 1] < OLD_FLOOR['below']) & (way[:, 1] < OLD_FLOOR['facing'])
+    under |= (middle[:, 2] < OLD_FOOT['behind']) & (np.abs(middle[:, 0]) < OLD_FOOT['half']) & (middle[:, 1] < OLD_FOOT['below'])
+    model.carve(primitive, tris[~under])
+    print('floor', int(under.sum()), flush=True)
+
+
 def carve_donor() -> None:
     kinds = finishes()
-    gloss, housing, carbon = kinds['gloss'], kinds['housing'], model.material('Accent')
+    gloss, housing = kinds['gloss'], kinds['housing']
     model.hide({'Graphite', 'PanelGap', 'RL  610', 'S T R A D A'})
     for name in ('Coachwork.004', 'Coachwork.005', 'Coachwork.025', 'Coachwork.026', 'HoodSkin'):
         _, primitive = donor(name)
@@ -309,10 +501,13 @@ def carve_donor() -> None:
         ('TailShell', gloss, ENGINE_LID),
     ])
     split('Coachwork.001', [
-        ('TailFrame', carbon, TAIL_FRAME),
+        ('OldFrame', None, TAIL_FRAME),
         ('OldDiffuser', None, OLD_DIFFUSER),
         ('TailShell', gloss, GRILLE_FRAME),
     ])
+    split('Coachwork', [('OldLiner', None, OLD_LINER)])
+    split('Coachwork.012', [('OldWings', None, OLD_WINGS)])
+    trim_floor()
     shroud()
     flush()
     model.repack()
@@ -322,34 +517,131 @@ if not model.carved:
     carve_donor()
     model.remember()
 slat = model.finish('Slat', 'Graphite', (.17, .178, .19), .5, .36, .6)
-metal = model.finish('TipMetal', 'Titanium', (1, 1, 1), .95, .24, 0)
-plate = model.finish('Plate', 'Caliper', (.82, .82, .78), .05, .42, .35)
-lamp = model.finish('PlateLamp', 'Caliper', (.34, .316, .272), 0, .4, 0, 1)
+metal = model.finish('TipMetal', 'Titanium', (1, 1, 1), .95, .34, 0)
+bumper = model.finish('Bumper', 'Ceramic', (.0135, .0145, .017), 0, .36, .6)
+undertray = model.finish('Undertray', 'Accent', (.024, .025, .028), 0, .34, .6)
+forged = model.finish('TipHousing', 'Titanium', (.20, .205, .215), .85, .40, .15)
+grime = model.finish('Soot', 'PanelGap', (.006, .006, .0065), 0, .85, 0)
 core = model.finish('TailCore', 'Taillight', (1, .03, .012), 0, .3, .6, 1)
 badge = model.finish('Badge', 'Titanium', (.74, .75, .77), .9, .26, 0)
 gloss, carbon, soot, red, anodised = (model.material(name) for name in ('Shell', 'Accent', 'PanelGap', 'BrakeLens', 'Caliper'))
 
-tips, bores = [], []
-for x, y, radius, end in TIPS:
-    wall = lathe([(d, radius + step) for d, step in TIP_WALL], (x, y, end))
-    sleeve = radius * TIP_CORE['share']
-    depth, thick = TIP_CORE['depth'], TIP_CORE['wall']
-    inner = lathe([(depth - .12, sleeve), (depth - .004, sleeve), (depth, sleeve - .002), (depth, sleeve - thick), (depth - .006, sleeve - thick - .002)], (x, y, end))
-    for ring in both(joined([wall, inner])):
-        tips.append(ring)
-    for ring in both(lathe([(d, radius + step) for d, step in TIP_BORE], (x, y, end))):
-        bores.append(ring)
-points, normals, tris = joined(tips)
-ends = np.where(np.abs(points[:, 0]) > sum(tip[0] for tip in TIPS) / 2, TIPS[1][3], TIPS[0][3])
-distance = np.minimum(ends - points[:, 2], 0)
-stops = np.array([stop for stop, _ in TIP_HEAT])
-heat = np.stack([np.interp(distance, stops, np.array([colour[i] for _, colour in TIP_HEAT])) for i in range(3)] + [np.ones(len(points))], 1)
-model.part('TailPipes', metal, points, normals, tris, heat)
+brows = [(float(x), float(np.interp(x, ACROSS, EDGE)), 0) for x in np.linspace(SHELL_LEG[0], -SHELL_LEG[0], 103)]
+brows[0], brows[-1] = (*brows[0][:2], SHELL_TIP[2]), (*brows[-1][:2], SHELL_TIP[2])
+under = [SHELL_TIP, *ARCH]
+outline = rounded([on(corner) for corner in [*flipped([SHELL_LEG]), *flipped(under)[::-1], *under[::-1], SHELL_LEG, *brows]], True)
+hatches = [rounded([on(corner) for corner in shape], True) for shape in (HOUSING, VENT, flipped(VENT))]
+stride = max(1, round(SKIN_GRID['along'] / (ACROSS[1] - ACROSS[0])))
+sheet = np.vstack([np.stack([RUN, EDGE - drop], 1)[::stride] for drop in SKIN_GRID['drops']])
+strands = np.repeat(np.arange(len(SKIN_GRID['drops'])), len(RUN[::stride]))
+bend, crisp = SHELL_EDGE['radius'], HOLE_EDGE['radius']
+field = shifted(outline, -bend)
+openings = [shifted(hatch, crisp) for hatch in hatches]
+strands[~inside(sheet, field) | np.any([inside(sheet, opening) for opening in openings], 0)] = -1
+shell = [panel(field, openings, sheet[strands >= 0], 0, strands[strands >= 0])]
+shell.append(rim(outline, rounded([(-bend, 0, 0), (0, 0, bend), (0, SHELL_EDGE['deep'], 0)], False, arc=.3), 1))
+shell += [rim(hatch, rounded([(-crisp, 0, 0), (0, 0, crisp), (0, HOLE_EDGE['deep'], 0)], False, arc=.4), -1) for hatch in hatches]
 
-fins = [slab(FIN, spot - FIN_WIDTH / 2, spot + FIN_WIDTH / 2, 0, .003) for spot in FIN_SPOTS]
-half = RAMP_HALF
-fins.append(slab(BLADE, -half, half, 0, .0015))
-fins += both(slab(CHEEK, half - FIN_WIDTH, half + FIN_WIDTH * .3, 0, .003))
+lipped = skin(outline[0]) - facing(outline[0]) * bend
+arched = (outline[2] >= 1) & (outline[2] <= len(under) * 2)
+brink = lipped[arched]
+span = TUNNEL['front'] - brink[:, 2]
+start, knee, stop = (np.stack([ahead, high], -1) for ahead, high in ((span * 0, brink[:, 1]), (span * 0 + TUNNEL['knee'][0], np.minimum(brink[:, 1], TUNNEL['knee'][1])), (span, span * 0 + TUNNEL['floor'])))
+enter, leave = knee + (start - knee) * TUNNEL['soft'], knee + (stop - knee) * TUNNEL['reach']
+bow = np.linspace(0, 1, TUNNEL['rows'])[:, None, None]
+line = np.concatenate([start[None], enter * (1 - bow) ** 2 + knee * 2 * bow * (1 - bow) + leave * bow ** 2, (leave + (stop - leave) * bow)[1:]])
+squeeze = 1 + (TUNNEL['narrow'] - 1) * ease(line[..., 0] / span / TUNNEL['tuck'])
+roof = np.stack([brink[:, 0] * squeeze, line[..., 1], brink[:, 2] + line[..., 0]], -1)
+trays = [draped(roof, np.array([0, -1., 0]))]
+trays += both(draped(np.stack([roof[:, -1], roof[:, -1] + (0, TRAY_WALL['side'], 0)]), np.array([1., 0, 0])))
+trays.append(draped(np.stack([roof[-1], roof[-1] + (0, TRAY_WALL['front'], 0)]), np.array([0, 0, -1.])))
+legged = (outline[2] >= len(under) * 2) & (outline[2] <= len(under) * 2 + 2)
+hem = lipped[legged]
+step = np.linspace(0, 1, UNDERLEG['rows'])[:, None]
+outer = ease((hem[:, 0] - SHELL_TIP[0]) / (SHELL_LEG[0] - SHELL_TIP[0]))
+depth = hem[:, 2] + (UNDERLEG['back'] - hem[:, 2]) * step
+wall = [np.interp(depth, roof[:, -1, 2], roof[:, -1, axis]) for axis in range(2)]
+valance = np.stack([wall[0] + (hem[:, 0] - wall[0]) * outer - UNDERLEG['inset'] * step * outer, wall[1] + (hem[:, 1] - wall[1]) * ease(outer * UNDERLEG['level']) + UNDERLEG['lift'] * step * outer, depth], -1)
+shell += both(draped(valance, np.array([1., -1., 0])))
+add('TailFrame', bumper, *shell)
+
+
+def strake(x: float, lean: float) -> Mesh:
+    shape, soft = STRAKE_SHAPE, STRAKE['soft']
+    top = float(brink[np.argmin(np.abs(brink[:, 0] - x)), 1])
+    corners = [shape['toe'], shape['heel'], shape['belly'], (*shape['front'], soft), (shape['top'][0], top + shape['top'][1], soft), (shape['shoulder'][0], top + shape['shoulder'][1], shape['shoulder'][2])]
+    side = rounded(corners, True)
+    foot = min(corner[1] for corner in corners)
+
+    def placed(spots: np.ndarray, share: float) -> np.ndarray:
+        half = STRAKE['foot'] + (STRAKE['root'] - STRAKE['foot']) * np.clip((spots[:, 1] - foot) / (top - foot), 0, 1)
+        return np.stack([x + lean * (top - spots[:, 1]) + half * share, spots[:, 1], spots[:, 0]], 1)
+
+    points, normals = [], []
+    for angle in np.linspace(-pi / 2, pi / 2, STRAKE['rings'] * 2 + 1):
+        spots = shifted(side, -STRAKE['edge'] * (1 - cos(angle)))
+        points.append(placed(spots, sin(angle)))
+        normals.append(np.stack([np.full(len(spots), sin(angle) / STRAKE['root']), side[1][:, 1] * cos(angle) / STRAKE['edge'], side[1][:, 0] * cos(angle) / STRAKE['edge']], 1))
+    core = shifted(side, -STRAKE['edge'])
+    spots, triangles = fill(core, [], grid(core, STRAKE['grid']))
+    flats = [faced(placed(spots, way), np.tile([way, way * lean, 0.], (len(spots), 1)), triangles) for way in (-1., 1.)]
+    return joined([lofted(np.array(points), np.array(normals), True), *flats])
+
+
+for x, lean in STRAKES:
+    trays += both(strake(x, lean))
+add('Diffuser', undertray, *trays)
+
+socket = (shifted(hatches[0], -HOUSING_GAP), *hatches[0][1:])
+add('TipHousing', forged, rim(socket, rounded(HOUSING_RIM, False, arc=.35), -1))
+voids = []
+for hatch, deep in ((shifted(socket, -HOUSING_WALL['inset']), HOUSING_WALL['deep']), *((shifted(vent, 0), VENT_BOX['deep']) for vent in hatches[1:])):
+    voids.append(panel(hatch, [], grid(hatch, SKIN_GRID['along']), deep))
+louvres = []
+for level in VENT_BOX['slats']:
+    inner, outer = (np.array(on(VENT[a])[:2]) * (1 - level) + np.array(on(VENT[b])[:2]) * level for a, b in ((0, 3), (1, 2)))
+    past = unit(outer - inner) * VENT_BOX['reach']
+    spots = np.linspace(inner - past, outer + past, VENT_BOX['steps'])
+    louvres += both(swept([Vector(point) for point in skin(spots) - facing(spots) * VENT_BOX['sink']], VENT_SLAT, angle=.9))
+
+
+def pipe(radius: float, wall: float, bead: float, start: float, back: float, long: float) -> tuple[np.ndarray, np.ndarray]:
+    middle, neck = radius - wall / 2 + bead * TIP['crown'], start - bead * TIP['neck']
+    inner = [((d, radius - wall), (0, -1)) for d in np.linspace(-back, neck, 5)]
+    roll = [((start - bead + bead * sin(a), middle + bead * cos(a)), (sin(a), cos(a))) for a in np.linspace(*np.radians(TIP['roll'][:2]), TIP['roll'][2])]
+    outer = [((d, radius), (0, 1)) for d in np.linspace(neck, -long, TIP['steps'])]
+    rows = [*inner, *roll, *outer]
+    return np.array([row[0] for row in rows]), np.array([row[1] for row in rows], float)
+
+
+rings, tints = [], []
+for x, y in TIPS:
+    centre = (x, y, TIP['end'])
+    points, ways = pipe(TIP['tube'], TIP['wall'], TIP['bead'], 0, TIP['shade'], TIP['long'])
+    stops = np.array([stop for stop, _ in TIP_HEAT])
+    heat = np.stack([np.interp(points[:, 0], stops, [colour[i] for _, colour in TIP_HEAT]) for i in range(3)], 1)
+    sooted = (points[:, 1] < TIP['tube'] - TIP['wall'] / 2) & (points[:, 0] < -TIP['bead'] / 2)
+    heat[sooted] *= np.interp(-points[sooted, 0], *np.array(TIP_SOOT).T)[:, None]
+    tube = spun(points, ways, centre, TIP['sides'])
+    points, ways = pipe(SLEEVE['radius'], SLEEVE['wall'], SLEEVE['wall'] / 2, SLEEVE['start'], TIP['deep'], TIP['deep'])
+    sleeve = spun(points, ways, centre, TIP['sides'])
+    collar = rounded([(-TIP['long'] + COLLAR['deep'], TIP['tube'] - TIP['wall'], 0), (-TIP['long'] + COLLAR['deep'], COLLAR['radius'], COLLAR['edge']), (-TIP['long'], COLLAR['radius'], 0)], False, arc=.35)
+    flange = spun(collar[0], collar[1], centre, TIP['sides'])
+    for ring, tint in ((tube, np.repeat(heat, TIP['sides'], 0)), (sleeve, np.full((len(sleeve[0]), 3), SLEEVE['shade'] * TIP_HEAT[0][1][0])), (flange, np.full((len(flange[0]), 3), TIP_HEAT[1][1][0]))):
+        for copy in both(ring):
+            rings.append(copy)
+            tints.append(tint)
+    inner = TIP['tube'] - TIP['wall'] - .0002
+    bore = np.array([(-TIP['shade'] + .001, inner), (-TIP['deep'] * .5, inner), (-TIP['deep'], inner)])
+    cap = np.array([(-TIP['deep'] + .001, inner), (-TIP['deep'] + .001, 0)])
+    voids += both(spun(bore, np.tile([0., -1.], (3, 1)), centre, TIP['sides'])) + both(spun(cap, np.tile([1., 0.], (2, 1)), centre, TIP['sides']))
+tint = np.vstack(tints)
+model.part('TailPipes', metal, *joined(rings), np.hstack([tint, np.ones((len(tint), 1))]))
+add('TipVoids', grime, *voids)
+for name, side in (('ExhaustL', -1), ('ExhaustR', 1)):
+    outlet = next(node for node in doc['nodes'] if node['name'] == name)
+    outlet['translation'] = [side * TIPS[0][0], TIPS[0][1], TIP['end']]
+
 carbons: list[Mesh] = []
 _, wing = donor('Coachwork.020')
 blade = model.read(wing['attributes']['POSITION'])
@@ -373,48 +665,35 @@ for x, y, z, grow in lip:
 rows = 5
 carbons.append(shaped(rail, [(i * rows + k, i * rows + (k + 1) % rows, (i + 1) * rows + (k + 1) % rows, (i + 1) * rows + k) for i in range(len(lip) - 1) for k in range(rows)], angle=.5))
 model.part('TailLip', carbon, *joined(carbons))
-add('TailBlades', slat, *fins)
 
 slats = []
 for row in SLATS['rows']:
     line = [Vector((x, row - SLAT_CURVE['drop'] * max(0, abs(x) - SLAT_CURVE['bend']) / SLAT_CURVE['over'], SLAT_CURVE['bow'] * x * x - SLAT_CURVE['reach'])) for x in np.linspace(-SLATS['half'], SLATS['half'], SLAT_CURVE['steps'])]
     slats.append(swept(line, [(.004, -SLATS['thick'] / 2), (.004, SLATS['thick'] / 2 - .002), (0, SLATS['thick'] / 2), (-SLATS['deep'], SLATS['thick'] / 2 + .004), (-SLATS['deep'], -SLATS['thick'] / 2 + .004)], angle=.5))
-add('TailBlades', slat, *slats)
-add('TailVoids', soot, shaped([(side * half, y, z) for z, y in RAMP for side in (-1, 1)], [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(len(RAMP) - 1)]))
-
-recess = [box((0, PLATE['y'], PLATE['z'] + .012), RECESS['wide'], RECESS['tall'], RECESS['deep'], .004)]
-recess.append(box(*GRILLE_TOP))
-recess += both(box((LAMPS['x'], LAMPS['y'] + .006, LAMPS['z'] + .006), LAMPS['wide'] + .024, .020, .03, .004))
-add('PlateRecess', gloss, *recess)
-model.part('LicencePlate', plate, *box((0, PLATE['y'], PLATE['z']), PLATE['wide'], PLATE['tall'], .006, .0022))
-model.part('PlateLamps', lamp, *joined(both(box((LAMPS['x'], LAMPS['y'] - .005, LAMPS['z'] - .004), LAMPS['wide'], .008, .014, .002))))
-
+add('TailBlades', slat, *slats, *louvres)
+add('GrilleHood', gloss, box(*GRILLE_TOP))
 bar = [(x, float(np.interp(x, *BAR_RISE)), float(np.interp(x, *BAR_REACH))) for x in np.linspace(*BAR_ENDS)]
 path = [Vector((x, y, z - CORE['lift'])) for x, y, z in bar]
 leg = [Vector(p) for p in LEG]
 cores = both(swept(path, oval(CORE['deep'], CORE['tall']))) + both(swept(leg, oval(CORE['deep'], CORE['tall'])))
 model.part('TailCores', core, *joined(cores))
 
-lenses = [slab([(-RAIN['wide'] / 2, RAIN['y'] + RAIN['tall'] / 2), (RAIN['wide'] / 2, RAIN['y'] + RAIN['tall'] / 2), (RAIN['wide'] * .34, RAIN['y'] - RAIN['tall'] / 2), (-RAIN['wide'] * .34, RAIN['y'] - RAIN['tall'] / 2)], RAIN['z'] - .008, RAIN['z'] + .012, 2, .003)]
-add('BrakeLights', red, *lenses)
-case = slab([(-CASE['top'], RAIN['y'] + CASE['half']), (CASE['top'], RAIN['y'] + CASE['half']), (CASE['foot'], RAIN['y'] - CASE['half']), (-CASE['foot'], RAIN['y'] - CASE['half'])], RAIN['z'] + .004, RAIN['z'] + .06, 2, .004)
-add('PlateRecess', gloss, case)
+eye: list[Vector] = []
+for turn in np.linspace(0, 2 * pi, HOOK['sides'], endpoint=False):
+    way = Vector((cos(turn), sin(turn), 0))
+    eye.extend(Vector((0, HOOK['y'], HOOK['z'])) + way * (HOOK['radius'] + a) + Vector((0, 0, b)) for a, b in oval(HOOK['wide'], HOOK['thick'], HOOK['ring']))
+count, ring = HOOK['sides'], HOOK['ring']
+torus = shaped(eye, [(i * ring + k, i * ring + (k + 1) % ring, ((i + 1) % count) * ring + (k + 1) % ring, ((i + 1) % count) * ring + k) for i in range(count) for k in range(ring)], angle=1.2)
+model.part('TowHook', anodised, *torus)
+mount, long = HOOK['boss'], HOOK['shank'][1]
+add('TailFrame', bumper, box((0, HOOK['y'] + HOOK['radius'] + HOOK['shank'][0], HOOK['z'] + long / 2 - mount[1]), mount[0] * 2, HOOK['shank'][0] * 2, long, .003))
 
-ring = [Vector((HOOK['x'] + cos(2 * pi * i / 28) * HOOK['radius'], HOOK['y'] + sin(2 * pi * i / 28) * HOOK['radius'], HOOK['z'] - .030)) for i in range(28)]
-hoop: list[Vector] = []
-for i, here in enumerate(ring):
-    way = (here - Vector((HOOK['x'], HOOK['y'], HOOK['z'] - .030))).normalized()
-    hoop.extend(here + way * a * 1.15 + Vector((0, 0, 1)) * b for a, b in oval(HOOK['wire'], HOOK['wire'] * .8))
-torus = shaped(hoop, [(i * 10 + k, i * 10 + (k + 1) % 10, ((i + 1) % 28) * 10 + (k + 1) % 10, ((i + 1) % 28) * 10 + k) for i in range(28) for k in range(10)], angle=1.2)
-shank = lathe([(-.08, .009), (.012, .009), (.018, .006), (.018, 0)], (HOOK['x'], HOOK['y'] - HOOK['radius'] * .2, HOOK['z']), 16)
-model.part('TowHook', anodised, *joined([torus, shank]))
-
-skin = donor('Coachwork.004')[1]
-bumper = BVHTree.FromPolygons([Vector(p) for p in model.read(skin['attributes']['POSITION'])], [tuple(t) for t in triangles_of(skin).tolist()])
+hide = donor('Coachwork.004')[1]
+behind = BVHTree.FromPolygons([Vector(p) for p in model.read(hide['attributes']['POSITION'])], [tuple(t) for t in triangles_of(hide).tolist()])
 sealed: list[Point] = []
 for x in np.linspace(-BACKING['half'], BACKING['half'], BACKING['steps']):
     for y in BACKING['rows']:
-        hits = [found.z for nudge in BACKING_NUDGES if (found := bumper.ray_cast(Vector((x + nudge, y, -2.4)), Vector((0, 0, 1)))[0])]
+        hits = [found.z for nudge in BACKING_NUDGES if (found := behind.ray_cast(Vector((x + nudge, y, -2.4)), Vector((0, 0, 1)))[0])]
         sealed.append((float(x), y, min(max(hits), -1.6) + BACKING['depth']))
 deep = len(BACKING['rows'])
 add('TailVoids', soot, shaped(sealed, [(i * deep + k, i * deep + k + 1, (i + 1) * deep + k + 1, (i + 1) * deep + k) for i in range(BACKING['steps'] - 1) for k in range(deep - 1)], angle=1.2))
@@ -433,7 +712,6 @@ for x, y, z in letters[0]:
     hit = next((found for nudge in BADGE_NUDGES if (found := tree.ray_cast(Vector((nudge - x, BADGE['y'] + y, -2.4)), Vector((0, 0, 1)))[0])), None)
     sheet.append((-x, BADGE['y'] + y, (hit.z if hit else -2.0) - .0022 - (BADGE['depth'] + z)))
 model.part('TailBadge', badge, np.array(sheet), letters[1] * np.array([-1, 1, -1]), letters[2])
-add('TailVoids', soot, *bores)
 flush()
 
 solids: list[tuple[np.ndarray, np.ndarray]] = []

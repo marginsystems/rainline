@@ -2,18 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, IDLE_INPUT, moveAlongTrack } from './car.ts';
 import { createCircuitDrive } from './coastline/race.ts';
-import { MIRAGE_COAST, STATION, WIDTH } from './mirage/course.ts';
+import { MIRAGE_COAST, SPAN, STATION, WIDTH } from './mirage/course.ts';
 import { guideAlongRails, launch, railOffset, rescueAt } from './relief.ts';
 import { buildTrack, sampleAt } from './track.ts';
 
 const track = buildTrack(MIRAGE_COAST), relief = track.relief;
 const DT = 1 / 120;
 
-test('the rails narrow onto the ramp and open again on the shore', () => {
+test('the rails narrow onto the bridge and open again on the shore', () => {
   assert.ok(relief);
   assert.equal(railOffset(track, relief, 200), WIDTH.wall);
-  assert.ok(railOffset(track, relief, STATION.rampFrom) < 5.3);
-  assert.ok(railOffset(track, relief, 1600) < 4.8);
+  for (const station of [STATION.rampFrom, 1600, STATION.shoreFrom]) assert.equal(railOffset(track, relief, station), SPAN.halfWidth);
   assert.equal(railOffset(track, relief, STATION.shoreFrom + 60), WIDTH.wall);
 });
 
@@ -37,14 +36,14 @@ test('a slow and a fast launch are both aimed at the same landing spot', () => {
   assert.equal(launch(relief, 900, 50, 0, 3, 9.81), null);
 });
 
-test('only a car that fell below the train or into the water is rescued', () => {
+test('only a car that fell through the open deck is rescued', () => {
   assert.ok(relief);
   assert.equal(rescueAt(relief, 1600, 4.3, 4.3), null);
   assert.ok(rescueAt(relief, 1440, -3, -60));
   assert.equal(rescueAt(relief, 300, -3, 0), null);
 });
 
-test('every entry speed lands on the train and then on the shore without damage', async () => {
+test('every entry speed clears the open deck and rolls down to the shore without damage', async () => {
   for (const [speed, boost, lateral] of [[32, false, 0], [44, false, 3], [56, false, -3], [70, true, 2]] as const) {
     const car = createCar(track), drive = await createCircuitDrive(track);
     try {
@@ -65,10 +64,9 @@ test('every entry speed lands on the train and then on the shore without damage'
         if (airborne && drive.ride.grounded && car.progress - left > 30) landings.push(car.progress);
         airborne = !drive.ride.grounded;
       }
-      assert.equal(landings.length, 2, 'landings at ' + speed + ': ' + landings.join());
-      const [train = 0, shore = 0] = landings;
-      assert.ok(train > STATION.roofFrom + 20 && train < STATION.roofTo - 120, 'train ' + train);
-      assert.ok(shore > STATION.shoreFrom && shore < STATION.shoreFrom + 60, 'shore ' + shore);
+      assert.equal(landings.length, 1, 'landings at ' + speed + ': ' + landings.join());
+      const [bridge = 0] = landings;
+      assert.ok(bridge > STATION.spanFrom + 20 && bridge < STATION.spanTo - 60, 'bridge ' + bridge);
       assert.equal(car.damage, 0);
     } finally {
       drive.dispose();

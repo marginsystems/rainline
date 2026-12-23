@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { surfaceMaps } from '../surfaces.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
+import { SHOP_SHEET, shopSigns } from './signs.ts';
 
 export const FACADE = {
   storey: 3.3,
@@ -17,16 +18,19 @@ export const FACADE = {
   cool: [0.6, 0.86, 1],
   glass: [0.012, 0.016, 0.02],
   shopBay: 5.2,
-  signs: [[1, 0.13, 0.09], [0.5, 0.86, 1], [0.05, 0.72, 0.56], [1, 0.52, 0.08]],
-  signGain: 1.5,
+  signGain: 1.15,
+  signFrom: 0.83,
+  signTo: 0.985,
   paint: 1.9,
+  calm: 0.72,
 } as const;
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
 const pick = (values: readonly number[], style: string): string => `(${style} < 0.5 ? ${glsl(values[0] ?? 0)} : ${style} < 1.5 ? ${glsl(values[1] ?? 0)} : ${glsl(values[2] ?? 0)})`;
 
-const DECLARE = `varying vec4 vTag;
+const DECLARE = `uniform sampler2D tSigns;
+varying vec4 vTag;
 varying vec2 vFacade;
 varying vec3 vFace;
 float facadeHash(vec2 p){ return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
@@ -51,7 +55,7 @@ vec3 shopLight(vec2 inside, vec2 size, vec3 way, float seed, vec3 tint){
   float along = roomSide < 1.5 ? roomAt.z : roomAt.x, racks = step(0.5, roomSide) * step(0.25, roomAt.y) * step(roomAt.y, 2.35);
   vec2 slot = vec2(along * 3.1, roomAt.y * 2.6);
   float full = step(0.24, facadeHash(floor(slot) + seed * 37.0)) * step(abs(fract(slot.x) - 0.5), 0.2 + 0.26 * facadeHash(floor(slot) + 4.0)) * step(0.14, fract(slot.y)) * step(fract(slot.y), 0.5 + 0.46 * facadeHash(floor(slot) + 8.0));
-  vec3 goods = vec3(0.62, 0.5, 0.38) * (0.35 + 0.65 * facadeHash(floor(slot) + 14.0)) + 0.2 * vec3(facadeHash(floor(slot) + 11.0), facadeHash(floor(slot) + 12.0), facadeHash(floor(slot) + 13.0));
+  vec3 goods = vec3(0.62, 0.5, 0.38) * (0.35 + 0.65 * facadeHash(floor(slot) + 14.0)) + 0.07 * vec3(facadeHash(floor(slot) + 11.0), facadeHash(floor(slot) + 12.0), facadeHash(floor(slot) + 13.0));
   room *= mix(vec3(1.0), mix(vec3(0.34), goods, full), racks);
   vec3 near = vec3(inside * size, 0.0) + way * (0.9 / max(way.z, 0.05));
   float stand = near.x * 0.95, who = facadeHash(vec2(floor(stand), seed * 19.0));
@@ -62,7 +66,9 @@ vec3 shopLight(vec2 inside, vec2 size, vec3 way, float seed, vec3 tint){
   return room * smoothstep(0.03, 0.055, bar);
 }`;
 
-const FRAGMENT = `if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
+const FRAGMENT = `vec3 wallGrain = texture2D(map, vMapUv).rgb, wallCalm = texture2D(map, vMapUv, 7.0).rgb;
+diffuseColor.rgb *= mix(vec3(1.0), wallCalm / max(wallGrain, vec3(0.05)), ${glsl(FACADE.calm)});
+if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
   float seed = vTag.x, style = vTag.y, shopTop = vTag.z;
   vec3 out3 = normalize(vFace), along = vec3(out3.z, 0.0, -out3.x);
   vec3 ray = normalize(vMirage - cameraPosition);
@@ -90,11 +96,15 @@ const FRAGMENT = `if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
   diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(FACADE.glass)}, pane * crisp);
   roughnessFactor = mix(roughnessFactor, 0.07, pane * crisp);
   totalEmissiveRadiance += mix(mean, room * lit * level * pane * mullion, crisp) * gain;
-  if (shop && inside.y > 0.82 && facadeHash(cell + seed * 9.0) > 0.38) {
-    float word = step(0.4, facadeHash(floor(vec2(inside.x * 17.0, 1.0)) + cell.x)) * step(0.86, inside.y) * step(inside.y, 0.94) * step(0.2, inside.x) * step(inside.x, 0.8);
-    float hue = facadeHash(cell + 31.0);
-    vec3 sign = hue < 0.3 ? ${vec3(FACADE.signs[0])} : hue < 0.62 ? ${vec3(FACADE.signs[1])} : hue < 0.8 ? ${vec3(FACADE.signs[2])} : ${vec3(FACADE.signs[3])};
-    totalEmissiveRadiance += sign * (0.12 + word) * ${glsl(FACADE.signGain)} * crisp;
+  vec2 signPlace = vec2(1.0 - inside.x, (inside.y - ${glsl(FACADE.signFrom)}) / ${glsl(FACADE.signTo - FACADE.signFrom)}), signScale = vec2(${glsl(SHOP_SHEET.columns)}, ${glsl(SHOP_SHEET.rows)});
+  vec2 signEast = dFdx(vFacade) / size * vec2(-1.0, 1.0), signNorth = dFdy(vFacade) / size * vec2(-1.0, 1.0);
+  if (shop && signPlace.y > 0.0 && signPlace.y < 1.0 && inside.x > 0.03 && inside.x < 0.97 && facadeHash(cell + seed * 9.0) > 0.22) {
+    float hue = facadeHash(cell + seed * 31.0) * signScale.x * signScale.y;
+    vec2 signSquare = vec2(mod(floor(hue), signScale.x), floor(hue / signScale.x)), signGrow = vec2(1.0, 1.0 / ${glsl(FACADE.signTo - FACADE.signFrom)}) / signScale;
+    vec3 sign = texture2DGradEXT(tSigns, (signSquare + clamp(signPlace, 0.01, 0.99)) / signScale, signEast * signGrow, signNorth * signGrow).rgb;
+    diffuseColor.rgb = sign * 0.5;
+    roughnessFactor = 0.4;
+    totalEmissiveRadiance = sign * ${glsl(FACADE.signGain)} * (0.55 + 0.6 * facadeHash(cell + 5.0));
   }
 }`;
 
@@ -106,6 +116,6 @@ export const FACADE_VERTEX = {
 export function facadeMaterial(shared: MirageUniforms, key: string, options: FinishOptions): THREE.MeshStandardMaterial {
   const maps = surfaceMaps('concrete', 1 / 4);
   return finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), color: new THREE.Color().setScalar(FACADE.paint), vertexColors: true, roughness: 0.86 }), shared, key, {
-    ...options, declare: DECLARE, fragment: FRAGMENT, vertex: FACADE_VERTEX,
+    ...options, uniforms: { ...options.uniforms, tSigns: { value: shopSigns() } }, declare: DECLARE, fragment: FRAGMENT, vertex: FACADE_VERTEX,
   });
 }

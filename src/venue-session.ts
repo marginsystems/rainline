@@ -17,6 +17,7 @@ import { VehicleProbe } from './render/vehicle-probe.ts';
 import { backdropKeyFor, usesCarVehicle, usesCoastReflections, type BackdropKey } from './venue-backdrop-plan.ts';
 import { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
+import { prepareMirage } from './world/mirage/assets.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { loadCockpit, type Cockpit } from './world/cockpit.ts';
 import { buildCityVenue } from './world/city-venue.ts';
@@ -57,6 +58,7 @@ export interface VenueSessionOptions {
   readonly controls: Controls;
   readonly smoke: Particles;
   readonly sparks: Particles;
+  readonly flames: Particles;
   readonly debris: Debris;
   readonly captureActive: boolean;
   readonly getPaint: () => string;
@@ -87,7 +89,7 @@ interface CachedBackdrop {
 
 
 export function createVenueSession(options: VenueSessionOptions): VenueSession {
-  const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
+  const { stage, hud, hudRoot, controls, smoke, sparks, flames, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
   let carCache: Promise<CarVisual> | null = null;
   let loadedCar: CarVisual | null = null;
   let loadedCockpit: Cockpit | null = null;
@@ -154,7 +156,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       const rider = await ensureRider();
       return { rider, carVisual: rider };
     }
-    const [carVisual] = await Promise.all([ensureCar(), id === 'world' ? prepareTownTrees() : undefined]);
+    const [carVisual] = await Promise.all([ensureCar(), id === 'world' ? prepareTownTrees() : id === 'mirage' ? prepareMirage() : undefined]);
     return { rider: null, carVisual };
   };
 
@@ -254,6 +256,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         skids.object,
         smoke.object,
         sparks.object,
+        flames.object,
       ]) stage.hideFromAo(overlay);
 
       hud.setVenue({
@@ -301,6 +304,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           skids.clear();
           smoke.clear();
           sparks.clear();
+          flames.clear();
           debris.clear();
         },
       };

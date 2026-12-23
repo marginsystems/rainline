@@ -63,7 +63,7 @@ test('the widebody retains the credited donor, intact hood, four rim sets and a 
     assert.ok(wheel.children?.some(i => nodes[i]?.name.startsWith('Forging')));
   }
   for (const outlet of nodes.filter(n => n.name.startsWith('Exhaust'))) {
-    assert.ok(outlet.translation && Math.abs(Number(outlet.translation[0]))>0.65 && Number(outlet.translation[2]) < -2);
+    assert.ok(outlet.translation && Math.abs(Number(outlet.translation[0]))<0.12 && Number(outlet.translation[2]) < -2);
   }
 });
 
@@ -97,18 +97,62 @@ test('the Strada tapers between the axles and keeps the glass deck above the V10
   assert.ok(Math.abs(glassRear + 1.7431) < 0.001);
 });
 
-test('the rear end carries its lamps, tips, plate and diffuser as separate shaded parts', () => {
-  const doc: { nodes: { name: string; mesh?: number }[]; meshes: { primitives: { material: number; attributes: Record<string, number> }[] }[]; materials: { name: string }[] } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+const doc: {
+  nodes: { name: string; mesh?: number; translation?: number[] }[];
+  meshes: { primitives: { material: number; attributes: Record<string, number> }[] }[];
+  materials: { name: string }[];
+  accessors: { min: number[]; max: number[] }[];
+} = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+
+const REAR = { clearance: 0.115, tipDiameter: [0.095, 0.11], boreDepth: 0.15, tail: -2.2 } as const;
+
+function rearPart(name: string) {
+  const primitive = doc.meshes[doc.nodes.find((node) => node.name === name)?.mesh ?? -1]?.primitives[0];
+  assert.ok(primitive, name);
+  const bounds = doc.accessors[primitive.attributes['POSITION'] ?? -1];
+  assert.ok(bounds, name);
+  const [minX = 0, minY = 0, minZ = 0] = bounds.min, [maxX = 0, maxY = 0, maxZ = 0] = bounds.max;
+  return { primitive, minX, minY, minZ, maxX, maxY, maxZ };
+}
+
+test('the rear end carries its lamps, tips, housing and diffuser as separate shaded parts', () => {
   const finishes: Readonly<Record<string, string>> = {
-    TailPipes: 'TipMetal', TailBlades: 'Slat', TailVoids: 'PanelGap', TailShell: 'Shell', TailLip: 'Accent', TailCores: 'TailCore', BrakeLights: 'BrakeLens',
-    LampPods: 'LampHousing', LicencePlate: 'Plate', PlateLamps: 'PlateLamp', TowHook: 'Caliper',
+    TailPipes: 'TipMetal', TipHousing: 'TipHousing', TipVoids: 'Soot', TailFrame: 'Bumper', Diffuser: 'Undertray', TailBlades: 'Slat', TailVoids: 'PanelGap',
+    TailShell: 'Shell', TailLip: 'Accent', TailCores: 'TailCore', BrakeLights: 'BrakeLens', LampPods: 'LampHousing', TowHook: 'Caliper',
   };
   for (const [name, finish] of Object.entries(finishes)) {
-    const primitive = doc.meshes[doc.nodes.find((node) => node.name === name)?.mesh ?? -1]?.primitives[0];
-    assert.ok(primitive, name);
+    const { primitive } = rearPart(name);
     assert.equal(doc.materials[primitive.material]?.name, finish, name);
     assert.ok('_AO' in primitive.attributes, name);
   }
+});
+
+test('the car has no number plate, plate lamp or lettering for one', () => {
+  for (const { name } of [...doc.nodes, ...doc.materials]) assert.doesNotMatch(name, /plate|^RL\b/i);
+});
+
+test('two round tips sit side by side inside the centred housing, with a deep bore', () => {
+  const pipes = rearPart('TailPipes'), housing = rearPart('TipHousing'), voids = rearPart('TipVoids');
+  const outlet = doc.nodes.find(({ name }) => name === 'ExhaustR')?.translation;
+  assert.ok(outlet);
+  const [x = 0, y = 0, z = 0] = outlet;
+  const mirror = doc.nodes.find(({ name }) => name === 'ExhaustL')?.translation;
+  assert.deepEqual(mirror, [-x, y, z]);
+  const [least, most] = REAR.tipDiameter;
+  const across = (pipes.maxX - x) * 2;
+  assert.ok(across > least && across < most, `${across}`);
+  assert.ok(housing.minX < pipes.minX && housing.maxX > pipes.maxX && housing.minY < pipes.minY && housing.maxY > pipes.maxY);
+  assert.ok(pipes.minZ > housing.minZ && Math.abs(pipes.minZ - z) < 0.002);
+  assert.ok(voids.maxZ - z > REAR.boreDepth);
+});
+
+test('the diffuser kicks up to the bumper and clears the road', () => {
+  const tray = rearPart('Diffuser'), hook = rearPart('TowHook'), frame = rearPart('TailFrame');
+  for (const part of [tray, hook, frame]) {
+    assert.ok(part.minY > REAR.clearance);
+    assert.ok(part.minZ > REAR.tail);
+  }
+  assert.ok(tray.maxY - tray.minY > 0.15);
 });
 
 test('every paint has its own id and name, and Mirage Coast opens in a wrap', () => {

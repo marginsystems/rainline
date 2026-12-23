@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { STATION } from './course.ts';
-import { duskShare, nightPhase, nightShare, PLATE_WAVE, tilePhase, TRAIN_WAVE, TURN, tunnelShelter, WAVES, worldAt } from './world.ts';
+import { duskShare, nightPhase, nightShare, PLATE_WAVE, tilePhase, TURN, tunnelShelter, WAVES, worldAt } from './world.ts';
 
 test('the lap starts and ends in the same daylight', () => {
   assert.deepEqual(worldAt(0), { station: 0, night: 0, dusk: 0, shelter: 0 });
@@ -41,11 +41,6 @@ test('the world is day, then dusk behind the tunnel, then night, then day again'
 
 test('every road plate has folded away before the car reaches it', () => {
   for (let tile = STATION.plateFrom; tile < STATION.plateTo; tile += 1) assert.equal(tilePhase(PLATE_WAVE, tile - 5, tile, 20), 1);
-});
-
-test('the train falls apart behind the car and never under its wheels', () => {
-  for (let station = TRAIN_WAVE.trigger; station < STATION.roofTo; station += 1) assert.equal(tilePhase(TRAIN_WAVE, station, station - 4), 0);
-  assert.equal(tilePhase(TRAIN_WAVE, STATION.shoreFrom, STATION.roofTo), 1);
 });
 
 test('dusk becomes day only while every tile and the sky are fully night', () => {

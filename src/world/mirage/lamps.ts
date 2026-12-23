@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mod, smoothstep } from '../../../sim/math.ts';
-import { ROOF, STATION } from '../../../sim/mirage/course.ts';
+import { deckHeight, roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { nightShare, tilePhase, tunnelShelter, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
+import { BRIDGE } from './bridge-plan.ts';
 import { LAMPS } from './finish.ts';
-import { archStation, TRAIN } from './train.ts';
 
 export const CAR_LAMPS = {
   range: 34,
   decay: 1.6,
   tunnel: { power: 70, lift: 6.3, sodium: [1, 0.5, 0.16], white: [0.9, 0.97, 1] },
   street: { power: 84, lift: 7.2, lateral: 10.6, colour: [1, 0.68, 0.38], until: STATION.rampFrom + 8, fade: 48 },
-  train: { power: 40, colour: [1, 0.74, 0.46], from: STATION.rampFrom + 8, full: STATION.rampTo },
+  bridge: { power: 62, colour: [1, 0.86, 0.68], from: STATION.rampFrom + 8, full: STATION.rampFrom + 28, dark: [STATION.spanTo + 40, STATION.shoreFrom - 20] },
 } as const;
 
 export interface CarLamps {
@@ -42,8 +42,8 @@ export function lampNear(station: number, which: 0 | 1): LampSpot {
     const { street } = CAR_LAMPS, { at, share } = place(LAMPS.streetFrom, LAMPS.streetSpacing);
     return { station: at, lateral: street.lateral, y: street.lift, power: street.power * share * dark * (1 - smoothstep(street.until - street.fade, street.until, station)), colour: street.colour };
   }
-  const { train } = CAR_LAMPS, { at, share } = place(archStation(0), TRAIN.arch.every);
-  return { station: at, lateral: 0, y: ROOF.height + TRAIN.arch.top - 2.3, power: train.power * share * dark * smoothstep(train.from, train.full, station) * (1 - smoothstep(STATION.roofTo - 20, STATION.roofTo, station)), colour: train.colour };
+  const { bridge } = CAR_LAMPS, { at, share } = place(BRIDGE.lamps.from, BRIDGE.lamps.every);
+  return { station: at, lateral: 0, y: deckHeight(at) + BRIDGE.lamps.height, power: bridge.power * share * dark * smoothstep(bridge.from, bridge.full, station) * (1 - smoothstep(...bridge.dark, station)), colour: bridge.colour };
 }
 
 export function createCarLamps(track: Track): CarLamps {
@@ -55,7 +55,7 @@ export function createCarLamps(track: Track): CarLamps {
       lamps.forEach((lamp, i) => {
         const near = lampNear(station, i === 0 ? 0 : 1);
         frameAlong(track, mod(near.station, track.length), spot);
-        lamp.position.set(spot.x + spot.nx * near.lateral, near.y, spot.z + spot.nz * near.lateral);
+        lamp.position.set(spot.x + spot.nx * near.lateral, near.y + roadLift(mod(near.station, track.length)), spot.z + spot.nz * near.lateral);
         lamp.intensity = near.power;
         lamp.color.setRGB(...near.colour);
       });

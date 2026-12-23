@@ -15,7 +15,7 @@ import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
-import { inspectFramebuffer, COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
+import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
 import { morphologicalAA } from './quality/morphological-aa.ts';
@@ -81,6 +81,7 @@ class SceneAoPass extends GTAOPass {
 
 class MultisampledScenePass extends Pass {
   readonly target: THREE.WebGLRenderTarget;
+  readonly depth: THREE.DepthTexture;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
   private readonly source: THREE.IUniform<THREE.Texture | null> = { value: null };
@@ -92,7 +93,8 @@ class MultisampledScenePass extends Pass {
     this.scene = scene;
     this.camera = camera;
     this.needsSwap = false;
-    this.target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, samples, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.depth = new THREE.DepthTexture(2, 2);
+    this.target = new THREE.WebGLRenderTarget(2, 2, { depthTexture: this.depth, resolveStencilBuffer: false, type: THREE.HalfFloatType, samples, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.copyMaterial = new THREE.ShaderMaterial({
       uniforms: { tDiffuse: this.source, opacity: { value: 1 } },
       vertexShader: CopyShader.vertexShader,
@@ -114,19 +116,16 @@ class MultisampledScenePass extends Pass {
   }
 
   override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
-    const direct = this.target.samples === 0;
     const autoClear = renderer.autoClear;
     renderer.autoClear = false;
-    renderer.setRenderTarget(direct ? readBuffer : this.target);
-    inspectFramebuffer(renderer, direct ? readBuffer : this.target, 'scene');
+    renderer.setRenderTarget(this.target);
+    inspectFramebuffer(renderer, this.target, 'scene');
     renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
     renderer.shadowMap.needsUpdate = true;
     renderer.render(this.scene, this.camera);
-    if (!direct) {
-      this.source.value = this.target.texture;
-      renderer.setRenderTarget(readBuffer);
-      this.copy.render(renderer);
-    }
+    this.source.value = this.target.texture;
+    renderer.setRenderTarget(readBuffer);
+    this.copy.render(renderer);
     renderer.autoClear = autoClear;
   }
 
@@ -203,7 +202,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let coastalSun: CoastalSun | undefined;
   const heat = new ExhaustHeat();
   const shutter = new CameraShutter();
-  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, ao.depthTexture, camera.near, camera.far, shutter, air)));
+  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, scenePass.depth, camera.near, camera.far, shutter, air)));
   composer.addPass(lens);
   const output = coastGradedOutput();
   gradeWorldOutput(output.material);

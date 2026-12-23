@@ -12,22 +12,20 @@ export interface Wave {
 export const WAVES = {
   tunnel: { trigger: STATION.tunnelFrom + 44, from: STATION.tunnelFrom + 52, rate: 2.5, flipMetres: 74, until: 1000 },
   swap: { trigger: STATION.plateFrom - 6, from: STATION.plateFrom - 4, rate: 2.7, flipMetres: 66, until: STATION.shoreFrom + 40 },
-  dissolve: { trigger: STATION.roofTo - 108, from: STATION.roofTo - 122, rate: 2.2, flipMetres: 60, until: STATION.shoreFrom + 40 },
+  dissolve: { trigger: STATION.spanTo - 40, from: STATION.spanTo - 54, rate: 2.2, flipMetres: 60, until: STATION.shoreFrom + 40 },
 } as const satisfies Record<string, Wave>;
 
 export const PLATE_WAVE: Wave = { trigger: STATION.tunnelTo + 12, from: STATION.plateFrom + 16, rate: 2.7, flipMetres: 40, until: STATION.shoreFrom + 40 };
 
-export const TRAIN_WAVE: Wave = { trigger: STATION.roofTo - 62, from: STATION.roofFrom - 40, rate: 3.6, flipMetres: 34, until: STATION.shoreFrom + 40 };
-
 export const TURN = {
   nightFrom: STATION.plateFrom + 34,
   nightTo: STATION.plateTo + 26,
-  dayFrom: STATION.roofTo - 82,
-  dayTo: STATION.roofTo + 8,
+  dayFrom: STATION.spanTo - 14,
+  dayTo: STATION.spanTo + 76,
   duskFrom: STATION.tunnelTo - 130,
   duskTo: STATION.tunnelTo - 70,
   duskFadeFrom: STATION.rampTo + 24,
-  duskFadeTo: STATION.roofFrom + 70,
+  duskFadeTo: STATION.spanFrom + 70,
   shelterMetres: 26,
 } as const;
 

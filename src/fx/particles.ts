@@ -22,6 +22,7 @@ export interface ParticleOptions {
   readonly additive: boolean;
   readonly gravity: number;
   readonly drag: number;
+  readonly streakSeconds?: number;
 }
 
 const STRIDE = 16;
@@ -36,16 +37,18 @@ export const PARTICLE = {
   burstLift: 0.7,
   burstLifeMin: 0.25,
   burstLifeRange: 0.45,
-  burstStartSize: 0.22,
-  burstEndSize: 0.04,
+  burstStartSize: 0.034,
+  burstEndSize: 0.008,
 } as const;
 
 export class Particles {
   readonly object: THREE.Mesh;
+  ground = 0;
   private readonly state: Float32Array;
   private readonly centres: THREE.InstancedBufferAttribute;
   private readonly colours: THREE.InstancedBufferAttribute;
   private readonly shapes: THREE.InstancedBufferAttribute;
+  private readonly drifts: THREE.InstancedBufferAttribute;
   private readonly geometry: THREE.InstancedBufferGeometry;
   private readonly options: ParticleOptions;
   private alive = 0;
@@ -61,22 +64,27 @@ export class Particles {
     this.centres = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 3), 3);
     this.colours = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 4), 4);
     this.shapes = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 3), 3);
-    for (const attribute of [this.centres, this.colours, this.shapes]) attribute.setUsage(THREE.DynamicDrawUsage);
+    this.drifts = new THREE.InstancedBufferAttribute(new Float32Array(options.capacity * 3), 3);
+    for (const attribute of [this.centres, this.colours, this.shapes, this.drifts]) attribute.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aCentre', this.centres);
     this.geometry.setAttribute('aColour', this.colours);
     this.geometry.setAttribute('aShape', this.shapes);
+    this.geometry.setAttribute('aDrift', this.drifts);
     this.geometry.instanceCount = 0;
     const material = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 } },
+      uniforms: { uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 } },
       transparent: true,
       depthWrite: false,
       blending: options.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; uniform float uAtlas;
+      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; attribute vec3 aDrift; uniform float uAtlas; uniform float uStreak;
 varying vec2 vUv; varying vec4 vColour;
 void main(){
   vec4 view = modelViewMatrix * vec4(aCentre, 1.0);
   float c = cos(aShape.y), s = sin(aShape.y);
-  view.xy += vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aShape.x;
+  vec2 tail = (modelViewMatrix * vec4(aDrift, 0.0)).xy * uStreak;
+  float trail = length(tail);
+  vec2 along = trail > 0.0001 ? tail / trail : vec2(0.0, 1.0);
+  view.xy += uStreak > 0.0 ? along * position.y * (aShape.x + trail) + vec2(along.y, -along.x) * position.x * aShape.x : vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aShape.x;
   gl_Position = projectionMatrix * view;
   float columns = max(1.0, uAtlas);
   vUv = (uv + vec2(mod(aShape.z, columns), floor(aShape.z / columns))) / columns;
@@ -122,9 +130,10 @@ void main(){
 
   update(dt: number): void {
     const hadAlive = this.alive > 0;
-    const s = this.state, centres = this.centres.array, colours = this.colours.array, shapes = this.shapes.array;
+    const s = this.state, centres = this.centres.array, colours = this.colours.array, shapes = this.shapes.array, drifts = this.drifts.array;
     const drag = Math.exp(-this.options.drag * dt);
     const at = (index: number): number => s[index] ?? 0;
+    const floor = this.ground + PARTICLE.floorY;
     let write = 0;
     for (let read = 0; read < this.alive; read++) {
       const r = read * STRIDE;
@@ -133,8 +142,8 @@ void main(){
       let vx = at(r + 3) * drag, vy = (at(r + 4) - this.options.gravity * dt) * drag, vz = at(r + 5) * drag;
       const x = at(r) + vx * dt, rawY = at(r + 1) + vy * dt, z = at(r + 2) + vz * dt;
       let y = rawY;
-      if (rawY <= PARTICLE.floorY) {
-        y = PARTICLE.floorY;
+      if (rawY <= floor) {
+        y = floor;
         if (this.options.gravity > 0 && vy < -PARTICLE.bounceMinSpeed) {
           vy = -vy * PARTICLE.bounceRestitution;
           vx *= PARTICLE.bounceFriction;
@@ -167,6 +176,9 @@ void main(){
       centres[c] = x;
       centres[c + 1] = y;
       centres[c + 2] = z;
+      drifts[c] = vx;
+      drifts[c + 1] = vy;
+      drifts[c + 2] = vz;
       const k = write * 4;
       colours[k] = red;
       colours[k + 1] = green;
@@ -184,6 +196,7 @@ void main(){
     this.centres.needsUpdate = true;
     this.colours.needsUpdate = true;
     this.shapes.needsUpdate = true;
+    this.drifts.needsUpdate = (this.options.streakSeconds ?? 0) > 0;
   }
 }
 

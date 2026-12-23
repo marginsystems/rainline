@@ -1,5 +1,5 @@
 import { clamp, lerp, mod, smoothstep } from '../../../sim/math.ts';
-import { STATION } from '../../../sim/mirage/course.ts';
+import { roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 
 export const LAND = {
@@ -18,7 +18,7 @@ export const LAND = {
   roll: [0.013, 26],
   headlandTop: 15.5,
   headlandInner: 128,
-  headland: { rise: 13, riseMetres: 90, roughScale: 0.03, rough: 7, roughFrom: [12, 40], flankFrom: 14, flankSlope: 0.42, narrow: 0.72, narrowMetres: 80, shoreFrom: 12, shoreCurve: 1.25 },
+  headland: { rise: 13, riseMetres: 90, roughScale: 0.03, rough: 7, roughFrom: [12, 40], flankFrom: 14, flankSlope: 0.42, narrow: 0.72, narrowMetres: 80, shoreFrom: 12, shoreCurve: 1.25, liftFade: [40, 120] },
   hillFoot: 13,
   rollLevel: 0.45,
   rollFrom: [20, 120],
@@ -81,7 +81,7 @@ export const inHeadland = (station: number): boolean => station >= STATION.tunne
 export function headlandHeight(lateral: number, station: number): number {
   const along = Math.min(station - STATION.tunnelFrom, STATION.tunnelTo - station);
   const { headland } = LAND;
-  const swell = LAND.headlandTop + headland.rise * smoothstep(0, headland.riseMetres, along) + (layeredNoise(station * headland.roughScale, lateral * headland.roughScale) - 0.5) * headland.rough * smoothstep(...headland.roughFrom, along);
+  const swell = roadLift(station) * (1 - smoothstep(...headland.liftFade, Math.abs(lateral))) + LAND.headlandTop + headland.rise * smoothstep(0, headland.riseMetres, along) + (layeredNoise(station * headland.roughScale, lateral * headland.roughScale) - 0.5) * headland.rough * smoothstep(...headland.roughFrom, along);
   if (lateral >= 0) return swell + Math.max(0, lateral - headland.flankFrom) * headland.flankSlope;
   const reach = LAND.headlandInner * lerp(headland.narrow, 1, smoothstep(0, headland.narrowMetres, along));
   return lerp(swell, LAND.seabed, smoothstep(headland.shoreFrom, reach, -lateral) ** headland.shoreCurve);
@@ -140,4 +140,11 @@ export function harbourLevel({ lateral, back }: SitePlace): number {
 export function insideHarbour({ lateral, back }: SitePlace): boolean {
   const { clear } = HARBOUR_SITE;
   return lateral > HARBOUR_SITE.lateral[0] - clear && lateral < HARBOUR_SITE.lateral[1] + clear && back > HARBOUR_SITE.back[0] - clear && back < HARBOUR_SITE.back[1] + clear;
+}
+
+export const VERGE = { from: 10.55, to: 15.8, lift: 0.012, rise: 0.62 } as const;
+
+export function vergeHeight(lateral: number): number {
+  const share = Math.min(1, Math.max(0, (lateral - VERGE.from) / (VERGE.to - VERGE.from)));
+  return VERGE.lift + VERGE.rise * share * share;
 }

@@ -77,3 +77,40 @@ export const roadSign = (sign: RoadSign): THREE.CanvasTexture => paintedTexture(
     context.fillText(arrow, 872, y);
   });
 });
+
+interface ShopSign {
+  readonly name: string;
+  readonly ground: string;
+  readonly ink: string;
+  readonly face: string;
+}
+
+const SERIF = "'Times New Roman', Georgia, serif", PLAIN = "'Helvetica Neue', Arial, sans-serif", HAND = "italic 'Times New Roman', Georgia, serif";
+
+export const SHOPS: readonly ShopSign[] = [
+  { name: 'BAR TRAMONTO', ground: '#5c1712', ink: '#ffe2b4', face: SERIF }, { name: 'Farmacia', ground: '#0d5a3a', ink: '#eafff0', face: PLAIN },
+  { name: 'TABACCHI', ground: '#14264a', ink: '#f6f1df', face: PLAIN }, { name: 'Pizzeria Luna', ground: '#f0e2c2', ink: '#8c1f16', face: HAND },
+  { name: 'HOTEL MAREA', ground: '#101418', ink: '#ffd79a', face: SERIF }, { name: 'Gelateria', ground: '#f3d9cf', ink: '#8a2e4a', face: HAND },
+  { name: 'LIBRERIA', ground: '#1c3a34', ink: '#f2e6c8', face: SERIF }, { name: 'ottica viva', ground: '#e9ecec', ink: '#1a3e66', face: PLAIN },
+  { name: 'PANIFICIO', ground: '#7a4a1c', ink: '#fff0d2', face: SERIF }, { name: 'Enoteca', ground: '#2d0f1a', ink: '#f0cf9c', face: HAND },
+  { name: 'FERRAMENTA', ground: '#a8331a', ink: '#fff4e4', face: PLAIN }, { name: 'Trattoria Golfo', ground: '#14323e', ink: '#f7e8c8', face: SERIF },
+  { name: 'EDICOLA', ground: '#c49a2a', ink: '#1d1710', face: PLAIN }, { name: 'Fiori', ground: '#eef0e2', ink: '#2c5a34', face: HAND },
+  { name: 'CINEMA AURORA', ground: '#171022', ink: '#ffc88e', face: SERIF }, { name: 'autofficina', ground: '#23282c', ink: '#f0f0ea', face: PLAIN },
+];
+
+export const SHOP_SHEET = { columns: 2, rows: 8, width: 512, height: 128, tallest: 74, inset: 40 } as const;
+
+export const shopSigns = (): THREE.CanvasTexture => paintedTexture(SHOP_SHEET.columns * SHOP_SHEET.width, SHOP_SHEET.rows * SHOP_SHEET.height, (context) => {
+  const { columns, width, height, tallest, inset } = SHOP_SHEET;
+  SHOPS.forEach(({ name, ground, ink, face }, i) => {
+    const x = (i % columns) * width, y = Math.floor(i / columns) * height;
+    context.fillStyle = ground;
+    context.fillRect(x, y, width, height);
+    context.fillStyle = ink;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    const style = face.startsWith('italic') ? 'italic 700' : '700', family = face.replace('italic ', '');
+    context.font = `${style} ${tallest}px ${family}`;
+    context.fillText(name, x + width / 2, y + height / 2 + 4, width - inset * 2);
+  });
+});

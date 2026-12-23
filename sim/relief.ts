@@ -35,6 +35,7 @@ export interface Relief {
   readonly rescues: readonly Rescue[];
   readonly hardLanding: number;
   height(station: number, lateral: number, flat: number): number;
+  base(station: number): number;
 }
 
 export interface Guided {

@@ -2,20 +2,23 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 
 export const SHUTTER = {
-  exposureSeconds: 1 / 70,
-  maxInterval: 1 / 12,
-  cutTravel: 9,
+  exposureSeconds: 1 / 30,
+  turnShare: 0.04,
+  maxInterval: 1 / 4,
+  cutTravel: 24,
   cutRotation: Math.PI / 7,
   cutFov: 3,
   engageSpeed: [3, 12],
-  maxScreenHeights: 0.012,
-  trailFadeFrom: 0.10,
-  trailFadeTo: 0.49,
+  maxScreenHeights: 0.16,
+  trailFadeFrom: 0.05,
+  trailFadeTo: 0.3,
   multiSamplePixels: 0.65,
-  depthTolerance: [0.025, 0.12],
-  velocitySamples: 6,
-  carHalfExtents: [1.12, 1.05, 2.48],
-  carCentreY: 0.78,
+  depthTolerance: 0.06,
+  velocitySamples: 40,
+  nearSearch: 5,
+  nearMetres: 4.5,
+  carHalfExtents: [1.12, 0.84, 2.34],
+  carCentreY: 0.94,
 } as const;
 
 export class CameraShutter {
@@ -24,6 +27,8 @@ export class CameraShutter {
   readonly screenSize = new THREE.Vector2(1, 1);
   private readonly worldFromClip = new THREE.Matrix4();
   private readonly previousViewProjection = new THREE.Matrix4();
+  private readonly previousTurn = new THREE.Quaternion();
+  private readonly unit = new THREE.Vector3(1, 1, 1);
   private readonly position = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
   private previousFov = 0;
@@ -39,8 +44,9 @@ export class CameraShutter {
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
     if (!engaged) return 0;
+    this.previousTurn.copy(camera.quaternion).slerp(this.rotation, SHUTTER.turnShare);
+    this.previousViewProjection.compose(this.position, this.previousTurn, this.unit).invert().premultiply(camera.projectionMatrix);
     this.previousClipFromClip.multiplyMatrices(this.previousViewProjection, this.worldFromClip);
-    this.previousViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.position.copy(camera.position);
     this.rotation.copy(camera.quaternion);
     this.previousFov = camera.fov;

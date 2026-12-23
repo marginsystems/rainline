@@ -13,7 +13,7 @@ export interface Sky {
   readonly glintCeiling?: number;
   readonly daylight?: number;
   readonly lampDay?: number;
-  follow(x: number, z: number): void;
+  follow(x: number, z: number, y?: number): void;
   update(camera: THREE.Camera, seconds: number): void;
   setShadowMapSize(size: number): void;
   setClearSkyBlend?(enabled: boolean): void;
@@ -33,7 +33,7 @@ export interface ShadowLightOptions {
 export interface ShadowLight {
   readonly light: THREE.DirectionalLight;
   readonly direction: THREE.Vector3;
-  follow(x: number, z: number): void;
+  follow(x: number, z: number, y?: number): void;
   setMapSize(size: number): void;
 }
 
@@ -69,8 +69,8 @@ export function createShadowLight(scene: THREE.Scene, options: ShadowLightOption
   return {
     light,
     direction,
-    follow(x, z) {
-      focus.set(x, 0, z);
+    follow(x, z, y = 0) {
+      focus.set(x, y, z);
       right.crossVectors(vertical, direction).normalize();
       up.crossVectors(direction, right).normalize();
       const across = Math.round(focus.dot(right) / texel) * texel;

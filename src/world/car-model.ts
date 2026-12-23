@@ -16,7 +16,7 @@ import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
-import { CARBON, CLEAR, LENS, plateDressing, plateTexture, TAIL_LAMP } from './car-rear.ts';
+import { CARBON, CLEAR, LENS, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
@@ -106,6 +106,7 @@ export const CAR_LOOK = {
   beamStartZ: 2.25,
   tailSplashSize: [2.45, 4.8],
   tailSplashZ: -4.33,
+  poolFadeRate: 16,
   tailSplashIdleOpacity: 0.082,
   tailSplashBrakeOpacity: 0.30,
   brakeGlowIntensity: 0.69,
@@ -116,7 +117,7 @@ export const CAR_LOOK = {
   brakeGlowBehind: 3.9,
   nitroGlowIntensity: 4.0,
   nitroGlowColour: 0x4ca8ff,
-  nitroGlowPosition: [0, 0.36, -2.26],
+  nitroGlowPosition: [0, 0.4, -2.26],
   backfireMinSpeed: 18,
   backfireUpshiftThrottle: 0.5,
   backfireLiftFrom: 0.7,
@@ -233,13 +234,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material.roughness = Math.max(material.roughness, material.name.endsWith('Glass') ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
     if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
   }
-  const reflectiveFinishes = ['Paint', 'Glass', 'EngineGlass', 'Titanium', 'Brass', 'Ceramic', 'Chrome', 'Accent', 'Rim', 'Shell', 'LampHousing', 'Slat', 'TipMetal', 'Badge', 'Plate', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
+  const reflectiveFinishes = ['Paint', 'Glass', 'EngineGlass', 'Titanium', 'Brass', 'Ceramic', 'Chrome', 'Accent', 'Rim', 'Shell', 'LampHousing', 'Slat', 'Bumper', 'Undertray', 'TipHousing', 'TipMetal', 'Badge', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
     material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
   const dressings: Readonly<Record<string, Dressing>> = {
-    Paint: paintShop.dressing, Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Plate: plateDressing(plateTexture()),
-    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, PlateLamp: CLEAR, Headlight: CLEAR, Caliper: CLEAR, TipMetal: CLEAR,
+    Paint: paintShop.dressing, Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Undertray: UNDERTRAY,
+    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR,
+    Bumper: CLEAR, TipHousing: CLEAR, TipMetal: CLEAR, Soot: CLEAR, Slat: CLEAR,
   };
   for (const material of coated) coat(material, coatUniforms, dressings[material.name] ?? BARE);
   const setGlintCeiling = softenGlints(materials);
@@ -252,7 +254,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material.emissive.setRGB(1, 0.009, 0.003);
     material.emissiveIntensity = TAIL_LAMP.lens;
   }
-  const tailCores = named('TailCore'), plateLamps = named('PlateLamp');
+  const tailCores = named('TailCore');
   const stops = named('BrakeLens');
   for (const material of stops) {
     material.emissive.setRGB(1, 0.009, 0.003);
@@ -375,7 +377,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   root.add(contactShadow, glow, beam, tailSplash);
 
   let brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0, lightInCargo = false;
-  let lampScale = 1, beamAlpha = 1, beamLengthScale = 1, coneLengthScale = 1, daylightBeam = 1;
+  let lampScale = 1, beamAlpha = 1, poolLevel = 1, beamLengthScale = 1, coneLengthScale = 1, daylightBeam = 1;
   let lastGear = 0, lastThrottle = 0, shiftSquat = 0;
 
   return {
@@ -424,10 +426,11 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       beamLengthScale = Math.min(damp(beamLengthScale, targetBeamScale, CAR_LOOK.beamDampRate, dt), targetBeamScale);
       coneLengthScale = Math.min(damp(coneLengthScale, targetConeScale, CAR_LOOK.beamDampRate, dt), targetConeScale);
       for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale * daylightBeam;
+      poolLevel = damp(poolLevel, ride?.grounded === false ? 0 : 1, CAR_LOOK.poolFadeRate, dt);
       beam.visible = beamLengthScale > CAR_LOOK.beamHideThreshold;
       beam.scale.z = beamLengthScale;
       beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
-      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam;
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel;
       const showCones = coneLengthScale > CAR_LOOK.beamHideThreshold;
       for (const cone of cones) {
         cone.visible = showCones;
@@ -490,7 +493,6 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const lampGain = lerp(1, TAIL_LAMP.day, daylightFinish);
       for (const material of tailCores) material.emissiveIntensity = (TAIL_LAMP.core + TAIL_LAMP.coreBrake * brakeLevel) * lampGain;
       if (stops.length > 0) for (const material of tails) material.emissiveIntensity = (TAIL_LAMP.lens + TAIL_LAMP.lensBrake * brakeLevel) * lampGain;
-      for (const material of plateLamps) material.emissiveIntensity = TAIL_LAMP.plate * coatUniforms.uCarNight.value;
       for (const material of stops) material.emissiveIntensity = CAR_LOOK.brakeEmissive * brakeLevel;
       const cargoShare = (hatch?.pivot.rotation.x ?? 0) / HATCH_MOTION.openRadians;
       const cargoLight = HATCH_MOTION.cargoLight;
@@ -505,7 +507,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       }
       brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * brakeLevel;
       tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
-        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare);
+        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel;
 
       reverseLevel = damp(reverseLevel, reversing ? 1 : 0, 16, dt);
       for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;
