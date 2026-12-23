@@ -57,11 +57,11 @@ export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, s
   const materials = new Map([...assets.sheets].map(([name, maps]) => [name, finish(new THREE.MeshStandardMaterial({ ...maps, roughness: 0.94, normalScale: new THREE.Vector2(ROCKS.relief, ROCKS.relief) }), shared, `rock-${name}`, {
     probes: true,
     world: 'both',
-    uniforms: land.ground,
+    uniforms: { ...land.ground, uStoneTint: { value: new THREE.Vector3(...ROCKS.tints[name]) } },
     vertex: { declare: 'attribute vec2 aStand;\nvarying vec2 vStand;', body: 'vStand = aStand;' },
-    declare: `varying vec2 vStand;\n${GROUND_PARS}`,
+    declare: `varying vec2 vStand; uniform vec3 uStoneTint;\n${GROUND_PARS}`,
     fragment: `float stoneLight = groundLuma(diffuseColor.rgb);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(stoneLight) * ${triple(ROCKS.warm)}, ${ROCKS.greyed}) * ${triple(ROCKS.tints[name])} * (0.88 + 0.24 * vStand.y);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(stoneLight) * ${triple(ROCKS.warm)}, ${ROCKS.greyed}) * uStoneTint * (0.88 + 0.24 * vStand.y);
 float dustUp = vMirage.y - vStand.x + groundLuma(texture2D(tGrass, (vMirage.xz + vMirage.y) / 5.0).rgb) * 1.6 - 0.3;
 diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / 3.0).rgb * ${triple(ROCKS.dust.tint)}, (1.0 - smoothstep(0.0, ${ROCKS.dust.metres}, dustUp)) * ${ROCKS.dust.share});
 ${DAY_FILL_GLSL}`,

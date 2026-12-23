@@ -56,7 +56,7 @@ export function buildPoles(assets: PoleAssets, dress: Dress, shared: MirageUnifo
     new THREE.Vector3(scale, scale, scale),
   ));
   const skins = new Map([...assets.sheets].map(([sheet, maps]) => [sheet, finish(new THREE.MeshStandardMaterial({ ...maps, roughnessMap: maps.aoMap, metalnessMap: maps.aoMap, roughness: 1, metalness: 1 }), shared, `pole-${sheet}`, {
-    probes: true, fragment: sheet === 'pole' ? `diffuseColor.rgb *= vec3(${POLE_LINE.woodTint.join(', ')});` : '',
+    probes: true, uniforms: { uPoleTint: { value: sheet === 'pole' ? new THREE.Vector3(...POLE_LINE.woodTint) : new THREE.Vector3(1, 1, 1) } }, declare: 'uniform vec3 uPoleTint;', fragment: 'diffuseColor.rgb *= uPoleTint;',
   })] as const));
   const fields = note.poles.map((name, piece) => {
     const rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece);

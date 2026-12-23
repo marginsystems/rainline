@@ -4,7 +4,7 @@ import { clamp } from '../../../sim/math.ts';
 import { roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
-import { surfaceMaps, tiledTexture } from '../surfaces.ts';
+import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import type { MirageAssets } from './assets.ts';
 import { takesLight } from './baked.ts';
 import { buildBarrier } from './barrier.ts';
@@ -183,7 +183,7 @@ normal = normalize((viewMatrix * vec4(edge.up, 0.0)).xyz);
 nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
   })), 'verge', false);
 
-  add(new THREE.Mesh(mergeGeometries([headwall(track, STATION.tunnelFrom, 1), headwall(track, STATION.tunnelTo, -1)]), finish(new THREE.MeshStandardMaterial({ map: tiledTexture(HEADWALL.colour, true, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalMap: tiledTexture(HEADWALL.normal, false, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalScale: new THREE.Vector2(HEADWALL.relief, HEADWALL.relief), color: shade(HEADWALL.tint), roughness: 1 }), shared, 'headwall', { baked: true, uniforms: { tIvy: { value: surfaceMaps('grass').map } }, declare: 'uniform sampler2D tIvy;', fragment: HEADWALL_WEAR })), 'headwall');
+  add(new THREE.Mesh(mergeGeometries([headwall(track, STATION.tunnelFrom, 1), headwall(track, STATION.tunnelTo, -1)]), finish(new THREE.MeshStandardMaterial({ map: tiledTexture(HEADWALL.colour, true, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalMap: tiledTexture(HEADWALL.normal, false, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalScale: new THREE.Vector2(HEADWALL.relief, HEADWALL.relief), color: shade(HEADWALL.tint), roughness: 1 }), shared, 'headwall', { baked: true, uniforms: { tIvy: { value: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1) } }, declare: 'uniform sampler2D tIvy;', fragment: HEADWALL_WEAR })), 'headwall');
 
   return {
     group, unshaded,

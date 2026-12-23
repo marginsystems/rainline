@@ -141,7 +141,7 @@ async function boot(): Promise<void> {
     },
     onMounted: (next) => {
       activeVenue = next;
-      void next.vehicleProbe?.compile().catch((error: unknown) => console.error(error));
+      void stage.compileShown(next.venue.group).catch((error: unknown) => console.error(error));
       if (!booted) return;
       active = next;
       road.mount(next);
@@ -350,7 +350,7 @@ async function boot(): Promise<void> {
       });
     },
     async warm() {
-      await Promise.all([stage.compile(active.venue.group), road.ready()]);
+      await Promise.all([stage.compileShown(active.venue.group), road.ready()]);
       stage.primeNextFrame();
     },
     end(landed) {
@@ -790,7 +790,7 @@ async function boot(): Promise<void> {
     requestAnimationFrame(frame);
   }
 
-  await Promise.all([stage.compile(stage.scene), road.ready()]).catch((error: unknown) => console.error(error));
+  await Promise.all([stage.compileShown(stage.scene), road.ready()]).catch((error: unknown) => console.error(error));
   stage.primeNextFrame();
   requestAnimationFrame(frame);
 }

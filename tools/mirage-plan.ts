@@ -46,7 +46,7 @@ const bytesOf = (path: string): ArrayBuffer => {
   return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
 };
 globalThis.fetch = async (path) => new Response(bytesOf(String(path)));
-THREE.TextureLoader.prototype.loadAsync = async () => new THREE.Texture();
+Reflect.set(THREE.ImageLoader.prototype, 'loadAsync', async () => element());
 await prepareMirage();
 
 const FAR_OFF = 1e6;

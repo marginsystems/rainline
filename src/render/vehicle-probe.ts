@@ -20,7 +20,6 @@ export class VehicleProbe {
   private readonly camera = new THREE.CubeCamera(PROBE.near, PROBE.far, this.target);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
-  private readonly included: THREE.Object3D[] = [];
   private face = 0;
   private nextCapture = Number.NEGATIVE_INFINITY;
   private interval = 0;
@@ -38,14 +37,12 @@ export class VehicleProbe {
     this.camera.coordinateSystem = renderer.coordinateSystem;
     this.camera.updateCoordinateSystem();
     dome.layers.enable(PROBE.layer);
-    this.included.push(dome);
     const include = (object: THREE.Object3D): void => {
       if (object instanceof THREE.Light) object.layers.enable(PROBE.layer);
       if (!(object instanceof THREE.Mesh) || object.userData[DETAIL]) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (object.name === 'Skyline facades' || materials.every((material) => material instanceof THREE.MeshStandardMaterial)) {
         object.layers.enable(PROBE.layer);
-        this.included.push(object);
       }
     };
     venue.traverse(include);
@@ -58,19 +55,6 @@ export class VehicleProbe {
     this.invalidate();
   }
 
-  async compile(): Promise<void> {
-    const camera = this.camera.children[0];
-    if (!(camera instanceof THREE.PerspectiveCamera)) return;
-    const { renderer } = this;
-    const previous = renderer.getRenderTarget();
-    const previousFace = renderer.getActiveCubeFace();
-    const previousMip = renderer.getActiveMipmapLevel();
-    renderer.setRenderTarget(this.target, 0);
-    const compiled = this.included.map((object) => renderer.compileAsync(object, camera, this.scene));
-    renderer.setRenderTarget(previous, previousFace, previousMip);
-    await Promise.all(compiled);
-  }
-
   invalidate(): void {
     this.face = 0;
     this.nextCapture = Number.NEGATIVE_INFINITY;
@@ -81,13 +65,23 @@ export class VehicleProbe {
     if (this.interval <= 0) return null;
     if (this.face === 0) {
       const travelled = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
-      if (seconds < this.nextCapture && travelled < PROBE.refreshTravel) return this.ready ? this.target.texture : null;
+      if (this.ready && seconds < this.nextCapture && travelled < PROBE.refreshTravel) return this.target.texture;
       this.camera.position.set(x, PROBE.height, z);
       this.camera.updateMatrixWorld(true);
     }
+    do this.capture(seconds, mirror); while (!this.ready);
+    return this.target.texture;
+  }
 
-    const camera = this.camera.children[this.face];
-    if (!(camera instanceof THREE.PerspectiveCamera)) return null;
+  private capture(seconds: number, mirror: THREE.IUniform<number>): void {
+    const { face } = this, camera = this.camera.children[face];
+    this.face = (face + 1) % this.camera.children.length;
+    if (this.face === 0) {
+      this.target.texture.needsPMREMUpdate = true;
+      this.nextCapture = seconds + this.interval;
+      this.ready = true;
+    }
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
     const { renderer } = this;
     const previous = renderer.getRenderTarget();
     const previousFace = renderer.getActiveCubeFace();
@@ -97,7 +91,7 @@ export class VehicleProbe {
     try {
       renderer.shadowMap.needsUpdate = false;
       mirror.value = 0;
-      renderer.setRenderTarget(this.target, this.face);
+      renderer.setRenderTarget(this.target, face);
       renderer.clear();
       renderer.render(this.scene, camera);
     } finally {
@@ -105,14 +99,6 @@ export class VehicleProbe {
       renderer.shadowMap.needsUpdate = shadowUpdate;
       renderer.setRenderTarget(previous, previousFace, previousMip);
     }
-
-    this.face = (this.face + 1) % this.camera.children.length;
-    if (this.face === 0) {
-      this.target.texture.needsPMREMUpdate = true;
-      this.nextCapture = seconds + this.interval;
-      this.ready = true;
-    }
-    return this.ready ? this.target.texture : null;
   }
 
   dispose(): void {

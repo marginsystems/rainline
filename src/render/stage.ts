@@ -15,7 +15,9 @@ import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
+import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
+import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
 import { morphologicalAA } from './quality/morphological-aa.ts';
@@ -157,6 +159,7 @@ export interface Stage {
   setDaylight(day: number): void;
   applyTier(tier: QualityTier): void;
   compile(object: THREE.Object3D): Promise<void>;
+  compileShown(root: THREE.Object3D): Promise<void>;
   primeNextFrame(): void;
   drawnSize(): { width: number; height: number };
   render(deltaSeconds: number): void;
@@ -171,6 +174,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  openPictureDesk(renderer);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, RENDER.near, RENDER.far);
@@ -221,6 +225,16 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let lightsStale = false;
   const noLights = new THREE.Object3D();
   const unculled: THREE.Object3D[] = [];
+  const compile = async (object: THREE.Object3D): Promise<void> => {
+    const previous = renderer.getRenderTarget(), known = new Set(renderer.info.programs);
+    renderer.setRenderTarget(scenePass.target);
+    const compiled = renderer.compileAsync(object, camera, scene), made = renderer.info.programs?.filter((program) => !known.has(program)) ?? [];
+    renderer.setRenderTarget(previous);
+    lightsStale = true;
+    await Promise.all([compiled, picturesSettled()]);
+    for (const program of made) program.getUniforms();
+  };
+  const shownFirst = createShownFirst(compile);
 
   const setLensUniform = (name: string, value: number): void => {
     const uniform = lens.uniforms[name];
@@ -307,18 +321,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     },
     setDaylight(day) { setGradeDaylight(output, day); },
     applyTier,
-    async compile(object) {
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(scenePass.target);
-      const compiled = renderer.compileAsync(object, camera, scene);
-      renderer.setRenderTarget(previous);
-      lightsStale = true;
-      await compiled;
-    },
-    primeNextFrame() {
-      for (const program of renderer.info.programs ?? []) program.getUniforms();
-      primeNext = true;
-    },
+    compile,
+    compileShown: shownFirst.prepare,
+    primeNextFrame() { primeNext = true; },
     drawnSize() {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
@@ -350,6 +355,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       composer.render(deltaSeconds);
       for (const object of unculled) object.frustumCulled = true;
       unculled.length = 0;
+      shownFirst.step();
     },
   };
 }

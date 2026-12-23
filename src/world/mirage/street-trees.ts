@@ -17,18 +17,23 @@ export const STREET_TREES = {
   bark: [0.62, 0.58, 0.52],
   leafCalm: 0.4,
   ivy: [0.34, 0.42, 0.22],
+  ivyGain: 2.2,
   above: 0.4,
 } as const;
 
 const VERTEX = 'attribute vec4 color;\nvarying vec4 vTone;';
 
 function leafMaterial(species: SpeciesName, sheet: string, assets: FloraAssets, shared: MirageUniforms): THREE.MeshStandardMaterial | null {
-  const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf';
+  const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf', ivy = leafy && species === 'bougain';
   if (!maps) return null;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `street-${species}-${sheet}`, {
-    world: 'night', near: true, vertex: { declare: VERTEX, body: 'vTone = color;' }, declare: 'varying vec4 vTone;',
+    world: 'night', near: true, vertex: { declare: VERTEX, body: 'vTone = color;' }, declare: 'varying vec4 vTone; uniform vec3 uTreeTint; uniform float uTreeCalm;',
+    uniforms: {
+      uTreeTint: { value: ivy ? new THREE.Vector3(...STREET_TREES.ivy).multiplyScalar(STREET_TREES.ivyGain) : new THREE.Vector3(...(leafy ? tint : STREET_TREES.bark)) },
+      uTreeCalm: { value: ivy ? 1 : STREET_TREES.leafCalm },
+    },
     fragment: `float leafLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-diffuseColor.rgb = ${species === 'bougain' && leafy ? `leafLuma * vec3(${STREET_TREES.ivy.join(', ')}) * 2.2` : `mix(diffuseColor.rgb, vec3(leafLuma), ${STREET_TREES.leafCalm}) * vec3(${(leafy ? tint : STREET_TREES.bark).join(', ')})`} * (0.35 + 0.65 * vTone.r);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(leafLuma), uTreeCalm) * uTreeTint * (0.35 + 0.65 * vTone.r);
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${STREET_TREES.light.join(', ')}) * (0.4 + 0.6 * vTone.r);`,
   });
 }

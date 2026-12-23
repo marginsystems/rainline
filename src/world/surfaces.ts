@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fillLater } from '../render/pictures.ts';
 
 export const SURFACES = {
   anisotropy: 16,
@@ -17,7 +18,6 @@ export interface SurfaceMaps {
 
 export const surfaceUrl = (name: SurfaceName, kind: 'diff' | 'nor_gl' | 'rough'): string => `${SURFACES.directory}/${name}_${kind}.jpg`;
 
-const loader = new THREE.TextureLoader();
 const compressedScans = new Map<string, THREE.CompressedTexture>();
 let scanPreparation: Promise<void> | undefined;
 
@@ -64,16 +64,13 @@ interface SharedImage {
 const sharing = new Map<string, SharedImage>();
 
 function sharedImageTexture(url: string): THREE.Texture {
-  const shared = sharing.get(url);
+  const shared = sharing.get(url), texture = new THREE.Texture();
   if (shared === undefined) {
     const others: THREE.Texture[] = [];
-    const first = loader.load(url, () => {
-      for (const texture of others) texture.needsUpdate = true;
-    });
-    sharing.set(url, { first, others });
-    return first;
+    fillLater(texture, url, others);
+    sharing.set(url, { first: texture, others });
+    return texture;
   }
-  const texture = new THREE.Texture();
   texture.source = shared.first.source;
   if (shared.first.version > 0) texture.needsUpdate = true;
   shared.others.push(texture);

@@ -85,36 +85,35 @@ const float = (value: number): string => (Number.isInteger(value) ? value.toFixe
 const SWAY = `attribute vec2 aGrow;
 attribute vec4 color;
 varying vec3 vGrow; varying vec4 vTone;
-uniform float uSway; uniform float uTime;`;
+uniform float uSway; uniform float uTime; uniform float uCrown;`;
 
-function crownGlsl(crown: number): string {
-  const { away, sink, thick } = FLORA.crowns;
-  return `#ifdef USE_INSTANCING
+const { away, sink, thick } = FLORA.crowns, CROWN = `#ifdef USE_INSTANCING
+if (uCrown > 0.0) {
   float crownFar = smoothstep(${away.map(float).join(', ')}, distance(cameraPosition.xz, instanceMatrix[3].xz));
-  float crownSink = mix(${sink.map(float).join(', ')}, crownFar), crownOver = transformed.y - ${float(crown)};
-  transformed.y = crownOver > 0.0 ? ${float(crown)} * (1.0 - crownSink) + crownOver * (1.0 + mix(${thick.map(float).join(', ')}, crownFar)) : transformed.y * (1.0 - crownSink);
-#endif
-`;
+  float crownSink = mix(${sink.map(float).join(', ')}, crownFar), crownOver = transformed.y - uCrown;
+  transformed.y = crownOver > 0.0 ? uCrown * (1.0 - crownSink) + crownOver * (1.0 + mix(${thick.map(float).join(', ')}, crownFar)) : transformed.y * (1.0 - crownSink);
 }
+#endif`;
 
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
   const growth: Growth = FLORA.species[name], { tint, glow, sway, crown } = growth, leafy = sheet === 'leaf';
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `flora-${sheet}-${name}`, {
     probes: true,
     world: 'both',
-    uniforms: { uSway: { value: sway } },
+    uniforms: { uSway: { value: sway }, uCrown: { value: crown ?? 0 }, uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow } },
     vertex: {
       declare: SWAY,
-      body: `${crown ? crownGlsl(crown) : ''}vTone = color;
+      body: `${CROWN}
+vTone = color;
 vGrow = vec3(aGrow, transformed.y);
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow.x * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,
     },
-    declare: 'varying vec3 vGrow; varying vec4 vTone;',
-    fragment: `diffuseColor.rgb *= vec3(${tint.map(float).join(', ')}) * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vGrow.x) * (0.4 + 0.6 * vTone.r);
+    declare: 'varying vec3 vGrow; varying vec4 vTone; uniform vec3 uPlantTint; uniform float uPlantGlow;',
+    fragment: `diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vGrow.x) * (0.4 + 0.6 * vTone.r);
 #if NUM_DIR_LIGHTS > 0
   float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * vTone.b * vTone.r;
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.12, 0.5) * directionalLights[0].color * leafBack * ${float(glow)} * 0.31831;
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.12, 0.5) * directionalLights[0].color * leafBack * uPlantGlow * 0.31831;
 #endif`,
   });
 }

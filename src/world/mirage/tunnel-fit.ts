@@ -65,13 +65,13 @@ export function fittingField(fittings: readonly Fitting[], shared: MirageUniform
 export function liningMaterial(shared: MirageUniforms, key: string, tint: Triple): THREE.MeshStandardMaterial {
   const { lining } = FITTINGS;
   return finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3.2), color: new THREE.Color().setRGB(...tint), roughness: 0.8 }), shared, key, {
-    indoor: true, lamps: true, plates: true,
-    vertex: { declare: 'varying vec2 vPlate; varying vec2 vPlateSize;', body: 'vPlate = uv; vPlateSize = aPlace.zw;' }, declare: 'varying vec2 vPlate; varying vec2 vPlateSize;',
+    indoor: true, lamps: true, plates: true, uniforms: { uPlateTint: { value: new THREE.Vector3(...tint) } },
+    vertex: { declare: 'varying vec2 vPlate; varying vec2 vPlateSize;', body: 'vPlate = uv; vPlateSize = aPlace.zw;' }, declare: 'varying vec2 vPlate; varying vec2 vPlateSize; uniform vec3 uPlateTint;',
     fragment: `float plateRise = vMirage.y - roadLift(vStation.x);
 vec2 plateAt = vPlate * vPlateSize, plateEdge = min(plateAt, vPlateSize - plateAt);
 float plateStep = max(length(fwidth(plateAt)), 0.002), plateNear = min(plateEdge.x, plateEdge.y), plateClear = 1.0 - smoothstep(0.06, 0.4, plateStep);
 float plateLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(plateLuma) * ${glslVector(tint)}, 0.55) * 1.7;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(plateLuma) * uPlateTint, 0.55) * 1.7;
 float plateStreak = texture2D(map, vec2(vMapUv.y * 1.7, vMapUv.x * 0.06)).g, plateCloud = texture2D(map, vMapUv * 0.13 + 0.4).g;
 diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(0.34, 0.62, plateStreak)) * (0.68 + 0.6 * plateCloud);
 diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(${glslNumber(lining.soot[0])}, ${glslNumber(lining.soot[1])}, plateRise)) * mix(0.42, 1.0, smoothstep(${glslNumber(lining.damp[0])}, ${glslNumber(lining.damp[1])}, plateRise + plateCloud * 0.5));

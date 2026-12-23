@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fillTexture } from './pictures.ts';
 
 export const SKY_PHOTO = {
   overcast: 'hdr/malibu-overcast-sky.webp',
@@ -13,10 +14,11 @@ export const SKY_PHOTO = {
 
 export async function loadVisibleSkyPhoto(url: string): Promise<THREE.Texture | null> {
   try {
-    const texture = await new THREE.TextureLoader().loadAsync(url);
-    texture.flipY = true;
+    const texture = new THREE.Texture();
     texture.wrapS = THREE.RepeatWrapping;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    const { loaded, sent } = fillTexture(texture, url);
+    await loaded;
+    await sent;
     return texture;
   } catch (error) {
     console.warn(`Could not load the photographed backdrop ${url}.`, error);

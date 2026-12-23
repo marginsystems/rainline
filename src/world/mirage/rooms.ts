@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fillLater } from '../../render/pictures.ts';
 import { glslNumber } from './glsl.ts';
 
 export const ROOMS = {
@@ -14,13 +15,12 @@ export const ROOMS = {
   home: [9, 10, 11, 12, 13],
 } as const;
 
-const loader = new THREE.TextureLoader();
-
 export function roomSheet(): THREE.Texture {
-  const texture = loader.load(ROOMS.file);
+  const texture = new THREE.Texture();
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.anisotropy = 4;
+  fillLater(texture, ROOMS.file);
   return texture;
 }
 

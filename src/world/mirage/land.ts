@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { fillTexture } from '../../render/pictures.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { HILLSIDE_GLSL } from './hillside.ts';
@@ -58,15 +59,13 @@ export interface LandAssets {
   readonly ground: Readonly<Record<string, THREE.IUniform>>;
 }
 
-const loader = new THREE.TextureLoader();
-
 export async function plainTexture(url: string, colour: boolean, repeat: boolean): Promise<THREE.Texture> {
-  const texture = await loader.loadAsync(url);
+  const texture = new THREE.Texture();
   texture.flipY = false;
   texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   texture.anisotropy = 16;
-  texture.needsUpdate = true;
+  await fillTexture(texture, url).loaded;
   return texture;
 }
 

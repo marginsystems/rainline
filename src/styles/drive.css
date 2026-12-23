@@ -83,6 +83,7 @@
 .drift-times { font: var(--large); }
 .wrong-way { font: var(--large); }
 .toast { margin-top: 12px; font: var(--large); justify-items: center; }
+.toast > span.after:not(:empty) ~ span { transition-delay: calc(var(--spring-snappy-ms) / 3); }
 
 .countdown {
   position: absolute;
@@ -106,3 +107,8 @@
   will-change: transform, opacity;
 }
 .name-tag-wanted { color: var(--red); }
+
+@media (max-width: 760px) {
+  .callouts { top: calc(var(--edge) + 84px); width: max-content; max-width: calc(100vw - 2 * var(--edge)); }
+  .toast > span { white-space: normal; text-wrap: balance; }
+}

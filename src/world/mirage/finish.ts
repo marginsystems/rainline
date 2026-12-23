@@ -224,9 +224,19 @@ export interface FinishOptions {
   readonly uniforms?: Readonly<Record<string, THREE.IUniform>>;
 }
 
-export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, key: string, options: FinishOptions): T {
+const recipes = new Map<string, string>();
+
+function programOf(options: FinishOptions): string {
+  const recipe = JSON.stringify({ ...options, uniforms: undefined }), known = recipes.get(recipe) ?? `mirage-${recipes.size}`;
+  recipes.set(recipe, known);
+  return known;
+}
+
+export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, name: string, options: FinishOptions): T {
   const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true;
-  material.customProgramCacheKey = () => `mirage-${key}`;
+  const program = programOf(options);
+  material.name = name;
+  material.customProgramCacheKey = () => program;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, options.uniforms ?? {});
     shader.vertexShader = shader.vertexShader
