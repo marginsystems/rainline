@@ -210,6 +210,8 @@ blender -b --factory-startup --python-exit-code 1 -P blender/mirage.py -- "$work
 
 `tools/mirage.ts` writes every lit surface, lamp and sample point. Cycles then measures the sky, the bounced sun, how much of the day and dusk sun reaches each point, and the lamps at night. `light.bin` holds one day colour and one night colour per vertex or instance, in the order the scene lists them. `coast/probes.bin` holds a grid of directional probes over the whole bay, which light the terrain, rocks, plants and houses. Bake again after any change to the geometry, the plants or the lamps: `test/mirage-light.test.ts` fails until you do. The game itself only checks the count, and falls back to live light if it does not match.
 
+`public/mirage/first/` holds the view the menu opens on. The page shows it while the world loads, and the live game fades in over it. Capture it again when that view changes: open `/?mute=1` at 2560 × 1080 and at 1200 × 1600, hide `#hud` and save the first frame. The game keeps its view height on every window, so the stills line up with it on wide windows up to 21:9 and on upright ones up to 3:4; other shapes show them slightly larger.
+
 The cockpit is `blender -b --factory-startup --python-exit-code 1 -P blender/cockpit.py -- preview.png public/models/cockpit.glb`.
 
 ## Rebuilding the Strada

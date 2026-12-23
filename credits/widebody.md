@@ -8,6 +8,7 @@ The body and forged wheel geometry are adapted from [this original model by SDC 
 | `public/models/rival.bin` | The same SDC PERFORMANCE geometry, thinned for the rival cars by `tools/rival.ts` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/models/car.features.json` | Screen-size references for the converted car | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/og.jpg` | Capture of the game on Mirage Coast, with the adapted model | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `public/mirage/first/wide.webp`, `public/mirage/first/upright.webp` | Captures of the view the menu opens on, with the adapted model | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Rebuild
 

@@ -22,6 +22,10 @@
     <meta name="twitter:image" content="https://rainline.openwebarcade.com/og.jpg" />
   </head>
   <body>
+    <picture>
+      <source media="not all and (min-aspect-ratio: 1 / 1)" srcset="mirage/first/upright.webp" />
+      <img class="first-picture" src="mirage/first/wide.webp" alt="" fetchpriority="high" onload="this.dataset.ready = 'yes'" />
+    </picture>
     <canvas id="game"></canvas>
     <div id="hud"></div>
     <script type="module" src="/src/main.ts"></script>

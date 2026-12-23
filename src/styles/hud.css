@@ -17,6 +17,19 @@ html, body {
   overscroll-behavior: none;
 }
 
+.first-picture {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--fade, 0.4s ease-out), visibility 0s linear 2s;
+}
+.first-picture[data-ready] { opacity: 1; }
+body[data-scene='shown'] .first-picture { visibility: hidden; }
+
 #game {
   position: fixed;
   inset: 0;
