@@ -142,16 +142,11 @@ vec3 lensTap(vec2 uv){
   vec3 tap = texture2D(tDiffuse, uv).rgb;
   return ${finiteRgb('tap')};
 }
-ivec2 texelAt(vec2 uv){
-  ivec2 size = textureSize(tDiffuse, 0);
-  return min(ivec2(uv * vec2(size)), size - 1);
-}
+ivec2 texelAt(vec2 uv){ return ivec2(min(uv * uScreenSize, uScreenSize - 1.0)); }
 vec3 lensTexel(ivec2 at){
   vec3 tap = texelFetch(tDiffuse, at, 0).rgb;
   return ${finiteRgb('tap')};
 }
-float reaches(float away, float trailPixels){ return clamp(1.0 - away / max(trailPixels * 0.5, 0.001), 0.0, 1.0); }
-float inFront(float nearer, float farther){ return clamp(1.0 + (farther - nearer) / max(min(nearer, farther) * ${SHUTTER.depthTolerance}, 0.001), 0.0, 1.0); }
 float shutterDither(vec2 pixel){ return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))); }
 vec2 passingTrail(vec2 uv, vec2 own, float fade){
   vec2 longest = own;
@@ -160,33 +155,38 @@ vec2 passingTrail(vec2 uv, vec2 own, float fade){
   for(int i = 0; i < ${SHUTTER.nearSearch}; i++){
     vec2 probe = clamp(uv + close * (float(i) / ${(SHUTTER.nearSearch - 1).toFixed(1)} - 0.5), vec2(0.0), vec2(1.0));
     vec4 seen = texelFetch(uMotion, texelAt(probe), 0);
-    if(seen.x < 0.0) continue;
     float pixels = length(seen.yz) * fade;
-    if(pixels > most * ${SHUTTER.longerTrail} && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0){ most = pixels; longest = seen.yz * fade / uScreenSize; }
+    bool longer = seen.x >= 0.0 && pixels > most * ${SHUTTER.longerTrail} && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0;
+    most = longer ? pixels : most;
+    longest = longer ? seen.yz * fade / uScreenSize : longest;
   }
   return longest;
+}
+vec4 blurTap(vec2 tap, float away, float here, float mover, float ownRate, float fade){
+  vec2 spot = tap * uScreenSize;
+  ivec2 at = ivec2(clamp(spot, vec2(0.0), uScreenSize - 1.0));
+  vec4 seen = texelFetch(uMotion, at, 0);
+  vec3 colour = lensTexel(at);
+  float rate = 2.0 / max(length(seen.yz) * fade, 0.5), gap = (here - seen.x) / max(min(here, seen.x) * ${SHUTTER.depthTolerance}, 0.001);
+  float over = clamp(1.0 + gap, 0.0, 1.0) * clamp(1.0 - away * rate, 0.0, 1.0) * rate;
+  float under = clamp(1.0 - gap, 0.0, 1.0) * clamp(1.0 - away * ownRate, 0.0, 1.0) * ownRate;
+  bool counts = seen.x >= 0.0 && all(greaterThanEqual(spot, vec2(0.0))) && all(lessThan(spot, uScreenSize));
+  float weight = counts ? over + (seen.w < 0.0 || seen.w == mover ? under : 0.0) : 0.0;
+  return vec4(colour * weight, weight);
 }
 vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float known, float fade){
   int mover = moverAt(uv, depth);
   vec2 own = trailOf(uv, depth, mover) * fade, trail = mover < 0 ? passingTrail(uv, own, fade) : own;
-  if(length(trail * uScreenSize) <= ${SHUTTER.multiSamplePixels}) return sharp;
-  float here = sceneDistance(depth), ownPixels = max(length(own * uScreenSize), 0.5), jitter = shutterDither(gl_FragCoord.xy) - 0.5;
-  float total = known / ownPixels;
-  vec3 sum = sharp * total;
-  for(int i = 0; i < ${SHUTTER.velocitySamples}; i++){
-    vec2 path = mod(float(i), 2.0) < 0.5 ? trail : own;
-    vec2 tap = uv + path * ((float(i) + 0.5 + jitter * 2.0) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5);
-    if(any(lessThan(tap, vec2(0.0))) || any(greaterThan(tap, vec2(1.0)))) continue;
-    ivec2 at = texelAt(tap);
-    vec4 seen = texelFetch(uMotion, at, 0);
-    if(seen.x < 0.0) continue;
-    int other = int(seen.w);
-    float there = seen.x, away = length((tap - uv) * uScreenSize), tapPixels = max(length(seen.yz) * fade, 0.5);
-    float weight = inFront(there, here) * reaches(away, tapPixels) / tapPixels * 2.0 + (other < 0 || other == mover ? inFront(here, there) * reaches(away, ownPixels) / ownPixels * 2.0 : 0.0);
-    sum += lensTexel(at) * weight;
-    total += weight;
+  float passing = length(trail * uScreenSize), owned = length(own * uScreenSize);
+  if(passing <= ${SHUTTER.multiSamplePixels}) return sharp;
+  float here = sceneDistance(depth), ownRate = 2.0 / max(owned, 0.5), id = float(mover), jitter = shutterDither(gl_FragCoord.xy) * 2.0 - 0.5;
+  vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5);
+  for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){
+    float first = (float(i) + jitter) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5, second = (float(i + 1) + jitter) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5;
+    sum += blurTap(uv + trail * first, passing * abs(first), here, id, ownRate, fade);
+    sum += blurTap(uv + own * second, owned * abs(second), here, id, ownRate, fade);
   }
-  return total > 0.0 ? sum / total : sharp;
+  return sum.a > 0.0 ? sum.rgb / sum.a : sharp;
 }
 float heatHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 27183.2818); }
 vec2 heatEddy(vec2 p){

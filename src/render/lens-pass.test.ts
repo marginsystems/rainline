@@ -90,8 +90,8 @@ test('exhaust fire stays as sharp as the car it comes from, and the road behind 
   assert.match(shader, /bool insideVehicle[^}]+\|\| exhaustFire\(place\);/);
   const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'colour = shutterBlur(source, depth, colour', 'colour = fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
   assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
-  assert.ok(shader.includes('sum += lensTexel(at) * weight;'));
-  assert.ok(main.includes('known = 0.0;') && shader.includes('float total = known / ownPixels;'));
+  assert.ok(shader.includes('vec3 colour = lensTexel(at);'));
+  assert.ok(main.includes('known = 0.0;') && shader.includes('vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5);'));
 });
 
 test('the exhaust shimmer never drags a piece of the car over the road', () => {
@@ -124,11 +124,24 @@ test('nearby cars carry their own motion through the blur, and none are read whe
   for (const name of ['uMoverFromClip', 'uMoverPreviousClip', 'uMoverBounds', 'uMoverSizes']) assert.equal(uniforms[name]?.value.length, SHUTTER.movers);
 });
 
+const partOf = (shader: string, name: string, from = name): string => {
+  const start = shader.indexOf(from, shader.indexOf(name));
+  return shader.slice(start, shader.indexOf('\n}', start));
+};
+
 test('the blur reads the motion of each pixel it crosses and never works it out again', () => {
-  const shader = createLensShader().fragmentShader, loops = ['vec2 passingTrail(', 'vec3 shutterBlur('].map((name) => shader.slice(shader.indexOf('for(int i = 0;', shader.indexOf(name)), shader.indexOf('\n}', shader.indexOf(name))));
-  for (const loop of loops) {
-    assert.equal(loop.split('texelFetch(uMotion').length - 1, 1);
-    assert.ok(loop.includes('if(seen.x < 0.0) continue;'));
-    for (const work of ['moverAt(', 'insideVehicle(', 'trailOf(', 'shutterTrail(', 'uHeatDepth']) assert.ok(!loop.includes(work), work);
+  const shader = createLensShader().fragmentShader;
+  for (const part of [partOf(shader, 'vec2 passingTrail(', 'for(int i = 0;'), partOf(shader, 'vec4 blurTap(')]) {
+    assert.equal(part.split('texelFetch(uMotion').length - 1, 1);
+    assert.ok(part.includes('seen.x >= 0.0 &&'));
+    for (const work of ['moverAt(', 'insideVehicle(', 'trailOf(', 'shutterTrail(', 'uHeatDepth']) assert.ok(!part.includes(work), work);
   }
+});
+
+test('the blur takes every sample without a branch and asks for the picture size once', () => {
+  const shader = createLensShader().fragmentShader, loop = partOf(shader, 'vec3 shutterBlur(', 'for(int i = 0;');
+  for (const part of [partOf(shader, 'vec2 passingTrail('), partOf(shader, 'vec4 blurTap('), loop]) assert.doesNotMatch(part, /\bif\(|continue|break|textureSize/);
+  assert.equal(SHUTTER.velocitySamples % 2, 0);
+  assert.ok(loop.startsWith(`for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){`));
+  assert.equal(loop.split('sum += blurTap(').length - 1, 2);
 });
