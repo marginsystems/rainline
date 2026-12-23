@@ -9,7 +9,7 @@ import { posterCell, STREET, type Furniture } from './street.ts';
 import { Solid, type Triple } from './solid.ts';
 
 export const SHOPFRONT = {
-  glow: { box: 1.35, board: 0.5, letters: 1.2 } satisfies Readonly<Record<SignKind, number>>,
+  glow: { box: 0.95, board: 0.45, letters: 1.1 } satisfies Readonly<Record<SignKind, number>>,
   light: [1, 0.86, 0.68],
   aspect: SHOP_SHEET.width / SHOP_SHEET.height,
   steel: [0.07, 0.07, 0.072],

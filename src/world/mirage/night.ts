@@ -21,6 +21,7 @@ import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
 import { buildStreetTrees } from './street-trees.ts';
 import { roadSign, ROAD_SIGNS } from './signs.ts';
 import type { Triple } from './solid.ts';
+import { vergeHeight } from './ground-plan.ts';
 import { createTileField, type Tile, type TileField } from './tiles.ts';
 
 export const NIGHT = {
@@ -101,10 +102,11 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   givesLight(field(bulbs, glow(bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: bulb.candela, colour: NIGHT.streetLight });
 
   const poles: Tile[] = [], heads: Tile[] = [], { lamp } = NIGHT;
-  for (let station: number = LAMPS.streetFrom; station < STATION.funnelFrom + 30; station += LAMPS.streetSpacing) {
+  for (let station: number = LAMPS.streetFrom; station < STATION.rampFrom; station += LAMPS.streetSpacing) for (const side of station > NIGHT.plazaTo ? [1, -1] : [1]) {
     if (station < NIGHT.from) continue;
-    poles.push(spot(station, lamp.lateral, lamp.height / 2, [0.15, lamp.height, 0.15]), spot(station, lamp.lateral - lamp.reach / 2, lamp.height, [lamp.reach, 0.1, 0.12]), spot(station, lamp.lateral - lamp.reach, lamp.height + 0.02, [0.9, 0.12, 0.34]));
-    heads.push(spot(station, lamp.lateral - lamp.reach, lamp.height - 0.06, [0.76, 0.04, 0.24]));
+    const lateral = lamp.lateral * side, reach = lamp.reach * side;
+    poles.push(spot(station, lateral, lamp.height / 2, [0.15, lamp.height, 0.15]), spot(station, lateral, 0.55, [0.3, 1.1, 0.3]), spot(station, lateral - reach / 2, lamp.height, [lamp.reach, 0.1, 0.12]), spot(station, lateral - reach, lamp.height + 0.02, [0.9, 0.12, 0.34]));
+    heads.push(spot(station, lateral - reach, lamp.height - 0.06, [0.76, 0.04, 0.24]));
   }
   field(poles, steel);
   givesLight(field(heads, glow(lamp.colour), box(), true).mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
@@ -128,7 +130,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   };
   const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number): void => lay(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { ...night, baked: true }), key, true);
   const alongStreet = (profile: readonly ProfilePoint[]): THREE.BufferGeometry => extrude(track, STREET.from, NIGHT.plazaTo, 3, profile);
-  lay(mergeGeometries([extrude(track, NIGHT.from, STREET.from, 4, STREET.gutter), alongStreet(STREET.parking)]), streetMaterial(shared, 'asphalt', mirror), 'road', true);
+  const apron = [STREET.apron.land, STREET.apron.sea].map((laterals) => extrude(track, NIGHT.from, STREET.from, 3, laterals.map((lateral) => ({ lateral, y: (lateral > 0 ? vergeHeight(lateral) : 0.05) + STREET.apron.over }))));
+  lay(mergeGeometries([...apron, extrude(track, NIGHT.from, STREET.from, 4, STREET.gutter), alongStreet(STREET.parking)]), streetMaterial(shared, 'asphalt', mirror), 'road', true);
   lay(alongStreet(STREET.edge), streetMaterial(shared, 'kerb', mirror), 'trim', true);
   lay(alongStreet(STREET.pavement), streetMaterial(shared, 'slab', mirror), 'paving', true);
   ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2);

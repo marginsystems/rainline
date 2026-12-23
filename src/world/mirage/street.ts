@@ -17,12 +17,13 @@ export const STREET = {
   parking: [{ lateral: 12.9, y: 0.03 }, { lateral: 14.2, y: 0.015 }, { lateral: 15.5, y: -0.015 }],
   edge: [{ lateral: 15.5, y: -0.02 }, { lateral: 15.52, y: 0.145 }, { lateral: 15.52, y: 0.145 }, { lateral: 15.8, y: 0.16 }],
   pavement: [{ lateral: 15.8, y: 0.16 }, { lateral: 18, y: 0.17 }, { lateral: 20, y: 0.18 }, { lateral: 21.4, y: 0.185 }, { lateral: 26, y: 0.19 }, { lateral: 58, y: 0.2 }],
+  apron: { land: [10.06, 10.7, 11.4, 12.1, 12.6], sea: [-13.7, -12.9, -12, -11, -10.06], over: 0.035 },
   gutter: [{ lateral: 12.9, y: 0.1 }, { lateral: 14.6, y: 0.1 }],
-  asphalt: [0.62, 0.61, 0.6],
+  asphalt: [0.3, 0.298, 0.295],
   stone: [0.98, 0.95, 0.9],
-  slab: [0.86, 0.83, 0.78],
-  spill: [0.78, 0.55, 0.33],
-  street: [0.3, 0.24, 0.17],
+  slab: [0.62, 0.61, 0.59],
+  spill: [0.4, 0.29, 0.18],
+  street: [0.24, 0.195, 0.145],
   bollards: { every: 2.6, lateral: 16.05, height: 0.92, runs: [[1002, 1030], [1096, 1118], [1184, 1206]] },
   bins: { every: 41, lateral: 16.3 },
   benches: { every: 39, lateral: 17.9 },
@@ -50,7 +51,7 @@ export type GroundKind = 'asphalt' | 'kerb' | 'slab';
 export function streetMaterial(shared: MirageUniforms, kind: GroundKind, mirror?: PlanarReflection): THREE.MeshStandardMaterial {
   const maps = kind === 'asphalt' ? surfaceMaps('asphalt', 1 / 3) : kind === 'kerb' ? surfaceMaps('concrete', 1 / 1.6) : surfaceMaps('sidewalk', 1 / 3.2), tint: Triple = kind === 'asphalt' ? STREET.asphalt : kind === 'kerb' ? STREET.stone : STREET.slab;
   const basin = kind === 'asphalt' ? 'smoothstep(1.2, 2.45, vGround.x) * 0.3' : kind === 'kerb' ? '-0.2' : '0.12 - smoothstep(0.0, 1.4, vGround.x) * 0.16';
-  return finish(new THREE.MeshStandardMaterial({ ...maps, color: new THREE.Color().setRGB(...tint), roughness: 0.72, side: THREE.DoubleSide }), shared, `street-${kind}`, {
+  return finish(new THREE.MeshStandardMaterial({ ...maps, color: new THREE.Color().setRGB(...tint), roughness: 0.72, side: THREE.DoubleSide, polygonOffset: kind === 'asphalt', polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, `street-${kind}`, {
     world: 'night', near: true, baked: true,
     uniforms: { tStreetMirror: { value: mirror?.target.texture ?? null }, uStreetMirror: { value: mirror?.textureMatrix ?? new THREE.Matrix4() }, uStreetGain: mirror?.strength ?? { value: 0 } },
     vertex: { declare: 'varying vec2 vGround;', body: 'vGround = uv;' }, declare: MIRROR_PARS,
@@ -66,7 +67,7 @@ if (uStreetGain > 0.0) {
   float streetFlat = 1.0 - clamp(streetEye.y, 0.0, 1.0), streetShare = 0.03 + 0.97 * streetFlat * streetFlat * streetFlat * streetFlat * streetFlat;
   vec2 streetUv = streetAt.xy / max(streetAt.w, 0.0001) + (normal.xy - nonPerturbedNormal.xy) * 0.03;
   vec3 streetSeen = min(textureLod(tStreetMirror, streetUv, mix(4.2, 1.0, puddle)).rgb, vec3(4.0));
-  if (streetAt.w > 0.0 && all(greaterThan(streetUv, vec2(0.0))) && all(lessThan(streetUv, vec2(1.0)))) totalEmissiveRadiance += streetSeen * streetShare * mix(0.4, 1.0, puddle) * uStreetGain;
+  if (streetAt.w > 0.0 && all(greaterThan(streetUv, vec2(0.0))) && all(lessThan(streetUv, vec2(1.0)))) totalEmissiveRadiance += streetSeen * streetShare * mix(0.22, 0.9, puddle) * uStreetGain;
 }
 ${kind === 'slab' ? `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.spill)} * exp(-abs(vGround.x - ${glslNumber(FRONTAGE.lateral - 15.8)}) * 0.62) * (0.35 + 0.65 * groundNoise(vec2(3.0, vGround.y * 0.19))) * (1.0 - uBaked);` : ''}
 totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.street)} * (1.0 - uBaked);`,
@@ -86,7 +87,7 @@ export function planFurniture(track: Track, street: StreetPlan): Furniture {
   const beside = (station: number, lateral: number): ReturnType<typeof standBeside>['stand'] => standBeside(track, station, lateral).stand;
   const poster = (station: number, lateral: number, index: number, facing: number): void => {
     const [wide, high] = STREET.poster.size, low = floor + STREET.poster.low, out = facing * 0.08, corner = (across: number, y: number): Triple => placeAt(track, station + out, lateral + across, low + y);
-    const half = wide / 2 * facing;
+    const half = -wide / 2 * facing;
     made.posters.push({ index, corners: [corner(half, 0), corner(-half, 0), corner(-half, high), corner(half, high)] });
   };
   treeStations().forEach((station) => {

@@ -23,12 +23,13 @@ export const RETAINING = {
   rail: { height: 1.05, every: 2.08, bars: [0.36, 0.7, 1.05] },
   lamp: { every: 2, y: 3.5, size: [0.2, 0.3, 0.13], candela: 34, colour: [3.2, 2.2, 1.25] },
   tile: 2.1,
-  tint: [1.02, 0.97, 0.9],
-  wash: [0.33, 0.27, 0.2],
-  pool: [0.95, 0.62, 0.34],
+  tint: [0.82, 0.8, 0.77],
+  bleach: 0.68,
+  wash: [0.24, 0.2, 0.155],
+  pool: [0.44, 0.34, 0.24],
   iron: [0.045, 0.047, 0.05],
   door: [[0.12, 0.07, 0.04], [0.06, 0.1, 0.08], [0.16, 0.15, 0.14]],
-  stone: [0.55, 0.48, 0.38],
+  stone: [0.42, 0.4, 0.36],
   drain: [0.1, 0.095, 0.09],
 } as const;
 
@@ -101,7 +102,7 @@ export function planRetaining(track: Track, walls: Solid): RetainingPlan {
       const which = (i * 7 + 3) % SHOPS.length, uv = (share: number, y: number): readonly [number, number] => [(i * 2 + share) * FACADE.shopBay, y], half = opening / 2;
       walls.face([at(right, back, 0), at(right, back, crown), at(left, back, crown), at(left, back, 0)], [uv(0, 0), uv(0, crown), uv(1, crown), uv(1, 0)], { tag: [arch.seed, FACADE.shopStyle + which, arch.fill === 'shutter' ? FACADE.nearTag : FACADE.shopHeight, 0], colour: [0.3, 0.27, 0.23] });
       const wide = half * 1.3, high = wide * 2 / 6.4, low = 3.36;
-      plan.fronts.push({ index: which, corners: [at(middle + wide, back - 0.1, low), at(middle - wide, back - 0.1, low), at(middle - wide, back - 0.1, low + high), at(middle + wide, back - 0.1, low + high)] });
+      plan.fronts.push({ index: which, corners: [at(middle - wide, back - 0.1, low), at(middle + wide, back - 0.1, low), at(middle + wide, back - 0.1, low + high), at(middle - wide, back - 0.1, low + high)] });
       plan.parts.push(stand.part(0, 0.04, lift + low + high / 2, [wide * 2 + 0.1, high + 0.1, 0.1], iron, { near: true }));
     } else {
       wall(left, right, ground, () => crown, back);
@@ -135,13 +136,14 @@ export function planRetaining(track: Track, walls: Solid): RetainingPlan {
 }
 
 export function retainingMaterial(shared: MirageUniforms): THREE.MeshStandardMaterial {
-  const { tile, tint, wash, pool, lamp, from, to, bay } = RETAINING, wide = (to - from) / Math.floor((to - from) / bay) * lamp.every;
+  const { tile, tint, wash, pool, lamp, from, to, bay, bleach } = RETAINING, wide = (to - from) / Math.floor((to - from) / bay) * lamp.every;
   const map = tiledTexture('mirage/city/blocks-colour.webp', true, 1 / tile, 1 / tile), normalMap = tiledTexture('mirage/city/blocks-normal.webp', false, 1 / tile, 1 / tile);
   return finish(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1), color: new THREE.Color().setRGB(...tint), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide }), shared, 'retaining', {
     world: 'night', near: true, baked: true,
     vertex: { declare: 'varying vec2 vWall;', body: 'vWall = uv;' }, declare: 'varying vec2 vWall;',
     fragment: `float damp = texture2D(map, vec2(vWall.x * 0.083, vWall.y * 0.017)).g, blotch = texture2D(map, vWall * 0.061 + 0.3).g;
-diffuseColor.rgb *= (0.62 + 0.62 * blotch) * mix(1.0, 0.6, smoothstep(0.36, 0.62, damp));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.87) * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), ${glslNumber(bleach)});
+diffuseColor.rgb *= (0.5 + 0.7 * blotch) * mix(1.0, 0.6, smoothstep(0.36, 0.62, damp));
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.42), 1.0 - smoothstep(0.1, 1.3, vWall.y + damp));
 float lampGap = (fract((vWall.x - ${glslNumber(from)}) / ${glslNumber(wide)} + 0.5) - 0.5) * ${glslNumber(wide)}, lampDrop = vWall.y - ${glslNumber(lamp.y - 0.7)};
 totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(pool)} * exp(-lampGap * lampGap * 0.42 - lampDrop * lampDrop * (lampDrop > 0.0 ? 0.55 : 0.22)) * mix(1.0, 0.45, uBaked);

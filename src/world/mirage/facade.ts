@@ -16,9 +16,10 @@ export const FACADE = {
   roomDepth: { home: 4.4, office: 8 },
   frame: 0.055,
   mullion: 0.03,
-  homeGain: 1.45,
+  homeGain: 1.75,
+  nearShare: 0.85,
   officeGain: 1.25,
-  shopGain: 1.55,
+  shopGain: 0.95,
   roomMean: 0.3,
   shopMean: 0.16,
   warm: [[1, 0.6, 0.32], [1, 0.72, 0.46], [1, 0.84, 0.64]],
@@ -144,7 +145,7 @@ if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
     cloth = tint * 0.3;
   } else {
     float family = floor(cell.x / 2.0), familyWho = facadeHash(vec2(family, cell.y) + seed * 47.0), draw = facadeHash(cell * 3.7 + seed);
-    lit = step(familyWho, SHARE[style] * 1.25) * step(cellWho, 0.8);
+    lit = step(familyWho, SHARE[style] * 1.25 * (1.0 + ${glslNumber(FACADE.nearShare)} * step(${glslNumber(FACADE.nearTag / 2)}, vTag.z))) * step(cellWho, 0.8);
     float dim = facadeHash(cell * 2.3 + 7.0);
     level = 0.22 + 1.1 * dim * dim;
     tint = WARM[int(facadeHash(cell * 1.7 + seed * 17.0) * 2.99)];

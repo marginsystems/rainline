@@ -13,7 +13,10 @@ export const STREET_TREES = {
   promenade: { from: 662, to: 926, every: 15.5, lateral: 16.2, scale: [1.3, 1.9] },
   hanging: { from: 664, to: 926, every: 11, chance: 0.6, lateral: 14.05, scale: [0.9, 1.35] },
   levels: [['near', 0, 30], ['mid', 30, 95], ['far', 95, 320]],
-  light: [0.62, 0.46, 0.28],
+  light: [0.27, 0.215, 0.14],
+  bark: [0.62, 0.58, 0.52],
+  leafCalm: 0.4,
+  ivy: [0.34, 0.42, 0.22],
   above: 0.4,
 } as const;
 
@@ -24,7 +27,8 @@ function leafMaterial(species: SpeciesName, sheet: string, assets: FloraAssets, 
   if (!maps) return null;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `street-${species}-${sheet}`, {
     world: 'night', near: true, vertex: { declare: VERTEX, body: 'vTone = color;' }, declare: 'varying vec4 vTone;',
-    fragment: `diffuseColor.rgb *= vec3(${tint.join(', ')}) * (0.35 + 0.65 * vTone.r);
+    fragment: `float leafLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+diffuseColor.rgb = ${species === 'bougain' && leafy ? `leafLuma * vec3(${STREET_TREES.ivy.join(', ')}) * 2.2` : `mix(diffuseColor.rgb, vec3(leafLuma), ${STREET_TREES.leafCalm}) * vec3(${(leafy ? tint : STREET_TREES.bark).join(', ')})`} * (0.35 + 0.65 * vTone.r);
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${STREET_TREES.light.join(', ')}) * (0.4 + 0.6 * vTone.r);`,
   });
 }
