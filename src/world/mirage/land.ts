@@ -70,24 +70,29 @@ export async function plainTexture(url: string, colour: boolean, repeat: boolean
 }
 
 export function settleSpikes(positions: Float32Array, triangles: ArrayLike<number>): number {
-  const { rise, steep } = LAND_LOOK.spike, count = positions.length / 3, sum = new Float64Array(count), near = new Uint16Array(count), calm = new Uint8Array(count);
+  const { rise, steep } = LAND_LOOK.spike, tall = new Uint8Array(positions.length / 3), spikes = new Map<number, { sum: number; near: number; calm: boolean }>();
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = triangles[i] ?? 0, b = triangles[i + 1] ?? 0, c = triangles[i + 2] ?? 0, ya = positions[a * 3 + 1] ?? 0, yb = positions[b * 3 + 1] ?? 0, yc = positions[c * 3 + 1] ?? 0;
+    if (Math.max(ya, yb, yc) - Math.min(ya, yb, yc) < rise) continue;
+    const top = ya >= yb && ya >= yc ? a : yb >= yc ? b : c;
+    tall[top] = 1;
+    spikes.set(top, { sum: 0, near: 0, calm: false });
+  }
+  if (spikes.size === 0) return 0;
   for (let i = 0; i < triangles.length; i++) {
-    const corner = i - i % 3, at = triangles[i] ?? 0;
+    const at = triangles[i] ?? 0, spike = tall[at] === 1 ? spikes.get(at) : undefined, corner = i - i % 3;
+    if (!spike) continue;
     for (let k = 0; k < 3; k++) {
-      const other = triangles[corner + k] ?? 0;
+      const other = triangles[corner + k] ?? 0, low = positions[other * 3 + 1] ?? 0, up = (positions[at * 3 + 1] ?? 0) - low;
       if (other === at) continue;
-      const up = (positions[at * 3 + 1] ?? 0) - (positions[other * 3 + 1] ?? 0);
-      if (up < rise || up < steep * Math.hypot((positions[at * 3] ?? 0) - (positions[other * 3] ?? 0), (positions[at * 3 + 2] ?? 0) - (positions[other * 3 + 2] ?? 0))) {
-        calm[at] = 1;
-        continue;
-      }
-      sum[at] = (sum[at] ?? 0) + (positions[other * 3 + 1] ?? 0);
-      near[at] = (near[at] ?? 0) + 1;
+      if (up < rise || up < steep * Math.hypot((positions[at * 3] ?? 0) - (positions[other * 3] ?? 0), (positions[at * 3 + 2] ?? 0) - (positions[other * 3 + 2] ?? 0))) spike.calm = true;
+      spike.sum += low;
+      spike.near++;
     }
   }
   let settled = 0;
-  for (let i = 0; i < count; i++) if (calm[i] === 0 && (near[i] ?? 0) > 0) {
-    positions[i * 3 + 1] = (sum[i] ?? 0) / Math.max(1, near[i] ?? 1);
+  for (const [at, { sum, near, calm }] of spikes) if (!calm && near > 0) {
+    positions[at * 3 + 1] = sum / near;
     settled++;
   }
   return settled;
