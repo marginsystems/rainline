@@ -18,7 +18,7 @@ interface Growth {
   readonly tint: readonly [number, number, number];
   readonly glow: number;
   readonly sway: number;
-  readonly shape?: readonly [number, number];
+  readonly crown?: number;
 }
 
 export const FLORA = {
@@ -33,8 +33,9 @@ export const FLORA = {
   fade: 0.12,
   sizes: [0.7, 1.6],
   behind: 120,
+  crowns: { away: [150, 560], sink: [0.12, 0.93], thick: [0.3, 0.75] },
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.92, 0.96, 0.6], glow: 0.22, sway: 0.05, shape: [1.26, 0.8] },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [1.28, 1.36, 0.74], glow: 0.34, sway: 0.05, crown: 6.6 },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05 },
     olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04 },
     vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], tint: [0.66, 0.7, 0.42], glow: 0.42, sway: 0.03 },
@@ -86,15 +87,25 @@ attribute vec4 color;
 varying vec3 vGrow; varying vec4 vTone;
 uniform float uSway; uniform float uTime;`;
 
+function crownGlsl(crown: number): string {
+  const { away, sink, thick } = FLORA.crowns;
+  return `#ifdef USE_INSTANCING
+  float crownFar = smoothstep(${away.map(float).join(', ')}, distance(cameraPosition.xz, instanceMatrix[3].xz));
+  float crownSink = mix(${sink.map(float).join(', ')}, crownFar), crownOver = transformed.y - ${float(crown)};
+  transformed.y = crownOver > 0.0 ? ${float(crown)} * (1.0 - crownSink) + crownOver * (1.0 + mix(${thick.map(float).join(', ')}, crownFar)) : transformed.y * (1.0 - crownSink);
+#endif
+`;
+}
+
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
-  const { tint, glow, sway } = FLORA.species[name], leafy = sheet === 'leaf';
+  const growth: Growth = FLORA.species[name], { tint, glow, sway, crown } = growth, leafy = sheet === 'leaf';
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `flora-${sheet}-${name}`, {
     probes: true,
     world: 'both',
     uniforms: { uSway: { value: sway } },
     vertex: {
       declare: SWAY,
-      body: `vTone = color;
+      body: `${crown ? crownGlsl(crown) : ''}vTone = color;
 vGrow = vec3(aGrow, transformed.y);
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow.x * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,
@@ -123,14 +134,10 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
   const group = new THREE.Group(), wide = Object.keys(PLANT_ROW).length, { plants, note } = dress, count = plants.length / wide;
   const read = (row: number, field: keyof typeof PLANT_ROW): number => plants[row * wide + PLANT_ROW[field]] ?? 0;
   const matrices = new Float32Array(count * 16), matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), tall = new THREE.Vector3(), euler = new THREE.Euler();
-  const shapes = note.plants.map((full): readonly [number, number] => {
-    const name = full.split('-')[0] ?? '', growth: Growth | null = isSpecies(name) ? FLORA.species[name] : null;
-    return growth?.shape ?? [1, 1];
-  });
   const cells = new Map<string, { readonly x: number; readonly z: number; readonly rows: Map<number, number[]> }>();
   for (let row = 0; row < count; row++) {
-    const x = read(row, 'x'), z = read(row, 'z'), scale = read(row, 'scale'), piece = read(row, 'piece'), [broad, high] = shapes[piece] ?? [1, 1];
-    matrix.compose(place.set(x, read(row, 'y'), z), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale * broad, scale * high * (0.88 + 0.24 * read(row, 'seed')), scale * broad));
+    const x = read(row, 'x'), z = read(row, 'z'), scale = read(row, 'scale'), piece = read(row, 'piece');
+    matrix.compose(place.set(x, read(row, 'y'), z), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale, scale * (0.88 + 0.24 * read(row, 'seed')), scale));
     matrix.toArray(matrices, row * 16);
     const cx = Math.floor(x / FLORA.cell), cz = Math.floor(z / FLORA.cell), key = `${cx},${cz}`, cell = cells.get(key) ?? { x: (cx + 0.5) * FLORA.cell, z: (cz + 0.5) * FLORA.cell, rows: new Map<number, number[]>() };
     cells.set(key, cell);

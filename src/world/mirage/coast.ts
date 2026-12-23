@@ -16,10 +16,12 @@ import { buildLand, GROUND_PARS } from './land.ts';
 import { muralTexture, MURALS } from './murals.ts';
 import { extrude, type ProfilePoint } from './place.ts';
 import { buildRoadside } from './roadside.ts';
+import { withEdgePlants } from './roadside-plants.ts';
 import { buildRocks } from './rocks.ts';
 import { tunnelProfile } from './tunnel.ts';
 import { buildPoles } from './poles.ts';
 import { buildTown } from './town.ts';
+import { buildTownLife } from './town-life.ts';
 import { buildVineyard } from './vineyard.ts';
 import { ROCK_WALL, wallTop } from './wall.ts';
 
@@ -106,9 +108,9 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     unshaded.push(mesh);
     return mesh;
   };
-  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, assets.dress, shared), town = buildTown(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
-  group.add(land, rocks.group, barrier, flora.group, town.group, poles.group, roadside.group);
-  unshaded.push(land, rocks.group, barrier, flora.group, town.group, poles.group, roadside.group);
+  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withEdgePlants(track, assets.dress), shared), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
+  group.add(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
+  unshaded.push(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');
 
   const plaster = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('stucco', 1 / 4), color: shade(COAST.plaster), roughness: 1, side: THREE.DoubleSide }), shared, 'plaster', {
@@ -177,6 +179,8 @@ nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
       rocks.update(at);
       flora.update(at);
       town.update(at);
+      life.group.visible = shared.uTurn.value < 1;
+      if (life.group.visible) life.update(at);
       poles.update(at);
       if (visible) roadside.update(at);
     },

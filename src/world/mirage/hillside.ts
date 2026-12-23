@@ -1,7 +1,7 @@
 export const HILLSIDE = {
   from: [38, 150],
-  shrubs: { cell: 3.1, wide: [0.24, 0.54], thick: [0.34, 1.12], height: 1.05 },
-  clumps: { cell: 9.5, wide: [0.2, 0.48], thick: [-0.08, 0.74], height: 1.25 },
+  shrubs: { cell: 3.1, wide: [0.24, 0.54], thick: [0.5, 1.2], height: 1.05 },
+  clumps: { cell: 9.5, wide: [0.2, 0.48], thick: [0.02, 0.84], height: 1.25 },
   jitter: 0.6,
   shade: { reach: 1.15, dark: 0.62 },
   soft: [0.1, 0.55],
@@ -9,11 +9,11 @@ export const HILLSIDE = {
   average: 0.54,
   ragged: { metres: 5.3, gain: 1.5 },
   patches: { metres: 143, from: 0.05, to: 0.34 },
-  leaves: { dark: [0.021, 0.027, 0.011], light: [0.074, 0.075, 0.03], sage: [0.112, 0.11, 0.066], rust: [0.088, 0.052, 0.024] },
+  leaves: { dark: [0.02, 0.029, 0.01], light: [0.066, 0.079, 0.026], sage: [0.104, 0.11, 0.058], rust: [0.088, 0.056, 0.024] },
   wood: { dark: [0.014, 0.021, 0.009], light: [0.04, 0.05, 0.018] },
   straw: { tint: [1.27, 1.07, 0.62], gain: 1.14, share: 0.84 },
-  onRock: 0.7,
-  least: 0.16,
+  onRock: 0.34,
+  least: 0.38,
 } as const;
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
