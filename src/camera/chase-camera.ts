@@ -269,7 +269,7 @@ export class ChaseCamera {
   update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number, altitude = 0, grade = 0): void {
     this.placed = true;
     this.seconds += dt;
-    if (this.view === 'cockpit' && !this.cabin) this.view = 'chase';
+    if (this.view === 'cockpit' && !this.cabin && !this.seated) this.view = 'chase';
     const { moments } = this, { air } = moments, felt = this.view === 'hood' ? CHASE.hoodMomentShare : 1;
     moments.step(car, this.mode === 'chase' ? this.ride : null, altitude, grade, this.seconds, dt);
     if (air.landed > 0) this.shake(CHASE.landingShake * air.landed);
@@ -296,7 +296,7 @@ export class ChaseCamera {
     this.outside.set(this.shown.position.x + Math.cos(yaw) * aside, this.shown.position.y + this.floatY + uphill(this.shown.position) + jump, this.shown.position.z - Math.sin(yaw) * aside);
     this.outsideTarget.set(this.shown.target.x, this.shown.target.y + this.floatLookY + uphill(this.shown.target) + jump * CHASE.momentLookShare, this.shown.target.z);
     if (this.opening.active && !this.opening.boards) this.inside.leave();
-    else this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit', dt);
+    else if (this.cabin || !this.seated) this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit', dt);
     const riding = this.cabin && this.inside.active ? this.inside.update(this.cabin, { longAccel: car.longAccel, latAccel: car.latAccel, yawRate: car.yawRate, climb, jolt: moments.seat }, this.outside, this.outsideTarget, this.lookingBack, dt) : null;
     const { position, target } = riding ?? { position: this.outside, target: this.outsideTarget }, jolt = riding ? shake * CHASE.cabinShakeShare : shake;
     camera.position.set(position.x + Math.sin(t * 61) * jolt, position.y + Math.sin(t * 47 + 1.3) * jolt, position.z + Math.sin(t * 53 + 2.1) * jolt);

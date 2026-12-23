@@ -78,6 +78,14 @@ test('the bridge jump drops the camera, opens it up, and lands with a dip, with 
   assert.ok(worst(shots, ({ above }) => above) < 0.12 && worst(shots, ({ fov }) => fov) < 0.6 && worst(shots, ({ back }) => back) < 0.12);
 });
 
+test('the jump stays smooth on a slow machine', async () => {
+  for (const frame of [1 / 30, 0.1]) {
+    const shots = await film(1340, 212, 330, 'chase', frame), per = frame * 60, last = shots.at(-1);
+    assert.ok(degrees(worst(shots, ({ pitch }) => pitch)) < 0.6 * per && worst(shots, ({ above }) => above) < 0.12 * per && worst(shots, ({ fov }) => fov) < 0.6 * per, `${frame} ${degrees(worst(shots, ({ pitch }) => pitch))}`);
+    assert.ok(last && last.above > 1.7 && last.above < 2.2);
+  }
+});
+
 test('the crests lift lighter than the bridge and never tip the camera over the nose', async () => {
   for (const crest of STATION.crests) {
     const shots = await film(crest - 34, 172, 110, 'chase'), before = shots.filter(({ station }) => station < crest).at(-1);
@@ -126,6 +134,14 @@ test('a camera named in the address is the first view, the cabin already seated,
     rig.film(`?view=${view}`);
     assert.notEqual(rig.currentView, view);
   }
+  const late = new ChaseCamera();
+  late.film('?view=cockpit');
+  late.setMode('chase', car);
+  for (let i = 0; i < 90; i++) late.update(camera, car, 0, 0, 0, 1 / 60);
+  assert.equal(late.boarding, false);
+  late.cabin = root;
+  late.update(camera, car, 0, 0, 0, 1 / 60);
+  assert.ok(late.boarding && camera.position.length() < 1.6);
   const plain = new ChaseCamera();
   plain.film('?view=drone');
   assert.equal(plain.currentView, 'far');
