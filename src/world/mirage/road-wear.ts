@@ -12,7 +12,7 @@ export const ROAD_WEAR = {
   dust: { from: 9.6, to: 12.3, colour: [0.26, 0.2, 0.135], share: 0.72 },
   cloud: 0.34,
   bleached: { tint: [1.62, 1.55, 1.44], worn: 0.34 },
-  snakes: { metres: [3.4, 7.5], wide: 0.034, warp: 1.5, colour: [0.016, 0.016, 0.018], share: 0.8, patch: [0.42, 0.62] },
+  snakes: { spacing: 3.7, run: 37, wide: 0.034, sway: [2.1, 0.34], on: 0.46, colour: [0.016, 0.016, 0.018], share: 0.8 },
   craze: { metres: 0.62, wide: 0.016, share: 0.5, patch: [0.62, 0.78] },
   stains: { metres: [1.1, 4.6], dark: 0.24, from: [0.6, 0.86] },
   drains: { every: 41, lateral: 9.62, size: [0.3, 0.62], bars: 9, colour: [0.024, 0.022, 0.02], rim: 0.05 },
@@ -71,10 +71,9 @@ if (wearDay > 0.0) {
   diffuseColor.rgb *= mix(vec3(1.0), ${triple(bleached.tint)} * (1.0 + (wearNoise(wearAt * vec2(0.13, 0.028) + 31.0) - 0.5) * ${float(bleached.worn * 2)}), wearDay);
   float stained = smoothstep(${stains.from.map(float).join(', ')}, wearNoise(wearAt / vec2(${stains.metres.map(float).join(', ')}) + 71.0) * 0.7 + wearFine * 0.3);
   diffuseColor.rgb *= 1.0 - stained * ${float(stains.dark)} * wearDay;
-  vec2 snakeAt = wearAt / vec2(${snakes.metres.map(float).join(', ')}) + (vec2(wearNoise(wearAt * 0.31 + 5.0), wearNoise(wearAt * 0.37 + 15.0)) - 0.5) * ${float(snakes.warp)};
-  float snakeField = wearNoise(snakeAt) - 0.5, snakeSlope = max(length(vec2(dFdx(snakeField), dFdy(snakeField))), 0.00001), snakeSoft = max(wearSoft.x, wearSoft.y);
-  float snakeBreak = smoothstep(0.34, 0.5, wearNoise(wearAt * vec2(0.24, 0.13) + 57.0));
-  float snake = snakeBreak * wearLine(snakeField / snakeSlope * snakeSoft, ${float(snakes.wide * 2)}, snakeSoft) * smoothstep(${snakes.patch.map(float).join(', ')}, wearNoise(wearAt * vec2(0.05, 0.019) + 83.0));
+  float snakeLane = floor(wearAt.x / ${float(snakes.spacing)} + 0.5), snakeRun = wearAt.y / ${float(snakes.run)} + wearHash(vec2(snakeLane, 2.0)), snakeWho = wearHash(vec2(snakeLane * 3.0 + 1.7, floor(snakeRun)));
+  float snakeSway = (wearNoise(vec2(wearAt.y * 0.23, snakeLane * 7.3 + 40.0)) - 0.5) * ${float(snakes.sway[0])} + (wearNoise(vec2(wearAt.y * 1.4, snakeLane * 3.1 + 40.0)) - 0.5) * ${float(snakes.sway[1])};
+  float snake = step(${float(1 - snakes.on)}, snakeWho) * wearLine(wearAt.x - snakeLane * ${float(snakes.spacing)} - snakeSway, ${float(snakes.wide * 2)}, wearSoft.x) * smoothstep(0.0, 0.08, fract(snakeRun)) * (1.0 - smoothstep(0.86, 1.0, fract(snakeRun)));
   vec2 crazeAt = wearAt / ${float(craze.metres)} + (vec2(wearNoise(wearAt * 1.9), wearNoise(wearAt * 2.1 + 9.0)) - 0.5) * 1.3;
   float crazeField = abs(wearNoise(crazeAt) - 0.5) * ${float(craze.metres)} * 0.7, crazed = (1.0 - smoothstep(${float(craze.wide * 0.5)}, ${float(craze.wide * 0.5)} + max(wearSoft.x, wearSoft.y), crazeField)) * min(1.0, ${float(craze.wide * 2)} / max(wearSoft.x, wearSoft.y)) * smoothstep(${craze.patch.map(float).join(', ')}, wearNoise(wearAt * vec2(0.21, 0.07) + 47.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, ${triple(snakes.colour)}, max(snake * ${float(snakes.share)}, crazed * ${float(craze.share)}) * wearDay);

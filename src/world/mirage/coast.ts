@@ -17,6 +17,7 @@ import { muralTexture, MURALS } from './murals.ts';
 import { extrude, type ProfilePoint } from './place.ts';
 import { buildRoadside } from './roadside.ts';
 import { withEdgePlants } from './roadside-plants.ts';
+import { withSlopePlants } from './slope-plants.ts';
 import { buildRocks } from './rocks.ts';
 import { tunnelProfile } from './tunnel.ts';
 import { buildPoles } from './poles.ts';
@@ -108,7 +109,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     unshaded.push(mesh);
     return mesh;
   };
-  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withEdgePlants(track, assets.dress), shared), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
+  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withSlopePlants(track, assets.land.geometry, withEdgePlants(track, assets.dress)), shared), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
   group.add(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   unshaded.push(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');
