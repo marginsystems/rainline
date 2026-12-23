@@ -12,8 +12,9 @@ import { roadCast } from '../capture-mode.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import type { Hud } from '../hud/hud.ts';
 import type { RacePlace } from '../hud/race-readout.ts';
-import { runOf } from '../hud/run-picker.ts';
+import type { Run } from '../hud/run-picker.ts';
 import { readStorage, writeStorage } from '../page.ts';
+import { runOf } from '../hud/run-picker.ts';
 import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
 import { seededRandom } from './random.ts';
@@ -52,7 +53,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
   let here: ActiveVenue | null = null, road: ReturnType<typeof createRoadTraffic> | null = null, field: Rivals | null = null;
   let traffic: Traffic | null = null, racing: Rivals | null = null, last: { readonly car: CarState; readonly ride: CircuitDrive['ride'] } | null = null;
   let cars: TrafficView | null = null, rivals: RivalView | null = null, carsLoading: Promise<void> | null = null, rivalsLoading: Promise<void> | null = null;
-  let run = runOf(readStorage(ROAD_RACE.storageKey)), sprayed = '';
+  let run: Run = runOf(readStorage(ROAD_RACE.storageKey)), sprayed = '';
   const hiddenFromAo = new Set<object>();
   const contacts = new RoadContacts(() => here && { track: here.track, traffic, rivals: racing, bodyY: last?.ride.bodyY ?? null });
 
