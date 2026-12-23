@@ -1,31 +1,39 @@
 import type { CarState } from '../../sim/car.ts';
-import { Fixtures } from '../../sim/coastline/fixtures.ts';
+import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type { CircuitDrive } from '../../sim/coastline/race.ts';
-import { createRivals, RIVALS, type Bump, type Rivals } from '../../sim/mirage/rivals.ts';
+import { createRoadCalls, placeText } from '../../sim/mirage/road-calls.ts';
+import { RoadContacts } from '../../sim/mirage/road-contacts.ts';
+import { createRivals, type Rivals } from '../../sim/mirage/rivals.ts';
 import { createRoadTraffic, ROAD_TRAFFIC } from '../../sim/mirage/road-traffic.ts';
 import { createPassByTracker } from '../../sim/passby.ts';
-import { sampleAt, type Track } from '../../sim/track.ts';
-import { resolveCarTraffic, type Ram, type Traffic } from '../../sim/traffic.ts';
-import type { RoadCast } from '../capture-mode.ts';
+import { sampleAt } from '../../sim/track.ts';
+import type { Traffic } from '../../sim/traffic.ts';
+import { roadCast } from '../capture-mode.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
+import type { Hud } from '../hud/hud.ts';
+import type { RacePlace } from '../hud/race-readout.ts';
+import type { Run } from '../hud/run-picker.ts';
+import { readStorage, writeStorage } from '../page.ts';
 import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
 import { seededRandom } from './random.ts';
 import { loadRivalView, type RivalView } from './rival-view.ts';
-import { groundUnder, loadTrafficView, type TrafficView } from './traffic-view.ts';
+import { loadTrafficView, type TrafficView } from './traffic-view.ts';
 
 export const ROAD_RACE = {
   venue: 'mirage',
+  storageKey: 'rainline.mirage-run',
   captureSeed: 7,
   idleStep: 1 / 30,
-  clearance: 1.3,
 } as const;
 
 export interface RoadRaceOptions {
   readonly stage: Pick<Stage, 'scene' | 'hideFromAo' | 'compile'>;
+  readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil'>;
   readonly capture: boolean;
-  readonly cast: () => RoadCast;
+  readonly search: string;
   readonly paint: () => string;
+  readonly bank: (points: number) => void;
   readonly passed: (heavy: boolean, intensity: number) => void;
 }
 
@@ -39,24 +47,16 @@ export interface RoadFrame {
   readonly exhaust?: OfferExhaust | undefined;
 }
 
-class RoadContacts extends Fixtures {
-  private readonly touch: (car: CarState, dt: number) => boolean;
-  constructor(touch: (car: CarState, dt: number) => boolean) {
-    super([]);
-    this.touch = touch;
-  }
-  override step(car: CarState, dt: number): boolean {
-    return this.touch(car, dt);
-  }
-}
+export const runOf = (stored: string | null): Run => (stored === 'trial' ? 'trial' : 'race');
 
-export function createRoadRace({ stage, capture, cast, paint, passed }: RoadRaceOptions) {
-  const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker();
-  let track: Track | null = null, body: ActiveVenue['carVisual'] | null = null, road: ReturnType<typeof createRoadTraffic> | null = null, field: Rivals | null = null;
-  let traffic: Traffic | null = null, racing: Rivals | null = null, riding: CircuitDrive['ride'] | null = null;
+export function createRoadRace({ stage, hud, capture, search, paint, bank, passed }: RoadRaceOptions) {
+  const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker(), calls = createRoadCalls();
+  let here: ActiveVenue | null = null, road: ReturnType<typeof createRoadTraffic> | null = null, field: Rivals | null = null;
+  let traffic: Traffic | null = null, racing: Rivals | null = null, last: { readonly car: CarState; readonly ride: CircuitDrive['ride'] } | null = null;
   let cars: TrafficView | null = null, rivals: RivalView | null = null, carsLoading: Promise<void> | null = null, rivalsLoading: Promise<void> | null = null;
-  let sprayed = '';
+  let run = runOf(readStorage(ROAD_RACE.storageKey)), sprayed = '';
   const hiddenFromAo = new Set<object>();
+  const contacts = new RoadContacts(() => here && { track: here.track, traffic, rivals: racing, bodyY: last?.ride.bodyY ?? null });
 
   const show = async (group: Parameters<Stage['compile']>[0]): Promise<void> => {
     await stage.compile(group);
@@ -71,8 +71,8 @@ export function createRoadRace({ stage, capture, cast, paint, passed }: RoadRace
       console.error(error);
     });
   };
-  const loadRivals = (): void => {
-    if (body) rivalsLoading ??= loadRivalView(body.root).then(async (loaded) => {
+  const loadRivals = (active: ActiveVenue): void => {
+    rivalsLoading ??= loadRivalView(active.carVisual.root).then(async (loaded) => {
       await show(loaded.group);
       rivals = loaded;
     }).catch((error: unknown) => {
@@ -86,66 +86,71 @@ export function createRoadRace({ stage, capture, cast, paint, passed }: RoadRace
     for (const overlay of view.overlays) stage.hideFromAo(overlay);
   };
 
-  let lastRam: Ram | null = null, lastBump: Bump | null = null;
-  const contacts = new RoadContacts((car, dt) => {
-    if (!track) return false;
-    const surface = Math.max(0, groundUnder(track, car.progress, car.lateral)), height = riding?.bodyY ?? surface;
-    const ram = traffic && height - surface < ROAD_RACE.clearance ? resolveCarTraffic(traffic, car, track, false, false, dt, RIVALS.hitCap) : null;
-    const bump = racing?.bump(car, height) ?? null;
-    lastRam = ram ?? lastRam;
-    lastBump = bump ?? lastBump;
-    return ram !== null || bump !== null;
+  function reset(car: CarState, ride: CircuitDrive['ride']): void {
+    const wanted = roadCast(search, !capture && run === 'race');
+    last = { car, ride };
+    contacts.take();
+    traffic = road && wanted.traffic ? road.fill(car.distance, capture ? ROAD_TRAFFIC.stagedSpawn : ROAD_TRAFFIC.firstSpawn) : null;
+    racing = here && wanted.rivals ? field : null;
+    racing?.reset(car.distance, car.speed);
+    calls.reset(car.distance, racing?.rivals ?? []);
+    if (racing) rivals?.settle(racing.rivals);
+    if (traffic) loadCars();
+    if (racing && here) loadRivals(here);
+  }
+
+  hud.onRun((next) => {
+    run = next;
+    writeStorage(ROAD_RACE.storageKey, next);
+    hud.behindVeil(() => { if (last && here) reset(last.car, last.ride); });
   });
 
   return {
+    reset,
     get fixtures(): Fixtures | undefined { return traffic || racing ? contacts : undefined; },
+    get counts(): boolean { return traffic === null && racing === null; },
+    get place(): RacePlace | null { return racing ? { now: calls.place, field: racing.rivals.length + 1 } : null; },
+    get lapNote(): string { return racing ? `  ·  ${placeText(calls.place)}` : ''; },
     async ready(): Promise<void> {
       await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null]);
     },
     mount(active: ActiveVenue): void {
-      const here = active.info.id === ROAD_RACE.venue;
-      body = active.carVisual;
-      track = here ? active.track : null;
-      road = here ? createRoadTraffic(active.track, random) : null;
-      field = here ? field ?? createRivals(active.track) : null;
+      here = active.info.id === ROAD_RACE.venue ? active : null;
+      road = here && createRoadTraffic(active.track, random);
+      field = here && (field ?? createRivals(active.track));
       hiddenFromAo.clear();
-    },
-    reset(car: CarState, ride: CircuitDrive['ride']): void {
-      const wanted = cast();
-      riding = ride;
-      lastRam = lastBump = null;
-      traffic = road && wanted.traffic ? road.fill(car.distance, capture ? ROAD_TRAFFIC.stagedSpawn : ROAD_TRAFFIC.firstSpawn) : null;
-      racing = wanted.rivals ? field : null;
-      racing?.reset(car.distance, car.speed);
-      if (racing) rivals?.settle(racing.rivals);
-      if (traffic) loadCars();
-      if (racing) loadRivals();
+      hud.setRun(here && !capture ? run : null);
     },
     step(car: CarState, dt: number): void {
-      if (!track) return;
+      if (!here) return;
       if (racing) {
         rivals?.settle(racing.rivals);
         racing.step({ distance: car.distance, lateral: car.lateral, speed: car.speed }, traffic, dt);
       }
-      if (!traffic || !road) return;
-      road.step(traffic, car.distance, car.lateral, dt);
-      const along = sampleAt(track, car.trackIndex), pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * along.tx + car.vz * along.tz);
-      if (pass) passed(pass.heavy, pass.intensity);
+      if (traffic && road) {
+        road.step(traffic, car.distance, car.lateral, dt);
+        const along = sampleAt(here.track, car.trackIndex), pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * along.tx + car.vz * along.tz);
+        if (pass) passed(pass.heavy, pass.intensity);
+      }
+      if (!traffic && !racing) return;
+      const { call, points } = calls.step({ distance: car.distance, lateral: car.lateral, speed: car.speed, traffic, rivals: racing?.rivals ?? [], contacts: contacts.take() }, dt);
+      if (points > 0) bank(points);
+      if (call) hud.toast(call.text, call.tone);
     },
     frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, glint, exhaust }: RoadFrame): void {
       if (cars) cars.group.visible = traffic !== null;
       if (rivals) rivals.group.visible = racing !== null;
-      if (!track) return;
+      if (!here) return;
       if (traffic && road && !running && dt > 0) road.step(traffic, car.distance, car.lateral, Math.min(dt, ROAD_RACE.idleStep));
       if (traffic && cars) {
         hide(cars);
         cars.setDaylight?.(daylight);
-        cars.update(traffic, track, alpha, seconds, exhaust);
+        cars.update(traffic, here.track, alpha, seconds, exhaust);
       }
       if (racing && rivals) {
         hide(rivals);
         if (sprayed !== paint()) rivals.spray(sprayed = paint());
-        rivals.update(racing.rivals, track, { alpha, dt: running ? dt : 0, daylight, glint, exhaust });
+        rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, glint, exhaust });
       }
     },
   };

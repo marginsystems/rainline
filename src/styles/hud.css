@@ -40,7 +40,7 @@ body:not([data-scene='shown']) #game { opacity: 0; }
 .hud h1, .hud h2, .hud ul { margin: 0; padding: 0; list-style: none; }
 .hud [hidden] { display: none; }
 
-.shade, .curtain, .corner-shade {
+.shade, .veil, .curtain, .corner-shade {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -59,7 +59,8 @@ body:not([data-scene='shown']) #game { opacity: 0; }
 }
 .hud:is([data-mode='racing'], [data-mode='countdown']) .corner-shade { opacity: 1; }
 
-.curtain { background: #05070b; }
+.curtain, .veil { background: #05070b; }
+.hud[data-veil='on'] .veil { opacity: 1; }
 .hud[data-mode='leaving'] .curtain { opacity: 1; }
 
 .venue-swipe {

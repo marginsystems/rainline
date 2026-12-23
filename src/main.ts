@@ -13,7 +13,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, roadCast } from './capture-mode.ts';
+import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
@@ -240,10 +240,11 @@ async function boot(): Promise<void> {
     return true;
   };
   const road = createRoadRace({
-    stage,
+    stage, hud,
     capture: capture !== null,
-    cast: () => roadCast(window.location.search, capture === null),
+    search: window.location.search,
     paint: () => selectedPaint,
+    bank: (points) => { drift.total += points; hud.driftBanked(); },
     passed: (heavy, intensity) => void playVaried('passby', heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * intensity),
   });
   road.mount(active);
@@ -456,7 +457,7 @@ async function boot(): Promise<void> {
       hud.driftBanked();
       const cash = !capture ? active.roam?.bankDrift(driftEvent.points) : 0;
       hud.toast((driftEvent.best ? 'Best drift  +' : '+') + driftEvent.points.toLocaleString('en-US') + (cash ? '  ·  +$' + cash.toLocaleString('en-US') : ''), driftEvent.best ? 'best' : 'good');
-      if (driftEvent.best) active.arcade.drift(driftEvent.points);
+      if (driftEvent.best && road.counts) active.arcade.drift(driftEvent.points);
     }
     if (driftEvent?.kind === 'fail' && driftEvent.lost > 0) {
       audio.play('drift-fail', 0.7);
@@ -466,11 +467,11 @@ async function boot(): Promise<void> {
 
     const raceEvent = active.roam ? null : stepRace(race, car.distance, active.track.length, STEP);
     if (raceEvent?.kind === 'lap') {
-      active.arcade.lap(raceEvent.seconds, 0);
+      if (road.counts) active.arcade.lap(raceEvent.seconds, 0);
       const repaired = car.damage > 0 || debris.count > 0;
       mend();
       audio.play(raceEvent.best ? 'best-lap' : 'lap-complete', 0.8);
-      hud.toast(`${raceEvent.best ? 'Best lap' : 'Lap'}  ${clockText(raceEvent.seconds)}${repaired ? '  ·  repaired' : ''}`, raceEvent.best ? 'best' : 'good');
+      hud.toast(`${raceEvent.best ? 'Best lap' : 'Lap'}  ${clockText(raceEvent.seconds)}${road.lapNote}${repaired ? '  ·  repaired' : ''}`, raceEvent.best ? 'best' : 'good');
     }
   }
 
@@ -747,6 +748,7 @@ async function boot(): Promise<void> {
       lapSeconds: race.lapSeconds,
       lastLap: race.lastLap,
       bestLap: race.bestLap,
+      place: road.place,
       driftPoints: drift.current,
       driftMultiplier: drift.multiplier,
       driftActive: drift.active,

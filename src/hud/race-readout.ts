@@ -3,11 +3,17 @@ import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { make } from './dom.ts';
 import { createSwapText } from './swap-text.ts';
 
+export interface RacePlace {
+  readonly now: number;
+  readonly field: number;
+}
+
 export interface LapView {
   readonly lap: number;
   readonly lapSeconds: number;
   readonly lastLap: number | null;
   readonly bestLap: number | null;
+  readonly place?: RacePlace | null;
 }
 
 export interface ScoreView {
@@ -38,13 +44,20 @@ export function createLapReadout(): LapReadout {
   const title = make('div', 'readout-label'), lap = createSwapText('lap-number', '1');
   title.append('Lap ', lap.element);
   const now = make('div', 'readout-value', clockText(0)), best = createSwapText('readout-label best');
-  element.append(title, now, best.element);
+  const place = make('div', 'place'), placeNow = createSwapText('place-now'), field = createSwapText('place-field');
+  place.append(placeNow.element, field.element);
+  element.append(place, title, now, best.element);
   let shown = clockText(0);
   return {
     element,
     write(view) {
       lap.set(String(Math.max(1, view.lap)));
       best.set(bestText(view));
+      place.classList.toggle('on', Boolean(view.place));
+      if (view.place) {
+        placeNow.set(String(view.place.now));
+        field.set(`/${view.place.field}`);
+      }
       const next = clockText(view.lapSeconds);
       if (next === shown) return;
       shown = next;

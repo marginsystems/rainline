@@ -36,6 +36,7 @@ export const RIVAL_LOOK = {
   droop: 0.06,
   droopRate: 9,
   poolFade: 0.7,
+  splashDayShare: 0.3,
   brakeRate: 18,
   pipe: [0.091, 0.401, -2.024],
 } as const;
@@ -260,7 +261,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         }
         const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = headlightShare(daylight, HEADLIGHT_DAY.beamShare);
         for (const { material, kind } of car.pools) {
-          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(CAR_LOOK.tailSplashIdleOpacity, CAR_LOOK.tailSplashBrakeOpacity, car.brake));
+          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(CAR_LOOK.tailSplashIdleOpacity, CAR_LOOK.tailSplashBrakeOpacity, car.brake) * lerp(1, look.splashDayShare, clamp(daylight, 0, 1)));
         }
         car.coats.uCarNight.value = 1 - clamp(daylight, 0, 1);
         car.coats.uCarBrake.value = car.brake;
