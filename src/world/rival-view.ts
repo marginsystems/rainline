@@ -40,6 +40,15 @@ export const RIVAL_LOOK = {
   splashDayShare: 0.3,
   brakeRate: 18,
   pipe: [0.091, 0.401, -2.024],
+  plain: { color: 0x0b0c0e, roughness: 0.5 },
+  shadowOrder: -4,
+  lightOrder: -6,
+  deckFloor: -1,
+  accelRange: [-20, 14],
+  steerSpeed: 8,
+  steerPerSpin: 0.6,
+  heaveKick: 1.3,
+  longestBeat: 1 / 30,
 } as const;
 
 const DRESSINGS: Readonly<Record<string, Dressing>> = {
@@ -157,7 +166,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
     const dress = (name: string): THREE.MeshStandardMaterial => {
       const ready = lit.get(name), from = originals.get(name);
       if (ready) return ready;
-      const material = from ? from.clone() : new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.5 });
+      const material = from ? from.clone() : new THREE.MeshStandardMaterial(RIVAL_LOOK.plain);
       material.name = name;
       coat(material, coats, name === 'Paint' ? shop.dressing : DRESSINGS[name] ?? BARE);
       if (from) tracked.push({ from, to: material });
@@ -184,7 +193,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       root.add(pivot);
       return { pivot, spin, side, front: place === 'front', rest: y };
     }));
-    const shadow = pool(shadowMap, CAR_LOOK.shadowSize, 0, -4), beam = pool(beamMap, CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, -6, CAR_LOOK.beamColour), splash = pool(splashMap, CAR_LOOK.tailSplashSize, CAR_LOOK.tailSplashZ, -6, CAR_LOOK.tailColour);
+    const shadow = pool(shadowMap, CAR_LOOK.shadowSize, 0, RIVAL_LOOK.shadowOrder), beam = pool(beamMap, CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, RIVAL_LOOK.lightOrder, CAR_LOOK.beamColour), splash = pool(splashMap, CAR_LOOK.tailSplashSize, CAR_LOOK.tailSplashZ, RIVAL_LOOK.lightOrder, CAR_LOOK.tailColour);
     ground.add(shadow, beam, splash);
     overlays.push(shadow, beam, splash);
     group.add(root, ground);
@@ -238,19 +247,19 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         const facing = Math.atan2(frame.tx, frame.tz), yaw = facing + before.yaw + wrapAngle(rival.yaw - before.yaw) * alpha, surface = groundUnder(track, distance, lateral);
         root.position.set(frame.x + frame.nx * lateral, height, frame.z + frame.nz * lateral);
         root.rotation.set(lerp(before.pitch, rival.pitch, alpha), yaw, 0);
-        ground.visible = surface > -1;
+        ground.visible = surface > look.deckFloor;
         ground.position.set(root.position.x, surface, root.position.z);
         ground.rotation.set(groundPitch(track, distance, lateral, 1), yaw, 0);
         if (dt > 0) {
-          const accel = clamp((rival.speed - car.speed) / dt, -20, 14), curvature = sampleAt(track, Math.round(distance / track.spacing)).curvature;
+          const accel = clamp((rival.speed - car.speed) / dt, ...look.accelRange), curvature = sampleAt(track, Math.round(distance / track.spacing)).curvature;
           car.squat = damp(car.squat, clamp(-accel * look.squatPerAccel, -look.squatMax, look.squatMax), look.squatRate, dt);
-          car.steer = damp(car.steer, clamp(curvature * look.wheelbase + rival.latVel / Math.max(rival.speed, 8) * look.steerPerSwerve - rival.spin * 0.6, -look.steerMax, look.steerMax), look.steerRate, dt);
+          car.steer = damp(car.steer, clamp(curvature * look.wheelbase + rival.latVel / Math.max(rival.speed, look.steerSpeed) * look.steerPerSwerve - rival.spin * look.steerPerSpin, -look.steerMax, look.steerMax), look.steerRate, dt);
           car.brake = damp(car.brake, rival.braking ? 1 : 0, look.brakeRate, dt);
           car.droop = damp(car.droop, rival.airborne ? look.droop : 0, look.droopRate, dt);
-          if (car.airborne && !rival.airborne) car.heaveRate -= Math.min(1.3, car.falling * look.heavePerFall);
+          if (car.airborne && !rival.airborne) car.heaveRate -= Math.min(look.heaveKick, car.falling * look.heavePerFall);
           car.airborne = rival.airborne;
           car.falling = Math.max(0, -rival.climb);
-          const beat = Math.min(dt, 1 / 30);
+          const beat = Math.min(dt, look.longestBeat);
           car.heaveRate += (-car.heave * look.heaveSpring - car.heaveRate * look.heaveDamping) * beat;
           car.heave = clamp(car.heave + car.heaveRate * beat, -look.heaveMax, look.heaveMax);
           car.speed = rival.speed;

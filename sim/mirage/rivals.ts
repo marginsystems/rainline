@@ -72,6 +72,23 @@ export const RIVALS = {
   ramMass: 3.4,
   halfHeight: 0.64,
   rubApart: 1.96,
+  leastClosing: 0.5,
+  lineSeconds: 0.5,
+  paceSeconds: 0.2,
+  staggerGain: 0.4,
+  brakeLampFrom: 2.5,
+  wallBounce: 0.2,
+  leastStep: 0.0001,
+  noseSpeed: 12,
+  airNose: 0.7,
+  airPitchShare: 0.3,
+  pitchReach: 1.2,
+  pitchMax: 0.6,
+  yawSpeed: 8,
+  leanMax: 0.06,
+  ramPush: 8,
+  ramTurn: 2,
+  touchLengths: 3,
 } as const;
 
 export interface Rival {
@@ -168,7 +185,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
       const room = Math.abs(lateral - at) - halfWidth - RIVALS.halfWidth - RIVALS.sideRoom, behind = gap < 0;
       if (room >= 0 || (behind && !keen)) continue;
       const pace = Math.max(rival.speed, rival.cruise), closing = behind ? speed - rival.speed : pace - speed, within = behind ? RIVALS.yieldSeconds : RIVALS.aheadSeconds;
-      const seconds = Math.max(0, Math.abs(gap) - halfLength - RIVALS.halfLength) / Math.max(closing, 0.5);
+      const seconds = Math.max(0, Math.abs(gap) - halfLength - RIVALS.halfLength) / Math.max(closing, RIVALS.leastClosing);
       if (seconds < within) danger += (RIVALS.dangerNear - seconds / within) * Math.min(1, -room);
     }
     return danger;
@@ -176,7 +193,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
 
   function choose(rival: Rival, ahead: readonly Obstacle[]): void {
     const bridge = onBridge(mod(rival.distance + rival.speed, track.length)), seat = seatOf(rival);
-    const wanted = bridge ? seat.jump : line.offsetAt(rival.distance + rival.speed * 0.5) + seat.bias;
+    const wanted = bridge ? seat.jump : line.offsetAt(rival.distance + rival.speed * RIVALS.lineSeconds) + seat.bias;
     const reach = bridge ? RIVALS.bridgeReach : RIVALS.aimReach;
     let best = clamp(wanted, -reach, reach), least = Number.POSITIVE_INFINITY;
     for (let aim = -reach - RIVALS.aimStep; aim <= reach; aim += RIVALS.aimStep) {
@@ -204,7 +221,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
     const ahead = obstacles(rival, rider, traffic), seat = seatOf(rival), { leash } = RIVALS, station = mod(rival.distance, track.length);
     if (thinking) choose(rival, ahead);
     const lead = rival.distance - rider.distance - seat.wish, pull = clamp(1 - lead / (lead > 0 ? leash.ahead : leash.behind), leash.slowest, leash.fastest);
-    let wanted = Math.min(Math.max(RIVALS.topSpeed, rider.speed + RIVALS.catchUp), line.speedAt(rival.distance + rival.speed * 0.2) * form * pull);
+    let wanted = Math.min(Math.max(RIVALS.topSpeed, rider.speed + RIVALS.catchUp), line.speedAt(rival.distance + rival.speed * RIVALS.paceSeconds) * form * pull);
     if (station > RACE_LINE.rampFrom && station < STATION.rampTo) wanted = clamp(wanted, RACE_LINE.rampSpeed[0], Math.max(RACE_LINE.rampSpeed[1], rider.speed));
     rival.cruise = wanted;
     for (const { gap, lateral, speed, halfWidth, halfLength } of ahead) {
@@ -214,20 +231,20 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
     }
     const before = rival.speed;
     if (!rival.airborne) {
-      const gain = RIVALS.accel * Math.max(0, 1 - (rival.speed / RIVALS.accelTop) ** 2) * (rival.stagger > 0 ? 0.4 : 1);
+      const gain = RIVALS.accel * Math.max(0, 1 - (rival.speed / RIVALS.accelTop) ** 2) * (rival.stagger > 0 ? RIVALS.staggerGain : 1);
       rival.speed = wanted > rival.speed ? Math.min(wanted, rival.speed + gain * dt) : Math.max(wanted, rival.speed - RIVALS.brake * dt);
       const most = Math.min(RIVALS.swerveMax, rival.speed * RIVALS.swervePerSpeed);
       const across = clamp((clearOf(rival, ahead) - rival.lateral) * RIVALS.aimPull, -most, most);
       rival.latVel = damp(rival.latVel, across, rival.stagger > 0 ? RIVALS.staggerRate : RIVALS.swerveRate, dt);
     }
-    rival.braking = rival.speed < before - 2.5 * dt;
+    rival.braking = rival.speed < before - RIVALS.brakeLampFrom * dt;
     rival.stagger = Math.max(0, rival.stagger - dt);
     rival.distance += rival.speed * dt;
     rival.lateral += rival.latVel * dt;
     const limit = (onBridge(station) ? RIVALS.railOffset : track.wallOffset) - RIVALS.halfWidth - RIVALS.wallRoom;
     if (Math.abs(rival.lateral) > limit) {
       rival.lateral = Math.sign(rival.lateral) * limit;
-      rival.latVel *= -0.2;
+      rival.latVel *= -RIVALS.wallBounce;
     }
   }
 
@@ -241,7 +258,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
         rival.climb = flight?.climb ?? rival.climb;
         rival.fall = RIVALS.gravity * (flight?.gravityScale ?? RIVALS.fallScale);
       } else {
-        rival.climb = (ground - from) / Math.max(dt, 1e-4);
+        rival.climb = (ground - from) / Math.max(dt, RIVALS.leastStep);
         rival.height = ground;
       }
     }
@@ -254,14 +271,14 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
         rival.climb = 0;
       }
     }
-    const nose = -Math.atan2(rival.climb, Math.max(rival.speed, 12));
-    rival.pitch = damp(rival.pitch, rival.airborne ? nose * 0.7 : -Math.atan((heightAt(rival.distance + 1.2, rival.lateral) - heightAt(rival.distance - 1.2, rival.lateral)) / 2.4), rival.airborne ? RIVALS.pitchRate * 0.3 : RIVALS.pitchRate, dt);
-    if (!Number.isFinite(rival.pitch) || Math.abs(rival.pitch) > 0.6) rival.pitch = nose;
+    const nose = -Math.atan2(rival.climb, Math.max(rival.speed, RIVALS.noseSpeed));
+    rival.pitch = damp(rival.pitch, rival.airborne ? nose * RIVALS.airNose : -Math.atan((heightAt(rival.distance + RIVALS.pitchReach, rival.lateral) - heightAt(rival.distance - RIVALS.pitchReach, rival.lateral)) / (RIVALS.pitchReach * 2)), rival.airborne ? RIVALS.pitchRate * RIVALS.airPitchShare : RIVALS.pitchRate, dt);
+    if (!Number.isFinite(rival.pitch) || Math.abs(rival.pitch) > RIVALS.pitchMax) rival.pitch = nose;
     const curvature = sampleAt(track, Math.round(rival.distance / track.spacing)).curvature, pull = curvature * rival.speed * rival.speed;
     rival.spinRate += (-rival.spin * RIVALS.spinSpring - rival.spinRate * RIVALS.spinDamping) * dt;
     rival.spin += rival.spinRate * dt;
-    rival.yaw = Math.atan2(rival.latVel, Math.max(rival.speed, 8)) + clamp(pull * RIVALS.slideYaw, -RIVALS.slideMax, RIVALS.slideMax) + rival.spin;
-    rival.roll = damp(rival.roll, clamp(-pull * RIVALS.leanPerPull, -0.06, 0.06), RIVALS.leanRate, dt);
+    rival.yaw = Math.atan2(rival.latVel, Math.max(rival.speed, RIVALS.yawSpeed)) + clamp(pull * RIVALS.slideYaw, -RIVALS.slideMax, RIVALS.slideMax) + rival.spin;
+    rival.roll = damp(rival.roll, clamp(-pull * RIVALS.leanPerPull, -RIVALS.leanMax, RIVALS.leanMax), RIVALS.leanRate, dt);
   }
 
   function shake(rival: Rival, push: number, turn: number): void {
@@ -282,7 +299,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
     rival.latVel = body.vx * frame.nx + body.vz * frame.nz;
     rival.distance += hit.pushX * frame.tx + hit.pushZ * frame.tz;
     rival.lateral += hit.pushX * frame.nx + hit.pushZ * frame.nz;
-    shake(rival, Math.min(hit.impact, 8), hit.yawKick * 2);
+    shake(rival, Math.min(hit.impact, RIVALS.ramPush), hit.yawKick * RIVALS.ramTurn);
   }
 
   function rub(): void {
@@ -316,7 +333,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
   function bump(car: CarState, height: number): Bump | null {
     let worst: Bump | null = null;
     for (const rival of rivals) {
-      if (Math.abs(rival.distance - car.distance) > RIVALS.halfLength * 3 || Math.abs(rival.height - height) > RIVALS.touchHeight) continue;
+      if (Math.abs(rival.distance - car.distance) > RIVALS.halfLength * RIVALS.touchLengths || Math.abs(rival.height - height) > RIVALS.touchHeight) continue;
       frameAlong(track, rival.distance, frame);
       const body = {
         x: frame.x + frame.nx * rival.lateral, z: frame.z + frame.nz * rival.lateral,

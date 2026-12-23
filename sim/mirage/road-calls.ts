@@ -12,6 +12,7 @@ export const ROAD_CALLS = {
   draftOver: 0.1,
   draftEvery: 8,
   holdSeconds: 1.2,
+  bestStreak: 3,
   weight: { draft: 1, miss: 2, place: 3, hit: 4 },
 } as const;
 
@@ -85,7 +86,7 @@ export function createRoadCalls() {
       const { ram, bump } = contacts, push = Math.max(ram?.impact ?? 0, bump?.closing ?? 0);
       for (const miss of traffic && !ram ? checkNearMisses(traffic, distance, lateral, speed) : []) {
         points += miss.points;
-        say({ text: missText(miss.streak, miss.oncoming, miss.points), tone: miss.oncoming || miss.streak > 2 ? 'best' : 'good' }, rules.weight.miss);
+        say({ text: missText(miss.streak, miss.oncoming, miss.points), tone: miss.oncoming || miss.streak >= rules.bestStreak ? 'best' : 'good' }, rules.weight.miss);
       }
 
       const before = placeNow();
