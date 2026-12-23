@@ -8,16 +8,16 @@ import { clamp, damp, lerp, smoothstep, wrapAngle } from '../math.ts';
 import { guideAlongRails, launch, rescueAt, type Flight } from '../relief.ts';
 import { sampleAt, type Track } from '../track.ts';
 import { COASTING, strikeCar, driveCar, finishCarStep } from './drive.ts';
-import { profile } from './garage.ts';
+import { STRADA, type Garage } from './garage.ts';
 
 const DRIVE = { airSteerYawRate: 0.5, airDrag: 0.02, hardLanding: 7, roughDrag: 0.22, wetGrip: 0.81 } as const;
 
-export function raceDrive(car: CarState, input: CarInput, dt: number, wetness: number, offRoad: boolean) {
-  const grip = offRoad ? profile.grass : profile.road;
+export function raceDrive(car: CarState, input: CarInput, dt: number, wetness: number, offRoad: boolean, garage: Garage = STRADA) {
+  const grip = offRoad ? garage.grass : garage.road;
   const pressure = input.throttle * smoothstep(...CAR.compressorBand, car.rpm);
   car.turbo = damp(car.turbo, pressure, pressure > car.turbo ? CAR.spoolRate : CAR.ventRate, dt);
   return driveCar(car, input, offRoad, dt, {
-    tune: profile.tune, handling: profile.handling, roughDrag: DRIVE.roughDrag,
+    tune: garage.tune, handling: garage.handling, roughDrag: DRIVE.roughDrag,
     vehicleGrip: { ...grip, tyreAcceleration: grip.tyreAcceleration * lerp(1, DRIVE.wetGrip, clamp(wetness, 0, 1)) },
   });
 }
@@ -32,7 +32,7 @@ const ready = import('@dimforge/rapier3d-deterministic-compat').then(async ({ de
 
 export type CircuitDrive = Awaited<ReturnType<typeof createCircuitDrive>>;
 
-export async function createCircuitDrive(track: Track) {
+export async function createCircuitDrive(track: Track, garage: Garage = STRADA) {
   const R = await ready;
   const world = new R.World({ x: 0, y: -VEHICLE_PHYS.earthGravity, z: 0 });
   const points: number[] = [], indices: number[] = [];
@@ -78,6 +78,7 @@ export async function createCircuitDrive(track: Track) {
     return ride;
   }
   function reset(car: CarState): void {
+    car.trail = 0;
     car.structure ??= createChassis('supercar');
     flippedSeconds = 0;
     ride.landingSpeed = 0;
@@ -181,7 +182,7 @@ export async function createCircuitDrive(track: Track) {
         car.vx = postSuspVel.x;
         car.vz = postSuspVel.z;
         car.yawRate = postSuspAng.y;
-        drive = raceDrive(car, input, subDt, wetness, offRoad);
+        drive = raceDrive(car, input, subDt, wetness, offRoad, garage);
         const gripShare = grounded / 4;
         const dvx = (car.vx - postSuspVel.x) * gripShare;
         const dvz = (car.vz - postSuspVel.z) * gripShare;
@@ -309,7 +310,7 @@ export async function createCircuitDrive(track: Track) {
       ride.rescued = true;
     }
     if (!ride.grounded) car.drifting = false;
-    finishCarStep(car, input, offRoad, drive, dt, ride.grounded, profile.tune);
+    finishCarStep(car, input, offRoad, drive, dt, ride.grounded, garage.tune);
     car.onRoad = Math.abs(car.lateral) <= circuit.halfWidth + circuit.kerbWidth;
   }
   return { step, reset, ride, sampleRide, dispose: () => world.free() };

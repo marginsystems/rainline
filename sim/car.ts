@@ -62,6 +62,7 @@ export interface CarState {
   wheelAngle: number;
   kick: number;
   powerOverHold: number;
+  trail: number;
   grip: number;
   drifting: boolean;
   slip: number;
@@ -236,6 +237,7 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
   car.wheelAngle = 0;
   car.kick = 0;
   car.powerOverHold = 0;
+  car.trail = 0;
   car.turbo = 0;
   car.grip = CAR.gripFull;
   car.drifting = false;
@@ -259,7 +261,7 @@ function placeOnTrack(car: CarState, track: Track, index: number): void {
 
 export function createCar(track: Track): CarState {
   const car: CarState = {
-    x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, wheelAngle: 0, kick: 0, powerOverHold: 0, grip: CAR.gripFull, drifting: false, slip: 0, speed: 0, forwardSpeed: 0,
+    x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, wheelAngle: 0, kick: 0, powerOverHold: 0, trail: 0, grip: CAR.gripFull, drifting: false, slip: 0, speed: 0, forwardSpeed: 0,
     boost: 0.5, boosting: false, boostCooldown: 0, boostRechargeTime: 0, gear: 0, turbo: 0, rpm: 0.2, wheelSpin: 0, trackIndex: 0, lateral: 0, progress: 0, distance: 0,
     onRoad: true, wallContact: false, wallNx: 0, wallNz: 0, impact: 0, impactNx: 0, impactNz: 0, damage: 0, longAccel: 0, latAccel: 0,
   };

@@ -73,14 +73,14 @@ Settings open from the lobby and from the pause screen: speed units (mph or km/h
 
 ## How to drift
 
-- **Power slide:** stay on the throttle and hold the steering at full lock. After a moment the tail steps out and the car settles into a slide at about 50 mph. Ease the steering to straighten.
-- **Handbrake turn:** turn in, tap Space for about a quarter second, then release it. Keep the throttle down and let the angle build. Ease the steering to unwind or briefly countersteer to catch the tail.
-- **Brake flick:** at speed, turn in and tap the brake.
-- **Donut:** from a crawl, full throttle and full lock.
+- **Handbrake turn:** turn in, tap Space for about a quarter second, then release it. Keep the throttle down and let the angle build. Let go of the steering to straighten, or briefly countersteer to catch the tail sooner.
+- **Long slide:** hold the steering into the bend after the tap. The faster you go, the shallower the angle the car settles at.
+
+Only Space starts a slide. The gas alone never does. The brake slows the car, tucks the nose into the bend and calms a slide that is already going.
 
 Sliding fills the nitro bar and scores points. The multiplier climbs the longer one run lasts, linked slides count as one run, and touching a wall loses it.
 
-The rain is for the eyes: the tyres grip like Coastline's dry road, so the car handles the way it does there. `sim/circuit-driver.ts` drives a test circuit with human reaction times, and the tests lap it with five different drivers, first gripping and then using the handbrake.
+The rain is for the eyes: the tyres grip as on a dry road. The car is Coastline's supercar with its own set-up for this game: it holds a tighter line, stops harder and keeps its tail in line under braking. `sim/circuit-driver.ts` drives a test circuit with human reaction times, and the tests lap it with five different drivers, first gripping and then using the handbrake.
 
 ## Damage
 

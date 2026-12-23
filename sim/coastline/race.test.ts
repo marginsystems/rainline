@@ -7,7 +7,7 @@ import { createCircuitDrive, raceDrive } from './race.ts';
 import { profile } from './garage.ts';
 import { finishCarStep } from './drive.ts';
 
-test('default wet drive matches Coastline 3a77823 through entry, countersteer, grip recovery and boost', () => {
+test('with Coastline’s numbers the wet drive matches Coastline 3a77823 through entry, countersteer, grip recovery and boost', () => {
   const car = createCar(buildTrack(MIDNIGHT_LOOP));
   Object.assign(car, { x: 0, z: 0, yaw: 0, vz: 32 });
   const samples = new Map([
@@ -20,7 +20,7 @@ test('default wet drive matches Coastline 3a77823 through entry, countersteer, g
   const dt = 1 / 120;
   for (let i = 0; i < 720; i++) {
     const input = replay(i);
-    const drive = raceDrive(car, input, dt, 1, false);
+    const drive = raceDrive(car, input, dt, 1, false, profile);
     finishCarStep(car, input, false, drive, dt, true, profile.tune);
     const sample = samples.get(i);
     if (!sample) continue;
@@ -39,11 +39,11 @@ function replay(i: number) {
   };
 }
 
-test('720 default wet asphalt ticks match Coastline 3a77823 Rapier supercar replay without barriers', async () => {
+test('with Coastline’s numbers 720 wet asphalt ticks match Coastline 3a77823 Rapier supercar replay without barriers', async () => {
   const track = { ...buildTrack(MIDNIGHT_LOOP), halfWidth: 1000, wallOffset: 1100 };
   const car = createCar(track);
   Object.assign(car, { x: 0, z: 0, yaw: 0, vz: 32 });
-  const physics = await createCircuitDrive(track);
+  const physics = await createCircuitDrive(track, profile);
   const digest = createHash('sha256');
   try {
     physics.reset(car);
@@ -81,7 +81,7 @@ for (const [entry, speed, wet, direction, expected] of coastlineRuns) {
   test(`Coastline supercar ${entry} at ${speed} m/s, wetness ${wet}, steer ${direction}`, async () => {
     const car = createCar(pad);
     Object.assign(car, { x: 0, z: 0, yaw: 0, vz: speed });
-    const physics = await createCircuitDrive(pad);
+    const physics = await createCircuitDrive(pad, profile);
     const digest = createHash('sha256');
     try {
       physics.reset(car);
@@ -119,7 +119,7 @@ test('wheel heights distinguish the kerb crown from the inside asphalt in both d
   }
 });
 
-test('a wet lap with steering, throttle and braking keeps the car on the pavement', async () => {
+test('a wet lap with steering, throttle and braking keeps the car on the pavement without a slide', async () => {
   const track = buildTrack(MIDNIGHT_LOOP);
   const car = createCar(track);
   const physics = await createCircuitDrive(track);
@@ -144,7 +144,8 @@ test('a wet lap with steering, throttle and braking keeps the car on the pavemen
       drifting += Number(car.drifting);
       assert.ok(!car.wallContact && physics.ride.grounded && Math.abs(car.lateral)<track.halfWidth);
     }
-    assert.ok(car.distance>=finish && drifting>120);
+    assert.ok(car.distance>=finish);
+    assert.equal(drifting, 0);
   } finally {
     physics.dispose();
   }

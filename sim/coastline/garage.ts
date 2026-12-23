@@ -1,3 +1,13 @@
+import type { CarHandling, VehicleGrip } from './drive.ts';
+import type { CarTune } from './tuning.ts';
+
+export interface Garage {
+  readonly tune: CarTune;
+  readonly handling: CarHandling;
+  readonly road: VehicleGrip;
+  readonly grass: VehicleGrip;
+}
+
 export const profile = {
   tune: {
     id: "street",
@@ -59,3 +69,18 @@ export const profile = {
     boostTopSpeed: 78
   }
 } as const;
+
+export const STRADA: Garage = {
+  ...profile,
+  tune: { ...profile.tune, brakeScale: 1.35 },
+  handling: {
+    ...profile.handling,
+    planted: {
+      hold: 1.4,
+      turnIn: 1.3,
+      freeSlip: 0.07,
+      settle: 2.2,
+      trail: { onRate: 7, offRate: 6, steerRange: [0.1, 0.8], speedRange: [9, 24], turnIn: 0.34, brakeEase: 0.62, tailEase: 0.42, liftShare: 0.2 },
+    },
+  },
+};
