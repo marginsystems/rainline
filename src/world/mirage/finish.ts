@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keepSunPlace, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
 
@@ -213,6 +214,7 @@ export interface FinishOptions {
   readonly leafy?: boolean;
   readonly vertex?: { readonly declare: string; readonly body: string };
   readonly near?: boolean;
+  readonly lean?: boolean;
   readonly indoor?: boolean;
   readonly lamps?: boolean;
   readonly turnGlow?: readonly [number, number, number];
@@ -235,14 +237,14 @@ function programOf(options: FinishOptions): string {
 
 export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, name: string, options: FinishOptions): T {
   const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true;
-  const program = programOf(options);
+  const program = programOf(options), place = `${options.lean ? '' : 'varying '}vec3 vMirage;`;
   material.name = name;
   material.customProgramCacheKey = () => program;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, options.uniforms ?? {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-varying vec3 vMirage;
+${place}
 ${lamps ? LAMP_VERTEX : options.boxed ? 'attribute vec2 aStation;' : ''}
 ${options.vertex?.declare ?? ''}
 ${options.world === 'both' ? 'attribute float aCut;\nvarying float vCut;' : ''}
@@ -277,7 +279,7 @@ vMirageNormal = objectNormal;
 #endif` : ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vMirage;
+${place}
 ${options.world === 'both' ? 'varying float vCut;' : ''}
 ${options.slim ? 'varying float vSlim;' : ''}
 ${UNIFORM_GLSL}
@@ -288,6 +290,7 @@ ${SHARD_GLSL}
 ${options.declare ?? ''}`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+${options.lean ? `vMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
 ${options.world ? `vec2 shard = ${options.near ? 'shardNear(vMirage)' : 'shardAt(normalize(vMirage - cameraPosition))'};
 ${options.world === 'both' ? 'if (shard.x > 0.5 && vCut > 0.5) discard;' : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -311,6 +314,8 @@ ${indoor ? 'reflectedLight.directDiffuse *= uShade;\nreflectedLight.directSpecul
 reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${options.fragment === undefined ? '6.0' : '0.8'}));
 ${baked ? BAKE.lights(options.world ? 'shard.x' : 'uTurn', 'uBaked') : ''}
 ${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}`);
+    if (options.lean) keepSunPlace(shader);
   };
+  sendUvOnce(material);
   return material;
 }

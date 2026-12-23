@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sendUvOnce } from '../render/lean-vertices.ts';
 
 export const COAT = {
   mirror: 0.09,
@@ -146,6 +147,7 @@ export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms,
     shader.fragmentShader = coatFragment(shader.fragmentShader, dressing);
   };
   material.customProgramCacheKey = () => `${key()}|coat-${dressing.key}`;
+  sendUvOnce(material);
 }
 
 export function restBody(body: THREE.Object3D): THREE.MeshStandardMaterial[] {

@@ -85,7 +85,7 @@ const float = (value: number): string => (Number.isInteger(value) ? value.toFixe
 
 const SWAY = `attribute vec2 aGrow;
 attribute vec4 color;
-varying vec3 vGrow; varying vec4 vTone;
+varying vec3 vLeaf;
 uniform float uSway; uniform float uTime; uniform float uCrown;`;
 
 const { away, sink, thick } = FLORA.crowns, CROWN = `#ifdef USE_INSTANCING
@@ -102,19 +102,19 @@ function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: Mi
     probes: true,
     leafy: true,
     world: 'both',
+    lean: true,
     uniforms: { uSway: { value: sway }, uCrown: { value: crown ?? 0 }, uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow } },
     vertex: {
       declare: SWAY,
       body: `${CROWN}
-vTone = color;
-vGrow = vec3(aGrow, transformed.y);
+vLeaf = vec3(aGrow.x, color.r, color.b);
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow.x * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,
     },
-    declare: 'varying vec3 vGrow; varying vec4 vTone; uniform vec3 uPlantTint; uniform float uPlantGlow;',
-    fragment: `diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vGrow.x) * (0.4 + 0.6 * vTone.r);
+    declare: 'varying vec3 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow;',
+    fragment: `diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vLeaf.x) * (0.4 + 0.6 * vLeaf.y);
 #if NUM_DIR_LIGHTS > 0
-  float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * vTone.b * vTone.r;
+  float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * vLeaf.z * vLeaf.y;
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.12, 0.5) * directionalLights[0].color * leafBack * uPlantGlow * 0.31831;
 #endif`,
   });
