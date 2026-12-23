@@ -4,6 +4,7 @@ import { clamp, damp, lerp, wrapAngle } from '../../sim/math.ts';
 import { RIVALS, type Rival } from '../../sim/mirage/rivals.ts';
 import { frameAlong, sampleAt, type Track, type TrackFrame } from '../../sim/track.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
+import { SHUTTER, type Mover } from '../render/camera-shutter.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { BARE, COAT, coat, createCoatUniforms, type CoatUniforms, type Dressing } from './car-coat.ts';
@@ -87,6 +88,7 @@ export interface RivalFrame {
 export interface RivalView {
   readonly group: THREE.Group;
   readonly overlays: readonly THREE.Object3D[];
+  readonly movers: readonly Mover[];
   spray(playerPaint: string): void;
   settle(rivals: readonly Rival[]): void;
   update(rivals: readonly Rival[], track: Track, frame: RivalFrame): void;
@@ -208,6 +210,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   return {
     group,
     overlays,
+    movers: cars.map((car) => ({ key: car, matrix: car.root.matrixWorld, half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY })),
     spray(playerPaint) {
       const free = RIVAL_LOOK.paints.filter((id) => id !== playerPaint);
       cars.forEach((car, seat) => car.shop.spray(paintById(free[seat] ?? null)));
@@ -267,6 +270,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         car.coats.uCarBrake.value = car.brake;
         car.coats.uCarTravel.value = distance % COAT.street.spacing;
         glow(car, daylight);
+        root.updateMatrixWorld();
         exhaust?.(rival, { x: root.position.x, y: root.position.y, z: root.position.z, yaw, pitch: root.rotation.x, speed: rival.speed }, look.pipe);
       }
     },

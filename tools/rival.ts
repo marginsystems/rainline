@@ -8,16 +8,16 @@ const RIVAL = {
   from: 'public/models/strada.glb',
   to: `public/${RIVAL_PACK.file}`,
   error: 0.0022,
-  errors: { Paint: 0.0009, Glass: 0.0009, Rim: 0.0032, Titanium: 0.006, Ceramic: 0.006, Brass: 0.006, Mesh: 0.004, TipMetal: 0.003, Tyre: 0.0016 },
-  normalWeight: 0.35,
-  uvWeight: 0.02,
+  errors: { Paint: 0.0007, Glass: 0.0009, Rim: 0.0032, Titanium: 0.006, Ceramic: 0.006, Brass: 0.006, Mesh: 0.004, TipMetal: 0.003, Tyre: 0.0016 },
+  steady: { normal: 9 * 0.45, shade: 9 * 0.45, uv: 9 * 0.02 },
+  steadyPaint: { normal: 9 * 1.6, shade: 9 * 1.3, uv: 9 * 0.02 },
   least: 0.02,
   hubs: { front: [-0.896, 0.34, 1.325], rear: [-0.929, 0.362, -1.325] },
   front: ['BrakeRotor', 'Forging.001', 'Forging.005', 'Forging.009', 'Rim', 'Trim', 'Tyre'],
   rear: ['BrakeRotor.001', 'Forging', 'Forging.004', 'Forging.008', 'Rim.001', 'Trim.001', 'Tyre.001'],
   otherWheels: /^(Caliper|BrakeRotor|Forging|Rim|Trim|Tyre)(\.\d+)?$/,
   merged: { Trim: 'Rim', BrakeRotor: 'Rim', Titanium: 'Rim' } as Readonly<Record<string, string>>,
-  attributeStride: 5,
+  attributeStride: 6,
 } as const;
 
 interface Shaded {
@@ -61,11 +61,11 @@ function join(list: readonly Shaded[]): Shaded {
   return { part: { ...first, position, normal, uv, index: Uint32Array.from(index), colour: null }, shade };
 }
 
-function thin({ part }: Shaded, error: number): Uint32Array {
+function thin({ part, shade }: Shaded, error: number, { normal, shade: dark, uv }: { readonly normal: number; readonly shade: number; readonly uv: number }): Uint32Array {
   const count = part.position.length / 3, stride = RIVAL.attributeStride, notes = new Float32Array(count * stride);
-  for (let i = 0; i < count; i++) notes.set([part.normal[i * 3] ?? 0, part.normal[i * 3 + 1] ?? 0, part.normal[i * 3 + 2] ?? 0, part.uv[i * 2] ?? 0, part.uv[i * 2 + 1] ?? 0], i * stride);
-  const scale = MeshoptSimplifier.getScale(part.position, 3), { normalWeight, uvWeight } = RIVAL;
-  const [index] = MeshoptSimplifier.simplifyWithAttributes(part.index, part.position, 3, notes, stride, [normalWeight, normalWeight, normalWeight, uvWeight, uvWeight].map((weight) => weight * error / scale * 9), null, Math.ceil(part.index.length * RIVAL.least / 3) * 3, error / scale, ['Prune']);
+  for (let i = 0; i < count; i++) notes.set([part.normal[i * 3] ?? 0, part.normal[i * 3 + 1] ?? 0, part.normal[i * 3 + 2] ?? 0, part.uv[i * 2] ?? 0, part.uv[i * 2 + 1] ?? 0, shade?.[i] ?? 1], i * stride);
+  const scale = MeshoptSimplifier.getScale(part.position, 3);
+  const [index] = MeshoptSimplifier.simplifyWithAttributes(part.index, part.position, 3, notes, stride, [normal, normal, normal, uv, uv, dark].map((weight) => weight * error / scale), null, Math.ceil(part.index.length * RIVAL.least / 3) * 3, error / scale, ['Prune']);
   return index;
 }
 
@@ -82,7 +82,7 @@ found.forEach((part, i) => {
 const parts: PartSource[] = [], pieces: RivalPiece[] = [], errors: Readonly<Record<string, number>> = RIVAL.errors;
 let before = 0, after = 0;
 for (const { piece, list } of groups.values()) {
-  const joined = join(list), index = thin(joined, errors[piece.material] ?? RIVAL.error), [order, unique] = MeshoptEncoder.reorderMesh(index, true, true), { position, normal, uv } = joined.part;
+  const joined = join(list), index = thin(joined, errors[piece.material] ?? RIVAL.error, piece.material === 'Paint' ? RIVAL.steadyPaint : RIVAL.steady), [order, unique] = MeshoptEncoder.reorderMesh(index, true, true), { position, normal, uv } = joined.part;
   const place = new Int16Array(unique * 4), way = new Int8Array(unique * 4), at = new Float32Array(unique * 2);
   order.forEach((to, from) => {
     if (to === 0xffffffff) return;

@@ -8,7 +8,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
-import { CameraShutter } from './camera-shutter.ts';
+import { CameraShutter, type Mover } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
@@ -147,6 +147,7 @@ export interface Stage {
   clearAoHidden(): void;
   resetShutter(): void;
   setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number): void;
+  setMovers(movers: readonly Mover[]): void;
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
@@ -284,6 +285,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + (boosting ? RENDER.nitroAberration : 0));
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + (boosting ? RENDER.nitroVignette : 0));
     },
+    setMovers(movers) { setLensUniform('uMovers', shutter.follow(camera, movers)); },
     setLensDrops(amount) { setLensUniform(LENS_DROPS, amount); },
     setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
       heat.update(camera, model, pipes, viewHeight, ambientOcclusion(tier) ? exhaustHeat(tier) : 0, speed, throttle, wetness, dt);

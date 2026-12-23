@@ -102,6 +102,7 @@ export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTex
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
       uBarrel: { value: 0 }, uShutter: { value: 0 }, uPreviousClip: { value: shutter.previousClipFromClip },
       uVehicleFromClip: { value: shutter.vehicleFromClip }, uScreenSize: { value: shutter.screenSize },
+      uMovers: { value: 0 }, uMoverFromClip: { value: shutter.moverFromClip }, uMoverPreviousClip: { value: shutter.moverPreviousClip }, uMoverBounds: { value: shutter.moverBounds }, uMoverSizes: { value: shutter.moverSizes },
       ...air.uniforms,
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
       uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
@@ -114,6 +115,9 @@ uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.p
 uniform float uBarrel, uShutter;
 uniform mat4 uPreviousClip, uVehicleFromClip;
 uniform vec2 uScreenSize;
+uniform int uMovers;
+uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
+uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}];
 bool insideVehicle(vec2 uv, float depth){
   if(depth >= 1.0) return false;
   vec4 local = uVehicleFromClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
@@ -132,13 +136,32 @@ bool vehicleOnRay(vec2 uv){
   vec3 enter = min(first, second), leave = max(first, second);
   return min(min(leave.x, leave.y), leave.z) > max(max(max(enter.x, enter.y), enter.z), 0.0);
 }
-vec2 shutterTrail(vec2 uv, float depth){
-  if(depth >= 1.0) return vec2(0.0);
-  vec4 previous = uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+int moverAt(vec2 uv, float depth){
+  if(depth >= 1.0) return -1;
+  for(int i = 0; i < ${SHUTTER.movers}; i++){
+    if(i >= uMovers) break;
+    vec4 bounds = uMoverBounds[i];
+    if(uv.x < bounds.x || uv.y < bounds.y || uv.x > bounds.z || uv.y > bounds.w) continue;
+    vec4 local = uMoverFromClip[i] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+    if(local.w <= 0.0) continue;
+    vec3 body = local.xyz / max(local.w, 0.000001) - vec3(0.0, uMoverSizes[i].w, 0.0);
+    if(all(lessThan(abs(body), uMoverSizes[i].xyz))) return i;
+  }
+  return -1;
+}
+vec2 trailFrom(vec4 previous, vec2 uv){
   if(previous.w <= 0.0) return vec2(0.0);
   vec2 pixels = ((previous.xy / max(previous.w, 0.000001)) * 0.5 + 0.5 - uv) * uScreenSize * uShutter;
   float limit = uScreenSize.y * ${SHUTTER.maxScreenHeights};
   return pixels * min(1.0, limit / max(length(pixels), 0.001)) / uScreenSize;
+}
+vec2 shutterTrail(vec2 uv, float depth){
+  if(depth >= 1.0) return vec2(0.0);
+  return trailFrom(uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
+}
+vec2 trailOf(vec2 uv, float depth, int mover){
+  if(mover < 0) return shutterTrail(uv, depth);
+  return trailFrom(uMoverPreviousClip[max(mover, 0)] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
 }
 vec3 lensTap(vec2 uv){
   vec3 tap = texture2D(tDiffuse, uv).rgb;
@@ -156,14 +179,15 @@ vec2 passingTrail(vec2 uv, vec2 own, float fade){
     vec2 probe = clamp(uv + close * (float(i) / ${(SHUTTER.nearSearch - 1).toFixed(1)} - 0.5), vec2(0.0), vec2(1.0));
     float depth = texture2D(uHeatDepth, probe).x;
     if(insideVehicle(probe, depth)) continue;
-    vec2 trail = shutterTrail(probe, depth) * fade;
+    vec2 trail = trailOf(probe, depth, moverAt(probe, depth)) * fade;
     float pixels = length(trail * uScreenSize);
     if(pixels > most && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0){ most = pixels; longest = trail; }
   }
   return longest;
 }
 vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float fade){
-  vec2 own = shutterTrail(uv, depth) * fade, trail = passingTrail(uv, own, fade);
+  int mover = moverAt(uv, depth);
+  vec2 own = trailOf(uv, depth, mover) * fade, trail = mover < 0 ? passingTrail(uv, own, fade) : own;
   if(length(trail * uScreenSize) <= ${SHUTTER.multiSamplePixels}) return sharp;
   float here = sceneDistance(depth), ownPixels = max(length(own * uScreenSize), 0.5), jitter = shutterDither(gl_FragCoord.xy) - 0.5;
   float total = 1.0 / ownPixels;
@@ -174,8 +198,9 @@ vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float fade){
     if(any(lessThan(tap, vec2(0.0))) || any(greaterThan(tap, vec2(1.0)))) continue;
     float tapDepth = texture2D(uHeatDepth, tap).x;
     if(insideVehicle(tap, tapDepth)) continue;
-    float there = sceneDistance(tapDepth), away = length((tap - uv) * uScreenSize), tapPixels = max(length(shutterTrail(tap, tapDepth) * uScreenSize) * fade, 0.5);
-    float weight = inFront(there, here) * reaches(away, tapPixels) / tapPixels * 2.0 + inFront(here, there) * reaches(away, ownPixels) / ownPixels * 2.0;
+    int other = moverAt(tap, tapDepth);
+    float there = sceneDistance(tapDepth), away = length((tap - uv) * uScreenSize), tapPixels = max(length(trailOf(tap, tapDepth, other) * uScreenSize) * fade, 0.5);
+    float weight = inFront(there, here) * reaches(away, tapPixels) / tapPixels * 2.0 + (other < 0 || other == mover ? inFront(here, there) * reaches(away, ownPixels) / ownPixels * 2.0 : 0.0);
     sum += lensTap(tap) * weight;
     total += weight;
   }

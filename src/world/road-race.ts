@@ -12,7 +12,7 @@ import { roadCast } from '../capture-mode.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import type { Hud } from '../hud/hud.ts';
 import type { RacePlace } from '../hud/race-readout.ts';
-import type { Run } from '../hud/run-picker.ts';
+import { runOf } from '../hud/run-picker.ts';
 import { readStorage, writeStorage } from '../page.ts';
 import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
@@ -28,7 +28,7 @@ export const ROAD_RACE = {
 } as const;
 
 export interface RoadRaceOptions {
-  readonly stage: Pick<Stage, 'scene' | 'hideFromAo' | 'compile'>;
+  readonly stage: Pick<Stage, 'scene' | 'hideFromAo' | 'compile' | 'setMovers'>;
   readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil'>;
   readonly capture: boolean;
   readonly search: string;
@@ -46,8 +46,6 @@ export interface RoadFrame {
   readonly glint: number | null;
   readonly exhaust?: OfferExhaust | undefined;
 }
-
-export const runOf = (stored: string | null): Run => (stored === 'trial' ? 'trial' : 'race');
 
 export function createRoadRace({ stage, hud, capture, search, paint, bank, passed }: RoadRaceOptions) {
   const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker(), calls = createRoadCalls();
@@ -140,7 +138,10 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
     frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, glint, exhaust }: RoadFrame): void {
       if (cars) cars.group.visible = traffic !== null;
       if (rivals) rivals.group.visible = racing !== null;
-      if (!here) return;
+      if (!here) {
+        stage.setMovers([]);
+        return;
+      }
       if (traffic && road && !running && dt > 0) road.step(traffic, car.distance, car.lateral, Math.min(dt, ROAD_RACE.idleStep));
       if (traffic && cars) {
         hide(cars);
@@ -152,6 +153,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
         if (sprayed !== paint()) rivals.spray(sprayed = paint());
         rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, glint, exhaust });
       }
+      stage.setMovers([...(racing && rivals ? rivals.movers : []), ...(traffic && cars ? cars.movers : [])]);
     },
   };
 }
