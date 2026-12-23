@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { baseOf, poseAt, vec, type Pose } from '../../sim/body.ts';
+import { mod } from '../../sim/math.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
-import { TRAFFIC, type Traffic, type VehicleKind } from '../../sim/traffic.ts';
+import { TRAFFIC, type Traffic, type Vehicle, type VehicleKind } from '../../sim/traffic.ts';
 import { trafficTailpipe, type OfferExhaust, type Tailpipe } from '../fx/near-exhaust.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
+import type { Mover } from '../render/camera-shutter.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
@@ -37,6 +39,10 @@ export const TRAFFIC_LOOK = {
   tailIdleColour: [0.62, 0.025, 0.012],
   tailBrakeColour: [1.82, 0.062, 0.024],
   tailBrakeScale: 1.18,
+  nightTail: 2.6,
+  nightLampScale: 1.5,
+  moverFoot: 0.1,
+  moverRoom: 0.08,
   strobeHz: 6.5,
   strobeRed: [3.2, 0.13, 0.1],
   strobeBlue: [0.14, 0.59, 3.4],
@@ -44,12 +50,23 @@ export const TRAFFIC_LOOK = {
   strobePhaseByPalette: 0.37,
   brakeDivePitch: 0.024,
   steerRollFactor: 0.16,
+  gradeProbe: 1.5,
 } as const;
 
 const SIDES: readonly number[] = [-1, 1];
 
 export function trafficGroundYaw(trackYaw: number, direction: number, steerYaw: number): number {
   return trackYaw + (direction < 0 ? Math.PI : 0) + steerYaw;
+}
+
+export function groundUnder(track: Track, along: number, lateral: number): number {
+  return track.relief ? track.relief.height(mod(along, track.length), lateral, 0) : 0;
+}
+
+export function groundPitch(track: Track, along: number, lateral: number, direction: number): number {
+  if (!track.relief) return 0;
+  const probe = TRAFFIC_LOOK.gradeProbe;
+  return -Math.atan((groundUnder(track, along + probe, lateral) - groundUnder(track, along - probe, lateral)) / (2 * probe)) * Math.sign(direction || 1);
 }
 
 export function shouldUploadInstances(count: number, previousCount: number): boolean {
@@ -60,6 +77,7 @@ export interface TrafficView {
   readonly group: THREE.Group;
   readonly glass: readonly THREE.Object3D[];
   readonly overlays: readonly THREE.Object3D[];
+  readonly movers: readonly Mover[];
   update(traffic: Traffic, track: Track, alpha: number, seconds?: number, exhaust?: OfferExhaust): void;
   setEnvironmentLight?(intensity: number): void;
   setDaylight?(day: number): void;
@@ -70,6 +88,7 @@ interface VehicleModel {
   readonly halfWidth: number;
   readonly frontZ: number;
   readonly rearZ: number;
+  readonly top: number;
   readonly pipe: Tailpipe;
   readonly parts: THREE.InstancedMesh[];
   painted: THREE.InstancedMesh | null;
@@ -124,7 +143,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
       const halfWidth = Math.max(0.75, (bounds.max.x - bounds.min.x) / 2);
       const frontZ = Math.max(1.5, bounds.max.z);
       const rearZ = Math.min(-1.5, bounds.min.z);
-      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, pipe: trafficTailpipe(halfWidth, rearZ), parts: [], painted: null, count: 0, previousCount: 0 };
+      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), parts: [], painted: null, count: 0, previousCount: 0 };
       for (const [material, geometry] of merged) {
         if (material.name === TRAFFIC_FINISH.interior) {
           geometry.dispose();
@@ -188,14 +207,16 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
   const dimBlue = strobeBlue.clone().multiplyScalar(TRAFFIC_LOOK.strobeRest);
   const matrix = new THREE.Matrix4(), auxMatrix = new THREE.Matrix4();
   const position = new THREE.Vector3(), localPoint = new THREE.Vector3(), auxScale = new THREE.Vector3(1, 1, 1);
-  const rotation = new THREE.Quaternion(), groundRotation = new THREE.Quaternion(), tilt = new THREE.Quaternion(), flip = new THREE.Quaternion();
+  const rotation = new THREE.Quaternion(), groundRotation = new THREE.Quaternion(), slope = new THREE.Quaternion(), tilt = new THREE.Quaternion(), flip = new THREE.Quaternion();
   const bodySuspension = new THREE.Quaternion();
   const suspensionEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const scale = new THREE.Vector3(1, 1, 1);
-  const up = new THREE.Vector3(0, 1, 0);
+  const up = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3(1, 0, 0);
   const flipY = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
   const pose: Pose = { position: vec(0, 0, 0), rotation: { x: 0, y: 0, z: 0, w: 1 } };
   const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
+  let night = 1;
+  const tailTint = new THREE.Color();
   let previousShadow = 0, previousBeam = 0, previousHead = 0, previousTail = 0, previousStrobe = 0;
 
   const placeStrobe = (lens: readonly [number, number, number, number, number], facing: THREE.Quaternion, leftColour: THREE.Color, rightColour: THREE.Color, at: number): number => {
@@ -212,27 +233,41 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
     return at + 2;
   };
 
+  const movers: Mover[] = [], moverOf = new WeakMap<Vehicle, Mover>();
+  const followed = (vehicle: Vehicle, { halfWidth, frontZ, rearZ, top }: VehicleModel): Mover => {
+    const known = moverOf.get(vehicle), { moverFoot, moverRoom } = TRAFFIC_LOOK, half: readonly [number, number, number] = [halfWidth + moverRoom, (top - moverFoot + moverRoom) / 2, Math.max(frontZ, -rearZ) + moverRoom];
+    if (known && known.half[2] === half[2]) return known;
+    const mover = { key: vehicle, matrix: new THREE.Matrix4(), half, centreY: moverFoot + half[1] };
+    moverOf.set(vehicle, mover);
+    return mover;
+  };
+
   return {
     group,
     glass,
     overlays,
+    movers,
     ...(setEnvironmentLight ? { setEnvironmentLight } : {}),
     setDaylight(day) {
       beamMaterial.opacity = TRAFFIC_LOOK.beamOpacity * headlightShare(day, HEADLIGHT_DAY.beamShare);
       headLampMaterial.opacity = headlightShare(day, HEADLIGHT_DAY.glareShare);
+      night = 1 - Math.min(1, Math.max(0, day));
     },
     update(traffic, track, alpha, seconds = 0, exhaust) {
       for (const models of looks.values()) for (const model of models) model.count = 0;
+      movers.length = 0;
       let shadowCount = 0, beamCount = 0, headCount = 0, tailCount = 0, strobeCount = 0;
 
       for (const vehicle of traffic.vehicles) {
+        if (vehicle.hidden) continue;
         const models = looks.get(vehicle.kind) ?? [];
         const model = models[vehicle.palette % (models.length || 1)];
         if (!model) continue;
         poseAt(vehicle.body, alpha, pose);
         const base = baseOf(pose, vehicle.body.half);
         frameAlong(track, base.z, frame);
-        position.set(frame.x + frame.nx * base.x, base.y, frame.z + frame.nz * base.x);
+        const ground = groundUnder(track, base.z, base.x);
+        position.set(frame.x + frame.nx * base.x, base.y + ground, frame.z + frame.nz * base.x);
         const trackYaw = Math.atan2(frame.tx, frame.tz);
         const facing = trafficGroundYaw(trackYaw, vehicle.direction, vehicle.steerYaw);
         if (vehicle.flying) {
@@ -240,7 +275,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
           rotation.multiply(tilt.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w));
           if (vehicle.direction < 0) rotation.multiply(flipY);
         } else {
-          groundRotation.setFromAxisAngle(up, facing);
+          groundRotation.setFromAxisAngle(up, facing).multiply(slope.setFromAxisAngle(across, groundPitch(track, base.z, base.x, vehicle.direction)));
           rotation.copy(groundRotation);
           const pitch = vehicle.braking ? TRAFFIC_LOOK.brakeDivePitch : 0;
           const roll = -vehicle.steerYaw * TRAFFIC_LOOK.steerRollFactor;
@@ -251,6 +286,9 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
         }
         matrix.compose(position, rotation, scale);
         for (const part of model.parts) part.setMatrixAt(model.count, matrix);
+        const mover = followed(vehicle, model);
+        mover.matrix.copy(matrix);
+        movers.push(mover);
         const paint = paints[Math.floor(vehicle.palette / models.length) % paints.length];
         if (model.painted && paint) model.painted.setColorAt(model.count, paint);
         model.count += 1;
@@ -262,28 +300,31 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
 
         if (shadowCount < TRAFFIC.count) {
           auxScale.set(model.halfWidth * 2 * TRAFFIC_LOOK.shadowScaleWidth, 1, (model.frontZ - model.rearZ) * TRAFFIC_LOOK.shadowScaleLength);
-          localPoint.set(position.x, TRAFFIC_LOOK.shadowHeight, position.z);
+          localPoint.set(0, TRAFFIC_LOOK.shadowHeight, 0).applyQuaternion(groundRotation).add(position);
           auxMatrix.compose(localPoint, groundRotation, auxScale);
           shadowMesh.setMatrixAt(shadowCount, auxMatrix);
           shadowCount += 1;
         }
         if (beamCount < TRAFFIC.count) {
-          localPoint.set(0, TRAFFIC_LOOK.beamHeight, model.frontZ + TRAFFIC_LOOK.beamLength / 2).applyQuaternion(groundRotation).add(position);
-          localPoint.y = TRAFFIC_LOOK.beamHeight;
+          const reach = model.frontZ + TRAFFIC_LOOK.beamLength / 2, beamAt = base.z + reach * vehicle.direction;
+          localPoint.set(0, 0, reach).applyQuaternion(groundRotation).add(position);
+          localPoint.y = groundUnder(track, beamAt, base.x) + TRAFFIC_LOOK.beamHeight;
+          tilt.setFromAxisAngle(up, facing).multiply(slope.setFromAxisAngle(across, groundPitch(track, beamAt, base.x, vehicle.direction)));
           auxScale.set(1, 1, 1);
-          auxMatrix.compose(localPoint, groundRotation, auxScale);
+          auxMatrix.compose(localPoint, tilt, auxScale);
           beamMesh.setMatrixAt(beamCount, auxMatrix);
           beamCount += 1;
         }
 
         const [headX, headY, headZ, headWidth, headHeight] = model.lamps.head;
         const [tailX, tailY, tailZ, tailWidth, tailHeight] = model.lamps.tail;
-        const brake = vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1;
+        const spread = 1 + (TRAFFIC_LOOK.nightLampScale - 1) * night, brake = (vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1) * spread;
+        tailTint.copy(vehicle.braking ? tailBrake : tailIdle).multiplyScalar(1 + (TRAFFIC_LOOK.nightTail - 1) * night);
         flip.copy(rotation).multiply(flipY);
         for (const side of SIDES) {
           if (headCount < maxLights) {
             localPoint.set(side * headX, headY, headZ).applyQuaternion(rotation).add(position);
-            auxScale.set(headWidth, headHeight, 1);
+            auxScale.set(headWidth * spread, headHeight * spread, 1);
             auxMatrix.compose(localPoint, rotation, auxScale);
             headLampMesh.setMatrixAt(headCount, auxMatrix);
             headCount += 1;
@@ -293,7 +334,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
             auxScale.set(tailWidth * brake, tailHeight * brake, 1);
             auxMatrix.compose(localPoint, flip, auxScale);
             tailLampMesh.setMatrixAt(tailCount, auxMatrix);
-            tailLampMesh.setColorAt(tailCount, vehicle.braking ? tailBrake : tailIdle);
+            tailLampMesh.setColorAt(tailCount, tailTint);
             tailCount += 1;
           }
         }

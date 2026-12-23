@@ -4,21 +4,26 @@ import { clamp } from '../../../sim/math.ts';
 import { roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
-import { surfaceMaps } from '../surfaces.ts';
+import { surfaceMaps, tiledTexture } from '../surfaces.ts';
 import type { MirageAssets } from './assets.ts';
 import { takesLight } from './baked.ts';
 import { buildBarrier } from './barrier.ts';
 import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { DAY_FILL_GLSL } from './day-fill.ts';
 import { buildFlora } from './flora.ts';
 import { headlandHeight, LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS } from './land.ts';
 import { muralTexture, MURALS } from './murals.ts';
 import { extrude, type ProfilePoint } from './place.ts';
+import { buildRoadside } from './roadside.ts';
+import { withEdgePlants } from './roadside-plants.ts';
+import { withSlopePlants } from './slope-plants.ts';
 import { buildRocks } from './rocks.ts';
 import { tunnelProfile } from './tunnel.ts';
 import { buildPoles } from './poles.ts';
 import { buildTown } from './town.ts';
+import { buildTownLife } from './town-life.ts';
 import { buildVineyard } from './vineyard.ts';
 import { ROCK_WALL, wallTop } from './wall.ts';
 
@@ -83,6 +88,16 @@ function strip(track: Track, from: number, to: number, lateral: number, low: num
   return geometry;
 }
 
+export const HEADWALL = { colour: 'mirage/roadside/wall-colour.webp', normal: 'mirage/roadside/wall-normal.webp', metres: 3.6, relief: 1.7, tint: [1.06, 0.92, 0.76], leaf: [[0.026, 0.038, 0.012], [0.082, 0.1, 0.034]], drip: [0.12, 0.095, 0.07] } as const;
+
+const HEADWALL_WEAR = `vec2 facePlan = vMapUv * ${HEADWALL.metres.toFixed(1)};
+float faceCloud = texture2D(map, facePlan * 0.031 + 0.2).g, facePatch = texture2D(tIvy, facePlan * vec2(0.021, 0.012) + 0.7).g, faceFine = texture2D(tIvy, facePlan * 0.42).g, faceStreak = texture2D(map, vec2(facePlan.x * 0.17, facePlan.y * 0.009)).g;
+diffuseColor.rgb *= 0.56 + 1.0 * faceCloud;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${HEADWALL.drip.join(', ')}), smoothstep(0.24, 0.42, faceStreak) * 0.62);
+float faceIvy = smoothstep(0.0, 0.14, (facePatch - 0.3) * 1.1 + (faceFine - 0.3) * 0.6 - 0.2 + 0.3 * smoothstep(9.0, 32.0, facePlan.y));
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${HEADWALL.leaf[0].join(', ')}), vec3(${HEADWALL.leaf[1].join(', ')}), clamp(faceFine * 2.2, 0.0, 1.0)), faceIvy * 0.94);
+${DAY_FILL_GLSL}`;
+
 const WALL_WEAR = `float wallBase = vMapUv.x * 4.0;
 float wallCloud = texture2D(map, vMapUv * 0.11).g, wallPatch = texture2D(map, vMapUv * 0.37 + 0.4).g, wallStreak = texture2D(map, vec2(vMapUv.y * 0.9, vMapUv.x * 0.06)).g;
 diffuseColor.rgb *= 0.74 + 0.5 * wallCloud;
@@ -105,9 +120,9 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     unshaded.push(mesh);
     return mesh;
   };
-  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, assets.dress, shared), town = buildTown(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared);
-  group.add(land, rocks.group, barrier, flora.group, town.group, poles.group);
-  unshaded.push(land, rocks.group, barrier, flora.group, town.group, poles.group);
+  const land = buildLand(assets.land, shared, { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withSlopePlants(track, assets.land.geometry, withEdgePlants(track, assets.dress)), shared), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
+  group.add(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
+  unshaded.push(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');
 
   const plaster = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('stucco', 1 / 4), color: shade(COAST.plaster), roughness: 1, side: THREE.DoubleSide }), shared, 'plaster', {
@@ -143,7 +158,8 @@ bankUp *= bankUp.y < 0.0 ? -1.0 : 1.0;
 Ground face = groundAt(vMirage, bankUp, vec3(0.8 * (1.0 - smoothstep(0.7, 0.95, bankUp.y)), 0.5, 0.2), length(vViewPosition));
 diffuseColor.rgb = face.colour;
 normal = normalize((viewMatrix * vec4(face.up, 0.0)).xyz);
-nonPerturbedNormal = normalize((viewMatrix * vec4(bankUp, 0.0)).xyz);`,
+nonPerturbedNormal = normalize((viewMatrix * vec4(bankUp, 0.0)).xyz);
+${DAY_FILL_GLSL}`,
   })), 'bank');
 
   const { verge } = COAST, spans: readonly (readonly [number, number])[] = [[COAST.harbourUntil, LAP + STATION.tunnelFrom], [STATION.tunnelTo, 930]];
@@ -167,16 +183,19 @@ normal = normalize((viewMatrix * vec4(edge.up, 0.0)).xyz);
 nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
   })), 'verge', false);
 
-  add(new THREE.Mesh(mergeGeometries([headwall(track, STATION.tunnelFrom, 1), headwall(track, STATION.tunnelTo, -1)]), finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 5), color: shade(COAST.plaster), roughness: 1 }), shared, 'headwall', { baked: true, fragment: 'diffuseColor.rgb *= 0.66 + 0.62 * texture2D(map, vMapUv * 0.17).g;' })), 'headwall');
+  add(new THREE.Mesh(mergeGeometries([headwall(track, STATION.tunnelFrom, 1), headwall(track, STATION.tunnelTo, -1)]), finish(new THREE.MeshStandardMaterial({ map: tiledTexture(HEADWALL.colour, true, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalMap: tiledTexture(HEADWALL.normal, false, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalScale: new THREE.Vector2(HEADWALL.relief, HEADWALL.relief), color: shade(HEADWALL.tint), roughness: 1 }), shared, 'headwall', { baked: true, uniforms: { tIvy: { value: surfaceMaps('grass').map } }, declare: 'uniform sampler2D tIvy;', fragment: HEADWALL_WEAR })), 'headwall');
 
   return {
     group, unshaded,
     update(_station, visible, at) {
-      barrier.visible = poles.group.visible = visible;
+      barrier.visible = poles.group.visible = roadside.group.visible = visible;
       rocks.update(at);
       flora.update(at);
       town.update(at);
+      life.group.visible = shared.uTurn.value < 1;
+      if (life.group.visible) life.update(at);
       poles.update(at);
+      if (visible) roadside.update(at);
     },
   };
 }

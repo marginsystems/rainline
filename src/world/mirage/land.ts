@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { HILLSIDE_GLSL } from './hillside.ts';
 import { openPack } from './pack.ts';
 
 export interface LandNote {
@@ -30,7 +31,7 @@ export const LAND_LOOK = {
   rockGrey: 0.55,
   rockPale: [1.12, 0.98, 0.82],
   scrubTint: [0.058, 0.07, 0.03],
-  scrubShare: 0.7,
+  scrubShare: 0.36,
   scrubFrom: [140, 620],
   relief: { soil: 1.1, grass: 0.9, rock: 1.5 },
   roughness: 0.96,
@@ -43,7 +44,9 @@ export const LAND_LOOK = {
   cover: { to: 0.5, grass: 0.9, base: 0.12, green: 0.35, silt: 0.35 },
   bare: { from: 0.32, to: 0.62, level: 0.2, gain: 0.8, green: 0.12 },
   scrubOnRock: 0.6,
+  spike: { rise: 40, steep: 12 },
   farRelief: 0.55,
+  mouth: { before: [-1.5, 16], side: [12, 29], rise: 5.2 },
 } as const;
 
 export interface LandAssets {
@@ -67,6 +70,35 @@ export async function plainTexture(url: string, colour: boolean, repeat: boolean
   return texture;
 }
 
+export function settleSpikes(positions: Float32Array, triangles: ArrayLike<number>): number {
+  const { rise, steep } = LAND_LOOK.spike, tall = new Uint8Array(positions.length / 3), spikes = new Map<number, { sum: number; near: number; calm: boolean }>();
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = triangles[i] ?? 0, b = triangles[i + 1] ?? 0, c = triangles[i + 2] ?? 0, ya = positions[a * 3 + 1] ?? 0, yb = positions[b * 3 + 1] ?? 0, yc = positions[c * 3 + 1] ?? 0;
+    if (Math.max(ya, yb, yc) - Math.min(ya, yb, yc) < rise) continue;
+    const top = ya >= yb && ya >= yc ? a : yb >= yc ? b : c;
+    tall[top] = 1;
+    spikes.set(top, { sum: 0, near: 0, calm: false });
+  }
+  if (spikes.size === 0) return 0;
+  for (let i = 0; i < triangles.length; i++) {
+    const at = triangles[i] ?? 0, spike = tall[at] === 1 ? spikes.get(at) : undefined, corner = i - i % 3;
+    if (!spike) continue;
+    for (let k = 0; k < 3; k++) {
+      const other = triangles[corner + k] ?? 0, low = positions[other * 3 + 1] ?? 0, up = (positions[at * 3 + 1] ?? 0) - low;
+      if (other === at) continue;
+      if (up < rise || up < steep * Math.hypot((positions[at * 3] ?? 0) - (positions[other * 3] ?? 0), (positions[at * 3 + 2] ?? 0) - (positions[other * 3 + 2] ?? 0))) spike.calm = true;
+      spike.sum += low;
+      spike.near++;
+    }
+  }
+  let settled = 0;
+  for (const [at, { sum, near, calm }] of spikes) if (!calm && near > 0) {
+    positions[at * 3 + 1] = sum / near;
+    settled++;
+  }
+  return settled;
+}
+
 function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeometry; readonly shore: Uint8Array; readonly note: LandNote } {
   const pack = openPack<LandNote>(buffer, MeshoptDecoder), { note } = pack, packed = pack.part('vertices'), triangles = pack.part('triangles'), count = packed.length / 4;
   const positions = new Float32Array(count * 3), cut = new Uint8Array(count), side = new Float32Array(count), scale = note.half * 2 / note.cells;
@@ -78,6 +110,7 @@ function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeo
     cut[i] = held >= 32768 ? 255 : 0;
     side[i] = (held % 32768) / 32767 * note.side * 2 - note.side;
   }
+  settleSpikes(positions, triangles);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aCut', new THREE.BufferAttribute(cut, 1, true));
@@ -165,19 +198,32 @@ Ground groundAt(vec3 place, vec3 up, vec3 mask, float metres){
   return made;
 }`;
 
-export function buildLand(assets: LandAssets, shared: MirageUniforms): THREE.Mesh {
-  const span = float(assets.note.half * 2);
+export interface TunnelMouth {
+  readonly x: number;
+  readonly z: number;
+  readonly tx: number;
+  readonly tz: number;
+  readonly lift: number;
+}
+
+export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: TunnelMouth): THREE.Mesh {
+  const span = float(assets.note.half * 2), { before, side, rise } = LAND_LOOK.mouth;
   const material = finish(new THREE.MeshStandardMaterial({ roughness: LAND_LOOK.roughness }), shared, 'land', {
     probes: true,
     world: 'both',
     vertex: { declare: 'attribute float aSide;\nvarying float vSide;', body: 'vSide = aSide;' },
     uniforms: { ...assets.ground, tLandNormal: { value: assets.normal }, tLandMask: { value: assets.mask } },
-    declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}`,
+    declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}`,
     normal: `if (vSide > ${float(LAND_LOOK.road[0])} && vSide < ${float(LAND_LOOK.road[1])}) discard;
+float landBefore = dot(vMirage.xz - vec2(${mouth.x.toFixed(3)}, ${mouth.z.toFixed(3)}), vec2(${(-mouth.tx).toFixed(5)}, ${(-mouth.tz).toFixed(5)}));
+if (landBefore > ${float(before[0])} && landBefore < ${float(before[1])} && vSide > ${float(side[0])} && vSide < ${float(side[1])} && vMirage.y > ${(mouth.lift + rise).toFixed(2)}) discard;
 vec2 landAt = vMirage.xz / ${span} + 0.5;
 vec2 landLean = texture2D(tLandNormal, landAt).rg * 2.0 - 1.0;
 vec3 landUp = normalize(vec3(landLean.x, sqrt(max(1.0 - dot(landLean, landLean), 0.02)), landLean.y));
-Ground land = groundAt(vMirage, landUp, texture2D(tLandMask, landAt).rgb, length(vViewPosition));
+vec3 landMask = texture2D(tLandMask, landAt).rgb;
+float landMetres = length(vViewPosition), landPrint = max(length(dFdx(vMirage)), length(dFdy(vMirage)));
+Ground land = groundAt(vMirage, landUp, landMask, landMetres);
+if (uTurn < 1.0) clothe(land.colour, land.up, vMirage, landMask, uSunWay, landMetres, landPrint);
 diffuseColor.rgb = land.colour;
 normal = normalize((viewMatrix * vec4(land.up, 0.0)).xyz);
 nonPerturbedNormal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);`,

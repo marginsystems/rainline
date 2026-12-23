@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { seededRandom } from '../random.ts';
+import { SHOPS } from './shop-list.ts';
 
 export function paintedTexture(width: number, height: number, paint: (context: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -78,39 +80,75 @@ export const roadSign = (sign: RoadSign): THREE.CanvasTexture => paintedTexture(
   });
 });
 
-interface ShopSign {
-  readonly name: string;
-  readonly ground: string;
-  readonly ink: string;
-  readonly face: string;
-}
-
-const SERIF = "'Times New Roman', Georgia, serif", PLAIN = "'Helvetica Neue', Arial, sans-serif", HAND = "italic 'Times New Roman', Georgia, serif";
-
-export const SHOPS: readonly ShopSign[] = [
-  { name: 'BAR TRAMONTO', ground: '#5c1712', ink: '#ffe2b4', face: SERIF }, { name: 'Farmacia', ground: '#0d5a3a', ink: '#eafff0', face: PLAIN },
-  { name: 'TABACCHI', ground: '#14264a', ink: '#f6f1df', face: PLAIN }, { name: 'Pizzeria Luna', ground: '#f0e2c2', ink: '#8c1f16', face: HAND },
-  { name: 'HOTEL MAREA', ground: '#101418', ink: '#ffd79a', face: SERIF }, { name: 'Gelateria', ground: '#f3d9cf', ink: '#8a2e4a', face: HAND },
-  { name: 'LIBRERIA', ground: '#1c3a34', ink: '#f2e6c8', face: SERIF }, { name: 'ottica viva', ground: '#e9ecec', ink: '#1a3e66', face: PLAIN },
-  { name: 'PANIFICIO', ground: '#7a4a1c', ink: '#fff0d2', face: SERIF }, { name: 'Enoteca', ground: '#2d0f1a', ink: '#f0cf9c', face: HAND },
-  { name: 'FERRAMENTA', ground: '#a8331a', ink: '#fff4e4', face: PLAIN }, { name: 'Trattoria Golfo', ground: '#14323e', ink: '#f7e8c8', face: SERIF },
-  { name: 'EDICOLA', ground: '#c49a2a', ink: '#1d1710', face: PLAIN }, { name: 'Fiori', ground: '#eef0e2', ink: '#2c5a34', face: HAND },
-  { name: 'CINEMA AURORA', ground: '#171022', ink: '#ffc88e', face: SERIF }, { name: 'autofficina', ground: '#23282c', ink: '#f0f0ea', face: PLAIN },
-];
-
-export const SHOP_SHEET = { columns: 2, rows: 8, width: 512, height: 128, tallest: 74, inset: 40 } as const;
+export const SHOP_SHEET = { columns: 2, rows: 10, width: 1024, height: 160, tallest: 104, inset: 90, line: 5, wear: 420 } as const;
 
 export const shopSigns = (): THREE.CanvasTexture => paintedTexture(SHOP_SHEET.columns * SHOP_SHEET.width, SHOP_SHEET.rows * SHOP_SHEET.height, (context) => {
-  const { columns, width, height, tallest, inset } = SHOP_SHEET;
-  SHOPS.forEach(({ name, ground, ink, face }, i) => {
+  const { columns, width, height, tallest, inset, line, wear } = SHOP_SHEET, random = seededRandom(711);
+  SHOPS.forEach(({ name, ground, ink, face, kind }, i) => {
     const x = (i % columns) * width, y = Math.floor(i / columns) * height;
+    context.save();
+    context.beginPath();
+    context.rect(x, y, width, height);
+    context.clip();
     context.fillStyle = ground;
     context.fillRect(x, y, width, height);
+    if (kind === 'board') {
+      context.strokeStyle = ink;
+      context.globalAlpha = 0.7;
+      context.lineWidth = line;
+      context.strokeRect(x + 16, y + 14, width - 32, height - 28);
+      context.globalAlpha = 1;
+    }
     context.fillStyle = ink;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     const style = face.startsWith('italic') ? 'italic 700' : '700', family = face.replace('italic ', '');
     context.font = `${style} ${tallest}px ${family}`;
-    context.fillText(name, x + width / 2, y + height / 2 + 4, width - inset * 2);
+    context.fillText(name, x + width / 2, y + height / 2 + 6, width - inset * 2);
+    for (let k = 0; k < wear; k++) {
+      const long = random() * 46, down = random() * height;
+      context.fillStyle = `rgba(${kind === 'box' ? '60,50,36' : '10,8,6'},${(random() * 0.09).toFixed(3)})`;
+      context.fillRect(x + random() * width, y + down * down / height, 1 + random() * 3, long);
+    }
+    context.restore();
+  });
+});
+
+export const POSTERS = { columns: 4, width: 512, height: 768 } as const;
+
+interface Poster { readonly sky: string; readonly land: string; readonly title: string; readonly foot: string; readonly ink: string }
+
+const POSTER_LIST: readonly Poster[] = [
+  { sky: '#c9b48a', land: '#36505a', title: 'LIDO AZZURRO', foot: 'stagione estiva', ink: '#1f2f36' },
+  { sky: '#7f2f22', land: '#2a1512', title: 'CORSA DEL GOLFO', foot: 'domenica 14 giugno', ink: '#f0dfbd' },
+  { sky: '#dfd8c6', land: '#8f8670', title: 'Vermut Marea', foot: 'dal 1921', ink: '#5b1c16' },
+  { sky: '#2c3a34', land: '#b99a5c', title: 'TEATRO AURORA', foot: 'ogni sabato sera', ink: '#ead9ae' },
+];
+
+export const posterSheet = (): THREE.CanvasTexture => paintedTexture(POSTERS.columns * POSTERS.width, POSTERS.height, (context) => {
+  const { width, height } = POSTERS;
+  POSTER_LIST.forEach(({ sky, land, title, foot, ink }, i) => {
+    const x = i * width;
+    context.fillStyle = sky;
+    context.fillRect(x, 0, width, height);
+    context.fillStyle = land;
+    context.beginPath();
+    context.moveTo(x, height * 0.72);
+    for (let k = 0; k <= 8; k++) context.lineTo(x + width * k / 8, height * (0.62 + 0.09 * Math.sin(k * 1.7 + i * 2)));
+    context.lineTo(x + width, height * 0.84);
+    context.lineTo(x, height * 0.84);
+    context.fill();
+    context.beginPath();
+    context.arc(x + width * (0.3 + 0.13 * i), height * 0.4, width * 0.13, 0, Math.PI * 2);
+    context.globalAlpha = 0.55;
+    context.fill();
+    context.globalAlpha = 1;
+    context.fillStyle = ink;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = "700 78px 'Times New Roman', Georgia, serif";
+    context.fillText(title, x + width / 2, height * 0.14, width - 60);
+    context.font = "500 42px 'Helvetica Neue', Arial, sans-serif";
+    context.fillText(foot, x + width / 2, height * 0.92, width - 80);
   });
 });

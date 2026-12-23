@@ -5,13 +5,14 @@ import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { givesLight, takesLight } from './baked.ts';
 import { BRIDGE, bridgePlace, planBridge, planHangers } from './bridge-plan.ts';
+import { buildCableLights } from './cable-lights.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import type { Steelwork } from './steelwork.ts';
 import { tileAt } from './place.ts';
 import { createTileField, type Tile } from './tiles.ts';
 
 export const BRIDGE_LOOK = {
-  steel: [0.4, 0.415, 0.42],
+  steel: [0.6, 0.62, 0.63],
   concrete: [0.72, 0.71, 0.69],
   formwork: { lift: 1.22, bay: 2.44, half: 0.008, even: [0.235, 0.228, 0.215], share: 0.38, shade: 0.42 },
   rope: 0xa3a7a8,
@@ -23,17 +24,17 @@ export const BRIDGE_LOOK = {
   rivet: { edge: 0.13, every: 0.19, half: [0.019, 0.036], widest: 0.36, tall: 0.017, dark: 0.3 },
   joint: { every: 3.1, half: 0.012, tall: 0.008 },
   fade: [0.018, 0.06],
-  lens: { size: [0.62, 0.05, 0.26], off: [0.32, 0.33, 0.33], on: [3.6, 3.2, 2.6], candela: 330 },
-  flood: { heights: [9, 21, 33, 44], candela: 95, ahead: 7, size: 0.16 },
+  lens: { size: [0.62, 0.05, 0.26], off: [0.32, 0.33, 0.33], on: [3.9, 3.6, 3.1], candela: 520 },
+  flood: { heights: [6, 17, 29, 41], candela: 430, ahead: 8, size: 0.16 },
   warm: [1, 0.86, 0.68],
-  white: [1, 0.93, 0.83],
+  white: [1, 0.97, 0.92],
   beacon: { colour: [2.2, 0.1, 0.05], radius: 0.3, lift: 2.9 },
 } as const;
 
 export interface BridgeView {
   readonly group: THREE.Group;
   readonly glowing: THREE.Object3D[];
-  update(night: number): void;
+  update(night: number, seconds: number, tall: number): void;
 }
 
 const vec3 = (value: readonly number[]): string => `vec3(${value.map((n) => n.toFixed(4)).join(', ')})`;
@@ -116,11 +117,14 @@ diffuseColor.rgb = mix(diffuse * ${vec3(formwork.even)}, diffuseColor.rgb, ${for
   givesLight(lights, { candela: flood.candela, colour: BRIDGE_LOOK.white });
   const tops = BRIDGE.towers.flatMap((station) => [-1, 1].map((side) => spot(station, side * BRIDGE.tower.spread[1], SPAN.height + BRIDGE.tower.top + beacon.lift, [beacon.radius, beacon.radius, beacon.radius])));
   const beacons = field(tops, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...beacon.colour) }), new THREE.SphereGeometry(1, 10, 8));
-  glowing.push(lit, beacons);
+  const strings = buildCableLights(track);
+  group.add(strings.points);
+  glowing.push(lit, beacons, strings.points);
   return {
     group, glowing,
-    update(night) {
+    update(night, seconds, tall) {
       lens.color.copy(off).lerp(on, night);
+      strings.update(night, seconds, tall);
       beacons.visible = night > 0;
     },
   };

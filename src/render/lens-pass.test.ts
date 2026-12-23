@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
+import { SHUTTER } from './camera-shutter.ts';
 import { QUALITY_TIERS } from './quality.ts';
 import { BLOOM_CEILING, BLOOM_CEILING_LEAST, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { speedLines } from './quality/speed-lines.ts';
@@ -94,4 +95,13 @@ test('colour fringes add only what the shift changes, so blurred edges keep thei
   const fragment = createLensShader().fragmentShader;
   assert.ok(fragment.includes('vec3 straight = lensTap(source);'));
   for (const channel of ['r', 'b']) assert.ok(new RegExp(`colour\\.${channel} \\+ \\(lensTap\\(source [+-] shift\\)\\.${channel} - straight\\.${channel}\\)`).test(fragment), channel);
+});
+
+test('nearby cars carry their own motion through the blur, and none are read when none are given', () => {
+  const { fragmentShader, uniforms } = createLensShader();
+  assert.equal(uniforms['uMovers']?.value, 0);
+  assert.match(fragmentShader, /if\(i >= uMovers\) break;/);
+  assert.match(fragmentShader, /if\(mover < 0\) return shutterTrail\(uv, depth\);/);
+  assert.match(fragmentShader, /if\(local\.w <= 0\.0\) continue;/);
+  for (const name of ['uMoverFromClip', 'uMoverPreviousClip', 'uMoverBounds', 'uMoverSizes']) assert.equal(uniforms[name]?.value.length, SHUTTER.movers);
 });

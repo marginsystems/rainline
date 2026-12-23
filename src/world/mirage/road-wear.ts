@@ -1,3 +1,4 @@
+import { flatFill } from './day-fill.ts';
 import { ROAD } from '../road-material.ts';
 
 export const ROAD_WEAR = {
@@ -11,11 +12,16 @@ export const ROAD_WEAR = {
   rubber: { every: 57, share: 0.6, dark: 0.42, wide: 0.17 },
   dust: { from: 9.6, to: 12.3, colour: [0.26, 0.2, 0.135], share: 0.72 },
   cloud: 0.34,
+  bleached: { tint: [1.62, 1.55, 1.44], worn: 0.34 },
+  snakes: { spacing: 3.7, run: 37, wide: 0.034, sway: [2.1, 0.34], on: 0.46, colour: [0.016, 0.016, 0.018], share: 0.8 },
+  craze: { metres: 0.62, wide: 0.016, share: 0.5, patch: [0.62, 0.78] },
+  stains: { metres: [1.1, 4.6], dark: 0.24, from: [0.6, 0.86] },
+  drains: { every: 41, lateral: 9.62, size: [0.3, 0.62], bars: 9, colour: [0.024, 0.022, 0.02], rim: 0.05 },
 } as const;
 
 const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const triple = (value: readonly number[]): string => `vec3(${value.map(float).join(', ')})`;
-const { lane, wheel, track, oil, seal, long, patch, rubber, dust, cloud } = ROAD_WEAR;
+const { lane, wheel, track, oil, seal, long, patch, rubber, dust, cloud, bleached, snakes, craze, stains, drains } = ROAD_WEAR;
 
 export const ROAD_WEAR_PARS = `
 float wearHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -60,4 +66,22 @@ float rubberMark = step(1.0 - ${float(rubber.share)}, rubberWho) * wearLine(abs(
 diffuseColor.rgb *= 1.0 - rubberMark * ${float(rubber.dark)};
 float dustOn = smoothstep(${float(dust.from)}, ${float(dust.to)}, abs(wearAt.x) + (wearCloud - 0.5) * 1.8 + (wearFine - 0.5) * 0.9) * (1.0 - mirageInside) * (1.0 - uTurn);
 diffuseColor.rgb = mix(diffuseColor.rgb, ${triple(dust.colour)} * (0.7 + 0.6 * wearFine), dustOn * ${float(dust.share)});
-roughnessFactor = mix(roughnessFactor, 1.0, dustOn);`;
+roughnessFactor = mix(roughnessFactor, 1.0, dustOn);
+float wearDay = (1.0 - uTurn) * (1.0 - uDusk) * (1.0 - mirageInside);
+if (wearDay > 0.0) {
+  diffuseColor.rgb *= mix(vec3(1.0), ${triple(bleached.tint)} * (1.0 + (wearNoise(wearAt * vec2(0.13, 0.028) + 31.0) - 0.5) * ${float(bleached.worn * 2)}), wearDay);
+  float stained = smoothstep(${stains.from.map(float).join(', ')}, wearNoise(wearAt / vec2(${stains.metres.map(float).join(', ')}) + 71.0) * 0.7 + wearFine * 0.3);
+  diffuseColor.rgb *= 1.0 - stained * ${float(stains.dark)} * wearDay;
+  float snakeLane = floor(wearAt.x / ${float(snakes.spacing)} + 0.5), snakeRun = wearAt.y / ${float(snakes.run)} + wearHash(vec2(snakeLane, 2.0)), snakeWho = wearHash(vec2(snakeLane * 3.0 + 1.7, floor(snakeRun)));
+  float snakeSway = (wearNoise(vec2(wearAt.y * 0.23, snakeLane * 7.3 + 40.0)) - 0.5) * ${float(snakes.sway[0])} + (wearNoise(vec2(wearAt.y * 1.4, snakeLane * 3.1 + 40.0)) - 0.5) * ${float(snakes.sway[1])};
+  float snake = step(${float(1 - snakes.on)}, snakeWho) * wearLine(wearAt.x - snakeLane * ${float(snakes.spacing)} - snakeSway, ${float(snakes.wide * 2)}, wearSoft.x) * smoothstep(0.0, 0.08, fract(snakeRun)) * (1.0 - smoothstep(0.86, 1.0, fract(snakeRun)));
+  vec2 crazeAt = wearAt / ${float(craze.metres)} + (vec2(wearNoise(wearAt * 1.9), wearNoise(wearAt * 2.1 + 9.0)) - 0.5) * 1.3;
+  float crazeField = abs(wearNoise(crazeAt) - 0.5) * ${float(craze.metres)} * 0.7, crazed = (1.0 - smoothstep(${float(craze.wide * 0.5)}, ${float(craze.wide * 0.5)} + max(wearSoft.x, wearSoft.y), crazeField)) * min(1.0, ${float(craze.wide * 2)} / max(wearSoft.x, wearSoft.y)) * smoothstep(${craze.patch.map(float).join(', ')}, wearNoise(wearAt * vec2(0.21, 0.07) + 47.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${triple(snakes.colour)}, max(snake * ${float(snakes.share)}, crazed * ${float(craze.share)}) * wearDay);
+  vec2 drainAt = vec2(abs(wearAt.x) - ${float(drains.lateral)}, (fract(wearAt.y / ${float(drains.every)}) - 0.5) * ${float(drains.every)}), drainIn = vec2(${drains.size.map(float).join(', ')}) - abs(drainAt);
+  float drainEdge = min(drainIn.x, drainIn.y), drainOn = smoothstep(-wearSoft.y, wearSoft.y, drainEdge) * wearDay;
+  float drainBar = mix(0.5, smoothstep(0.3, 0.42, abs(fract(drainAt.y / ${float(drains.size[1] * 2)} * ${float(drains.bars)}) - 0.5)), 1.0 - smoothstep(0.02, 0.12, wearSoft.y));
+  vec3 drainColour = mix(${triple(drains.colour)} * 0.25, vec3(0.12, 0.1, 0.085), max(drainBar, 1.0 - smoothstep(0.0, ${float(drains.rim)}, drainEdge)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, drainColour, drainOn);
+  ${flatFill('wearDay')}
+}`;

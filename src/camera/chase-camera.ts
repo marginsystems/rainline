@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { CarState } from '../../sim/car.ts';
 import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
 import { CABIN, CabinView } from './cabin-view.ts';
+import type { AirTime, Flight } from './air-time.ts';
 import { createFreeLook, freeLookYaw, resetFreeLook, stepFreeLook, turnFreeLook } from './free-look.ts';
+import { OpeningShot } from './opening-shot.ts';
+import { createRoadMoments, MOMENTS } from './road-moments.ts';
 
 export const CHASE = {
   distance: 4.55,
@@ -100,6 +103,13 @@ export const CHASE = {
   floatMaxBelow: 1.1,
   floatMaxAbove: 2.6,
   blendSeconds: 0.85,
+  cabinShakeShare: 0.35,
+  landingShake: 0.42,
+  hoodMomentShare: 0.45,
+  cabinMomentShare: 0.4,
+  momentLookShare: 0.75,
+  viewParameter: 'view',
+  reducedMotion: '(prefers-reduced-motion: reduce)',
 } as const;
 
 interface Pose {
@@ -128,6 +138,7 @@ export class ChaseCamera {
   private mode: CameraMode = 'orbit';
   private view: ChaseView = 'far';
   private picked = false;
+  private seated = false;
   private blend = 1;
   private placed = false;
   private readonly wanted = createPose();
@@ -135,6 +146,9 @@ export class ChaseCamera {
   private readonly shown = createPose();
   confine: ((position: THREE.Vector3) => number) | null = null;
   floats = false;
+  ride: Flight | null = null;
+  private readonly moments = createRoadMoments();
+  private readonly opening = new OpeningShot();
   private grade = 0;
   cabin: THREE.Object3D | null = null;
   private readonly inside = new CabinView();
@@ -168,6 +182,25 @@ export class ChaseCamera {
     if (!this.picked) this.view = view;
   }
 
+  get air(): AirTime { return this.moments.air; }
+
+  get pace(): number { return this.moments.pace; }
+
+  film(search: string): void {
+    const wanted = VIEWS.find((view) => view === new URLSearchParams(search).get(CHASE.viewParameter));
+    if (!wanted || this.picked) return;
+    this.picked = true;
+    this.view = wanted;
+    this.seated = wanted === 'cockpit';
+  }
+
+  open(target: Window): void {
+    if (!this.floats || !this.placed || target.matchMedia(CHASE.reducedMotion).matches) return;
+    this.opening.play(this.from);
+    this.opening.skipOn(target);
+    this.blend = 1;
+  }
+
   get boarding(): boolean {
     return this.cabin !== null && this.inside.active;
   }
@@ -196,7 +229,9 @@ export class ChaseCamera {
       this.blend = 1;
     }
     resetFreeLook(this.look);
-    if (mode === 'chase') this.resetChase(car);
+    if (mode !== 'chase') return;
+    this.resetChase(car);
+    if (this.seated && this.view === 'cockpit') this.inside.sit();
   }
 
   snapAfterRespawn(car: CarState): void {
@@ -221,6 +256,9 @@ export class ChaseCamera {
     this.cornerLag = 0;
     this.turnLook = 0;
     this.lift = 0;
+    this.grade = 0;
+    this.moments.reset();
+    this.opening.stop();
     this.floatY = this.floatLookY = Number.NaN;
   }
 
@@ -231,7 +269,10 @@ export class ChaseCamera {
   update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number, altitude = 0, grade = 0): void {
     this.placed = true;
     this.seconds += dt;
-    if (this.view === 'cockpit' && !this.cabin) this.view = 'chase';
+    if (this.view === 'cockpit' && !this.cabin && !this.seated) this.view = 'chase';
+    const { moments } = this, { air } = moments, felt = this.view === 'hood' ? CHASE.hoodMomentShare : 1;
+    moments.step(car, this.mode === 'chase' ? this.ride : null, altitude, grade, this.seconds, dt);
+    if (air.landed > 0) this.shake(CHASE.landingShake * air.landed);
     if (this.mode === 'chase') this.chase(car, x, z, yaw, dt);
     else this.orbit(x, z, yaw, camera.aspect < 1);
     this.blend = Math.min(1, this.blend + dt / CHASE.blendSeconds);
@@ -239,28 +280,32 @@ export class ChaseCamera {
     this.shown.position.lerpVectors(this.from.position, this.wanted.position, mix);
     this.shown.target.lerpVectors(this.from.target, this.wanted.target, mix);
     this.shown.fov = lerp(this.from.fov, this.wanted.fov, mix);
+    if (this.opening.active) this.opening.step(this.wanted, x, z, yaw, dt, this.shown);
 
     const floating = this.floats && this.mode === 'chase' && this.view !== 'hood' && Number.isFinite(this.floatY);
-    this.floatY = floating ? clamp(damp(this.floatY, altitude, CHASE.floatRate, dt), altitude - CHASE.floatMaxBelow, altitude + CHASE.floatMaxAbove) : altitude;
+    this.floatY = floating ? clamp(damp(this.floatY, altitude, moments.floatRate(CHASE.floatRate), dt), altitude - CHASE.floatMaxBelow, altitude + CHASE.floatMaxAbove) : altitude;
     this.floatLookY = floating ? damp(this.floatLookY, altitude, CHASE.floatLookRate, dt) : altitude;
     this.trauma = Math.max(0, this.trauma - CHASE.shakeDecay * dt);
     const speedRumble = this.mode === 'chase' ? smoothstep(CHASE.speedShakeFrom, CHASE.speedShakeTopSpeed, car.speed) * CHASE.speedShakeMax : 0;
     const shake = this.trauma * this.trauma * CHASE.shakeMetres + speedRumble;
     const t = this.seconds, climb = dt > 0 ? clamp((altitude - this.lastAltitude) / dt, -20, 20) : 0;
     this.lastAltitude = altitude;
-    this.grade = this.mode === 'chase' ? damp(this.grade, clamp(grade, -CHASE.maxGrade, CHASE.maxGrade), CHASE.gradeRate, dt) : 0;
+    this.grade = this.mode === 'chase' ? damp(this.grade, air.seconds > 0 ? 0 : clamp(grade, -CHASE.maxGrade, CHASE.maxGrade), air.seconds > 0 ? MOMENTS.airGradeRate : CHASE.gradeRate, dt) : 0;
     const uphill = (at: THREE.Vector3): number => ((at.x - x) * Math.sin(yaw) + (at.z - z) * Math.cos(yaw)) * this.grade * CHASE.gradeShare;
-    this.outside.set(this.shown.position.x, this.shown.position.y + this.floatY + uphill(this.shown.position), this.shown.position.z);
-    this.outsideTarget.set(this.shown.target.x, this.shown.target.y + this.floatLookY + uphill(this.shown.target), this.shown.target.z);
-    this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit', dt);
-    const riding = this.cabin && this.inside.active ? this.inside.update(this.cabin, { longAccel: car.longAccel, latAccel: car.latAccel, yawRate: car.yawRate, climb }, this.outside, this.outsideTarget, this.lookingBack, dt) : null;
-    const { position, target } = riding ?? { position: this.outside, target: this.outsideTarget }, jolt = riding ? shake * 0.35 : shake;
+    const jump = (moments.dip + moments.rattle + moments.lift) * felt, aside = moments.sway * felt;
+    this.outside.set(this.shown.position.x + Math.cos(yaw) * aside, this.shown.position.y + this.floatY + uphill(this.shown.position) + jump, this.shown.position.z - Math.sin(yaw) * aside);
+    this.outsideTarget.set(this.shown.target.x, this.shown.target.y + this.floatLookY + uphill(this.shown.target) + jump * CHASE.momentLookShare, this.shown.target.z);
+    if (this.opening.active && !this.opening.boards) this.inside.leave();
+    else if (this.cabin || !this.seated) this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit', dt);
+    const riding = this.cabin && this.inside.active ? this.inside.update(this.cabin, { longAccel: car.longAccel, latAccel: car.latAccel, yawRate: car.yawRate, climb, jolt: moments.seat }, this.outside, this.outsideTarget, this.lookingBack, dt) : null;
+    const { position, target } = riding ?? { position: this.outside, target: this.outsideTarget }, jolt = riding ? shake * CHASE.cabinShakeShare : shake;
     camera.position.set(position.x + Math.sin(t * 61) * jolt, position.y + Math.sin(t * 47 + 1.3) * jolt, position.z + Math.sin(t * 53 + 2.1) * jolt);
     camera.up.copy(riding?.up ?? THREE.Object3D.DEFAULT_UP);
     camera.lookAt(target);
     const targetBank = this.mode === 'chase' && this.view !== 'hood' && this.view !== 'cockpit' ? clamp(-car.slip * CHASE.driftBankPerSlip, -CHASE.maxDriftBank, CHASE.maxDriftBank) : 0;
     this.bank = damp(this.bank, targetBank, CHASE.bankDampRate, dt);
-    camera.rotateZ(this.bank + Math.sin(t * 39) * shake * 0.06);
+    camera.rotateX(moments.nod * felt);
+    camera.rotateZ(this.bank + moments.lean * felt + Math.sin(t * 39) * shake * 0.06);
     if (Math.abs(camera.fov - this.shown.fov) > 0.01) {
       camera.fov = this.shown.fov;
       camera.updateProjectionMatrix();
@@ -292,7 +337,7 @@ export class ChaseCamera {
       this.turnLook = damp(this.turnLook, 0, CHASE.turnLookDampRate, dt);
       this.wanted.position.set(x + carSin * CHASE.hoodForward, CHASE.hoodHeight, z + carCos * CHASE.hoodForward);
       this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight, z + cos * CHASE.hoodLookAhead);
-      this.wanted.fov = this.fov;
+      this.wanted.fov = this.fov + this.moments.fov * CHASE.hoodMomentShare;
       return;
     }
     const reversing = car.forwardSpeed < CHASE.reverseSpeedThreshold;
@@ -313,7 +358,7 @@ export class ChaseCamera {
     stepFreeLook(this.look, this.lookingBack, car.speed, dt);
     const viewYaw = this.yaw + freeLookYaw(this.look);
     const sin = Math.sin(viewYaw), cos = Math.cos(viewYaw);
-    const reach = this.distance * Math.cos(this.look.pitch);
+    const reach = (this.distance + this.moments.distance) * Math.cos(this.look.pitch);
     const wantCornerLag = !this.lookingBack && Math.abs(this.look.yaw) < CHASE.freeLookNeutralYaw
       ? clamp(car.latAccel * CHASE.cornerLagPerAccel, -CHASE.maxCornerLag, CHASE.maxCornerLag) * smoothstep(CHASE.cornerLagMinSpeed, CHASE.cornerLagFullSpeed, car.speed)
       : 0;
@@ -339,7 +384,7 @@ export class ChaseCamera {
     const lookShare = this.lookingBack ? 0 : 1 - smoothstep(CHASE.freeLookNeutralYaw, CHASE.turnLookReleaseYaw, Math.abs(this.look.yaw));
     const aimYaw = viewYaw + this.turnLook * lookShare;
     this.wanted.target.set(x + Math.sin(aimYaw) * CHASE.lookAhead + this.driftLookX, CHASE.lookHeight, z + Math.cos(aimYaw) * CHASE.lookAhead + this.driftLookZ);
-    this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov : this.fov;
+    this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare : this.fov + this.moments.fov;
   }
 
   private orbit(x: number, z: number, yaw: number, upright: boolean): void {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DETAIL, PROBE } from '../../render/vehicle-probe.ts';
+import { DAY_FILL_GLSL } from './day-fill.ts';
 import { ROCK_ROW, type Dress } from './dress.ts';
 import { apart, createStepper, unseen, type Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
@@ -62,7 +63,8 @@ export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, s
     fragment: `float stoneLight = groundLuma(diffuseColor.rgb);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(stoneLight) * ${triple(ROCKS.warm)}, ${ROCKS.greyed}) * ${triple(ROCKS.tints[name])} * (0.88 + 0.24 * vStand.y);
 float dustUp = vMirage.y - vStand.x + groundLuma(texture2D(tGrass, (vMirage.xz + vMirage.y) / 5.0).rgb) * 1.6 - 0.3;
-diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / 3.0).rgb * ${triple(ROCKS.dust.tint)}, (1.0 - smoothstep(0.0, ${ROCKS.dust.metres}, dustUp)) * ${ROCKS.dust.share});`,
+diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / 3.0).rgb * ${triple(ROCKS.dust.tint)}, (1.0 - smoothstep(0.0, ${ROCKS.dust.metres}, dustUp)) * ${ROCKS.dust.share});
+${DAY_FILL_GLSL}`,
   })] as const));
   const fields = note.rocks.map((name, piece) => {
     const rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece), set = name.split('-')[0] ?? '';

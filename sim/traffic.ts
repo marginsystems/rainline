@@ -2,47 +2,9 @@ import { applyImpulse, collide, createBody, FLAT_TERRAIN, placeBody, setBodyYaw,
 import { carWallReach, strikeCar, type CarState } from './car.ts';
 import { clamp, wrapAngle } from './math.ts';
 import { locate, sampleAt, type Track } from './track.ts';
+import { VEHICLE_MODELS, VEHICLES, type ModelBox, type VehicleKind } from './traffic-shapes.ts';
 
-export type VehicleKind = 'car' | 'van' | 'truck' | 'bus';
-
-export interface VehicleShape {
-  readonly length: number;
-  readonly width: number;
-  readonly height: number;
-  readonly mass: number;
-  readonly points: number;
-  readonly share: number;
-}
-
-export interface ModelBox {
-  readonly width: number;
-  readonly height: number;
-  readonly length: number;
-}
-
-export const VEHICLES: Record<VehicleKind, VehicleShape> = {
-  car: { length: 4.9, width: 1.9, height: 1.5, mass: 1.4, points: 100, share: 0.56 },
-  van: { length: 5, width: 2.3, height: 2.1, mass: 2.3, points: 150, share: 0.2 },
-  truck: { length: 6, width: 2.6, height: 2.85, mass: 6, points: 300, share: 0.14 },
-  bus: { length: 10.5, width: 2.56, height: 2.6, mass: 11, points: 500, share: 0.1 },
-};
-
-export const VEHICLE_MODELS: Record<VehicleKind, readonly ModelBox[]> = {
-  car: [
-    { width: 1.83, height: 1.35, length: 5.0 },
-    { width: 1.85, height: 1.4, length: 5.02 },
-    { width: 1.76, height: 1.32, length: 4.31 },
-    { width: 1.74, height: 1.39, length: 4.7 },
-    { width: 2.13, height: 1.83, length: 5.3 },
-    { width: 1.83, height: 1.57, length: 5.08 },
-  ],
-  van: [
-    { width: 2.35, height: 1.93, length: 4.9 },
-    { width: 2.35, height: 2.26, length: 5.02 },
-  ],
-  truck: [{ width: 2.6, height: 2.85, length: 6.02 }],
-  bus: [{ width: 2.55, height: 2.6, length: 10.54 }],
-};
+export { VEHICLE_MODELS, VEHICLES, type ModelBox, type VehicleKind, type VehicleShape } from './traffic-shapes.ts';
 
 export const TRAFFIC = {
   count: 38,
@@ -135,9 +97,21 @@ export const TRAFFIC = {
   palettes: 60,
 } as const;
 
+export interface LaneOrder {
+  readonly lane: number;
+  readonly pace: number;
+}
+
+export interface TrafficCourse {
+  place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, random: TrafficRandom, first: boolean): void;
+  gone(traffic: Traffic, vehicle: Vehicle, riderDistance: number): boolean;
+  order(traffic: Traffic, vehicle: Vehicle): LaneOrder;
+}
+
 export interface TrafficOptions {
   readonly twoWay?: boolean;
   readonly lanes?: readonly number[];
+  readonly course?: TrafficCourse;
 }
 
 export interface Vehicle {
@@ -153,6 +127,7 @@ export interface Vehicle {
   shove: number;
   braking: boolean;
   nearMissed: boolean;
+  hidden?: boolean;
   flying: boolean;
   wreckSeconds: number;
   hitCooldown?: number;
@@ -169,6 +144,8 @@ export interface Traffic {
   kicked: number;
   readonly twoWay?: boolean;
   readonly lanes?: readonly number[];
+  readonly course?: TrafficCourse;
+  riderLateral?: number;
   nearMissStreak?: number;
   nearMissSeconds?: number;
 }
@@ -236,19 +213,9 @@ function hold(vehicle: Vehicle): void {
   body.spin.z = 0;
 }
 
-function place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range: readonly [number, number], random: TrafficRandom, forceSameWay: boolean = false): void {
+function findSpot(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range: readonly [number, number], random: TrafficRandom, forceSameWay: boolean): void {
   const lanes = activeLanes(traffic);
   const sameWayLanes = lanes.filter((lane) => laneDirection(traffic, lane) === 1);
-  vehicle.kind = pickKind(random);
-  vehicle.shove = 0;
-  vehicle.latVel = 0;
-  vehicle.steerYaw = 0;
-  vehicle.braking = false;
-  vehicle.nearMissed = false;
-  vehicle.palette = Math.floor(random() * TRAFFIC.palettes);
-  vehicle.flying = false;
-  vehicle.wreckSeconds = 0;
-  vehicle.hitCooldown = 0;
   for (let attempt = 0; attempt < 24; attempt++) {
     const candidateLanes = forceSameWay ? (sameWayLanes.length > 0 ? sameWayLanes : lanes) : lanes;
     const pickedLane = candidateLanes[Math.floor(random() * candidateLanes.length)] ?? 0;
@@ -266,6 +233,21 @@ function place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range:
     const crowded = traffic.vehicles.some((other) => other !== vehicle && !other.flying && Math.abs(other.lateral - vehicle.lateral) < TRAFFIC.laneTolerance && alongGap(vehicle, other) < TRAFFIC.laneGap);
     if (!crowded) break;
   }
+}
+
+function place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, range: readonly [number, number], random: TrafficRandom, forceSameWay: boolean = false, first: boolean = false): void {
+  vehicle.kind = pickKind(random);
+  vehicle.shove = 0;
+  vehicle.latVel = 0;
+  vehicle.steerYaw = 0;
+  vehicle.braking = false;
+  vehicle.nearMissed = false;
+  vehicle.palette = Math.floor(random() * TRAFFIC.palettes);
+  vehicle.flying = false;
+  vehicle.wreckSeconds = 0;
+  vehicle.hitCooldown = 0;
+  if (traffic.course) traffic.course.place(traffic, vehicle, riderDistance, random, first);
+  else findSpot(traffic, vehicle, riderDistance, range, random, forceSameWay);
   const speedRange = vehicle.direction < 0 ? TRAFFIC.oncomingSpeeds : TRAFFIC.speeds;
   vehicle.speed = speedRange[0] + (speedRange[1] - speedRange[0]) * random();
   vehicle.pace = vehicle.speed;
@@ -309,13 +291,14 @@ export function createTraffic(riderDistance: number, random: TrafficRandom, coun
     kicked: 0,
     twoWay: options.twoWay ?? false,
     lanes: options.lanes ?? TRAFFIC.lanes,
+    ...(options.course ? { course: options.course } : {}),
     nearMissStreak: 0,
     nearMissSeconds: 0,
   };
   for (let i = 0; i < count; i++) {
     const vehicle = createVehicle('car', 0, 0, 0);
     traffic.vehicles.push(vehicle);
-    place(traffic, vehicle, riderDistance, TRAFFIC.firstSpawnAhead, random);
+    place(traffic, vehicle, riderDistance, TRAFFIC.firstSpawnAhead, random, false, true);
   }
   return traffic;
 }
@@ -593,7 +576,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   };
 }
 
-export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean, dt: number = 1 / 120): Ram | null {
+export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean, dt: number = 1 / 120, hardest: number = Number.POSITIVE_INFINITY): Ram | null {
   const along = sampleAt(track, car.trackIndex);
   const yawOffset = wrapAngle(car.yaw - Math.atan2(along.tx, along.tz));
   const rammer: Rammer = { distance: car.distance, lateral: car.lateral, tx: along.tx, tz: along.tz, ...(isRider ? TRAFFIC.rammer.rider : TRAFFIC.rammer.car), yawOffset, speedFloor: !isRider, vx: car.vx, vz: car.vz };
@@ -623,7 +606,7 @@ export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track,
   car.progress = loc.progress;
   car.trackIndex = loc.index;
   car.wallContact = car.wallContact || hit.scraping;
-  strikeCar(car, hit.impact, hit.nx, hit.nz);
+  strikeCar(car, Math.min(hit.impact, hardest), hit.nx, hit.nz);
   return hit;
 }
 
@@ -699,6 +682,11 @@ function drive(traffic: Traffic, wrecks: readonly Vehicle[], vehicle: Vehicle, d
     if (open !== null) vehicle.targetLane = open;
   }
   if (wreckInLane) desiredPace = 0;
+  if (traffic.course) {
+    const order = traffic.course.order(traffic, vehicle);
+    vehicle.targetLane = order.lane;
+    desiredPace = Math.min(desiredPace, order.pace);
+  }
 
   let pace: number;
   if (desiredPace < vehicle.pace) {
@@ -784,6 +772,10 @@ export function stepTraffic(traffic: Traffic, riderDistance: number, dt: number,
     }
   }
   for (const vehicle of traffic.vehicles) {
+    if (traffic.course) {
+      if (traffic.course.gone(traffic, vehicle, riderDistance)) place(traffic, vehicle, riderDistance, TRAFFIC.spawnAhead, random);
+      continue;
+    }
     const behind = riderDistance - vehicle.distance;
     const gone = vehicle.flying
       ? behind > TRAFFIC.dropBehind || vehicle.body.position.y < TRAFFIC.sunkBelow || vehicle.wreckSeconds > TRAFFIC.wreckLongestSeconds || (vehicle.wreckSeconds > TRAFFIC.wreckSeconds && behind > TRAFFIC.wreckBehindRider)

@@ -35,3 +35,17 @@ test('both corners write what they are given', () => {
     assert.equal(fake(score.element).classes.has('on'), true);
   });
 });
+
+test('the place shows only while there are rivals to be placed against', () => {
+  withFakeDom(() => {
+    const lap = createLapReadout(), view = { lap: 1, lapSeconds: 5.5, lastLap: null, bestLap: null }, place = fake(lap.element).byClass('place')[0];
+    lap.write(view);
+    assert.equal(place?.classes.has('on'), false);
+    lap.write({ ...view, place: { now: 3, field: 4 } });
+    assert.equal(place?.classes.has('on'), true);
+    assert.match(place?.textContent ?? '', /3/);
+    assert.match(place?.textContent ?? '', /\/4/);
+    lap.write({ ...view, place: null });
+    assert.equal(place?.classes.has('on'), false);
+  });
+});

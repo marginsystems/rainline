@@ -76,7 +76,7 @@ const settle = (station: number, dark: boolean): void => {
   tunnel.update(dark ? STATE.tunnel : station);
   coast.update(station, !dark, { x: FAR_OFF, z: FAR_OFF, yaw: 0, detail: 1 });
   city.update(station, dark);
-  bridge.update(dark ? 1 : 0);
+  bridge.update(dark ? 1 : 0, 0, 1080);
   harbour.update(2400);
   root.updateMatrixWorld(true);
 };

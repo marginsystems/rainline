@@ -18,6 +18,7 @@ interface Growth {
   readonly tint: readonly [number, number, number];
   readonly glow: number;
   readonly sway: number;
+  readonly crown?: number;
 }
 
 export const FLORA = {
@@ -32,19 +33,20 @@ export const FLORA = {
   fade: 0.12,
   sizes: [0.7, 1.6],
   behind: 120,
+  crowns: { away: [150, 560], sink: [0.12, 0.93], thick: [0.3, 0.75] },
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.92, 0.96, 0.6], glow: 0.22, sway: 0.05 },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [1.28, 1.36, 0.74], glow: 0.34, sway: 0.05, crown: 6.6 },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05 },
     olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04 },
     vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], tint: [0.66, 0.7, 0.42], glow: 0.42, sway: 0.03 },
     bougain: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [24, 64, 170, 460], tint: [0.88, 0.8, 0.86], glow: 0.4, sway: 0.03 },
-    agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], tint: [0.94, 1, 0.94], glow: 0.2, sway: 0 },
+    agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], tint: [0.7, 0.76, 0.6], glow: 0.16, sway: 0 },
     grass: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [8, 24, 70, 210], tint: [0.84, 0.8, 1.42], glow: 0.35, sway: 0.09 },
     scrub: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [14, 42, 120, 460], tint: [0.86, 0.9, 0.68], glow: 0.4, sway: 0.03 },
-    lucida: { folder: 'scans', sheets: ['leaf'], reach: [11, 40, 110, 420], tint: [0.8, 0.86, 0.6], glow: 0.55, sway: 0.03 },
-    burchell: { folder: 'scans', sheets: ['leaf'], reach: [11, 42, 115, 450], tint: [0.92, 0.94, 0.66], glow: 0.55, sway: 0.035 },
+    lucida: { folder: 'scans', sheets: ['leaf'], reach: [11, 40, 110, 420], tint: [0.7, 0.74, 0.54], glow: 0.4, sway: 0.03 },
+    burchell: { folder: 'scans', sheets: ['leaf'], reach: [11, 42, 115, 450], tint: [0.76, 0.76, 0.56], glow: 0.38, sway: 0.035 },
     rooibos: { folder: 'scans', sheets: ['leaf'], reach: [7, 22, 60, 150], tint: [1.5, 1.4, 0.86], glow: 0.5, sway: 0.02 },
-    didelta: { folder: 'scans', sheets: ['leaf'], reach: [10, 34, 100, 360], tint: [0.9, 0.95, 0.66], glow: 0.5, sway: 0.03 },
+    didelta: { folder: 'scans', sheets: ['leaf'], reach: [10, 34, 100, 360], tint: [0.62, 0.64, 0.5], glow: 0.26, sway: 0.03 },
     straw: { folder: 'scans', sheets: ['leaf'], reach: [5, 19, 58, 130], tint: [1.3, 1.1, 0.74], glow: 0.7, sway: 0.05 },
   },
 } as const satisfies { readonly species: Readonly<Record<string, Growth>> } & Record<string, unknown>;
@@ -85,15 +87,25 @@ attribute vec4 color;
 varying vec3 vGrow; varying vec4 vTone;
 uniform float uSway; uniform float uTime;`;
 
+function crownGlsl(crown: number): string {
+  const { away, sink, thick } = FLORA.crowns;
+  return `#ifdef USE_INSTANCING
+  float crownFar = smoothstep(${away.map(float).join(', ')}, distance(cameraPosition.xz, instanceMatrix[3].xz));
+  float crownSink = mix(${sink.map(float).join(', ')}, crownFar), crownOver = transformed.y - ${float(crown)};
+  transformed.y = crownOver > 0.0 ? ${float(crown)} * (1.0 - crownSink) + crownOver * (1.0 + mix(${thick.map(float).join(', ')}, crownFar)) : transformed.y * (1.0 - crownSink);
+#endif
+`;
+}
+
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
-  const { tint, glow, sway } = FLORA.species[name], leafy = sheet === 'leaf';
+  const growth: Growth = FLORA.species[name], { tint, glow, sway, crown } = growth, leafy = sheet === 'leaf';
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `flora-${sheet}-${name}`, {
     probes: true,
     world: 'both',
     uniforms: { uSway: { value: sway } },
     vertex: {
       declare: SWAY,
-      body: `vTone = color;
+      body: `${crown ? crownGlsl(crown) : ''}vTone = color;
 vGrow = vec3(aGrow, transformed.y);
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow.x * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,

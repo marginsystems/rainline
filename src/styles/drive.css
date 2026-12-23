@@ -15,6 +15,12 @@
 
 .readout { display: grid; gap: 3px; }
 .readout-value { font: var(--large); line-height: 0.92; transform-origin: right center; }
+.lap { grid-template-columns: auto 1fr; }
+.lap > :not(.place) { grid-column: 2; }
+.place { grid-area: 1 / 1 / span 3; align-self: start; display: flex; align-items: baseline; max-width: 0; margin-right: 0; opacity: 0; transition: opacity var(--fade), max-width var(--move), margin-right var(--move); }
+.place.on { max-width: 7em; margin-right: 14px; opacity: 1; }
+.place-now { font: 800 calc(var(--dial) * 0.36)/0.8 var(--face); }
+.place-field { font: var(--large); color: var(--dim); }
 .score { justify-items: end; text-align: right; }
 .score .best { justify-items: end; }
 .perf { display: flex; gap: 10px; margin-top: 4px; color: var(--dim); }

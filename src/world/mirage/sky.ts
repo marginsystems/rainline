@@ -5,6 +5,7 @@ import { loadVisibleSkyPhoto, SKY_PHOTO } from '../../render/sky-photo.ts';
 import { skyEnvironment } from '../../render/sky-environment.ts';
 import { createShadowLight, type Sky } from '../../render/sky.ts';
 import type { GradeLook } from '../../render/world-grade.ts';
+import { DAY_SKY, daySkyGlsl, visibleSun } from './day-sky.ts';
 import { SHARD_GLSL, SHARDS, type MirageUniforms } from './finish.ts';
 import { LOOKS, lookAt } from './looks.ts';
 
@@ -18,9 +19,9 @@ interface ActLight {
   readonly exposure: number;
 }
 
-export const DAY: ActLight = { sun: [0.55, 0.4, 0.73], sunColour: 0xffd9b0, sunIntensity: 4.7, environment: 0.95, fog: [0.52, 0.52, 0.53], fogDensity: 0.0007, exposure: 1 };
+export const DAY: ActLight = { sun: [0.55, 0.4, 0.73], sunColour: 0xffd9b0, sunIntensity: 4.7, environment: 0.95, fog: [0.52, 0.52, 0.53], fogDensity: 0.00078, exposure: 1 };
 export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.62, 0.45, 0.38], fogDensity: 0.00092, exposure: 1.06 };
-export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.027, 0.03, 0.034], fogDensity: 0.00105, exposure: 1.2 };
+export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.03, 0.044, 0.074], fogDensity: 0.00105, exposure: 1.2 };
 
 export const MIRAGE_SKY = {
   domeRadius: 1450,
@@ -53,6 +54,14 @@ export const SKY_SHOT = {
   encodeStops: 6.7,
   dayHaze: { near: [0.84, 0.72, 0.64], far: [0.58, 0.61, 0.66], fall: 14, share: 0.4 },
   duskHaze: { near: [1.2, 0.74, 0.48], far: [0.6, 0.43, 0.38], fall: 8, share: 0.7 },
+} as const;
+
+export const NIGHT_SKY = {
+  high: [0.0085, 0.021, 0.062],
+  low: [0.036, 0.077, 0.165],
+  city: [0.1, 0.058, 0.03],
+  cloud: [0.03, 0.044, 0.078],
+  cloudGlow: [0.07, 0.05, 0.036],
 } as const;
 
 const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint), PROBE_DAY = new THREE.Color().setRGB(...MIRAGE_SKY.probeDay);
@@ -96,20 +105,22 @@ vec3 photoLook(sampler2D image, vec3 dir, vec3 sunWay, float turn, vec3 tint, ve
 }
 vec3 dayLook(vec3 dir){ return photoLook(tDay, dir, uDaySun, ${skyTurn.day.toFixed(4)}, ${triple(SKY_SHOT.day.tint, SKY_SHOT.day.gain)}, ${triple(SKY_SHOT.dayHaze.near)}, ${triple(SKY_SHOT.dayHaze.far)}, ${SKY_SHOT.dayHaze.fall.toFixed(1)}, ${SKY_SHOT.dayHaze.share}); }
 vec3 duskLook(vec3 dir){ return photoLook(tDusk, dir, uDuskSun, ${skyTurn.dusk.toFixed(4)}, ${triple(SKY_SHOT.dusk.tint, SKY_SHOT.dusk.gain)}, ${triple(SKY_SHOT.duskHaze.near)}, ${triple(SKY_SHOT.duskHaze.far)}, ${SKY_SHOT.duskHaze.fall.toFixed(1)}, ${SKY_SHOT.duskHaze.share}); }
+${daySkyGlsl(DAY.sun)}
+vec3 openLook(vec3 dir){ return uProbe > 0.5 ? dayLook(dir) : viewLook(dir); }
 vec3 nightLook(vec3 dir){
   float low = 1.0 - clamp(dir.y, 0.0, 1.0);
   float low4 = low * low; low4 *= low4;
-  vec3 colour = mix(vec3(0.0085, 0.0125, 0.0195), vec3(0.036, 0.041, 0.048), low4);
-  colour += vec3(0.042, 0.031, 0.021) * low4 * low4 * low4;
+  vec3 colour = mix(${triple(NIGHT_SKY.high)}, ${triple(NIGHT_SKY.low)}, low4);
+  colour += ${triple(NIGHT_SKY.city)} * low4 * low4 * low4;
   vec3 photo = skyPhoto(tClear, dir, 0.3);
   float cloud = smoothstep(0.5, 0.84, photo.r / max(photo.b, 0.001)) * uPhotos;
-  colour = mix(colour, vec3(0.027, 0.03, 0.035) + vec3(0.03, 0.024, 0.018) * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
+  colour = mix(colour, ${triple(NIGHT_SKY.cloud)} + ${triple(NIGHT_SKY.cloudGlow)} * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
   return colour;
 }
 void main(){
   vec3 dir = normalize(vDirection);
   vec2 shard = shardAt(dir);
-  vec3 light = uDusk <= 0.0 ? dayLook(dir) : uDusk >= 1.0 ? duskLook(dir) : mix(dayLook(dir), duskLook(dir), uDusk);
+  vec3 light = uTurn >= 1.0 ? vec3(0.0) : uDusk <= 0.0 ? openLook(dir) : uDusk >= 1.0 ? duskLook(dir) : mix(openLook(dir), duskLook(dir), uDusk);
   vec3 colour = shard.x > 0.5 ? nightLook(dir) : light;
   if (uProbe > 0.5) {
     vec2 block = vec2((atan(dir.z, dir.x) * 0.15915494 + 0.5) * 46.0, dir.y * 34.0);
@@ -125,6 +136,7 @@ void main(){
 export interface MirageSky extends Sky {
   readonly lampDay: number;
   readonly sunWay: THREE.Vector3;
+  readonly glintWay: THREE.Vector3;
   setMoment(moment: WorldMoment): void;
 }
 
@@ -133,7 +145,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   blank.needsUpdate = true;
   const uniforms = {
     uTurn: shared.uTurn,
-    tClear: { value: blank as THREE.Texture }, tDay: { value: blank as THREE.Texture }, tDusk: { value: blank as THREE.Texture }, uPhotos: { value: 0 }, uDusk: { value: 0 }, uTime: shared.uTime, uProbe: { value: 0 },
+    tClear: { value: blank as THREE.Texture }, tDay: { value: blank as THREE.Texture }, tDusk: { value: blank as THREE.Texture }, tView: { value: blank as THREE.Texture }, uViewSun: { value: visibleSun(DAY.sun) }, uPhotos: { value: 0 }, uDusk: { value: 0 }, uTime: shared.uTime, uProbe: { value: 0 },
     uDaySun: { value: new THREE.Vector3(...DAY.sun).normalize() }, uDuskSun: { value: new THREE.Vector3(...DUSK.sun).normalize() },
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.BackSide, depthWrite: false, fog: false });
@@ -158,8 +170,8 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   let environments = { day: bake(0, 0), dusk: bake(0, 1), night: bake(1, 0) };
   let disposed = false;
   const photos: THREE.Texture[] = [];
-  void Promise.all([loadVisibleSkyPhoto(SKY_PHOTO.clear), loadVisibleSkyPhoto(SKY_SHOT.day.file), loadVisibleSkyPhoto(SKY_SHOT.dusk.file)]).then(([clear, day, dusk]) => {
-    for (const photo of [clear, day, dusk]) if (photo) photos.push(photo);
+  void Promise.all([loadVisibleSkyPhoto(SKY_PHOTO.clear), loadVisibleSkyPhoto(SKY_SHOT.day.file), loadVisibleSkyPhoto(SKY_SHOT.dusk.file), loadVisibleSkyPhoto(DAY_SKY.file)]).then(([clear, day, dusk, view]) => {
+    for (const photo of [clear, day, dusk, view]) if (photo) photos.push(photo);
     if (disposed) {
       for (const photo of photos) photo.dispose();
       return;
@@ -168,6 +180,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     uniforms.tClear.value = clear;
     uniforms.tDay.value = day;
     uniforms.tDusk.value = dusk;
+    uniforms.tView.value = view ?? day;
     uniforms.uPhotos.value = 1;
     const previous = environments;
     environments = { day: bake(0, 0), dusk: bake(0, 1), night: bake(1, 0) };
@@ -184,6 +197,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   const fogs = [DAY, DUSK, NIGHT].map((act) => new THREE.Color().setRGB(...act.fog));
   const shelteredFog = new THREE.Color().setRGB(...MIRAGE_SKY.shelteredFog);
   const directions = [DAY, DUSK, NIGHT].map((act) => new THREE.Vector3(...act.sun).normalize());
+  const seenSun = visibleSun(DAY.sun), glintWay = seenSun.clone();
   let active = initiallyActive;
   let moment: WorldMoment = { station: 0, night: 0, dusk: 0, shelter: 0 };
   let exposure = DAY.exposure;
@@ -212,6 +226,8 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     sun.direction.copy(dayWay).lerp(duskWay, dusk);
     if (night > MIRAGE_SKY.nightTurn) sun.direction.copy(nightWay);
     sun.direction.normalize();
+    glintWay.copy(seenSun).lerp(duskWay, dusk).normalize();
+    if (night > MIRAGE_SKY.nightTurn) glintWay.copy(nightWay);
     fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, night).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
     shared.uSunWay.value.copy(sun.direction);
     fog.density = blend((act) => act.fogDensity);
@@ -239,6 +255,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     bloomCeiling: MIRAGE_SKY.bloomCeiling,
     glintCeiling: MIRAGE_SKY.glintCeiling,
     sunWay: sun.direction,
+    glintWay,
     get lampDay() { return (1 - moment.night) * (1 - moment.shelter); },
     follow: sun.follow,
     update(camera) { dome.position.setFromMatrixPosition(camera.matrixWorld); },

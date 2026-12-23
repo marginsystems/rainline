@@ -3,7 +3,7 @@ import { createKeyboardDriver } from '../sim/circuit-driver.ts';
 import type { Track } from '../sim/track.ts';
 import { seededRandom } from './world/random.ts';
 
-export type CaptureMode = 'drift' | 'drive' | 'wreck' | 'cruise' | null;
+export type CaptureMode = 'drift' | 'drive' | 'wreck' | 'cruise' | 'lap' | null;
 
 export const CAPTURE = {
   launchSeconds: 3.2,
@@ -26,7 +26,7 @@ export function cruiseInput(lateral: number, headingError: number): CarInput {
 
 export function captureModeOf(search: string): CaptureMode {
   const mode = new URLSearchParams(search).get('capture');
-  return mode === 'drift' || mode === 'drive' || mode === 'wreck' || mode === 'cruise' ? mode : null;
+  return mode === 'drift' || mode === 'drive' || mode === 'wreck' || mode === 'cruise' || mode === 'lap' ? mode : null;
 }
 
 export function captureStartMetres(search: string): number {
@@ -42,6 +42,17 @@ export function captureEndMetres(search: string): number | null {
 export function captureStartKmh(search: string): number {
   const speed = Number(new URLSearchParams(search).get('kmh'));
   return Number.isFinite(speed) && speed > 0 ? Math.min(speed, CAPTURE.maxStartKmh) : 0;
+}
+
+export interface RoadCast {
+  readonly traffic: boolean;
+  readonly rivals: boolean;
+}
+
+export function roadCast(search: string, racing: boolean): RoadCast {
+  const query = new URLSearchParams(search), wanted = query.get('race'), all = wanted === '1' || (wanted !== '0' && racing);
+  const read = (name: string): boolean => query.get(name) === '1' || (query.get(name) !== '0' && all);
+  return { traffic: read('traffic'), rivals: read('rivals') };
 }
 
 export function captureInput(seconds: number): CarInput {

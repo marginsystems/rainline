@@ -12,6 +12,7 @@ RANGE = {'day': 1.6, 'night': 2.4}
 SAMPLES = {'sky': 64, 'sun': 32, 'shade': 8, 'lamps': 160}
 SIZE = 0.012
 BATCH = 240000
+DARK = 1e-5
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -38,19 +39,22 @@ def load(name: str, kind: str, width: int) -> np.ndarray:
     return np.fromfile(work / name, dtype=kind).reshape(-1, width)
 
 
-def surface(name: str, white: bool) -> bpy.types.Material:
+def surface(name: str, painted: bool, shines: bool) -> bpy.types.Material:
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
     nodes.clear()
     end, diffuse = nodes.new('ShaderNodeOutputMaterial'), nodes.new('ShaderNodeBsdfDiffuse')
     diffuse.inputs[0].default_value = (1, 1, 1, 1)
-    if white:
+    if painted:
+        paint = nodes.new('ShaderNodeAttribute')
+        paint.attribute_name = 'Paint'
+        links.new(paint.outputs[0], diffuse.inputs[0])
+    if not shines:
         links.new(diffuse.outputs[0], end.inputs[0])
         return material
-    paint, glow, shine, both = nodes.new('ShaderNodeAttribute'), nodes.new('ShaderNodeAttribute'), nodes.new('ShaderNodeEmission'), nodes.new('ShaderNodeAddShader')
-    paint.attribute_name, glow.attribute_name = 'Paint', 'Glow'
-    links.new(paint.outputs[0], diffuse.inputs[0])
+    glow, shine, both = nodes.new('ShaderNodeAttribute'), nodes.new('ShaderNodeEmission'), nodes.new('ShaderNodeAddShader')
+    glow.attribute_name = 'Glow'
     links.new(glow.outputs[0], shine.inputs[0])
     links.new(diffuse.outputs[0], both.inputs[0])
     links.new(shine.outputs[0], both.inputs[1])
@@ -73,14 +77,20 @@ def soup(name: str, corners: np.ndarray) -> bpy.types.Object:
     return thing
 
 
-def world(name: str) -> bpy.types.Object:
-    thing = soup(name, load(f'{name}-corners.f32', '<f4', 3))
-    for label, file in [('Paint', 'paint'), ('Glow', 'glow')]:
-        colour = load(f'{name}-{file}.f32', '<f4', 3)
-        layer = thing.data.color_attributes.new(name=label, type='FLOAT_COLOR', domain='CORNER')
-        layer.data.foreach_set('color', np.repeat(np.c_[colour, np.ones(len(colour))], 3, axis=0).astype(np.float32).ravel())
-    thing.data.materials.append(surface(name, False))
-    return thing
+def world(name: str) -> list[bpy.types.Object]:
+    corners, paint, glow = load(f'{name}-corners.f32', '<f4', 9), load(f'{name}-paint.f32', '<f4', 3), load(f'{name}-glow.f32', '<f4', 3)
+    lit, things = glow.max(axis=1) > DARK, []
+    for chosen, shines in [(~lit, False), (lit, True)]:
+        if not chosen.any():
+            continue
+        thing = soup(name, corners[chosen].reshape(-1, 3))
+        for label, colour in [('Paint', paint[chosen]), ('Glow', glow[chosen])]:
+            layer = thing.data.color_attributes.new(name=label, type='FLOAT_COLOR', domain='CORNER')
+            layer.data.foreach_set('color', np.repeat(np.c_[colour, np.ones(len(colour))], 3, axis=0).astype(np.float32).ravel())
+        thing.data.materials.append(surface(name, True, shines))
+        things.append(thing)
+        print('WORLD', name, 'shines' if shines else 'plain', int(chosen.sum()), flush=True)
+    return things
 
 
 def sky(stops: list, strength: float) -> None:
@@ -162,7 +172,7 @@ def sun_light(name: str, look: dict, strength: float) -> bpy.types.Object:
 spots = load('spots.f32', '<f4', 6).astype(np.float64)
 lengths = np.linalg.norm(spots[:, 3:], axis=1)
 spots[:, 3:] = np.where((lengths > .5)[:, None], spots[:, 3:] / np.maximum(lengths, 1e-9)[:, None], [0., 1., 0.])
-white = surface('Receiver', True)
+white = surface('Receiver', False, False)
 
 
 def bake(normals: np.ndarray, passes: set, samples: int) -> np.ndarray:
@@ -209,7 +219,7 @@ def shade(look: dict) -> np.ndarray:
     return np.clip(seen.mean(axis=1), 0, 1)
 
 
-place = world('day')
+places = world('day')
 photo_sky(plan['photo'], plan['day']['environment'])
 day = bake(spots[:, 3:], {'DIRECT', 'INDIRECT'}, SAMPLES['sky'])
 sky(BLACK, 0)
@@ -217,7 +227,8 @@ lamp = sun_light('Sun', plan['day'], plan['day']['strength'])
 day += bake(spots[:, 3:], {'INDIRECT'}, SAMPLES['sun'])
 bpy.data.objects.remove(lamp, do_unlink=True)
 day_shade, dusk_shade = shade(plan['day']), shade(plan['dusk'])
-bpy.data.objects.remove(place, do_unlink=True)
+for place in places:
+    bpy.data.objects.remove(place, do_unlink=True)
 
 
 def patch_holes(values: np.ndarray, good: np.ndarray) -> np.ndarray:

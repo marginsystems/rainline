@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CameraShutter, SHUTTER } from './camera-shutter.ts';
+import { CameraShutter, SHUTTER, type Mover } from './camera-shutter.ts';
 
 test('integrated camera travel produces a larger trail for a near post and consistent exposure across frame rates', () => {
   const road = new THREE.Matrix4();
@@ -50,4 +50,72 @@ test('the car can still be found on screen on tiers without a shutter', () => {
   assert.equal(shutter.update(camera, vehicle, 1 / 60, 40, false), 0);
   const clip = roof.clone().applyMatrix4(vehicle).project(camera);
   assert.ok(clip.applyMatrix4(shutter.vehicleFromClip).distanceTo(roof) < 1e-6);
+});
+
+function chase(carSpeed: number, options: { readonly side?: number; readonly ahead?: number; readonly jump?: number } = {}): { trail: number; world: number; count: number; inside: boolean } {
+  const { side = 2.6, ahead = 6, jump = 0 } = options, speed = 60, hz = 60;
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), road = new THREE.Matrix4(), key = {};
+  const mover = (z: number): Mover => ({ key, matrix: new THREE.Matrix4().makeTranslation(side, 0, z), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY });
+  const frame = (carZ: number): number => {
+    camera.updateMatrixWorld();
+    shutter.update(camera, road, 1 / hz, speed, true);
+    return shutter.follow(camera, [mover(carZ)]);
+  };
+  camera.position.set(0, 1.5, 0);
+  frame(-ahead);
+  camera.position.z -= speed / hz;
+  const z = -ahead - carSpeed / hz - jump, count = frame(z), clip = new THREE.Vector3(side, 0.8, z).project(camera), [previous, box, bounds] = [shutter.moverPreviousClip[0], shutter.moverFromClip[0], shutter.moverBounds[0]];
+  assert.ok(previous && box && bounds);
+  const u = clip.x * 0.5 + 0.5, v = clip.y * 0.5 + 0.5, trail = clip.clone().applyMatrix4(previous).setZ(0).distanceTo(clip.clone().setZ(0)), world = clip.clone().applyMatrix4(shutter.previousClipFromClip).setZ(0).distanceTo(clip.clone().setZ(0));
+  assert.ok(clip.clone().applyMatrix4(box).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-6);
+  return { trail, world, count, inside: u > bounds.x && u < bounds.z && v > bounds.y && v < bounds.w };
+}
+
+test('a car keeping pace with the camera stays sharp while the road beside it streaks', () => {
+  const level = chase(60);
+  assert.equal(level.count, 1);
+  assert.ok(level.inside);
+  assert.ok(level.world > 0.05 && level.trail < level.world * 0.02, `${level.trail} of ${level.world}`);
+});
+
+test('an oncoming car streaks more than the road, and a car that was just put somewhere else does not', () => {
+  const oncoming = chase(-30), placed = chase(60, { jump: SHUTTER.moverCut + 30 });
+  assert.ok(oncoming.trail > oncoming.world * 1.2, `${oncoming.trail} of ${oncoming.world}`);
+  assert.ok(Math.abs(placed.trail - placed.world) < 1e-9);
+});
+
+function bend(share: number): { trail: number; world: number } {
+  const radius = 60, speed = 30, hz = 60, camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), key = {};
+  const place = (object: THREE.Object3D, angle: number, height: number, turn: number): void => {
+    object.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+    object.rotation.y = turn - angle;
+    object.updateMatrixWorld();
+  };
+  const rival = new THREE.Object3D(), step = speed / hz / radius;
+  for (const frame of [0, 1]) {
+    place(camera, frame * step, 1.5, Math.PI);
+    place(rival, 0.25 + frame * step * share, 0, 0);
+    shutter.update(camera, new THREE.Matrix4(), 1 / hz, speed, true);
+    shutter.follow(camera, [{ key, matrix: rival.matrixWorld.clone(), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY }]);
+  }
+  const clip = new THREE.Vector3(0, 0.8, 0).applyMatrix4(rival.matrixWorld).project(camera), [previous] = shutter.moverPreviousClip, flat = clip.clone().setZ(0);
+  assert.ok(previous && Math.abs(clip.x) < 1 && clip.z < 1);
+  return { trail: clip.clone().applyMatrix4(previous).setZ(0).distanceTo(flat), world: clip.clone().applyMatrix4(shutter.previousClipFromClip).setZ(0).distanceTo(flat) };
+}
+
+test('a rival followed round a bend stays sharp, and a car parked there streaks exactly like the road', () => {
+  const followed = bend(1), parked = bend(0);
+  assert.ok(followed.trail < followed.world * 0.1, `${followed.trail} of ${followed.world}`);
+  assert.ok(parked.world > 0.002 && Math.abs(parked.trail - parked.world) < 1e-9, `${parked.trail} of ${parked.world}`);
+});
+
+test('only the nearest cars are followed, and one around the camera covers the whole picture', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter();
+  camera.updateMatrixWorld();
+  shutter.update(camera, new THREE.Matrix4(), 1 / 60, 40, true);
+  const at = (z: number): Mover => ({ key: { z }, matrix: new THREE.Matrix4().makeTranslation(0, 0, z), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY });
+  assert.equal(shutter.follow(camera, [-SHUTTER.moverReach - 1, -60, -50, -40, -30, -20, -10, 0].map(at)), SHUTTER.movers);
+  assert.deepEqual(shutter.moverBounds[0]?.toArray(), [0, 0, 1, 1]);
+  for (const bounds of shutter.moverBounds.slice(1)) assert.ok(bounds.x > 0 && bounds.z < 1 && bounds.x < bounds.z && bounds.y < bounds.w);
+  assert.equal(shutter.follow(camera, []), 0);
 });

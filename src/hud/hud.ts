@@ -13,6 +13,7 @@ import { createLobby } from './lobby.ts';
 import type { PaintOption } from './paint-picker.ts';
 import { createPauseMenu, type PauseChoice } from './pause-menu.ts';
 import type { QualityChoice } from './quality-control.ts';
+import type { Run } from './run-picker.ts';
 import { clockText, createLapReadout, createScoreReadout, type LapView, type ScoreView } from './race-readout.ts';
 import { createRadioToast } from './radio-toast.ts';
 import { createSettingsPanel } from './settings-panel.ts';
@@ -57,6 +58,9 @@ export interface Hud {
   onStart(handler: () => void): void;
   onHover(handler: () => void): void;
   onPaint(handler: (id: string) => void): void;
+  setRun(run: Run | null): void;
+  onRun(handler: (run: Run) => void): void;
+  behindVeil(change: () => void): void;
   onTrack(handler: (id: string) => void): void;
   onPause(handler: (choice: Exclude<PauseChoice, 'settings'>) => void): void;
   readonly settingsOpen: boolean;
@@ -129,11 +133,12 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const callouts = createCallouts(touch), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
   const swipe = make('div', 'venue-swipe');
+  let veilTimer = 0;
   map.setCourse(courseOf(tracks.current));
   settings.onFrameRate((on) => frameRate.show(on));
   const accountMenu = createAccountMenu(callouts.toast);
   root.append(
-    make('div', 'shade'), make('div', 'corner-shade'), swipe, make('div', 'boot-loader', 'Loading'),
+    make('div', 'shade'), make('div', 'veil'), make('div', 'corner-shade'), swipe, make('div', 'boot-loader', 'Loading'),
     corner('top-left', lap.element, frameRate.element), corner('top-right', score.element), corner('bottom-left', radio.element, map.element), corner('bottom-right', cluster.damage, cluster.element),
     callouts.element, callouts.countdownElement, lobby.element, pause.element, settings.element, make('div', 'curtain'), ...accountMenu ? [accountMenu.element] : [],
   );
@@ -218,6 +223,16 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     onStart: lobby.onStart,
     onHover: lobby.onHover,
     onPaint: lobby.paints.onPick,
+    setRun: lobby.setRun,
+    onRun: lobby.runs.onPick,
+    behindVeil(change) {
+      root.dataset['veil'] = 'on';
+      window.clearTimeout(veilTimer);
+      veilTimer = window.setTimeout(() => {
+        change();
+        delete root.dataset['veil'];
+      }, springSeconds(UI_SPRINGS.smooth) * 1000);
+    },
     onTrack: lobby.picker.onChange,
     onPause(handler) { pause.onPick((choice) => { if (choice !== 'settings') handler(choice); }); },
     get settingsOpen() { return settingsOpen; },
