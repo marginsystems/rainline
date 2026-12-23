@@ -12,7 +12,7 @@ from mathutils.geometry import delaunay_2d_cdt
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tail_glb import Model, compact, islands, smooth
+from tail_glb import Model, cleaved, compact, islands, smooth
 
 TARGET = Path(__file__).resolve().parents[1] / 'public/models/strada.glb'
 Point = tuple[float, float, float]
@@ -34,7 +34,10 @@ OLD_WINGS = ((.3, .28, -1.95), (.6, .39, -1.75))
 OLD_FLOOR = dict(behind=-1.42, half=.75, below=.27, facing=-.5)
 OLD_FOOT = dict(behind=-1.42, half=.97, below=.24)
 GRILLE_FRAME = ((0, .57, -2.03), (.95, .775, -1.7))
-SHROUD = ((.40, .80, -2.06), (.765, .905, -1.80))
+DECK_PATCH = ((.78, .85, -1.86), (.85, .92, -1.80))
+SHROUD = ((.40, .80, -2.06), (.765, .93, -1.77))
+SHROUD_SEAM = [(.34, -1.900), (.4515, -1.892), (.5045, -1.892), (.5328, -1.882), (.5613, -1.873), (.5996, -1.860), (.6382, -1.847), (.6807, -1.8325), (.7236, -1.818), (.7565, -1.807), (.7895, -1.796)]
+SEAM_SNAP = 2e-5
 BACKING_NUDGES = (0, .006, -.006, .012, -.012, .03, -.03)
 BACKING = dict(half=.70, rows=(.55, .58, .62, .65), depth=.016, steps=61)
 TWIN = dict(gap=.0016, align=.94)
@@ -66,13 +69,13 @@ TIP_HEAT = [(-.13, (.10, .10, .105)), (-.095, (.15, .165, .20)), (-.062, (.20, .
 TIP_SOOT = [(0, .85), (.008, .5), (.022, .22), (.055, .09)]
 SLEEVE = dict(start=-.046, radius=.0350, wall=.0030, shade=.22)
 COLLAR = dict(radius=.0545, deep=.020, edge=.003)
-STRAKES = [(.158, .03), (.440, .14)]
-STRAKE = dict(root=.006, foot=.005, edge=.013, rings=4, grid=.022, soft=.0156)
-STRAKE_SHAPE = dict(toe=(-2.092, .188, .015), heel=(-1.965, .172, .22), belly=(-1.66, .158, .10), front=(-1.62, .215), top=(-2.012, .016), shoulder=(-2.068, .001, .024))
+SPLITTER = dict(half=.748, sink=(.014, .040), front=-1.65, high=(.2115, .1643), snug=.014, chord=.36, steps=61, end=.006, cap=5, pitch=.03)
+SPLITTER_EDGE = [(0, -.0036, .0034), (.10, -.006, 0), (.36, -.003, .0028), (.36, .003, .0028), (.10, .006, 0), (0, .0036, .0034)]
+RIBS = [(.158, .03), (.440, .10)]
+RIB = dict(root=.006, foot=.005, edge=.013, rings=4, grid=.022, soft=.0156, toe=-.004, front=-1.70, rise=.05, tuck=(.045, .016), shoulder=(.003, .002, .024))
 GRILLE_TOP = ((0, .766, -1.862), 1.02, .075, .012, .002)
 SLAT_CURVE = dict(reach=1.984, bow=.245, bend=.40, drop=.008, over=.26, steps=25)
 SLATS = dict(rows=(.697, .7235, .750), half=.735, thick=.0105, deep=.030)
-HOOK = dict(y=.228, z=-2.062, radius=.0250, wide=.0078, thick=.0062, sides=48, ring=14, shank=(.0075, .075), boss=(.017, .006))
 LIP = dict(half=.745, end=.76, fade=.16, steps=41, rise=.026, back=.020, thick=.0055)
 CORE = dict(tall=.0056, deep=.004, lift=.0025)
 LEG = ((.786, .806, -1.8335), (.797, .797, -1.8275), (.812, .776, -1.814), (.827, .755, -1.801), (.836, .742, -1.793))
@@ -401,7 +404,8 @@ def split(name: str, rules: Sequence[tuple[str, int | None, tuple[Point, Point]]
         cloud = np.stack([np.abs(cloud[:, 0]), cloud[:, 1], cloud[:, 2]], 1)
         for title, material, (least, most) in rules:
             if (cloud.min(0) >= least).all() and (cloud.max(0) <= most).all():
-                left &= ~mine
+                if title:
+                    left &= ~mine
                 if material is not None:
                     key = (title, material)
                     picked[key] = picked.get(key, np.zeros(len(tris), bool)) | mine
@@ -457,15 +461,20 @@ def mend() -> None:
     print('mended, turned', turned, flush=True)
 
 
-def shroud() -> None:
-    _, primitive = donor('Coachwork.004')
-    points, normals, tris = model.read(primitive['attributes']['POSITION']), model.read(primitive['attributes']['NORMAL']), triangles_of(primitive)
-    corner = points[tris]
-    corner[:, :, 0] = np.abs(corner[:, :, 0])
-    inside = ((corner >= SHROUD[0]) & (corner <= SHROUD[1])).all((1, 2))
-    add('TailShell', model.material('Shell'), compact(points, normals, tris[inside]))
-    model.carve(primitive, tris[~inside])
-    print('brow', int(inside.sum()), flush=True)
+def shroud(name: str) -> None:
+    _, primitive = donor(name)
+    surface, tris = model.surface(primitive), triangles_of(primitive)
+    corner = np.abs(surface[0][tris] * (1, 0, 0)) + surface[0][tris] * (0, 1, 1)
+    near = (corner.max(1) >= SHROUD[0]).all(1) & (corner.min(1) <= SHROUD[1]).all(1)
+    ahead = surface[0][:, 2] - np.interp(np.abs(surface[0][:, 0]), *np.array(SHROUD_SEAM).T)
+    ahead[np.abs(ahead) < SEAM_SNAP] = 0
+    surface, cut = cleaved(surface, tris[near], ahead)
+    ahead = np.pad(ahead, (0, len(surface[0]) - len(ahead)))
+    corner = np.abs(surface[0][cut] * (1, 0, 0)) + surface[0][cut] * (0, 1, 1)
+    inside = ((corner >= SHROUD[0]) & (corner <= SHROUD[1])).all((1, 2)) & (ahead[cut] <= 0).all(1)
+    add('TailShell', model.material('Shell'), compact(surface[0], surface[1], cut[inside]))
+    model.carve(primitive, np.vstack([tris[~near], cut[~inside]]), surface)
+    print('brow', name, int(inside.sum()), flush=True)
 
 
 def trim_floor() -> None:
@@ -491,6 +500,7 @@ def carve_donor() -> None:
     mend()
     lone = twins()
     split('Coachwork.005', [
+        ('', None, DECK_PATCH),
         ('TailPanel', gloss, REAR_BAND),
         ('TailShell', gloss, WING_BASE),
     ], lone)
@@ -508,7 +518,8 @@ def carve_donor() -> None:
     split('Coachwork', [('OldLiner', None, OLD_LINER)])
     split('Coachwork.012', [('OldWings', None, OLD_WINGS)])
     trim_floor()
-    shroud()
+    for name in ('Coachwork.004', 'Coachwork.005'):
+        shroud(name)
     flush()
     model.repack()
 
@@ -524,7 +535,7 @@ forged = model.finish('TipHousing', 'Titanium', (.20, .205, .215), .85, .40, .15
 grime = model.finish('Soot', 'PanelGap', (.006, .006, .0065), 0, .85, 0)
 core = model.finish('TailCore', 'Taillight', (1, .03, .012), 0, .3, .6, 1)
 badge = model.finish('Badge', 'Titanium', (.74, .75, .77), .9, .26, 0)
-gloss, carbon, soot, red, anodised = (model.material(name) for name in ('Shell', 'Accent', 'PanelGap', 'BrakeLens', 'Caliper'))
+gloss, soot, red = (model.material(name) for name in ('Shell', 'PanelGap', 'BrakeLens'))
 
 brows = [(float(x), float(np.interp(x, ACROSS, EDGE)), 0) for x in np.linspace(SHELL_LEG[0], -SHELL_LEG[0], 103)]
 brows[0], brows[-1] = (*brows[0][:2], SHELL_TIP[2]), (*brows[-1][:2], SHELL_TIP[2])
@@ -566,30 +577,62 @@ shell += both(draped(valance, np.array([1., -1., 0])))
 add('TailFrame', bumper, *shell)
 
 
-def strake(x: float, lean: float) -> Mesh:
-    shape, soft = STRAKE_SHAPE, STRAKE['soft']
-    top = float(brink[np.argmin(np.abs(brink[:, 0] - x)), 1])
-    corners = [shape['toe'], shape['heel'], shape['belly'], (*shape['front'], soft), (shape['top'][0], top + shape['top'][1], soft), (shape['shoulder'][0], top + shape['shoulder'][1], shape['shoulder'][2])]
+order = np.argsort(brink[:, 0])
+
+
+def lip_at(x: np.ndarray | float, axis: int) -> np.ndarray:
+    return np.interp(x, brink[order, 0], brink[order, axis])
+
+
+def trail_at(x: np.ndarray | float) -> np.ndarray:
+    middle, end = SPLITTER['sink']
+    return np.interp(x, ACROSS, BACK) + middle + (end - middle) * (np.abs(x) / SPLITTER['half']) ** 4
+
+
+def chord_at(x: float, z: float) -> float:
+    start, (back, front) = float(trail_at(x)), SPLITTER['high']
+    return back + (front - back) * (z - start) / (SPLITTER['front'] - start)
+
+
+def splitter() -> Mesh:
+    spots, ways, _ = rounded(SPLITTER_EDGE, True, SPLITTER['pitch'], .5)
+    turn, straight = np.linspace(pi / 2, 0, SPLITTER['cap']), SPLITTER['half'] - SPLITTER['end']
+    turns = np.concatenate([-turn, np.zeros(SPLITTER['steps'] - 2), turn[::-1]])
+    sides = np.concatenate([-straight - SPLITTER['end'] * np.sin(turn), np.linspace(-straight, straight, SPLITTER['steps'])[1:-1], straight + SPLITTER['end'] * np.sin(turn[::-1])])
+    start = trail_at(sides)[:, None]
+    stretch, fall = (SPLITTER['front'] - start) / SPLITTER['chord'], (SPLITTER['high'][1] - SPLITTER['high'][0]) / SPLITTER['chord']
+    along, thick = spots[None, :, 0] * stretch, np.cos(turns)[:, None]
+    narrow = 1 + (TUNNEL['narrow'] + SPLITTER['snug'] - 1) * ease(along / (TUNNEL['front'] - start) / TUNNEL['tuck'])
+    points = np.stack([sides[:, None] * narrow, SPLITTER['high'][0] + fall * spots[None, :, 0] + spots[None, :, 1] * thick, start + along], -1)
+    lean = np.broadcast_to(np.sin(turns)[:, None], along.shape)
+    return lofted(points, np.stack([lean, ways[None, :, 1] * thick, (ways[None, :, 0] - fall * ways[None, :, 1]) / stretch * thick], -1), True)
+
+
+def rib(x: float, lean: float) -> Mesh:
+    soft, top, lip = RIB['soft'], float(lip_at(x, 1)), float(lip_at(x, 2))
+    toe, front = lip + RIB['toe'], RIB['front']
+    corners = [(toe, chord_at(x, toe), 0), (front, chord_at(x, front), 0), (front, chord_at(x, front) + RIB['rise'], soft), (lip + RIB['tuck'][0], top + RIB['tuck'][1], soft), (lip + RIB['shoulder'][0], top + RIB['shoulder'][1], RIB['shoulder'][2])]
     side = rounded(corners, True)
     foot = min(corner[1] for corner in corners)
 
     def placed(spots: np.ndarray, share: float) -> np.ndarray:
-        half = STRAKE['foot'] + (STRAKE['root'] - STRAKE['foot']) * np.clip((spots[:, 1] - foot) / (top - foot), 0, 1)
+        half = RIB['foot'] + (RIB['root'] - RIB['foot']) * np.clip((spots[:, 1] - foot) / (top - foot), 0, 1)
         return np.stack([x + lean * (top - spots[:, 1]) + half * share, spots[:, 1], spots[:, 0]], 1)
 
     points, normals = [], []
-    for angle in np.linspace(-pi / 2, pi / 2, STRAKE['rings'] * 2 + 1):
-        spots = shifted(side, -STRAKE['edge'] * (1 - cos(angle)))
+    for angle in np.linspace(-pi / 2, pi / 2, RIB['rings'] * 2 + 1):
+        spots = shifted(side, -RIB['edge'] * (1 - cos(angle)))
         points.append(placed(spots, sin(angle)))
-        normals.append(np.stack([np.full(len(spots), sin(angle) / STRAKE['root']), side[1][:, 1] * cos(angle) / STRAKE['edge'], side[1][:, 0] * cos(angle) / STRAKE['edge']], 1))
-    core = shifted(side, -STRAKE['edge'])
-    spots, triangles = fill(core, [], grid(core, STRAKE['grid']))
+        normals.append(np.stack([np.full(len(spots), sin(angle) / RIB['root']), side[1][:, 1] * cos(angle) / RIB['edge'], side[1][:, 0] * cos(angle) / RIB['edge']], 1))
+    core = shifted(side, -RIB['edge'])
+    spots, triangles = fill(core, [], grid(core, RIB['grid']))
     flats = [faced(placed(spots, way), np.tile([way, way * lean, 0.], (len(spots), 1)), triangles) for way in (-1., 1.)]
     return joined([lofted(np.array(points), np.array(normals), True), *flats])
 
 
-for x, lean in STRAKES:
-    trays += both(strake(x, lean))
+trays.append(splitter())
+for x, lean in RIBS:
+    trays += both(rib(x, lean))
 add('Diffuser', undertray, *trays)
 
 socket = (shifted(hatches[0], -HOUSING_GAP), *hatches[0][1:])
@@ -642,7 +685,6 @@ for name, side in (('ExhaustL', -1), ('ExhaustR', 1)):
     outlet = next(node for node in doc['nodes'] if node['name'] == name)
     outlet['translation'] = [side * TIPS[0][0], TIPS[0][1], TIP['end']]
 
-carbons: list[Mesh] = []
 _, wing = donor('Coachwork.020')
 blade = model.read(wing['attributes']['POSITION'])
 blade = blade[blade[:, 2] < -1.75]
@@ -663,8 +705,7 @@ for x, y, z, grow in lip:
     rise, back, thick = LIP['rise'] * grow, LIP['back'] * grow, LIP['thick']
     rail += [(x, y - .006, z + .05), (x, y + rise * .30, z + .012), (x, y + rise, z - back), (x, y + rise - thick, z - back - .003), (x, y - .010, z + .002)]
 rows = 5
-carbons.append(shaped(rail, [(i * rows + k, i * rows + (k + 1) % rows, (i + 1) * rows + (k + 1) % rows, (i + 1) * rows + k) for i in range(len(lip) - 1) for k in range(rows)], angle=.5))
-model.part('TailLip', carbon, *joined(carbons))
+model.part('TailLip', bumper, *shaped(rail, [(i * rows + k, i * rows + (k + 1) % rows, (i + 1) * rows + (k + 1) % rows, (i + 1) * rows + k) for i in range(len(lip) - 1) for k in range(rows)], angle=.5))
 
 slats = []
 for row in SLATS['rows']:
@@ -677,16 +718,6 @@ path = [Vector((x, y, z - CORE['lift'])) for x, y, z in bar]
 leg = [Vector(p) for p in LEG]
 cores = both(swept(path, oval(CORE['deep'], CORE['tall']))) + both(swept(leg, oval(CORE['deep'], CORE['tall'])))
 model.part('TailCores', core, *joined(cores))
-
-eye: list[Vector] = []
-for turn in np.linspace(0, 2 * pi, HOOK['sides'], endpoint=False):
-    way = Vector((cos(turn), sin(turn), 0))
-    eye.extend(Vector((0, HOOK['y'], HOOK['z'])) + way * (HOOK['radius'] + a) + Vector((0, 0, b)) for a, b in oval(HOOK['wide'], HOOK['thick'], HOOK['ring']))
-count, ring = HOOK['sides'], HOOK['ring']
-torus = shaped(eye, [(i * ring + k, i * ring + (k + 1) % ring, ((i + 1) % count) * ring + (k + 1) % ring, ((i + 1) % count) * ring + k) for i in range(count) for k in range(ring)], angle=1.2)
-model.part('TowHook', anodised, *torus)
-mount, long = HOOK['boss'], HOOK['shank'][1]
-add('TailFrame', bumper, box((0, HOOK['y'] + HOOK['radius'] + HOOK['shank'][0], HOOK['z'] + long / 2 - mount[1]), mount[0] * 2, HOOK['shank'][0] * 2, long, .003))
 
 hide = donor('Coachwork.004')[1]
 behind = BVHTree.FromPolygons([Vector(p) for p in model.read(hide['attributes']['POSITION'])], [tuple(t) for t in triangles_of(hide).tolist()])

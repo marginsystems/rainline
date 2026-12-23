@@ -9,6 +9,7 @@ KINDS = {5126: ('<f4', 4), 5125: ('<u4', 4), 5123: ('<u2', 2), 5121: ('u1', 1)}
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 MARK = 'tail'
 LISTS = ('accessors', 'bufferViews', 'materials')
+SURFACE = {'POSITION': 'VEC3', 'NORMAL': 'VEC3', 'TEXCOORD_0': 'VEC2'}
 WRAP = np.array([[.89, .34], [-.51, .76], [.38, -.63]])
 
 
@@ -88,16 +89,14 @@ class Model:
                 primitive['indices'] = accessor(primitive['indices'])
                 primitive['attributes'] = {name: accessor(index) for name, index in primitive['attributes'].items()}
 
-    def carve(self, primitive: dict, triangles: np.ndarray) -> None:
-        attributes = primitive['attributes']
-        points, normals, fresh = compact(self.read(attributes['POSITION']), self.read(attributes['NORMAL']), triangles)
-        coordinates = self.read(attributes['TEXCOORD_0'])[np.unique(triangles)]
-        primitive['attributes'] = dict(
-            POSITION=self.append(points.astype('<f4'), 'VEC3', 34962),
-            NORMAL=self.append(normals.astype('<f4'), 'VEC3', 34962),
-            TEXCOORD_0=self.append(coordinates.astype('<f4'), 'VEC2', 34962),
-        )
-        primitive['indices'] = self.indices(fresh)
+    def surface(self, primitive: dict) -> list[np.ndarray]:
+        return [self.read(primitive['attributes'][name]) for name in SURFACE]
+
+    def carve(self, primitive: dict, triangles: np.ndarray, surface: list[np.ndarray] | None = None) -> None:
+        used, fresh = np.unique(triangles, return_inverse=True)
+        values = surface or self.surface(primitive)
+        primitive['attributes'] = {name: self.append(value[used].astype('<f4'), kind, 34962) for (name, kind), value in zip(SURFACE.items(), values)}
+        primitive['indices'] = self.indices(fresh.reshape(-1, 3))
 
     def read(self, index: int) -> np.ndarray:
         accessor = self.doc['accessors'][index]
@@ -221,6 +220,28 @@ def islands(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
 def compact(points: np.ndarray, normals: np.ndarray, triangles: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     used, fresh = np.unique(triangles, return_inverse=True)
     return points[used], normals[used], fresh.reshape(-1, 3)
+
+
+def cleaved(surface: list[np.ndarray], triangles: np.ndarray, side: np.ndarray) -> tuple[list[np.ndarray], np.ndarray]:
+    made: dict[tuple[int, int], int] = {}
+    fresh: list[tuple[int, int, int]] = []
+
+    def between(a: int, b: int) -> int:
+        return made.setdefault((min(a, b), max(a, b)), len(side) + len(made))
+
+    crossed = (side[triangles].min(1) < 0) & (side[triangles].max(1) > 0)
+    for triangle in triangles[crossed]:
+        signs = np.sign(side[triangle])
+        lone = int(np.flatnonzero(signs == 0 if (signs == 0).any() else signs == -np.sign(signs.sum()))[0])
+        a, b, c = (int(corner) for corner in np.roll(triangle, -lone))
+        if side[a] == 0:
+            fresh += [(a, b, between(b, c)), (a, between(b, c), c)]
+        else:
+            fresh += [(a, between(a, b), between(a, c)), (between(a, b), b, c), (between(a, b), c, between(a, c))]
+    ends = np.array(list(made), int).reshape(-1, 2)
+    share = (side[ends[:, 0]] / (side[ends[:, 0]] - side[ends[:, 1]]))[:, None]
+    grown = [np.vstack([value, value[ends[:, 0]] * (1 - share) + value[ends[:, 1]] * share]) for value in surface]
+    return grown, np.vstack([triangles[~crossed], np.array(fresh, int).reshape(-1, 3)])
 
 
 def smooth(points: np.ndarray, normals: np.ndarray, triangles: np.ndarray, crease: float) -> np.ndarray:

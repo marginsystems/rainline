@@ -14,6 +14,8 @@ import { coarseLocator, harbourSite, inHeadland, insideHarbour, LAND, overWater 
 import { buildHarbour, planHarbour } from '../src/world/mirage/harbour.ts';
 import { buildNight } from '../src/world/mirage/night.ts';
 import { mirageAssets, prepareMirage } from '../src/world/mirage/assets.ts';
+import { atMouth, mouths } from '../src/world/mirage/mouth.ts';
+import { mouthBanks } from '../src/world/mirage/mouth-slope.ts';
 import { PLANT_ROW } from '../src/world/mirage/dress.ts';
 import { PROBES, probeSpot } from '../src/world/mirage/probes.ts';
 import { townShare } from './coast/land.ts';
@@ -28,10 +30,11 @@ const MAPS: Readonly<Record<string, Triple>> = {
 const SURFACE: Readonly<Record<string, string>> = {
   land: 'land', rocks: 'stone', town: 'town', leaves: 'leaf', verge: 'land',
   cliff: 'rock', 'cliff-dusk': 'rock', shore: 'rock', 'shore-dusk': 'rock', bank: 'stone', terraces: 'land', hill: 'grass', cape: 'grass', ridge: 'grass', plaster: 'stucco', murals: 'stucco', parapet: 'stucco',
-  headwall: 'concrete', 'bridge-curb': 'concrete', 'bridge-piers': 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
+  headwall: 'stone', 'front-plates': 'concrete', 'bridge-curb': 'concrete', 'bridge-piers': 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
 };
 const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014] } as const;
 const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'];
+const BESIDE = { flank: [16, 50], out: [-24, 16] } as const;
 const SOUP = { reach: 900, flat: 1e-7, brightest: 0.9, sea: [0.03, 0.06, 0.07] } as const;
 
 const handler: ProxyHandler<object> = {
@@ -181,10 +184,23 @@ const night = gather();
 
 const probeFirst = spots.length / 6;
 function floorOver(): (x: number, z: number) => number {
-  const cell = PROBES.half * 2 / PROBES.size, heights = new Float32Array(PROBES.size * PROBES.size).fill(LAND.seaLevel), terraces = coast.group.children.find((object) => object instanceof THREE.Mesh && keys.get(object) === 'terraces');
+  const cell = PROBES.half * 2 / PROBES.size, heights = new Float32Array(PROBES.size * PROBES.size).fill(LAND.seaLevel), land = mirageAssets().land.geometry, terraces = coast.group.children.find((object) => object instanceof THREE.Mesh && keys.get(object) === 'terraces');
   if (!(terraces instanceof THREE.Mesh)) throw new Error('The coast has no terraces');
-  for (const geometry of [mirageAssets().land.geometry, terraces.geometry as THREE.BufferGeometry, planHarbour(track).quay.geometry()]) raise(geometry, cell, heights);
+  for (const geometry of [land, terraces.geometry as THREE.BufferGeometry, planHarbour(track).quay.geometry(), ...mouthBanks(track, land), ...rocksBeside()]) raise(geometry, cell, heights);
   return (x, z) => heights[Math.floor((z + PROBES.half) / cell) * PROBES.size + Math.floor((x + PROBES.half) / cell)] ?? LAND.seaLevel;
+}
+
+function rocksBeside(): THREE.BufferGeometry[] {
+  const ends = mouths(track), found: THREE.BufferGeometry[] = [], { flank, out } = BESIDE, within = (value: number, [from, to]: readonly [number, number]): boolean => value > from && value < to;
+  coast.group.traverse((object) => {
+    if (!(object instanceof THREE.InstancedMesh) || object.name !== 'rocks') return;
+    for (let i = 0; i < object.count; i++) {
+      object.getMatrixAt(i, instance);
+      const [x, y, z] = new THREE.Vector3().setFromMatrixPosition(instance).toArray();
+      if (ends.some((mouth) => { const [s, , ahead] = atMouth(mouth, x, y, z); return within(s * mouth.sea, flank) && within(ahead, out); })) found.push(object.geometry.clone().applyMatrix4(instance));
+    }
+  });
+  return found;
 }
 
 function raise(geometry: THREE.BufferGeometry, cell: number, heights: Float32Array): void {

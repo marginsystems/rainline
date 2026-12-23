@@ -27,12 +27,14 @@ export interface ShadowLightOptions {
   readonly colour: number;
   readonly intensity: number;
   readonly halfExtent: number;
+  readonly wide?: { readonly mapSize: number; readonly halfExtent: number; readonly distance: number };
   readonly distance: number;
 }
 
 export interface ShadowLight {
   readonly light: THREE.DirectionalLight;
   readonly direction: THREE.Vector3;
+  readonly halfExtent: number;
   follow(x: number, z: number, y?: number): void;
   setMapSize(size: number): void;
 }
@@ -51,24 +53,26 @@ export function createShadowLight(scene: THREE.Scene, options: ShadowLightOption
   const up = new THREE.Vector3().crossVectors(direction, right).normalize();
   const light = new THREE.DirectionalLight(options.colour, options.intensity);
   light.castShadow = true;
-  light.shadow.camera.left = -options.halfExtent;
-  light.shadow.camera.right = options.halfExtent;
-  light.shadow.camera.top = options.halfExtent;
-  light.shadow.camera.bottom = -options.halfExtent;
   light.shadow.camera.near = SHADOW.near;
-  light.shadow.camera.far = options.distance * 2;
-  light.shadow.camera.updateProjectionMatrix();
-  light.shadow.bias = SHADOW.bias;
   light.shadow.normalBias = SHADOW.normalBias;
   scene.add(light, light.target);
 
-  let texel = (options.halfExtent * 2) / SHADOW.defaultMapSize;
+  let halfExtent: number = options.halfExtent, distance: number = options.distance, texel = 0;
+  const frame = (mapSize: number): void => {
+    ({ halfExtent, distance } = options.wide && mapSize >= options.wide.mapSize ? options.wide : options);
+    texel = (halfExtent * 2) / mapSize;
+    Object.assign(light.shadow.camera, { left: -halfExtent, right: halfExtent, top: halfExtent, bottom: -halfExtent, far: distance * 2 });
+    light.shadow.bias = SHADOW.bias * options.distance / distance;
+    light.shadow.camera.updateProjectionMatrix();
+  };
+  frame(SHADOW.defaultMapSize);
   const focus = new THREE.Vector3();
   const snapped = new THREE.Vector3();
 
   return {
     light,
     direction,
+    get halfExtent() { return halfExtent; },
     follow(x, z, y = 0) {
       focus.set(x, y, z);
       right.crossVectors(vertical, direction).normalize();
@@ -77,7 +81,7 @@ export function createShadowLight(scene: THREE.Scene, options: ShadowLightOption
       const along = Math.round(focus.dot(up) / texel) * texel;
       snapped.copy(right).multiplyScalar(across).addScaledVector(up, along).addScaledVector(direction, focus.dot(direction));
       light.target.position.copy(snapped);
-      light.position.copy(snapped).addScaledVector(direction, options.distance);
+      light.position.copy(snapped).addScaledVector(direction, distance);
     },
     setMapSize(size) {
       light.castShadow = size > 0;
@@ -85,7 +89,7 @@ export function createShadowLight(scene: THREE.Scene, options: ShadowLightOption
       light.shadow.mapSize.set(size, size);
       light.shadow.map?.dispose();
       light.shadow.map = null;
-      texel = (options.halfExtent * 2) / size;
+      frame(size);
     },
   };
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { PUNCH } from '../camera/boost-punch.ts';
 import { CHASE } from '../camera/chase-camera.ts';
 import { TRACK_LOOK } from '../world/track-mesh.ts';
 import { CHASE_VIEW, metresPerPixel, NATIVE_HEIGHT_PIXELS, pixelsAcross, smallestCleanFeatureMetres } from './pixel-footprint.ts';
@@ -12,8 +13,8 @@ test('a pixel covers more ground with distance and field of view, and less with 
 });
 
 test('the chase view the footprint assumes covers what the camera really does', () => {
-  assert.ok(CHASE_VIEW.farMetres >= CHASE.distance + 70 * CHASE.distancePerSpeed + CHASE.boostDistance);
-  assert.ok(CHASE_VIEW.widestFovDegrees >= CHASE.fov + CHASE.fovAtSpeed + CHASE.boostFov + CHASE.shiftKickFov + CHASE.boostKickFov);
+  assert.ok(CHASE_VIEW.farMetres >= CHASE.distance + 70 * CHASE.distancePerSpeed + PUNCH.distance + PUNCH.jolt.distance + PUNCH.swell.distance);
+  assert.ok(CHASE_VIEW.widestFovDegrees >= CHASE.fov + CHASE.fovAtSpeed + PUNCH.fov + CHASE.shiftKickFov + PUNCH.jolt.fov + PUNCH.swell.fov);
   assert.ok(smallestCleanFeatureMetres() < 0.012, `one pixel on the car is ${(smallestCleanFeatureMetres() * 1000).toFixed(1)} mm`);
 });
 

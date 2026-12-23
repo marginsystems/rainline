@@ -292,12 +292,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     resetShutter() { shutter.reset(); },
     setLens(rush, boosting, forwardSpeed, vehicle, seconds) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
-      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier));
-      setLensUniform('uShutter', shutterScale * (boosting ? RENDER.nitroShutter : 1));
+      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier)), surge = heat.boost(boosting, seconds);
+      setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
-      setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, boosting));
-      setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + (boosting ? RENDER.nitroAberration : 0));
-      setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + (boosting ? RENDER.nitroVignette : 0));
+      setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge));
+      setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + RENDER.nitroAberration * surge);
+      setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + RENDER.nitroVignette * surge);
     },
     setMovers(movers) { setLensUniform('uMovers', shutter.follow(camera, movers)); },
     setLensDrops(amount) { setLensUniform(LENS_DROPS, amount); },

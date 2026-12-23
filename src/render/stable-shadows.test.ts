@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ShaderChunk } from 'three';
-import { stableShadowReceivers } from './stable-shadows.ts';
+import { SHADOW_COVER, stableShadowReceivers } from './stable-shadows.ts';
 
 test('2D PCF samples stay fixed in shadow space and fade at the map edge', () => {
   const before = ShaderChunk.shadowmap_pars_fragment;
@@ -9,7 +9,8 @@ test('2D PCF samples stay fixed in shadow space and fade at the map edge', () =>
   const nextFilter = '#elif defined( SHADOWMAP_TYPE_VSM )';
   const pcf = after.slice(after.indexOf('float getShadow( sampler2DShadow'), after.indexOf(nextFilter));
   assert.ok(!pcf.includes('gl_FragCoord'));
-  assert.ok(pcf.includes('shadowIntensity * coverage'));
+  assert.ok(pcf.includes(`shadowIntensity * ${SHADOW_COVER}(`));
+  assert.ok(after.indexOf(`float ${SHADOW_COVER}(`) < after.indexOf('float getShadow( sampler2DShadow'));
   assert.equal(after.slice(after.indexOf(nextFilter)), before.slice(before.indexOf(nextFilter)));
   assert.equal(stableShadowReceivers(after), after);
   assert.throws(() => stableShadowReceivers('void main() {}'));

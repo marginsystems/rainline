@@ -99,6 +99,7 @@ function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: Mi
   const growth: Growth = FLORA.species[name], { tint, glow, sway, crown } = growth, leafy = sheet === 'leaf';
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `flora-${sheet}-${name}`, {
     probes: true,
+    leafy: true,
     world: 'both',
     uniforms: { uSway: { value: sway }, uCrown: { value: crown ?? 0 }, uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow } },
     vertex: {

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { clamp, damp } from '../../sim/math.ts';
+import { createBoostFeel } from '../boost-feel.ts';
 import { CarDamage } from './car-damage.ts';
 import type { CarVisual } from './car-model.ts';
+import { createExhaustBackfire } from './exhaust-backfire.ts';
 
 export const RIDER = {
   bikeUrl: 'models/rider/motorcycle.glb',
@@ -17,6 +19,7 @@ export const RIDER = {
   kickDecay: 4.5,
   kickLeanAway: 0.2,
   debris: [0x1f4fa8, 0x2a2c30, 0x8d8f94],
+  exhaust: [0.2, 0.45, -1.2],
 } as const;
 
 export interface Rider extends CarVisual {
@@ -42,20 +45,28 @@ export async function loadRider(): Promise<Rider> {
   const fork = bike.getObjectByName('fork') ?? new THREE.Group();
 
   lean.add(bike);
+  const outlet = new THREE.Object3D();
+  outlet.position.set(...RIDER.exhaust);
+  lean.add(outlet);
+  const fire = createExhaustBackfire([outlet]), feel = createBoostFeel();
 
   const kicks = [0, 0];
   let leaning = 0;
 
   return {
     root,
-    overlays: [],
+    overlays: [...fire.flames],
     damage: new CarDamage(new THREE.Group()),
     wheels: [{ x: 0, z: RIDER.frontWheelZ, rear: false }, { x: 0, z: RIDER.rearWheelZ, rear: true }],
-    exhausts: [new THREE.Vector3(0.2, 0.45, -1.2)],
+    exhausts: [outlet.position.clone()],
     debrisColours: RIDER.debris.map((colour) => new THREE.Color(colour)),
     place(x, z, yaw) {
       root.position.set(x, 0, z);
       root.rotation.y = yaw;
+    },
+    resetRide() {
+      fire.reset();
+      feel.reset();
     },
     kick(side) {
       kicks[side > 0 ? 1 : 0] = 1;
@@ -68,6 +79,8 @@ export async function loadRider(): Promise<Rider> {
       const turn = (car.forwardSpeed / RIDER.wheelRadius) * dt;
       frontWheel.rotation.x += turn;
       rearWheel.rotation.x += turn + car.wheelSpin * dt * 30;
+      feel.step(car.boosting, car.boost, dt);
+      fire.update(null, dt, feel, { speed: car.speed, aside: 0 });
       kicks.forEach((amount, i) => {
         const next = damp(amount, 0, RIDER.kickDecay, dt);
         kicks[i] = next < 0.01 ? 0 : next;

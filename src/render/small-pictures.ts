@@ -3,6 +3,7 @@ export const SMALL = {
   pictures: /^(mirage\/(?!first\/).+\.webp|textures\/(field_soil|hill_grass|grass|sidewalk)_(diff|nor_gl)\.(jpg|webp)|hdr\/malibu-clear-sky\.webp)$/,
   models: /^models\/(strada|traffic\/[^/]+)\.glb$/,
   pixelRatio: 2,
+  shadowMapSize: 2048,
   startLevel: 1,
 } as const;
 

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { clamp, damp, lerp } from '../../sim/math.ts';
+import { createBoostFeel } from '../boost-feel.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
@@ -16,10 +17,12 @@ import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
-import { CARBON, CLEAR, LENS, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
+import { CARBON, CLEAR, HOUSING, LENS, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
+import { createExhaustEmbers } from './exhaust-embers.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
+import { createOverrun, OVERRUN } from './overrun.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 
 export interface CarPaint {
@@ -115,14 +118,13 @@ export const CAR_LOOK = {
   tailSplashOffRoadShare: 0.52,
   brakeGlowHeight: 0.46,
   brakeGlowBehind: 3.9,
-  nitroGlowIntensity: 4.0,
-  nitroGlowColour: 0x4ca8ff,
-  nitroGlowPosition: [0, 0.4, -2.26],
-  backfireMinSpeed: 18,
-  backfireUpshiftThrottle: 0.5,
-  backfireLiftFrom: 0.7,
-  backfireLiftTo: 0.2,
-  backfireLiftRpm: 0.68,
+  nitroGlowIntensity: 0.72,
+  nitroGlowReach: 7,
+  nitroGlowColour: 0xffb27c,
+  nitroGlowPosition: [0, 0.41, -2.5],
+  nitroSquat: { pitch: 0.011, kick: 0.007, drop: 0.008, deepest: -0.082 },
+  fireWind: { slowest: 9, share: 0.6 },
+  tipGlow: { colour: [1, 0.13, 0.012], gain: 0.34 },
   shiftSquatPitch: 0.016,
   shiftSquatRate: 10,
   underglow: [0.08, 1.1, 1.9],
@@ -132,12 +134,6 @@ export const CAR_LOOK = {
   fallbackPaint: 0x7a8594,
   hood: [0, 0.78, 1.38],
 } as const;
-
-export function shouldTriggerBackfire(gear: number, lastGear: number, throttle: number, lastThrottle: number, rpm: number, forwardSpeed: number): boolean {
-  if (forwardSpeed <= CAR_LOOK.backfireMinSpeed) return false;
-  if (gear > lastGear && throttle > CAR_LOOK.backfireUpshiftThrottle) return true;
-  return lastThrottle > CAR_LOOK.backfireLiftFrom && throttle < CAR_LOOK.backfireLiftTo && rpm > CAR_LOOK.backfireLiftRpm;
-}
 
 interface Wheel {
   readonly pivot: THREE.Object3D;
@@ -154,6 +150,7 @@ export interface CarVisual {
   readonly damage: CarDamage;
   readonly wheels: readonly WheelPoint[];
   readonly exhausts: readonly THREE.Vector3[];
+  readonly backfires?: number;
   readonly debrisColours: readonly THREE.Color[];
   update(car: CarState, input: CarInput, wallAheadMetres: number, dt: number, ride?: RideSample): void;
   resetRide?(): void;
@@ -240,7 +237,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const dressings: Readonly<Record<string, Dressing>> = {
     Paint: paintShop.dressing, Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Undertray: UNDERTRAY,
     TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR,
-    Bumper: CLEAR, TipHousing: CLEAR, TipMetal: CLEAR, Soot: CLEAR, Slat: CLEAR,
+    Bumper: CLEAR, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
   };
   for (const material of coated) coat(material, coatUniforms, dressings[material.name] ?? BARE);
   const setGlintCeiling = softenGlints(materials);
@@ -252,6 +249,11 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   for (const material of tails) {
     material.emissive.setRGB(1, 0.009, 0.003);
     material.emissiveIntensity = TAIL_LAMP.lens;
+  }
+  const tipMetals = named('TipMetal');
+  for (const material of tipMetals) {
+    material.emissive.setRGB(...CAR_LOOK.tipGlow.colour);
+    material.emissiveIntensity = 0;
   }
   const tailCores = named('TailCore');
   const stops = named('BrakeLens');
@@ -317,11 +319,11 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
   chassis.add(brakeGlow);
 
-  const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, 7, 2);
+  const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, CAR_LOOK.nitroGlowReach, 2);
   nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
   chassis.add(nitroGlow);
 
-  const backfire = createExhaustBackfire(outlets);
+  const backfire = createExhaustBackfire(outlets), embers = createExhaustEmbers(outlets), boost = createBoostFeel(), overrun = createOverrun();
 
   const contactShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(...CAR_LOOK.shadowSize).rotateX(-Math.PI / 2),
@@ -375,16 +377,17 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   root.add(contactShadow, glow, beam, tailSplash);
 
-  let brakeLevel = 0, reverseLevel = 0, nitroLevel = 0, pulsePhase = 0, lightInCargo = false;
+  let brakeLevel = 0, reverseLevel = 0, lightInCargo = false;
   let lampScale = 1, beamAlpha = 1, poolLevel = 1, beamLengthScale = 1, coneLengthScale = 1, daylightBeam = 1;
-  let lastGear = 0, lastThrottle = 0, shiftSquat = 0;
+  let lastGear = 0, shiftSquat = 0;
 
   return {
     root,
-    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...backfire.flames],
+    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...backfire.flames, ...embers.sparks],
     damage,
     wheels: wheelPoints,
     exhausts,
+    get backfires() { return backfire.puffs; },
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
     place(x, z, yaw) {
       root.position.set(x, 0, z);
@@ -410,6 +413,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     resetRide() {
       resetSuspension(suspension);
       backfire.reset();
+      embers.reset();
+      boost.reset();
+      overrun.reset();
       shiftSquat = 0;
     },
     update(car, input, wallAheadMetres, dt, ride) {
@@ -437,20 +443,25 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       }
       const coneStrength = coneMaterial.uniforms['uStrength'];
       if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale * daylightBeam;
-      if (car.gear > lastGear && car.forwardSpeed > CAR_LOOK.backfireMinSpeed && input.throttle > CAR_LOOK.backfireUpshiftThrottle) {
+      if (car.gear > lastGear && car.forwardSpeed > OVERRUN.minSpeed && input.throttle > OVERRUN.shiftThrottle) {
         shiftSquat = -CAR_LOOK.shiftSquatPitch;
       }
-      backfire.update(shouldTriggerBackfire(car.gear, lastGear, input.throttle, lastThrottle, car.rpm, car.forwardSpeed), dt, car.boosting ? 1 : 0);
+      boost.step(car.boosting, car.boost, dt);
+      const { fireWind } = CAR_LOOK, sideways = car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw) + car.yawRate * (exhausts[0]?.z ?? 0);
+      const wind = { speed: car.speed, aside: -fireWind.share * sideways / Math.max(fireWind.slowest, car.forwardSpeed) };
+      backfire.update(overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt), dt, boost, wind);
+      embers.update(boost, backfire.started, car.forwardSpeed, dt);
       lastGear = car.gear;
-      lastThrottle = input.throttle;
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
       stepSuspension(suspension, car, dt, ride);
       contactShadow.position.y = CAR_LOOK.shadowHeight + (ride?.bodyY === undefined ? 0 : Math.min(...ride.offsets));
-      chassis.rotation.set(suspension.pitch.x + shiftSquat, 0, suspension.roll.x);
+      const { nitroSquat } = CAR_LOOK, nitroDrop = nitroSquat.drop * boost.push * poolLevel;
+      const squat = suspension.pitch.x + shiftSquat - (nitroSquat.pitch * boost.push + nitroSquat.kick * boost.flash) * poolLevel;
+      chassis.rotation.set(Math.max(squat, Math.min(suspension.pitch.x, nitroSquat.deepest)), 0, suspension.roll.x);
       const wheelsDown = car.structure?.wheels;
       const settled = wheelsDown?.reduce((sum, w) => sum + (1 - w.pressure), 0) ?? 0;
       const tilt = wheelsDown?.reduce((sum, w) => sum + (1 - w.pressure) * w.x, 0) ?? 0;
-      chassis.position.y = suspension.heave.x - settled * CHASSIS.sink / 4;
+      chassis.position.y = suspension.heave.x - settled * CHASSIS.sink / 4 - nitroDrop;
       chassis.rotation.z -= tilt * CHASSIS.sink / 4;
       hatch?.update(dt);
       damage.bind(car.structure);
@@ -477,7 +488,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
           + (lateral + car.yawRate * wheel.pivot.position.z) * Math.sin(steer);
         const spin = wheel.front ? 0 : car.wheelSpin * CAR_LOOK.wheelspinSpeed;
         if (!locked) wheel.spin.rotation.x += (rolling + spin) * dt / (radius - flat * CHASSIS.sink);
-        const mount = suspension.heave.x + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
+        const mount = suspension.heave.x - nitroDrop + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
         corners[i]?.(wheel.pivot.position.y - wheel.restY - mount, ride?.grounded ?? true, flat * CHASSIS.sink,
           ride?.gradient?.[2*i], ride?.gradient?.[2*i+1]);
       }
@@ -511,9 +522,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       reverseLevel = damp(reverseLevel, reversing ? 1 : 0, 16, dt);
       for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;
 
-      pulsePhase += dt * 38;
-      nitroLevel = damp(nitroLevel, car.boosting ? 1 : 0, 14, dt);
-      nitroGlow.intensity = CAR_LOOK.nitroGlowIntensity * nitroLevel * (0.85 + 0.15 * Math.sin(pulsePhase));
+      nitroGlow.intensity = CAR_LOOK.nitroGlowIntensity * backfire.glow;
+      for (const material of tipMetals) material.emissiveIntensity = CAR_LOOK.tipGlow.gain * backfire.heat ** 2;
     },
     localToWorld(x, y, z, out) {
       return root.localToWorld(out.set(x, y, z));

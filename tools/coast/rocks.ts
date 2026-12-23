@@ -1,4 +1,4 @@
-import { mod } from '../../sim/math.ts';
+import { lerp, mod } from '../../sim/math.ts';
 import { roadLift, STATION } from '../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../sim/track.ts';
 import { between, seededRandom } from '../../src/world/random.ts';
@@ -16,7 +16,7 @@ export const WALL = {
   main: { overlap: 0.6, set: [0, 0.7], pitch: [0.1, 0.24], turn: 0.1, cover: 1.06, scale: [0.86, 1.62], stretch: [0.94, 1.1] },
   seams: { every: 9.5, share: 0.8, set: [0.15, 1.5], up: [-1.2, 0.8], scale: [0.95, 1.55], pitch: [0, 0.2], turn: 0.4 },
   crown: { every: 7, share: 0.75, set: [2.2, 5.6], sink: [0.8, 2.4], scale: [0.55, 1.1], pitch: [-0.1, 0.2], turn: 0.7 },
-  crags: { step: 13, near: 330, far: 780, rock: 0.42, from: 25, steep: [0.62, 2.6], share: 0.72, scale: [0.9, 2.1], farScale: [1.8, 4.4], sink: 0.34, terraces: 56, headland: 15, feel: 4 },
+  crags: { step: 13, near: 330, far: 780, rock: 0.42, from: 25, steep: [0.62, 2.6], share: 0.72, scale: [0.9, 2.1], farScale: [1.6, 3.3], sink: 0.34, deep: 0.46, terraces: 56, feel: 4, proud: { reach: 5.5, least: 11, most: 0.05 }, behind: { metres: 30, rise: 3.2 }, cape: { from: 26, along: 60, scale: [0.6, 1.2], share: 0.4 } },
   corner: { sets: [-6.8, 5], past: -5, lean: 0.12, scale: [1, 1.24], tall: 1.05 },
   shore: { every: 3.2, share: 0.85, lateral: [-50, -21], scale: [0.35, 1.1], sink: 0.3 },
   rubble: { every: 11, share: 0.6, set: [0.05, 0.5], sink: [0.35, 0.8], scale: [0.18, 0.42], turn: 3 },
@@ -83,12 +83,21 @@ export function standRocks(track: Track, ground: Ground, parts: readonly GlbPart
     row[ROCK_ROW.wide] = ground.at('lateral', x, z);
     rows.push(...row);
   };
+  const proud = (x: number, z: number, scale: number): number => {
+    const reach = Math.max(crags.proud.least, scale * crags.proud.reach), ring = Array.from({ length: 8 }, (_, k) => ground.height(x + Math.cos(k * Math.PI / 4) * reach, z + Math.sin(k * Math.PI / 4) * reach));
+    return (ground.height(x, z) - ring.reduce((sum, height) => sum + height, 0) / ring.length) / reach;
+  };
+  const hillBehind = (x: number, z: number): number => {
+    const { feel, behind } = crags, gx = ground.height(x + feel, z) - ground.height(x - feel, z), gz = ground.height(x, z + feel) - ground.height(x, z - feel), slope = Math.max(Math.hypot(gx, gz), 0.0001);
+    return ground.height(x + gx / slope * behind.metres, z + gz / slope * behind.metres) - ground.height(x, z);
+  };
   for (let z = -crags.far; z < crags.far; z += crags.step) for (let x = -crags.far; x < crags.far; x += crags.step) {
-    const px = x + sway(crags.step / 2), pz = z + sway(crags.step / 2), luck = random(), lateral = ground.at('lateral', px, pz), away = Math.abs(lateral), station = ground.at('station', px, pz), cape = inHeadland(station) && away < LAND.flankReach + 20;
-    if (away > crags.far || (cape ? away < crags.headland : lateral < (terraced(station) ? crags.terraces : crags.from)) || ground.height(px, pz) < LAND.seaLevel - 2.5 || taken(px, pz, 5)) continue;
-    const steep = Math.hypot(ground.height(px + 5, pz) - ground.height(px - 5, pz), ground.height(px, pz + 5) - ground.height(px, pz - 5)) / 10, far = away > crags.near;
-    if (steep < crags.steep[0] || steep > crags.steep[1] || ground.mask(px, pz, 0) < crags.rock || luck > crags.share * (far ? 0.4 : 1)) continue;
-    perch(pick(['layer-a', 'layer-b', 'ledge-a', 'long-a', 'long-b', 'round-b']), px, pz, far ? between(random, ...crags.farScale) : between(random, ...crags.scale), crags.sink);
+    const px = x + sway(crags.step / 2), pz = z + sway(crags.step / 2), luck = random(), size = random(), lateral = ground.at('lateral', px, pz), away = Math.abs(lateral), station = ground.at('station', px, pz), cape = inHeadland(station) && away < LAND.flankReach + 60, far = away > crags.near;
+    const [least, most] = cape ? crags.cape.scale : far ? crags.farScale : crags.scale, scale = lerp(least, most, size), along = Math.min(station - STATION.tunnelFrom, STATION.tunnelTo - station);
+    if (away > crags.far || (cape ? away < crags.cape.from || along < crags.cape.along : lateral < (terraced(station) ? crags.terraces : crags.from)) || ground.height(px, pz) < LAND.seaLevel - 2.5 || taken(px, pz, 5)) continue;
+    const steep = Math.hypot(ground.height(px + 5, pz) - ground.height(px - 5, pz), ground.height(px, pz + 5) - ground.height(px, pz - 5)) / 10;
+    if (steep < crags.steep[0] || steep > crags.steep[1] || ground.mask(px, pz, 0) < crags.rock || luck > crags.share * (cape ? crags.cape.share : far ? 0.4 : 1) || proud(px, pz, scale) > crags.proud.most || hillBehind(px, pz) < scale * crags.behind.rise) continue;
+    perch(pick(['layer-a', 'layer-b', 'ledge-a', 'long-a', 'long-b', 'round-b']), px, pz, scale, far ? crags.deep : crags.sink);
   }
   for (const [from, to] of WALL.spans) for (let at = from; at < to; at += shore.every) {
     const frame = frameAlong(track, mod(at, track.length), { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lateral = between(random, ...shore.lateral), x = frame.x + frame.nx * lateral, z = frame.z + frame.nz * lateral;

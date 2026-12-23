@@ -18,7 +18,10 @@ export const LAND = {
   roll: [0.013, 26],
   headlandTop: 15.5,
   headlandInner: 128,
-  headland: { rise: 13, riseMetres: 90, roughScale: 0.03, rough: 7, roughFrom: [12, 40], flankFrom: 14, flankSlope: 0.42, narrow: 0.72, narrowMetres: 80, shoreFrom: 12, shoreCurve: 1.25, liftFade: [40, 120] },
+  headland: {
+    rise: 13, riseMetres: 90, roughScale: 0.03, rough: 7, roughFrom: [12, 40], flankFrom: 14, flankSlope: 0.42, narrow: 0.3, narrowMetres: 86, shoreFrom: 12, shoreCurve: 1.25, liftFade: [40, 120],
+    front: { top: 12.1, climb: [0, 46], dip: 3.4, dipFrom: [14, 22], shoreFrom: 14.2, shoreCurve: 0.86, until: [0, 60] },
+  },
   hillFoot: 13,
   rollLevel: 0.45,
   rollFrom: [20, 120],
@@ -80,11 +83,12 @@ export const inHeadland = (station: number): boolean => station >= STATION.tunne
 
 export function headlandHeight(lateral: number, station: number): number {
   const along = Math.min(station - STATION.tunnelFrom, STATION.tunnelTo - station);
-  const { headland } = LAND;
-  const swell = roadLift(station) * (1 - smoothstep(...headland.liftFade, Math.abs(lateral))) + LAND.headlandTop + headland.rise * smoothstep(0, headland.riseMetres, along) + (layeredNoise(station * headland.roughScale, lateral * headland.roughScale) - 0.5) * headland.rough * smoothstep(...headland.roughFrom, along);
-  if (lateral >= 0) return swell + Math.max(0, lateral - headland.flankFrom) * headland.flankSlope;
+  const { headland } = LAND, { front } = headland, inside = smoothstep(...front.climb, along), deep = smoothstep(...front.until, along);
+  const crown = lerp(front.top, LAND.headlandTop + headland.rise * smoothstep(0, headland.riseMetres, along), inside);
+  const swell = roadLift(station) * (1 - smoothstep(...headland.liftFade, Math.abs(lateral))) + crown + (layeredNoise(station * headland.roughScale, lateral * headland.roughScale) - 0.5) * headland.rough * smoothstep(...headland.roughFrom, along);
+  if (lateral >= 0) return swell + Math.max(0, lateral - headland.flankFrom) * headland.flankSlope - front.dip * smoothstep(...front.dipFrom, lateral) * (1 - inside);
   const reach = LAND.headlandInner * lerp(headland.narrow, 1, smoothstep(0, headland.narrowMetres, along));
-  return lerp(swell, LAND.seabed, smoothstep(headland.shoreFrom, reach, -lateral) ** headland.shoreCurve);
+  return lerp(swell, LAND.seabed, smoothstep(lerp(front.shoreFrom, headland.shoreFrom, deep), reach, -lateral) ** lerp(front.shoreCurve, headland.shoreCurve, deep));
 }
 
 export function hillHeight(lateral: number, station: number, x: number, z: number): number {

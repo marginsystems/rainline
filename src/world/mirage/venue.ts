@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLAT_TERRAIN } from '../../../sim/body.ts';
-import { deckHeight, STATION } from '../../../sim/mirage/course.ts';
+import { deckHeight, roadLift } from '../../../sim/mirage/course.ts';
 import { WAVES, worldAt } from '../../../sim/mirage/world.ts';
 import { lerp, mod } from '../../../sim/math.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
@@ -10,10 +10,12 @@ import { mirageAssets } from './assets.ts';
 import { loadLight } from './baked.ts';
 import { buildBridge } from './bridge.ts';
 import { buildCoast } from './coast.ts';
+import { DISTANT, settles } from './distant.ts';
 import { createMirageUniforms } from './finish.ts';
 import { buildGlimmer } from './glimmer.ts';
 import { buildGround } from './ground.ts';
 import { buildHarbour } from './harbour.ts';
+import { buildLandmarks } from './landmarks.ts';
 import { createCarLamps } from './lamps.ts';
 import { buildMonorail } from './monorail.ts';
 import { buildNight } from './night.ts';
@@ -42,17 +44,19 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
   const coast = buildCoast(track, shared, mirageAssets());
   const harbour = buildHarbour(track, shared);
   const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared), lamps = createCarLamps(track);
-  const water = buildWater(track, stage.waterReflection, shared.uTime, mirageAssets().land.shore);
-  const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, pixels);
-  const group = new THREE.Group();
-  group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, water.mesh, glimmer.points);
+  const water = buildWater(track, stage.waterReflection, shared, mirageAssets().land.shore);
+  const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, mirageAssets().land.geometry, pixels);
+  const landmarks = buildLandmarks({ track, shared, stage }), car = new THREE.Vector3();
+  const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
+  group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
   const light = loadLight(group, shared), probes = loadProbes(shared);
   let night = 0;
 
   return {
     info, track, sky, group,
     road: ground.road,
-    overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing],
+    overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing, distant, ...landmarks.overlays],
+    voices: landmarks.voices,
     rainColour: MIRAGE.rainColour,
     get rainAmount() { return MIRAGE.rainAmount * night; },
     rainDensity: MIRAGE.rainDensity,
@@ -73,14 +77,17 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night));
       tunnel.update(station);
       stage.camera.getWorldDirection(ahead);
+      sky.setView(ahead.x, ahead.z);
       coast.update(station, night < 1, { x: view.x, z: view.z, yaw: Math.atan2(ahead.x, ahead.z), detail: lerp(...MIRAGE.detail, Math.min(1, view.treeDetailMetres / MIRAGE.fullDetail)) });
       const lit = station > MIRAGE.cityFrom && station < WAVES.swap.until;
       city.update(station, lit);
       monorail.update(station);
+      settleBridge(station);
       bridge.update(moment.night, shared.uTime.value, pixels());
       lamps.update(station);
       glimmer.update(night);
       harbour.update(station);
+      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car: car.set(view.x, roadLift(station), view.z) });
       return moment.shelter;
     },
     dispose() {

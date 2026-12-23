@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fetchParcel } from '../../render/parcel.ts';
+import { SHADOW_COVER } from '../../render/stable-shadows.ts';
 import type { MirageUniforms } from './finish.ts';
 
 export const PROBES = {
@@ -11,7 +12,6 @@ export const PROBES = {
   ways: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
   range: 1.6,
   easeSeconds: 0.6,
-  shadowEdge: [48, 70],
 } as const;
 
 export function probeSpot(column: number, row: number): readonly [number, number] {
@@ -68,14 +68,17 @@ float probeSun(vec3 place, float dusk){
   return mix(texture(tProbe, vec3(at, 0.0)).a, texture(tProbe, vec3(at, 1.0)).a, dusk);
 }`;
 
-export const probeLights = (open: number): string => `float probed = uProbed * (1.0 - uTurn);
+export const probeLights = (open: number, leafy: boolean): string => `float probed = uProbed * (1.0 - uTurn), probeCast = 0.0;
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
+  probeCast = receiveShadow ? ${SHADOW_COVER}(vDirectionalShadowCoord[0]) : 0.0;
+#endif
 vec3 probeWay = normalize((vec4(normal, 0.0) * viewMatrix).xyz), probeRise = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 vec3 probeSpot = vMirage + probeRise * 3.0;
 vec3 probeGlow = probeLight(probeSpot, probeWay) * uProbeTint;
-float probeSeen = mix(1.0, mix(probeSun(probeSpot, uDusk), 1.0, ${open.toFixed(2)}), probed * smoothstep(${PROBES.shadowEdge.map((at) => at.toFixed(1)).join(', ')}, length(vMirage - cameraPosition)));
+float probeShade = mix(probeSun(probeSpot, uDusk), 1.0, ${open.toFixed(2)}), probeSeen = mix(1.0, probeShade, probed * (1.0 - probeCast));
 reflectedLight.directDiffuse *= probeSeen;
 reflectedLight.directSpecular *= probeSeen;
-totalEmissiveRadiance *= mix(1.0, probeSeen, probed);
+${leafy ? 'totalEmissiveRadiance *= mix(1.0, probeShade, probed);' : ''}
 #if defined( RE_IndirectDiffuse )
   irradiance = mix(irradiance, probeGlow * PI, probed);
   iblIrradiance *= 1.0 - probed;

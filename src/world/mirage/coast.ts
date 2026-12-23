@@ -4,7 +4,7 @@ import { clamp } from '../../../sim/math.ts';
 import { roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
-import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { surfaceMaps } from '../surfaces.ts';
 import type { MirageAssets } from './assets.ts';
 import { takesLight } from './baked.ts';
 import { buildBarrier } from './barrier.ts';
@@ -12,18 +12,19 @@ import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { DAY_FILL_GLSL } from './day-fill.ts';
 import { buildFlora } from './flora.ts';
-import { headlandHeight, LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
+import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS } from './land.ts';
+import { mouthBanks, withMouthDress } from './mouth-slope.ts';
 import { muralTexture, MURALS } from './murals.ts';
 import { extrude, type ProfilePoint } from './place.ts';
 import { buildRoadside } from './roadside.ts';
 import { withEdgePlants } from './roadside-plants.ts';
 import { withSlopePlants } from './slope-plants.ts';
 import { buildRocks } from './rocks.ts';
-import { tunnelProfile } from './tunnel.ts';
 import { buildPoles } from './poles.ts';
 import { buildTown } from './town.ts';
 import { buildTownLife } from './town-life.ts';
+import { buildTunnelFront } from './tunnel-front.ts';
 import { buildVineyard } from './vineyard.ts';
 import { ROCK_WALL, wallTop } from './wall.ts';
 
@@ -35,7 +36,6 @@ export const COAST = {
   stone: [1.42, 1.2, 0.94],
   wall: { lateral: 12.98, lean: 0.05, thick: 0.62, coping: [0.12, 0.13], step: 1.5 },
   verge: { ...VERGE, step: 1.2, points: 9, ragged: 0.8 },
-  headland: [44, 30, 20, 15, 11, 6, 0, -6, -11, -15, -20, -28, -38],
 } as const;
 
 export const BANK = {
@@ -54,49 +54,11 @@ export interface CoastView {
   update(station: number, visible: boolean, at: Facing): void;
 }
 
-export function turnedOut(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  for (const attribute of Object.values(geometry.attributes)) {
-    const held = Array.from({ length: attribute.itemSize }, () => 0);
-    for (let i = 0; i < attribute.count; i += 3) {
-      held.forEach((_, k) => { held[k] = attribute.getComponent(i + 1, k); });
-      held.forEach((_, k) => attribute.setComponent(i + 1, k, attribute.getComponent(i + 2, k)));
-      held.forEach((value, k) => attribute.setComponent(i + 2, k, value));
-    }
-  }
-  return geometry;
-}
-
-export function headwall(track: Track, station: number, facing: number): THREE.BufferGeometry {
-  const lift = roadLift(station), outline = new THREE.Shape(), laterals = COAST.headland.filter((lateral) => lateral <= 40);
-  outline.moveTo(laterals[0] ?? 0, -4);
-  for (const lateral of laterals) outline.lineTo(lateral, headlandHeight(lateral, station) + 0.2);
-  outline.lineTo(laterals[laterals.length - 1] ?? 0, -27);
-  outline.lineTo(-16, -27);
-  outline.lineTo(-16, -4);
-  const mouth = new THREE.Path();
-  tunnelProfile(0.1).forEach((point, i) => i === 0 ? mouth.moveTo(point.lateral, lift - 1) : mouth.lineTo(point.lateral, Math.max(-1, point.y) + lift));
-  outline.holes.push(mouth);
-  const face = new THREE.ExtrudeGeometry(outline, { depth: 1.3, bevelEnabled: false });
-  const at = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
-  const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(at.nx, 0, at.nz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(at.tx * facing, 0, at.tz * facing)).setPosition(at.x, 0, at.z);
-  return basis.determinant() < 0 ? turnedOut(face.applyMatrix4(basis)) : face.applyMatrix4(basis);
-}
-
 function strip(track: Track, from: number, to: number, lateral: number, low: number, high: number, atlas: readonly [number, number]): THREE.BufferGeometry {
   const geometry = extrude(track, from, to, 2, [{ lateral, y: low }, { lateral, y: high }]), uv = geometry.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, clamp((uv.getY(i) - from) / (to - from), 0, 1), i % 2 === 0 ? atlas[0] : atlas[1]);
   return geometry;
 }
-
-export const HEADWALL = { colour: 'mirage/roadside/wall-colour.webp', normal: 'mirage/roadside/wall-normal.webp', metres: 3.6, relief: 1.7, tint: [1.06, 0.92, 0.76], leaf: [[0.026, 0.038, 0.012], [0.082, 0.1, 0.034]], drip: [0.12, 0.095, 0.07] } as const;
-
-const HEADWALL_WEAR = `vec2 facePlan = vMapUv * ${HEADWALL.metres.toFixed(1)};
-float faceCloud = texture2D(map, facePlan * 0.031 + 0.2).g, facePatch = texture2D(tIvy, facePlan * vec2(0.021, 0.012) + 0.7).g, faceFine = texture2D(tIvy, facePlan * 0.42).g, faceStreak = texture2D(map, vec2(facePlan.x * 0.17, facePlan.y * 0.009)).g;
-diffuseColor.rgb *= 0.56 + 1.0 * faceCloud;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${HEADWALL.drip.join(', ')}), smoothstep(0.24, 0.42, faceStreak) * 0.62);
-float faceIvy = smoothstep(0.0, 0.14, (facePatch - 0.3) * 1.1 + (faceFine - 0.3) * 0.6 - 0.2 + 0.3 * smoothstep(9.0, 32.0, facePlan.y));
-diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${HEADWALL.leaf[0].join(', ')}), vec3(${HEADWALL.leaf[1].join(', ')}), clamp(faceFine * 2.2, 0.0, 1.0)), faceIvy * 0.94);
-${DAY_FILL_GLSL}`;
 
 const WALL_WEAR = `float wallBase = vMapUv.x * 4.0;
 float wallCloud = texture2D(map, vMapUv * 0.11).g, wallPatch = texture2D(map, vMapUv * 0.37 + 0.4).g, wallStreak = texture2D(map, vec2(vMapUv.y * 0.9, vMapUv.x * 0.06)).g;
@@ -120,7 +82,8 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     unshaded.push(mesh);
     return mesh;
   };
-  const land = buildLand(assets.land, shared, { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withSlopePlants(track, assets.land.geometry, withEdgePlants(track, assets.dress)), shared), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
+  const dress = withMouthDress(track, assets.land.geometry, assets.dress);
+  const land = buildLand(assets.land, shared, { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }), rocks = buildRocks(assets.rocks, assets.land, dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withSlopePlants(track, assets.land.geometry, withEdgePlants(track, dress)), shared), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
   group.add(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   unshaded.push(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');
@@ -151,7 +114,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
       return { lateral: BANK.from + (BANK.to - BANK.from) * share + crag, y: -0.6 + (top + 0.6) * Math.min(1, share * 1.06) + crag * 0.6 };
     });
   };
-  add(new THREE.Mesh(mergeGeometries(BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bank))), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
+  add(new THREE.Mesh(mergeGeometries([...BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bank)), ...mouthBanks(track, assets.land.geometry)]), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
     world: 'both', probes: true, uniforms: assets.land.ground, declare: GROUND_PARS,
     normal: `vec3 bankUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 bankUp *= bankUp.y < 0.0 ? -1.0 : 1.0;
@@ -183,7 +146,9 @@ normal = normalize((viewMatrix * vec4(edge.up, 0.0)).xyz);
 nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
   })), 'verge', false);
 
-  add(new THREE.Mesh(mergeGeometries([headwall(track, STATION.tunnelFrom, 1), headwall(track, STATION.tunnelTo, -1)]), finish(new THREE.MeshStandardMaterial({ map: tiledTexture(HEADWALL.colour, true, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalMap: tiledTexture(HEADWALL.normal, false, 1 / HEADWALL.metres, 1 / HEADWALL.metres), normalScale: new THREE.Vector2(HEADWALL.relief, HEADWALL.relief), color: shade(HEADWALL.tint), roughness: 1 }), shared, 'headwall', { baked: true, uniforms: { tIvy: { value: tiledTexture(surfaceUrl('grass', 'diff'), true, 1, 1) } }, declare: 'uniform sampler2D tIvy;', fragment: HEADWALL_WEAR })), 'headwall');
+  const front = buildTunnelFront(track, shared, assets.land);
+  add(front.stone, 'headwall');
+  add(front.plates, 'front-plates');
 
   return {
     group, unshaded,

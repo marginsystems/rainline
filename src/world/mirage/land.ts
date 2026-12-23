@@ -6,6 +6,7 @@ import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { HILLSIDE_GLSL } from './hillside.ts';
 import { openPack } from './pack.ts';
+import { growScrub, SCRUB_SHEET } from './scrub-sheet.ts';
 
 export interface LandNote {
   readonly half: number;
@@ -46,8 +47,10 @@ export const LAND_LOOK = {
   cover: { to: 0.5, grass: 0.9, base: 0.12, green: 0.35, silt: 0.35 },
   bare: { from: 0.32, to: 0.62, level: 0.2, gain: 0.8, green: 0.12 },
   scrubOnRock: 0.6,
+  scrubSharp: 8,
   spike: { rise: 40, steep: 12 },
   farRelief: 0.55,
+  ragged: { metres: 20, texels: 2048, reach: 10, level: 3, steep: [0.3, 0.6], from: [14, 60] },
   mouth: { before: [-1.5, 16], side: [12, 29], rise: 5.2 },
 } as const;
 
@@ -120,13 +123,25 @@ function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeo
   return { geometry, shore: new Uint8Array(pack.part('shore')), note };
 }
 
+function scrubTexture(): THREE.DataTexture {
+  const { size } = SCRUB_SHEET, texture = new THREE.DataTexture(growScrub(), size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = LAND_LOOK.scrubSharp;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 const GROUND_SHEETS = [
   ['tSoil', 'textures/field_soil_diff.jpg', true], ['tSoilRelief', 'textures/field_soil_nor_gl.jpg', false], ['tGrass', 'textures/hill_grass_diff.jpg', true], ['tGrassRelief', 'textures/hill_grass_nor_gl.jpg', false],
   ['tRock', 'mirage/land/sandstone-colour.webp', true], ['tRockRelief', 'mirage/land/sandstone-normal.webp', false],
 ] as const;
 
 async function loadGround(): Promise<Record<string, THREE.IUniform>> {
-  return Object.fromEntries(await Promise.all(GROUND_SHEETS.map(async ([name, url, colour]) => [name, { value: await plainTexture(url, colour, true) }] as const)));
+  const arriving = Promise.all(GROUND_SHEETS.map(async ([name, url, colour]) => [name, { value: await plainTexture(url, colour, true) }] as const)), scrub = scrubTexture();
+  return { ...Object.fromEntries(await arriving), tScrub: { value: scrub } };
 }
 
 export async function loadLand(): Promise<LandAssets> {
@@ -144,7 +159,7 @@ export async function loadLand(): Promise<LandAssets> {
 const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const triple = (value: readonly number[]): string => `vec3(${value.map(float).join(', ')})`;
 
-const { triplanar, patches, green, cover, bare, twice } = LAND_LOOK;
+const { triplanar, patches, green, cover, bare, twice, ragged } = LAND_LOOK;
 
 export const GROUND_PARS = `
 uniform sampler2D tSoil; uniform sampler2D tSoilRelief; uniform sampler2D tGrass; uniform sampler2D tGrassRelief; uniform sampler2D tRock; uniform sampler2D tRockRelief;
@@ -212,15 +227,18 @@ export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: Tun
     uniforms: { ...assets.ground, tLandNormal: { value: assets.normal }, tLandMask: { value: assets.mask } },
     declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}`,
     normal: `if (vSide > ${float(LAND_LOOK.road[0])} && vSide < ${float(LAND_LOOK.road[1])}) discard;
-float landBefore = dot(vMirage.xz - vec2(${mouth.x.toFixed(3)}, ${mouth.z.toFixed(3)}), vec2(${(-mouth.tx).toFixed(5)}, ${(-mouth.tz).toFixed(5)}));
-if (landBefore > ${float(before[0])} && landBefore < ${float(before[1])} && vSide > ${float(side[0])} && vSide < ${float(side[1])} && vMirage.y > ${(mouth.lift + rise).toFixed(2)}) discard;
-vec2 landAt = vMirage.xz / ${span} + 0.5;
-vec2 landLean = texture2D(tLandNormal, landAt).rg * 2.0 - 1.0;
-vec3 landUp = normalize(vec3(landLean.x, sqrt(max(1.0 - dot(landLean, landLean), 0.02)), landLean.y));
-vec3 landMask = texture2D(tLandMask, landAt).rgb;
+vec2 landOut = vMirage.xz - vec2(${mouth.x.toFixed(3)}, ${mouth.z.toFixed(3)});
+float landBefore = dot(landOut, vec2(${(-mouth.tx).toFixed(5)}, ${(-mouth.tz).toFixed(5)})), landLeft = dot(landOut, vec2(${mouth.tz.toFixed(5)}, ${(-mouth.tx).toFixed(5)}));
+if (landBefore > ${float(before[0])} && landBefore < ${float(before[1])} && landLeft > ${float(side[0])} && landLeft < ${float(side[1])} && vMirage.y > ${(mouth.lift + rise).toFixed(2)}) discard;
+vec2 landAt = vMirage.xz / ${span} + 0.5, landX = dFdx(landAt), landY = dFdy(landAt), landLean = texture2D(tLandNormal, landAt).rg * 2.0 - 1.0;
 float landMetres = length(vViewPosition), landPrint = max(length(dFdx(vMirage)), length(dFdy(vMirage)));
+float landRagged = smoothstep(${ragged.steep.map(float).join(', ')}, length(landLean)) * smoothstep(${ragged.from.map(float).join(', ')}, landMetres) * ${float(ragged.reach)} / ${span};
+landAt += (textureLod(tRockRelief, vec2(vMirage.x + vMirage.z, vMirage.y) / ${float(ragged.metres)}, max(${float(ragged.level)}, log2(max(landPrint * ${float(ragged.texels / ragged.metres)}, 1.0)))).rg - 0.5) * landRagged;
+landLean = texture2DGradEXT(tLandNormal, landAt, landX, landY).rg * 2.0 - 1.0;
+vec3 landUp = normalize(vec3(landLean.x, sqrt(max(1.0 - dot(landLean, landLean), 0.02)), landLean.y));
+vec3 landMask = texture2DGradEXT(tLandMask, landAt, landX, landY).rgb;
 Ground land = groundAt(vMirage, landUp, landMask, landMetres);
-if (uTurn < 1.0) clothe(land.colour, land.up, vMirage, landMask, uSunWay, landMetres, landPrint);
+if (uTurn < 1.0) clothe(land.colour, land.up, vMirage, landUp, landMask, uSunWay, landMetres, landPrint);
 diffuseColor.rgb = land.colour;
 normal = normalize((viewMatrix * vec4(land.up, 0.0)).xyz);
 nonPerturbedNormal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);`,

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BARE, coat, coatFragment, coatLights, coatVertex, createCoatUniforms, restBody } from './car-coat.ts';
+import { skipUnlitDirectLights } from '../render/direct-lights.ts';
+import { BARE, COAT, coat, coatFragment, coatLights, coatVertex, createCoatUniforms, restBody, tuckedLights } from './car-coat.ts';
 
 const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
 
@@ -10,12 +11,35 @@ test('the coat finds every place it needs in the current physical shader', () =>
   const source = coatFragment(fragmentShader, { ...BARE, surface: 'float probe = 1.0;' });
   assert.match(source, /float probe = 1\.0;/);
   assert.match(source, /lampSpill\(vRest, normalize\(vRestNormal\)\)/);
-  assert.match(coatLights(THREE.ShaderChunk.lights_fragment_maps), /clearcoatRadiance = clearcoatRadiance \* bodySheen/);
+  assert.match(coatLights(THREE.ShaderChunk.lights_fragment_maps), /clearcoatRadiance = max\(clearcoatRadiance \* bodySheen/);
 });
 
 test('a shader without those places is refused instead of drawn wrong', () => {
   assert.throws(() => coatVertex('void main() {}'), /the car shader has no/);
   assert.throws(() => coatLights('void main() {}'), /the car shader has no/);
+});
+
+test('a sunlit road is the least a low panel can reflect, and it is gone at night and in the tunnel', () => {
+  const lights = coatLights(THREE.ShaderChunk.lights_fragment_maps), sun = lights.slice(lights.indexOf('bodyRoad = vec3(1.0,'), lights.indexOf('#endif', lights.indexOf('bodyRoad = vec3(1.0,')));
+  assert.match(sun, /\(1\.0 - uCarNight\)/);
+  assert.match(sun, /directionalLights\[0\]\.color/);
+  assert.match(lights, /\n {2}radiance = max\(radiance \* bodySheen \+ bodyLamps, bodyRoad \* mix\(1\.0, 0\.35, material\.metalness\)\);/);
+  assert.match(lights, /clearcoatRadiance = max\(clearcoatRadiance \* bodySheen \+ bodyLamps, bodyRoad\);/);
+  assert.match(lights, /- irradiance - iblIrradiance, vec3\(0\.0\)\);/);
+  assert.ok(COAT.road.share < 0.4 && COAT.road.edge[0] < COAT.road.edge[1]);
+});
+
+test('no light shines through the bodywork onto the parts below it, and the rest of the car is left alone', () => {
+  const [clear, blocked] = COAT.tucked.ahead, [turned, flat] = COAT.tucked.flat, [low, raised] = COAT.tucked.raised, [shut, open] = COAT.tucked.open;
+  assert.ok(clear < blocked && blocked < 0.5 && turned < flat && flat < 1 && low < raised && raised < turned && shut < open && open < 1);
+  for (const chunk of [THREE.ShaderChunk.lights_fragment_begin, skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin)]) {
+    assert.match(tuckedLights(chunk, 'behind'), /getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= tuckedLight\( directLight\.direction, 0\.0 \);/);
+    assert.equal(tuckedLights(chunk, 'behind').match(/tuckedLight\(/g)?.length, 1);
+    assert.equal(tuckedLights(chunk, 'under').match(/get(Directional|Point|Spot)LightInfo\([^;]+;\s+directLight\.color \*= tuckedLight\( directLight\.direction, tuckedFloor\( 0\.4, 0\.7 \) \);/g)?.length, 3);
+  }
+  assert.equal(coatFragment(fragmentShader, { ...BARE, tucked: 'under' }).match(/\) \* \(1\.0 - tuckedFloor\(0\.8, 0\.97\)\);/g)?.length, 2);
+  assert.doesNotMatch(coatFragment(fragmentShader, { ...BARE, tucked: 'behind' }), /\* \(1\.0 - tuckedFloor/);
+  assert.match(coatFragment(fragmentShader, BARE), /#include <lights_fragment_begin>/);
 });
 
 test('a lamp takes no spill from itself', () => {

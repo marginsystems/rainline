@@ -11,7 +11,9 @@ export const TRAFFIC_FINISH = {
   paintMetalness: 0.4,
   servicePaintMetalness: 0.16,
   paintRoughness: 0.33,
-  busRoughness: 0.37,
+  busRoughness: 0.42,
+  busWhite: 0.6,
+  serviceWhite: 0.84,
   coatRoughness: 0.18,
   coatWeight: 0.73,
   glassColour: 0x101721,
@@ -38,6 +40,7 @@ export const TRAFFIC_FINISH = {
 interface MaterialFinish {
   readonly painted: boolean;
   readonly strength: number;
+  readonly dusty?: boolean;
 }
 
 const MATT_FINISH: MaterialFinish = { painted: false, strength: 0 };
@@ -85,12 +88,14 @@ export function tuneTrafficMaterial(material: THREE.Material): MaterialFinish {
         physical.clearcoatRoughness = Math.max(physical.clearcoatRoughness, TRAFFIC_FINISH.coatRoughness);
       }
       if (painted) material.color.setHex(0xffffff);
-      return { painted, strength: TRAFFIC_FINISH.paintReflection };
+      else material.color.setScalar(TRAFFIC_FINISH.serviceWhite);
+      return { painted, strength: TRAFFIC_FINISH.paintReflection, dusty: true };
     }
     case TRAFFIC_FINISH.busPaint:
       material.metalness = TRAFFIC_FINISH.servicePaintMetalness;
       material.roughness = TRAFFIC_FINISH.busRoughness;
-      return { painted: false, strength: TRAFFIC_FINISH.paintReflection };
+      material.color.setScalar(TRAFFIC_FINISH.busWhite);
+      return { painted: false, strength: TRAFFIC_FINISH.paintReflection, dusty: true };
     default:
       material.metalness = Math.min(material.metalness, TRAFFIC_FINISH.otherMetalnessCeiling);
       material.roughness = Math.max(material.roughness, TRAFFIC_FINISH.otherRoughnessFloor);

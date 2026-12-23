@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIVERY_IDS } from './car-livery.ts';
-import { CAR_LOOK, CAR_PAINTS, paintById, shouldTriggerBackfire } from './car-model.ts';
+import { CAR_PAINTS, paintById } from './car-model.ts';
 import { EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { venueInfo } from './venue.ts';
 
@@ -33,15 +33,6 @@ test('the Strada has independent wheel pivots, a wider rear track and larger rea
   assert.ok(Math.abs(Number(front[2]) - Number(rear[2]) - 2.65) < 0.001);
   assert.ok(materials.some(m => m.name === 'Glass'));
   assert.equal(nodes.some(node => node.name === 'HatchPivot'), false);
-});
-
-test('shouldTriggerBackfire fires on high-speed throttle upshifts and high-RPM throttle lifts only', () => {
-  assert.equal(shouldTriggerBackfire(2, 1, 0.9, 0.9, 0.8, CAR_LOOK.backfireMinSpeed + 6), true);
-  assert.equal(shouldTriggerBackfire(2, 1, 0.2, 0.2, 0.8, CAR_LOOK.backfireMinSpeed + 6), false);
-  assert.equal(shouldTriggerBackfire(2, 1, 0.9, 0.9, 0.8, CAR_LOOK.backfireMinSpeed - 2), false);
-  assert.equal(shouldTriggerBackfire(3, 3, 0.05, 0.9, CAR_LOOK.backfireLiftRpm + 0.1, CAR_LOOK.backfireMinSpeed + 8), true);
-  assert.equal(shouldTriggerBackfire(3, 3, 0.05, 0.9, CAR_LOOK.backfireLiftRpm - 0.2, CAR_LOOK.backfireMinSpeed + 8), false);
-  assert.equal(shouldTriggerBackfire(3, 3, 0.8, 0.8, 0.9, CAR_LOOK.backfireMinSpeed + 8), false);
 });
 
 test('the widebody ships a complete surface set for every finish', () => {
@@ -104,7 +95,9 @@ const doc: {
   accessors: { min: number[]; max: number[] }[];
 } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
 
-const REAR = { clearance: 0.115, tipDiameter: [0.095, 0.11], boreDepth: 0.15, tail: -2.2 } as const;
+const binary: { accessors: { bufferView: number; byteOffset?: number; count: number }[]; bufferViews: { byteOffset?: number }[] } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+
+const REAR = { clearance: 0.115, tipDiameter: [0.095, 0.11], boreDepth: 0.15, tail: -2.2, splitter: { behind: -1.88, under: 0.23, least: 0.175, half: 0.74, step: 0.03 } } as const;
 
 function rearPart(name: string) {
   const primitive = doc.meshes[doc.nodes.find((node) => node.name === name)?.mesh ?? -1]?.primitives[0];
@@ -115,10 +108,17 @@ function rearPart(name: string) {
   return { primitive, minX, minY, minZ, maxX, maxY, maxZ };
 }
 
+function rearVertices(name: string): [number, number, number][] {
+  const { primitive } = rearPart(name), accessor = binary.accessors[primitive.attributes['POSITION'] ?? -1], view = binary.bufferViews[accessor?.bufferView ?? -1];
+  assert.ok(accessor && view, name);
+  const start = 28 + glb.readUInt32LE(12) + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  return Array.from({ length: accessor.count }, (_, i) => [glb.readFloatLE(start + i * 12), glb.readFloatLE(start + i * 12 + 4), glb.readFloatLE(start + i * 12 + 8)]);
+}
+
 test('the rear end carries its lamps, tips, housing and diffuser as separate shaded parts', () => {
   const finishes: Readonly<Record<string, string>> = {
     TailPipes: 'TipMetal', TipHousing: 'TipHousing', TipVoids: 'Soot', TailFrame: 'Bumper', Diffuser: 'Undertray', TailBlades: 'Slat', TailVoids: 'PanelGap',
-    TailShell: 'Shell', TailLip: 'Accent', TailCores: 'TailCore', BrakeLights: 'BrakeLens', LampPods: 'LampHousing', TowHook: 'Caliper',
+    TailShell: 'Shell', TailLip: 'Bumper', TailCores: 'TailCore', BrakeLights: 'BrakeLens', LampPods: 'LampHousing',
   };
   for (const [name, finish] of Object.entries(finishes)) {
     const { primitive } = rearPart(name);
@@ -147,12 +147,19 @@ test('two round tips sit side by side inside the centred housing, with a deep bo
 });
 
 test('the diffuser kicks up to the bumper and clears the road', () => {
-  const tray = rearPart('Diffuser'), hook = rearPart('TowHook'), frame = rearPart('TailFrame');
-  for (const part of [tray, hook, frame]) {
+  const tray = rearPart('Diffuser'), frame = rearPart('TailFrame');
+  for (const part of [tray, frame]) {
     assert.ok(part.minY > REAR.clearance);
     assert.ok(part.minZ > REAR.tail);
   }
   assert.ok(tray.maxY - tray.minY > 0.15);
+});
+
+test('nothing hangs loose under the bumper: the fins end on a splitter that reaches both bumper corners', () => {
+  assert.equal(doc.nodes.some(({ name }) => name === 'TowHook'), false);
+  const blade = rearVertices('Diffuser').filter(([, y, z]) => z < REAR.splitter.behind && y < REAR.splitter.under);
+  assert.ok(Math.min(...blade.map(([, y]) => y)) > REAR.splitter.least);
+  for (let x = -REAR.splitter.half; x <= REAR.splitter.half; x += REAR.splitter.step) assert.ok(blade.some((point) => Math.abs(point[0] - x) < REAR.splitter.step), `${x}`);
 });
 
 test('every paint has its own id and name, and Mirage Coast opens in a wrap', () => {

@@ -65,7 +65,7 @@ The two heads in `src/world/open-world/pedestrian-head-data.ts` use the realisti
 | `public/models/traffic/van.glb` | [Shvan '92](https://sketchfab.com/3d-models/09d718c9cf72401b8534d265a06a803f) by Daniel Zhabotinsky | As above | CC BY 4.0 |
 | `public/models/traffic/ambulance.glb` | [Shvan '92 Ambulance](https://sketchfab.com/3d-models/2856dd3c61f940909dced9a5c0379484) by Daniel Zhabotinsky | As above | CC BY 4.0 |
 | `public/models/traffic/truck.glb` | [LCT 3000 '95](https://sketchfab.com/3d-models/663a0953c038434a918cb85725c88ffa) by Daniel Zhabotinsky | As above | CC BY 4.0 |
-| `public/models/traffic/bus.glb` | [Generic Town Bus](https://sketchfab.com/3d-models/14fe03d792914d51b6c6250b393c44fd) by own.guest | Meshes joined and reduced, flat colours moved to vertex colours | CC BY 4.0 |
+| `public/models/traffic/bus.glb` | [Generic Town Bus](https://sketchfab.com/3d-models/14fe03d792914d51b6c6250b393c44fd) by own.guest | Meshes joined and reduced, flat colours moved to vertex colours, wheels repainted steel grey | CC BY 4.0 |
 | `public/models/rider/motorcycle.glb` | [Low-Poly Motorcycle # 2](https://sketchfab.com/3d-models/9e79295e99654e2a9fa930b5139a7d84) by Sidra (Sidramax) | One of the two bikes kept, parts joined into body, fork and wheels, resized | CC BY 4.0 |
 | `public/models/rider/shiba.glb` | [Animated Dog - Shiba Inu](https://sketchfab.com/3d-models/9abfce885a834399b2c3ccaed51cd474) by quander | Only the sitting clip kept, renamed Ride | CC BY 4.0 |
 

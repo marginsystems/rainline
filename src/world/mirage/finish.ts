@@ -210,6 +210,7 @@ export interface FinishOptions {
   readonly baked?: boolean;
   readonly probes?: boolean;
   readonly open?: number;
+  readonly leafy?: boolean;
   readonly vertex?: { readonly declare: string; readonly body: string };
   readonly near?: boolean;
   readonly indoor?: boolean;
@@ -309,7 +310,7 @@ ${indoor ? 'reflectedLight.directDiffuse *= uShade;\nreflectedLight.directSpecul
 #endif
 reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${options.fragment === undefined ? '6.0' : '0.8'}));
 ${baked ? BAKE.lights(options.world ? 'shard.x' : 'uTurn', 'uBaked') : ''}
-${options.probes ? probeLights(options.open ?? 0) : ''}`);
+${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}`);
   };
   return material;
 }

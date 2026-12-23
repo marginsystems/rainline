@@ -1,7 +1,9 @@
+import * as THREE from 'three';
 import { soundAsked, soundLocked } from './silent.ts';
 import { localAssets } from '../local-assets.ts';
 import { syncPlayer, type RadioTrack } from './radio.ts';
 import { buildTunnelRoom, type TunnelRoom } from './tunnel.ts';
+import { createFarVoices, FAR, type FarVoice, type FarVoices } from './far-voices.ts';
 import { buildRoadside, type RoadsideRig } from './roadside-rig.ts';
 import { createRoadEvents, engineInAir, NO_SURROUND, SURROUND, surroundMix, type CourseSound } from './surroundings.ts';
 import { between } from '../world/random.ts';
@@ -74,6 +76,8 @@ export interface AudioFrame {
   readonly shelter?: number;
   readonly pursuit?: number;
   readonly course?: CourseSound | undefined;
+  readonly voices?: readonly FarVoice[] | undefined;
+  readonly eye?: THREE.Object3D | undefined;
 }
 
 export interface GameAudio {
@@ -104,6 +108,7 @@ interface Rig {
   readonly tunnel: TunnelRoom;
   readonly panel: GainNode;
   readonly roadside: RoadsideRig;
+  readonly far: FarVoices;
 }
 
 interface RadioRequest {
@@ -111,6 +116,7 @@ interface RadioRequest {
   readonly onEnded: () => void;
 }
 
+const SILENCE: readonly FarVoice[] = [];
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const OPEN_AIR: ReadonlySet<ShotSound> = new Set<ShotSound>(['thunder-1', 'thunder-2', 'coastal-gulls']);
 const PANEL_SOUNDS: ReadonlySet<ShotSound> = new Set<ShotSound>(['ui-hover', 'ui-click', 'ui-start', 'countdown-beep', 'countdown-go', 'lap-complete', 'best-lap', 'score-bank', 'combo-up', 'drift-fail', 'radio-static-1', 'radio-static-2']);
@@ -139,7 +145,7 @@ export function createAudio(): GameAudio {
   let muted = silent;
   let held = false;
   let radioWanted: RadioRequest | null = null;
-  const events = createRoadEvents();
+  const events = createRoadEvents(), earPlace = new THREE.Vector3(), earRight = new THREE.Vector3();
   let gullAt = 0;
 
   async function decodeUrls(context: AudioContext, urls: readonly string[]): Promise<AudioBuffer | null> {
@@ -196,6 +202,7 @@ export function createAudio(): GameAudio {
     await Promise.all(ALL_SOUNDS.map((name) => load(active.context, name, localSounds)));
     availableLoops.length = 0;
     for (const name of LOOP_SOUNDS) {
+      if (name.startsWith(FAR.mark)) continue;
       const bus = name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop'
         ? active.ambience
         : name.startsWith('engine') ? active.engine : active.sfx;
@@ -290,7 +297,7 @@ export function createAudio(): GameAudio {
     radioFilter.frequency.value = MIX.openRadioHz;
     context.createMediaElementSource(player).connect(radioFilter).connect(music);
 
-    rig = { context, sfx, engine, engineTone, ambience, music, player, radioFilter, master, tunnel, panel, roadside };
+    rig = { context, sfx, engine, engineTone, ambience, music, player, radioFilter, master, tunnel, panel, roadside, far: createFarVoices(context, master, (name) => buffers.get(name)) };
     document.addEventListener('visibilitychange', () => settle(context));
     settle(context);
     void boot(rig);
@@ -324,6 +331,11 @@ export function createAudio(): GameAudio {
       const windShelter = 1 - shelter * (1 - MIX.tunnelWindKeep);
       setLoop('wind-loop', MIX.wind * speed01 * speed01 * windShelter, 0.8 + speed01 * 0.5);
       surround(rig, frame);
+      if (frame.eye) {
+        frame.eye.getWorldPosition(earPlace);
+        earRight.setFromMatrixColumn(frame.eye.matrixWorld, 0);
+      }
+      rig.far.frame(frame.eye && frame.voices ? frame.voices : SILENCE, { place: earPlace, right: earRight, cabin: frame.course?.cabin ?? false, shelter });
       setLoop('road-wet-loop', frame.onRoad && !(frame.course && frame.course.air.seconds > 0) ? MIX.road * speed01 * frame.rain : 0, 0.8 + speed01 * 0.5);
       setLoop('gravel-loop', !frame.onRoad ? MIX.gravel * clamp01(frame.speed / MIX.gravelSpeedRef) : 0, 0.8 + speed01 * 0.6);
       setLoop('scrape-loop', frame.wallContact ? MIX.scrape * clamp01(frame.speed / MIX.scrapeSpeedRef) : 0, 0.8 + speed01 * 0.5);

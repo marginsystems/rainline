@@ -3,6 +3,7 @@ import { roadLift, STATION } from '../../sim/mirage/course.ts';
 import type { Track } from '../../sim/track.ts';
 import { headlandHeight, inHeadland, LAND, overWater, terraced, harbourSite, harbourLevel } from '../../src/world/mirage/ground-plan.ts';
 import { ROCK_WALL, wallTop } from '../../src/world/mirage/wall.ts';
+import { openCoast } from './capes.ts';
 import { erode, relax, type Erosion } from './erosion.ts';
 import { gradientNoise, ridged, rolling } from '../../src/world/mirage/field-noise.ts';
 
@@ -25,6 +26,9 @@ export const SHAPE = {
   edge: [1080, 1470],
   terraceTuck: 2.2,
   shoreCliff: 1.6,
+  mouth: { reach: 30, hill: [23, 33], toe: { from: [17.5, 24], fall: 0.74, rough: 3.4, roughMetres: 7 } },
+  cape: { from: [19, 40], along: [8, 40], brow: 15, reach: [31, 94], grows: [0, 92], spur: { metres: 54, share: 0.34 }, steps: { count: 2, share: 0.115, metres: 47, sway: 0.45 }, cliff: 0.42, shallows: 4, gully: 4 },
+  open: { from: [282, 420], run: [46, 130], town: [-490, 300, 150, 178], held: [1, 1.26], skirt: { west: -640, from: [338, 404] } },
 } as const;
 
 const COARSE_WEAR: Erosion = { drops: 700000, life: 84, inertia: 0.06, capacity: 5.5, least: 0.012, take: 0.32, settle: 0.26, dry: 0.012, pull: 3.4, radius: 3, seed: 41 };
@@ -78,20 +82,47 @@ export function townShare(x: number, z: number): number {
   return share;
 }
 
-export function shapeLand(track: Track): Land {
-  const hills = rolling(gradientNoise(11), 5), warp = rolling(gradientNoise(23), 3), peaks = ridged(gradientNoise(37), 7), spurs = ridged(gradientNoise(71), 4), sway = rolling(gradientNoise(53), 3), site = harbourSite(track);
-  const ideal = (x: number, z: number, station: number, lateral: number): number => {
+export function openShare(x: number, z: number, run: number): number {
+  const { from, run: clear, town: [tx, tz, wide, deep], held } = SHAPE.open;
+  return smoothstep(...from, z) * smoothstep(...clear, run) * smoothstep(...held, Math.hypot((x - tx) / wide, (z - tz) / deep));
+}
+
+export function capeShare(station: number, lateral: number): number {
+  const { from, along } = SHAPE.cape;
+  return inHeadland(station) ? smoothstep(...from, -lateral) * smoothstep(...along, Math.min(station - STATION.tunnelFrom, STATION.tunnelTo - station)) : 0;
+}
+
+export function wornCape(height: number, plain: number, share: number): number {
+  const { gully } = SHAPE.cape, depth = plain - height;
+  return share > 0 && depth > 0 ? lerp(height, plain - gully * (1 - Math.exp(-depth / gully)), share) : height;
+}
+
+const carried = (station: number, lateral: number): number => lateral >= SHAPE.rock.to + 1 || lateral <= -LAND.flankReach ? 1 : capeShare(station, lateral);
+
+export function idealLand(track: Track): (x: number, z: number, station: number, lateral: number) => number {
+  const coast = openCoast(), hills = rolling(gradientNoise(11), 5), warp = rolling(gradientNoise(23), 3), peaks = ridged(gradientNoise(37), 7), spurs = ridged(gradientNoise(71), 4), sway = rolling(gradientNoise(53), 3), site = harbourSite(track);
+  const shoulder = (station: number, out: number, along: number): number => {
+    const { brow, reach, grows, spur, steps } = SHAPE.cape, foot = lerp(...reach, smoothstep(...grows, along)) * (1 + hills(station / spur.metres, out / reach[1]) * spur.share), run = Math.max(0, out - brow) / (foot - brow), sway = hills(station / steps.metres + 60, 7) * steps.sway;
+    return Math.max(LAND.seabed, lerp(headlandHeight(-brow, station), LAND.seaLevel, run + steps.share * (Math.sin(Math.PI * 2 * steps.count * run + sway) - Math.sin(sway))));
+  };
+  return (x, z, station, lateral) => {
     if (inHeadland(station) && lateral < LAND.flankReach) {
       const along = Math.min(station - STATION.tunnelFrom, STATION.tunnelTo - station), free = smoothstep(8, 50, along) * smoothstep(0, 30, Math.abs(lateral) - 6);
-      return headlandHeight(lateral, station) + hills(x / 60, z / 60) * 9 * free;
+      const { cape } = SHAPE, wild = capeShare(station, lateral), rough = hills(x / 60, z / 60) * 9 * free, slope = headlandHeight(lateral, station) + rough;
+      if (wild <= 0) return slope;
+      const top = shoulder(station, -lateral, along) + rough;
+      return lerp(slope, coast.washed(x, z, top, cape.cliff, Math.max(LAND.seabed, Math.min(top, LAND.seaLevel) - cape.shallows)), wild);
     }
-    const lift = roadLift(station);
+    const lift = roadLift(station), gap = Math.max(STATION.tunnelFrom - station, station - STATION.tunnelTo), near = clamp(station, STATION.tunnelFrom, STATION.tunnelTo), { mouth } = SHAPE;
     if (lateral < 0) {
       const { seaward } = SHAPE, out = -lateral - seaward.from;
       if (station > seaward.until && station < seaward.resumes) return LAND.seabed;
       if (out < 0) return SHAPE.corridor + lift;
       const steep = seaward.fall + hills(x / seaward.roughMetres, z / seaward.roughMetres) * seaward.rough, crag = hills(x / seaward.cragMetres + 40, z / seaward.cragMetres) * seaward.crag * smoothstep(1, 6, out);
-      return Math.max(LAND.seabed, SHAPE.corridor + lift - Math.min(out, seaward.shelf) * seaward.shelfFall - Math.max(0, out - seaward.shelf) * steep + crag);
+      const bank = Math.max(LAND.seabed, SHAPE.corridor + lift - Math.min(out, seaward.shelf) * seaward.shelfFall - Math.max(0, out - seaward.shelf) * steep + crag);
+      if (gap > mouth.reach) return bank;
+      const { toe } = mouth, spill = headlandHeight(lateral, near) - gap * toe.fall + hills(x / toe.roughMetres, z / toe.roughMetres) * toe.rough;
+      return lerp(bank, Math.max(bank, spill), smoothstep(...toe.from, -lateral));
     }
     const { rock } = SHAPE, run = Math.max(0, lateral - SHAPE.foot), top = wallTop(station), calm = 1 - townShare(x, z) * SHAPE.townCalm;
     if (lateral < rock.from) return lerp(SHAPE.corridor + lift, LAND.seabed, overWater(station));
@@ -105,20 +136,29 @@ export function shapeLand(track: Track): Land {
     const sea = Math.max(overWater(station) * (1 - smoothstep(40, 120, run)), z > bay.z ? 1 - smoothstep(...bay.bank, shore) : 0), edge = smoothstep(SHAPE.edge[0], SHAPE.edge[1], Math.hypot(x, z));
     const tuck = terraced(station) ? SHAPE.terraceTuck * (1 - smoothstep(44, 58, lateral)) : 0;
     const land = Math.min(lift * (1 - smoothstep(...SHAPE.liftFade, run)) + Math.max(lip + up + roll + spur + high, Math.min(lip + up, top + up * 0.4)) - tuck, harbourLevel(site(x, z)));
-    return lerp(lerp(land, LAND.seabed, edge), LAND.seabed, Math.min(1, sea * SHAPE.shoreCliff));
+    const dry = lerp(land, LAND.seabed, edge), cut = lerp(dry, LAND.seabed, Math.min(1, sea * SHAPE.shoreCliff)), open = openShare(x, z, run), { skirt } = SHAPE.open, beside = x > skirt.west && x < bay.x - bay.half ? smoothstep(...skirt.from, z) : 0;
+    const closed = beside > 0 ? lerp(cut, coast.washed(x, z, Math.min(dry, coast.skirt(x, z))), beside) : cut;
+    if (open > 0) return lerp(closed, coast.height(x, z, dry, shore / Math.hypot(1, bay.spread)), open);
+    return gap < mouth.reach ? lerp(closed, headlandHeight(lateral, near), smoothstep(...mouth.hill, lateral) * (1 - smoothstep(0, mouth.reach, gap)) * (1 - smoothstep(LAND.flankReach, LAND.flankReach * 2, lateral))) : closed;
   };
+}
+
+export function shapeLand(track: Track): Land {
+  const ideal = idealLand(track);
   const build = (size: number, from: Land | null): Land => {
-    const { station, lateral } = bearings(track, size), step = GRID.half * 2 / (size - 1), heights = new Float32Array(size * size), held = new Uint8Array(size * size);
+    const { station, lateral } = bearings(track, size), step = GRID.half * 2 / (size - 1), heights = new Float32Array(size * size), planned = new Float32Array(size * size), held = new Uint8Array(size * size);
     for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
-      const i = row * size + column, x = -GRID.half + column * step, z = -GRID.half + row * step, s = station[i] ?? 0, l = lateral[i] ?? 0, plain = ideal(x, z, s, l);
-      heights[i] = from && !(l < SHAPE.rock.to + 1 && l > -LAND.flankReach) ? Math.min(cubic(from.heights, from.size, column / 2, row / 2), plain + 30) : plain;
+      const i = row * size + column, x = -GRID.half + column * step, z = -GRID.half + row * step, s = station[i] ?? 0, l = lateral[i] ?? 0, plain = ideal(x, z, s, l), share = from ? carried(s, l) : 0;
+      planned[i] = plain;
+      heights[i] = from && share > 0 ? lerp(plain, Math.min(cubic(from.heights, from.size, column / 2, row / 2), plain + 30), share) : plain;
       const cape = inHeadland(s) && l < LAND.flankReach;
       held[i] = row < 12 || column < 12 || row > size - 13 || column > size - 13 || !cape && l < SHAPE.rock.to + 1.5 || plain < -16 || (cape && Math.abs(l) < 24 && Math.min(s - STATION.tunnelFrom, STATION.tunnelTo - s) < 30) || (terraced(s) && l < 60 && l > 0) ? 1 : 0;
     }
     const pinned = heights.slice(), worn = erode(heights, size, held, from ? FINE_WEAR : COARSE_WEAR);
     relax(heights, size, held, from ? TALUS.fine : TALUS.coarse, TALUS.rounds);
-    if (from) held.forEach((on, i) => {
-      if (on) heights[i] = pinned[i] ?? 0;
+    held.forEach((on, i) => {
+      if (from && on) heights[i] = pinned[i] ?? 0;
+      else heights[i] = wornCape(heights[i] ?? 0, planned[i] ?? 0, capeShare(station[i] ?? 0, lateral[i] ?? 0));
     });
     return { size, step, heights, station, lateral, ...worn };
   };

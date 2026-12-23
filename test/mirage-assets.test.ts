@@ -7,10 +7,11 @@ import { buildTrack } from '../sim/track.ts';
 import { DRESS, HOUSE_ROW, PLANT_ROW, POLE_ROW, ROCK_ROW, type DressNote } from '../src/world/mirage/dress.ts';
 import { coarseLocator } from '../src/world/mirage/ground-plan.ts';
 import type { KitNote } from '../src/world/mirage/kit.ts';
+import type { LandNote } from '../src/world/mirage/land.ts';
 import { openPack, type Pack } from '../src/world/mirage/pack.ts';
 import { PROBES, probeBytes } from '../src/world/mirage/probes.ts';
 
-const KITS = ['flora', 'scans', 'rocks', 'houses', 'poles'], LEVELS = ['near', 'mid', 'far', 'speck'], ROAD_HALF = 10.4, STEP = 1.5;
+const KITS = ['flora', 'scans', 'rocks', 'houses', 'poles'], LEVELS = ['near', 'mid', 'far', 'speck'], ROAD_HALF = 10.4, STEP = 1.5, MOUTH_CLEAR = 52, HILL_FOOT = 90, BESIDE = { behind: 20, lateral: -18 }, TALLEST_FACE = 120;
 
 await MeshoptDecoder.ready;
 function open<Note>(path: string): Pack<Note> {
@@ -42,6 +43,29 @@ test('nothing grows or stands on the road', () => {
     const [x = 0, , z = 0] = row.slice(1), at = locate(x, z);
     if (at.station > STATION.tunnelFrom && at.station < STATION.tunnelTo) continue;
     assert.ok(Math.abs(at.lateral) > ROAD_HALF - STEP, `${name} at ${at.station.toFixed(0)}, ${at.lateral.toFixed(1)} m`);
+  }
+});
+
+test('no loose rock hangs over a tunnel mouth', () => {
+  for (const row of groups.rocks) {
+    const at = locate(row[ROCK_ROW.x] ?? 0, row[ROCK_ROW.z] ?? 0), behind = Math.min(at.station - STATION.tunnelFrom, STATION.tunnelTo - at.station);
+    assert.ok(behind < 0 || behind > MOUTH_CLEAR || Math.abs(at.lateral) > HILL_FOOT || behind > BESIDE.behind && at.lateral < BESIDE.lateral, `rock ${behind.toFixed(0)} m behind a mouth, ${at.lateral.toFixed(0)} m beside the road`);
+  }
+});
+
+test('no house stands on the sea side of the tunnel hill', () => {
+  for (const row of groups.houses) {
+    const at = locate(row[HOUSE_ROW.x] ?? 0, row[HOUSE_ROW.z] ?? 0);
+    assert.ok(at.lateral > 0 || at.station < STATION.tunnelFrom || at.station > STATION.tunnelTo, `house at ${at.station.toFixed(0)}, ${at.lateral.toFixed(0)} m`);
+  }
+});
+
+test('no corner of the land shoots up out of the hills', () => {
+  const land = open<LandNote>('mirage/coast/land.bin'), { low, high } = land.note, corners = land.part('vertices'), triangles = land.part('triangles');
+  const level = (at: number): number => low + (corners[(triangles[at] ?? 0) * 4 + 1] ?? 0) / 65535 * (high - low);
+  for (let i = 0; i < triangles.length; i += 3) {
+    const levels = [level(i), level(i + 1), level(i + 2)], face = Math.max(...levels) - Math.min(...levels);
+    assert.ok(face < TALLEST_FACE, `a face of the land is ${face.toFixed(0)} m tall`);
   }
 });
 

@@ -29,6 +29,10 @@ test('a phone starts one level down and draws at most two pixels for each point 
   assert.deepEqual([screenPixelRatio(3, phone), screenPixelRatio(1, phone), screenPixelRatio(3, NO_DEVICE)], [2, 1, 3]);
 });
 
+test('a computer gets the wide sun shadows, a phone the smaller map', () => {
+  assert.deepEqual([shadowMapSize(tierAt(0), NO_DEVICE), shadowMapSize(tierAt(0), { touch: true }), shadowMapSize(tierAt(2), NO_DEVICE)], [4096, 2048, 1024]);
+});
+
 test('each tier costs no more than the one above it', () => {
   for (let i = 1; i < QUALITY_TIERS.length; i++) {
     const above = tierAt(i - 1), below = tierAt(i);

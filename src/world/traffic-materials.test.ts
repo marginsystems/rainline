@@ -36,3 +36,17 @@ test('traffic lamp emission preserves the texture pattern of the lenses', () => 
   assert.equal(lamps.emissiveMap, lenses);
   assert.ok(lamps.emissiveIntensity > 0);
 });
+
+test('white paint on a bus stays below white, so sunlight does not make it glow', () => {
+  const bus = new THREE.MeshStandardMaterial({ name: TRAFFIC_FINISH.busPaint });
+
+  tuneTrafficMaterial(bus);
+  assert.ok(Math.max(bus.color.r, bus.color.g, bus.color.b) < 0.7);
+});
+
+test('road dust is asked for on paint only', () => {
+  const dusty = (name: string): boolean => tuneTrafficMaterial(new THREE.MeshStandardMaterial({ name })).dusty === true;
+
+  assert.ok(dusty(TRAFFIC_FINISH.body) && dusty(TRAFFIC_FINISH.busPaint));
+  assert.ok(!dusty(TRAFFIC_FINISH.glass) && !dusty(TRAFFIC_FINISH.tyre) && !dusty(TRAFFIC_FINISH.lamps));
+});

@@ -63,6 +63,8 @@ The course, terrain, planting and light are made for Rainline. Rocks, plants, po
 | `public/mirage/sky/breaking.webp` | [Scythian Tombs (Pure Sky)](https://polyhaven.com/a/scythian_tombs_puresky) by Jarod Guest and Sergej Majboroda, Poly Haven, encoded by `tools/bake-sky-photo.ts` | CC0 |
 | `public/mirage/roadside/wall-colour.webp` | [Broken Wall](https://polyhaven.com/a/broken_wall) by Rob Tuytel, Poly Haven | CC0 |
 | `public/mirage/roadside/wall-normal.webp` | [Broken Wall](https://polyhaven.com/a/broken_wall) by Rob Tuytel, Poly Haven | CC0 |
+| `public/mirage/roadside/front-colour.webp` | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05), [Large Sandstone Blocks](https://polyhaven.com/a/large_sandstone_blocks) and [Large Sandstone Blocks 01](https://polyhaven.com/a/large_sandstone_blocks_01) by Rob Tuytel, Poly Haven, cut into one sheet for the tunnel fronts | CC0 |
+| `public/mirage/roadside/front-normal.webp` | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05), [Large Sandstone Blocks](https://polyhaven.com/a/large_sandstone_blocks) and [Large Sandstone Blocks 01](https://polyhaven.com/a/large_sandstone_blocks_01) by Rob Tuytel, Poly Haven, cut into one sheet for the tunnel fronts | CC0 |
 | `public/mirage/sky/sunset.webp` | [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) by Greg Zaal and Jarod Guest, Poly Haven, encoded by `tools/bake-sky-photo.ts` | CC0 |
 | `public/mirage/coast/land.bin` | Terrain grown around the course by `tools/coast/build.ts` | MIT, own work |
 | `public/mirage/land/normal.webp` | Slopes of the same terrain, from `tools/coast/build.ts` | MIT, own work |

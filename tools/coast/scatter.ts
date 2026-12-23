@@ -17,12 +17,12 @@ type Mix = readonly (readonly [string, number])[];
 const LAP = 2595.64;
 
 export const PLANTS = {
-  hill: { step: 2.9, near: 150, far: 820, from: 18.4, terraceFrom: 51, room: 1.6, dense: 0.94, thin: 0.32, thinner: 0.06, floor: LAND.seaLevel + 1.5 },
+  hill: { step: 2.9, near: 150, far: 820, from: 18.4, terraceFrom: 51, room: 1.6, dense: 0.94, thin: 0.32, thinner: 0.06, follow: [0.14, 1.26], floor: LAND.seaLevel + 1.5 },
   hillMix: [['grass', 5], ['scrub', 4], ['lucida', 3], ['burchell', 4], ['didelta', 1.4], ['rooibos', 2.4], ['agave', 0.5], ['bougain', 0.12]] as Mix,
   farMix: [['scrub', 4], ['lucida', 2], ['burchell', 4], ['olive', 1.4]] as Mix,
-  trees: { step: 9.5, from: 19.5, room: 3.4, near: 170, share: [0.62, 0.3], grove: 74, town: 0.5, mix: [['umbrella', 5], ['cypress', 3.4], ['olive', 3.2]] as Mix, townMix: [['cypress', 5], ['umbrella', 3], ['olive', 1.4], ['bougain', 1.6]] as Mix },
+  trees: { step: 9.5, from: 19.5, room: 3.4, near: 170, share: [0.68, 0.36], grove: 74, thick: [0.5, 0.98], damp: 0.8, lone: 0.012, town: 0.5, mix: [['umbrella', 5], ['cypress', 3.4], ['olive', 3.2]] as Mix, townMix: [['cypress', 5], ['umbrella', 3], ['olive', 1.4], ['bougain', 1.6]] as Mix },
   spill: { every: 15, share: 0.6, lateral: 13.2, sunk: 0.02 },
-  sizes: { lucida: [0.9, 2.1], burchell: [0.7, 1.6], didelta: [0.7, 1.3], rooibos: [1.6, 3.2], straw: [1.9, 3.7], grass: [0.62, 1.2], scrub: [0.6, 1.1], umbrella: [0.72, 1.24], cypress: [0.8, 1.45], olive: [0.85, 1.3], vine: [1, 1], bougain: [0.9, 1.35], agave: [0.9, 1.8] } as Readonly<Record<string, readonly [number, number]>>,
+  sizes: { lucida: [0.9, 2.1], burchell: [0.7, 1.6], didelta: [0.7, 1.3], rooibos: [1.6, 3.2], straw: [1.9, 3.7], grass: [0.62, 1.2], scrub: [0.6, 1.1], umbrella: [0.5, 1.28], cypress: [0.58, 1.5], olive: [0.62, 1.4], vine: [1, 1], bougain: [0.9, 1.35], agave: [0.9, 1.8] } as Readonly<Record<string, readonly [number, number]>>,
   crest: { every: 1.1, share: 0.85, lateral: [16.6, 21], mix: [['grass', 9], ['scrub', 2.4], ['lucida', 2.4], ['rooibos', 3], ['didelta', 2], ['burchell', 2], ['agave', 1.6], ['bougain', 0.5]] as Mix },
   verge: { every: 0.36, share: 0.95, wall: 12.75, laterals: [[11.3, 12.7], [12.5, 14.2], [13.9, 15.7], [-12.25, -11.5], [-14.4, -12.95]], mix: [['grass', 9], ['straw', 3], ['rooibos', 0.3], ['agave', 0.12]] as Mix },
   vines: { every: 1.2, share: 0.92, along: 0.55, scale: [0.66, 0.98], mix: [['vine', 1]] as Mix },
@@ -87,7 +87,7 @@ export function scatterPlants(track: Track, ground: Ground, variants: Readonly<R
     const y = ground.height(px, pz);
     if (y < hill.floor || taken(px, pz, hill.room)) continue;
     const away = Math.abs(lateral), scrub = ground.mask(px, pz, 2), clump = clamp(0.5 + clumps(px / 26, pz / 26) * 1.5, 0, 1);
-    const density = (away < hill.near ? lerp(hill.dense, hill.thin, smoothstep(20, hill.near, away)) : lerp(hill.thin, hill.thinner, smoothstep(hill.near, hill.far, away))) * (0.35 + 0.9 * scrub) * lerp(0.2, 1.6, clump) * (1 - townShare(px, pz) * 0.55);
+    const density = (away < hill.near ? lerp(hill.dense, hill.thin, smoothstep(20, hill.near, away)) : lerp(hill.thin, hill.thinner, smoothstep(hill.near, hill.far, away))) * lerp(...hill.follow, scrub) * lerp(0.2, 1.6, clump) * (1 - townShare(px, pz) * 0.55);
     if (luck > density) continue;
     plant(choose(away < hill.near ? PLANTS.hillMix : PLANTS.farMix), px, y - 0.08, pz, station, away < hill.near ? 1 : 1.25);
   }
@@ -95,9 +95,9 @@ export function scatterPlants(track: Track, ground: Ground, variants: Readonly<R
   for (let z = -GRID.half + 20; z < GRID.half - 20; z += trees.step) for (let x = -GRID.half + 20; x < GRID.half - 20; x += trees.step) {
     const px = x + (random() - 0.5) * trees.step, pz = z + (random() - 0.5) * trees.step, luck = random(), lateral = ground.at('lateral', px, pz), station = ground.at('station', px, pz), town = townShare(px, pz);
     if (lateral > hill.far || lateral < (terraced(station) ? hill.terraceFrom : trees.from) || inHeadland(station) && Math.abs(lateral) < 26) continue;
-    const y = ground.height(px, pz), grove = clamp(0.5 + clumps(px / trees.grove + 50, pz / trees.grove) * 1.9, 0, 1);
+    const y = ground.height(px, pz), damp = ground.mask(px, pz, 2) * (1 - ground.mask(px, pz, 0)), grove = smoothstep(...trees.thick, 0.5 + clumps(px / trees.grove + 50, pz / trees.grove) * 1.5 + (damp - 0.5) * trees.damp);
     if (y < hill.floor || taken(px, pz, trees.room)) continue;
-    if (luck < lerp(lerp(trees.share[0], trees.share[1], smoothstep(40, trees.near, lateral)) * grove * grove, trees.town, town)) plant(choose(town > 0.3 ? trees.townMix : trees.mix), px, y - 0.12, pz, station);
+    if (luck < lerp(lerp(trees.share[0], trees.share[1], smoothstep(40, trees.near, lateral)) * grove + trees.lone, trees.town, town)) plant(choose(town > 0.3 ? trees.townMix : trees.mix), px, y - 0.12, pz, station);
   }
   for (let station: number = LAND.terracesFrom + 4; station < LAND.terracesTo - 3; station += spill.every * between(random, 0.6, 1.4)) {
     const frame = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });

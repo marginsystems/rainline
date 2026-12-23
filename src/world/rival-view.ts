@@ -13,7 +13,7 @@ import { softenGlints } from './car-glint.ts';
 import { loadMarks, MARK_CELLS, MARKS } from './car-marks.ts';
 import { CAR_LOOK, paintById } from './car-model.ts';
 import { createPaintShop, type PaintShop } from './car-paint.ts';
-import { CARBON, CLEAR, LENS, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
+import { CARBON, CLEAR, HOUSING, LENS, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
 import { cockpit } from './coupe.ts';
 import { openPack } from './mirage/pack.ts';
 import { RIVAL_PACK, type RivalNote } from './rival-pack.ts';
@@ -54,7 +54,7 @@ export const RIVAL_LOOK = {
 
 const DRESSINGS: Readonly<Record<string, Dressing>> = {
   Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Undertray: UNDERTRAY, TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR,
-  Caliper: CLEAR, Bumper: CLEAR, TipHousing: CLEAR, TipMetal: CLEAR, Soot: CLEAR, Slat: CLEAR,
+  Caliper: CLEAR, Bumper: CLEAR, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
 };
 
 interface Pose {

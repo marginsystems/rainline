@@ -163,8 +163,8 @@ npx wrangler deploy
 |---|---|
 | `sim/` | Track spline, Rapier vehicle dynamics, chassis damage, breakable posts, drift scoring and lap timing. |
 | `src/render/` | Renderer and post-processing: quality tiers, MSAA, ambient occlusion, bloom, the lens pass with its raindrops, the planar reflection for the wet road, the overcast day sky and the night sky. |
-| `src/world/` | Mirage Coast, the car, roadside fixtures, asphalt, glass and reflections. |
-| `src/fx/` | Rain, smoke, sparks, nitro flames, skid marks, crash debris. |
+| `src/world/` | Mirage Coast, the car and its exhaust fire, roadside fixtures, asphalt, glass and reflections. |
+| `src/fx/` | Rain, smoke, sparks, skid marks, crash debris. |
 | `src/camera/` | The chase camera and the lobby orbit. |
 | `src/audio/` | Sound manifest, engine layering, music. |
 | `src/hud/` | The lobby, the pause screen, settings and the in-game HUD. |
@@ -186,8 +186,8 @@ The road, tunnel, bridge and night city are built in code. The coast around them
 ```sh
 work=$(mktemp -d)
 node tools/coast/build.ts "$work/land"
-cwebp -q 93 -sharp_yuv "$work/land/land-normal.png" -o public/mirage/land/normal.webp
-cwebp -q 88 -sharp_yuv "$work/land/land-mask.png" -o public/mirage/land/mask.webp
+cwebp -q 91 -sharp_yuv "$work/land/land-normal.png" -o public/mirage/land/normal.webp
+cwebp -q 80 -sharp_yuv "$work/land/land-mask.png" -o public/mirage/land/mask.webp
 blender -b --factory-startup --python-exit-code 1 -P blender/coast_flora.py -- "$work/flora" "$work/flora/out"
 node tools/coast/grown.ts "$work/flora/out"
 blender -b --factory-startup --python-exit-code 1 -P blender/coast_houses.py -- "$work/houses" masonry parts atlas near far export

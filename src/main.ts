@@ -63,13 +63,7 @@ const PERF_READOUT_SECONDS = 0.5;
 const WRONG_WAY_DELAY_SECONDS = 1.2;
 const ROAD = { dryVenues: ['city', 'mirage'] as readonly string[], circuitWetness: 0 } as const;
 const FX = {
-  flamesPerSecond: 65,
   sparkStreakSeconds: 0.02,
-  flameStartSize: 0.28,
-  flameEndSize: 0.06,
-  flameLife: [0.07, 0.08],
-  flameBlue: [0.35, 1.15, 2.8],
-  flameAmber: [2.6, 1.0, 0.25],
   wreckSmokePerSecond: 22,
   wreckSmokeFromDamage: 0.45,
   wreckColour: [0.06, 0.06, 0.07],
@@ -104,14 +98,11 @@ async function boot(): Promise<void> {
   const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff));
   const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
-  const flames = new Particles({ capacity: 160, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
   const debris = new Debris();
   smoke.object.layers.set(UNREFLECTED_LAYER);
-  for (const { object } of [sparks, flames]) {
-    object.layers.set(UNREFLECTED_LAYER);
-    object.layers.enable(0);
-  }
-  stage.scene.add(debris.object, smoke.object, sparks.object, flames.object);
+  sparks.object.layers.set(UNREFLECTED_LAYER);
+  sparks.object.layers.enable(0);
+  stage.scene.add(debris.object, smoke.object, sparks.object);
 
   const camera = new ChaseCamera();
   const governor = createQualityGovernor();
@@ -126,7 +117,7 @@ async function boot(): Promise<void> {
   await openMenu(hud, portalStarted, (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)));
 
   const session = createVenueSession({
-    stage, hud, hudRoot, controls, smoke, sparks, flames, debris,
+    stage, hud, hudRoot, controls, smoke, sparks, debris,
     captureActive: capture !== null,
     getPaint: () => selectedPaint,
     writeStorage,
@@ -252,7 +243,6 @@ async function boot(): Promise<void> {
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
   let sprayDebt = 0;
-  let flameDebt = 0;
   let wreckDebt = 0;
   let nextSmokeWheel = 0;
   let nextSprayWheel = 0;
@@ -278,7 +268,7 @@ async function boot(): Promise<void> {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     accumulator = 0;
     playerExhaust.clear();
-    smokeDebt = sprayDebt = flameDebt = wreckDebt = 0;
+    smokeDebt = sprayDebt = wreckDebt = 0;
     mend();
     road.reset(car, drive.ride);
     camera.setMode('orbit', car);
@@ -542,19 +532,6 @@ async function boot(): Promise<void> {
       });
     }
     playerExhaust.emit(car, active.carVisual, input.throttle, rain, dt);
-    flameDebt += (car.boosting ? FX.flamesPerSecond : 0) * dt;
-    while (flameDebt >= 1) {
-      flameDebt -= 1;
-      const exhaust = active.carVisual.exhausts[Math.floor(Math.random() * active.carVisual.exhausts.length)];
-      if (!exhaust) break;
-      active.carVisual.localToWorld(exhaust.x, exhaust.y, exhaust.z, point);
-      const back = 6 + Math.random() * 5;
-      flames.spawn({
-        x: point.x, y: point.y, z: point.z,
-        vx: car.vx - Math.sin(car.yaw) * back, vy: (Math.random() - 0.3) * 0.8, vz: car.vz - Math.cos(car.yaw) * back,
-        life: FX.flameLife[0] + Math.random() * FX.flameLife[1], startSize: FX.flameStartSize, endSize: FX.flameEndSize, colour: Math.random() < 0.5 ? FX.flameBlue : FX.flameAmber, alpha: 1,
-      });
-    }
   }
 
   function cycleQuality(): void {
@@ -685,7 +662,7 @@ async function boot(): Promise<void> {
     active.sky.follow(x, z, groundHeight());
     const drawn = stage.drawnSize();
     const shelter = active.venue.update({
-      x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
+      x, z, yaw, dt, lap: race.lap, speed: car.speed, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
       ...venueDetail(tierAt(governor.level)),
     });
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
@@ -693,7 +670,6 @@ async function boot(): Promise<void> {
     emit(dt, driving, exposedRain, roadMoisture);
     sparks.ground = groundHeight();
     sparks.update(dt);
-    flames.update(dt);
     debris.update(dt);
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
     const daylight = active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;
@@ -777,6 +753,7 @@ async function boot(): Promise<void> {
       shelter,
       pursuit: active.roam?.pursuit ?? 0,
       course: active.track.relief ? { station: car.progress, lateral: car.lateral, air: camera.air, cabin: camera.boarding, pace: camera.pace } : undefined,
+      voices: active.venue.voices, eye: stage.camera,
     });
 
     if (observeFrame(governor, frameMs)) applyQuality();

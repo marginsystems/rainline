@@ -44,10 +44,10 @@ export const EDGE_BLUR = {
   nitro: 0.024,
 } as const;
 
-export function edgeBlur(rush: number, forwardSpeed: number, boost: boolean): number {
+export function edgeBlur(rush: number, forwardSpeed: number, boost: boolean | number): number {
   if (forwardSpeed <= 0) return 0;
   const share = smoothstep(EDGE_BLUR.onset, EDGE_BLUR.peak, forwardSpeed) * EDGE_BLUR.speedShare;
-  return Math.max(rush, share) * EDGE_BLUR.trail + (boost ? EDGE_BLUR.nitro : 0);
+  return Math.max(rush, share) * EDGE_BLUR.trail + Number(boost) * EDGE_BLUR.nitro;
 }
 
 export function barrelStrength(verticalFov: number): number {
@@ -118,12 +118,30 @@ uniform vec2 uScreenSize;
 uniform int uMovers;
 uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
 uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}];
-bool insideVehicle(vec2 uv, float depth){
-  if(depth >= 1.0) return false;
+vec3 vehiclePlace(vec2 uv, float depth){
   vec4 local = uVehicleFromClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
-  if(local.w <= 0.0) return false;
-  vec3 body = local.xyz / max(local.w, 0.000001) - vec3(0.0, ${SHUTTER.carCentreY}, 0.0);
-  return all(lessThan(abs(body), vec3(${SHUTTER.carHalfExtents.join(', ')})));
+  return depth >= 1.0 || local.w <= 0.0 ? vec3(uHeatClip.y) : local.xyz / max(local.w, 0.000001);
+}
+bool exhaustFire(vec3 place){
+  return place.z < ${-SHUTTER.carHalfExtents[2]} && all(lessThan(abs(place - vec3(${SHUTTER.fireCentre.join(', ')})), vec3(${SHUTTER.fireHalfExtents.join(', ')})));
+}
+bool insideVehicle(vec2 uv, float depth){
+  vec3 place = vehiclePlace(uv, depth);
+  return all(lessThan(abs(place - vec3(0.0, ${SHUTTER.carCentreY}, 0.0)), vec3(${SHUTTER.carHalfExtents.join(', ')}))) || exhaustFire(place);
+}
+float behindFire(vec2 uv, float depth, float across){
+  float metres = (vehiclePlace(uv + vec2(0.01, 0.0), depth).x - across) * 100.0;
+  metres = metres < 0.0 ? min(metres, -0.5) : max(metres, 0.5);
+  for(int i = 0; i < 2; i++){
+    vec2 beside = vec2(clamp(uv.x + ((across < 0.0 ? -float(i) : float(i)) * ${SHUTTER.fireBeside} - across) / metres, 0.0, 1.0), uv.y);
+    float seen = texture2D(uHeatDepth, beside).x;
+    if(exhaustFire(vehiclePlace(beside, seen))) continue;
+    if(insideVehicle(beside, seen)) return depth;
+    break;
+  }
+  vec4 from = uVehicleFromClip * vec4(uv * 2.0 - 1.0, -1.0, 1.0), to = uVehicleFromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+  float high = from.y / max(from.w, 0.000001), low = to.y / max(to.w, 0.000001);
+  return viewZToPerspectiveDepth(-mix(uHeatClip.x, uHeatClip.y, clamp(high / max(high - low, 0.000001), 0.0, 1.0)), uHeatClip.x, uHeatClip.y);
 }
 bool vehicleOnRay(vec2 uv){
   vec4 nearClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
@@ -167,6 +185,11 @@ vec3 lensTap(vec2 uv){
   vec3 tap = texture2D(tDiffuse, uv).rgb;
   return ${finiteRgb('tap')};
 }
+vec3 lensTexel(vec2 uv){
+  ivec2 size = textureSize(tDiffuse, 0);
+  vec3 tap = texelFetch(tDiffuse, min(ivec2(uv * vec2(size)), size - 1), 0).rgb;
+  return ${finiteRgb('tap')};
+}
 float sceneDistance(float depth){ return depth < 1.0 ? -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y) : uHeatClip.y; }
 float reaches(float away, float trailPixels){ return clamp(1.0 - away / max(trailPixels * 0.5, 0.001), 0.0, 1.0); }
 float inFront(float nearer, float farther){ return clamp(1.0 + (farther - nearer) / max(min(nearer, farther) * ${SHUTTER.depthTolerance}, 0.001), 0.0, 1.0); }
@@ -185,12 +208,12 @@ vec2 passingTrail(vec2 uv, vec2 own, float fade){
   }
   return longest;
 }
-vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float fade){
+vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float known, float fade){
   int mover = moverAt(uv, depth);
   vec2 own = trailOf(uv, depth, mover) * fade, trail = mover < 0 ? passingTrail(uv, own, fade) : own;
   if(length(trail * uScreenSize) <= ${SHUTTER.multiSamplePixels}) return sharp;
   float here = sceneDistance(depth), ownPixels = max(length(own * uScreenSize), 0.5), jitter = shutterDither(gl_FragCoord.xy) - 0.5;
-  float total = 1.0 / ownPixels;
+  float total = known / ownPixels;
   vec3 sum = sharp * total;
   for(int i = 0; i < ${SHUTTER.velocitySamples}; i++){
     vec2 path = mod(float(i), 2.0) < 0.5 ? trail : own;
@@ -201,10 +224,16 @@ vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float fade){
     int other = moverAt(tap, tapDepth);
     float there = sceneDistance(tapDepth), away = length((tap - uv) * uScreenSize), tapPixels = max(length(trailOf(tap, tapDepth, other) * uScreenSize) * fade, 0.5);
     float weight = inFront(there, here) * reaches(away, tapPixels) / tapPixels * 2.0 + (other < 0 || other == mover ? inFront(here, there) * reaches(away, ownPixels) / ownPixels * 2.0 : 0.0);
-    sum += lensTap(tap) * weight;
+    sum += lensTexel(tap) * weight;
     total += weight;
   }
-  return sum / total;
+  return total > 0.0 ? sum / total : sharp;
+}
+float heatHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 27183.2818); }
+vec2 heatEddy(vec2 p){
+  vec2 cell = floor(p), part = fract(p), ease = part * part * (3.0 - 2.0 * part);
+  float a = heatHash(cell), b = heatHash(cell + vec2(1.0, 0.0)), c = heatHash(cell + vec2(0.0, 1.0)), d = heatHash(cell + vec2(1.0, 1.0));
+  return vec2(mix(mix(a, b, ease.x), mix(c, d, ease.x), ease.y), mix(mix(fract(a * 7.31), fract(b * 7.31), ease.x), mix(fract(c * 7.31), fract(d * 7.31), ease.x), ease.y)) - 0.5;
 }
 vec2 heatDisplacement(vec2 uv){
   vec2 p = vec2(uv.x * uAspect, uv.y);
@@ -224,9 +253,10 @@ vec2 heatDisplacement(vec2 uv){
     float plumeDepth = 1.0 / mix(1.0 / max(shape.z, 0.01), 1.0 / max(shape.w, 0.01), t);
     float visible = smoothstep(${EXHAUST_HEAT.depthFeather[0]}, ${EXHAUST_HEAT.depthFeather[1]}, roadDepth - plumeDepth);
     float envelope = mix(0.73, 1.0, smoothstep(0.0, 0.29, t)) * (1.0 - smoothstep(0.37, 1.0, t));
-    float flow = t * 27.0 - uTime * 16.0 + float(i) * 2.1;
-    float curl = sin(flow + spread.y * 160.0) * 0.69 + cos(flow * 1.48 + spread.x * 230.0) * 0.31;
-    offset += vec2(curl, cos(flow * 0.71 + spread.x * 190.0) * 0.52) * haze * envelope * visible;
+    float aside = (axis.x * spread.y - axis.y * spread.x) / max(length(axis) * radius, 0.000001);
+    vec2 eddy = vec2(aside * ${EXHAUST_HEAT.eddies[0].toFixed(2)} + float(i) * 17.3, t * ${EXHAUST_HEAT.eddies[1].toFixed(2)} - uTime * ${EXHAUST_HEAT.drift[1].toFixed(2)});
+    vec2 curl = heatEddy(eddy) * 2.4 + heatEddy(eddy * vec2(2.3, 2.1) + uTime * vec2(${EXHAUST_HEAT.drift[0].toFixed(2)}, ${(-0.6 * EXHAUST_HEAT.drift[1]).toFixed(2)})) * 1.3;
+    offset += curl * vec2(1.0, 0.8) * haze * envelope * visible;
   }
   offset /= max(1.0, length(offset));
   return offset * vec2(1.0 / max(uAspect, 0.01), 1.0) * uHeatStrength;
@@ -273,17 +303,28 @@ void main(){
   float radius2 = dot(sensor, sensor) / (uAspect * uAspect + 1.0);
   vec2 sceneUv = 0.5 + centre * ((1.0 + uBarrel * radius2) / (1.0 + uBarrel));
   vec2 fromCentre = sceneUv - drop.xy * wet * ${LENS_DROPLETS.refraction.toFixed(3)} - 0.5;
-  if(uHeatCount > 0) fromCentre += heatDisplacement(sceneUv);
+  if(uHeatCount > 0){
+    vec2 shimmer = fromCentre + heatDisplacement(sceneUv);
+    if(!insideVehicle(0.5 + shimmer, texture2D(uHeatDepth, 0.5 + shimmer).x)) fromCentre = shimmer;
+  }
   vec2 source = 0.5 + fromCentre;
   vec3 colour = lensTap(source);
   vec2 side = source - vec2(0.5, ${EDGE_BLUR.focusY});
   float edge = uBlur > 0.0 ? smoothstep(${EDGE_BLUR.start}, ${EDGE_BLUR.full}, length(side * vec2(${EDGE_BLUR.sideWeight.join(', ')}))) * (1.0 - wet) : 0.0;
   float depth = uShutter > 0.0 ? texture2D(uHeatDepth, source).x : 1.0;
+  float known = 1.0;
+  vec3 fire = vec3(0.0), place = uShutter > 0.0 ? vehiclePlace(source, depth) : vec3(0.0);
+  if(exhaustFire(place) && moverAt(source, depth) < 0){
+    fire = colour;
+    colour = vec3(0.0);
+    known = 0.0;
+    depth = behindFire(source, depth, place.x);
+  }
   if((uShutter > 0.0 || edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))){
-    if(uShutter > 0.0) colour = shutterBlur(source, depth, colour, (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) * (1.0 + ${EDGE_BLUR.stretch} * edge));
+    if(uShutter > 0.0) colour = shutterBlur(source, depth, colour, known, (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) * (1.0 + ${EDGE_BLUR.stretch} * edge));
     vec2 trail = -side * vec2(${EDGE_BLUR.pull.join(', ')}) * uBlur * edge;
     if(uShutter <= 0.0 && length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){
-      float total = 1.0;
+      float total = known;
       for(int i = 1; i < ${EDGE_BLUR.samples}; i++){
         float share = float(i) / ${(EDGE_BLUR.samples - 1).toFixed(1)};
         vec2 tap = clamp(source + trail * share, vec2(0.0), vec2(1.0));
@@ -294,6 +335,7 @@ void main(){
       colour /= total;
     }
   }
+  colour = fire + colour * clamp(1.0 - fire.b / max(colour.b, 0.0001), 0.0, 1.0);
   if(uAberration > 0.0){
     vec2 shift = fromCentre * reach * uAberration;
     vec3 straight = lensTap(source);

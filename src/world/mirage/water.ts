@@ -3,7 +3,9 @@ import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
+import type { MirageUniforms } from './finish.ts';
 import { coarseLocator, groundAt, inHeadland, LAND, overWater } from './ground-plan.ts';
+import { PROBE_PARS } from './probes.ts';
 
 export const WATER = {
   size: 3000,
@@ -21,11 +23,15 @@ export const WATER = {
   layers: [[61, 0.021, 0.009, 0.62], [19.7, -0.034, 0.041, 0.72], [6.1, 0.083, -0.067, 0.5], [1.9, -0.17, 0.12, 0.34]],
   chop: 0.105,
   reachMetres: 170,
+  farShore: 260,
+  least: 0.004,
+  margin: 0.75,
   smear: [0.016, 0.044],
   mips: [1.1, 2.6],
+  sharp: 8,
   swell: [[47, 0.6, 0.62, 1], [29, 1.25, 0.83, 0.7], [17.5, 0.1, 1.1, 0.46]],
   swellSlope: 0.085,
-  path: { near: 0.0016, far: 0.021, over: [0.15, 2.6], gain: 0.42, most: 7, glitter: [0.5, 0.95] },
+  path: { near: 0.0016, far: 0.021, over: [0.15, 2.6], gain: 0.3, most: 5, glitter: [0.5, 0.95], streaks: { metres: [83, 23], level: [0.4, 0.62], low: 0.16, high: 1.5 }, calm: [0.5, 4] },
   surf: { deep: 2.6, metres: [7.5, 3.1], pace: 0.42, bands: 1.9, width: 0.3, wash: 0.85, gain: 0.94 },
   sand: { deep: 1.5, colour: [0.21, 0.2, 0.13] },
 } as const;
@@ -72,7 +78,7 @@ function waveTexture(): THREE.DataTexture {
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = 8;
+  texture.anisotropy = WATER.sharp;
   texture.needsUpdate = true;
   return texture;
 }
@@ -92,11 +98,12 @@ export function bedDepth(at: { readonly station: number; readonly lateral: numbe
   return LAND.seaLevel - ground;
 }
 
-function plannedShore(track: Track): Uint8Array<ArrayBuffer> {
+export function plannedShore(track: Track, real: Uint8Array): Uint8Array<ArrayBuffer> {
   const size = WATER.shoreTexture, pixels = new Uint8Array(size * size), locate = coarseLocator(track);
   for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
     const x = ((column + 0.5) / size * 2 - 1) * WATER.shoreHalf, z = ((row + 0.5) / size * 2 - 1) * WATER.shoreHalf;
-    pixels[row * size + column] = Math.round(clamp(bedDepth(locate(x, z), x, z) / WATER.shoreDepth, 0, 1) * 255);
+    const at = locate(x, z), depth = Math.round(clamp(bedDepth(at, x, z) / WATER.shoreDepth, 0, 1) * 255);
+    pixels[row * size + column] = at.lateral > 0 ? Math.max(depth, real[row * size + column] ?? 0) : depth;
   }
   return pixels;
 }
@@ -109,7 +116,7 @@ export function shoreMaps(planned: Uint8Array, real: Uint8Array): Uint8Array<Arr
 }
 
 function shoreTexture(track: Track, real: Uint8Array): THREE.DataTexture {
-  const size = WATER.shoreTexture, texture = new THREE.DataTexture(shoreMaps(plannedShore(track), real), size, size, THREE.RGFormat);
+  const size = WATER.shoreTexture, texture = new THREE.DataTexture(shoreMaps(plannedShore(track, real), real), size, size, THREE.RGFormat);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
@@ -131,7 +138,8 @@ void main(){
 const FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uTime;
-uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear;
+uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk;
+${PROBE_PARS}
 varying vec3 vPlace;
 vec2 slopeAt(vec2 p, float footprint){
   vec2 slope = vec2(0.0);
@@ -145,29 +153,32 @@ vec2 swellAt(vec2 p, float footprint){
 ${WATER.swell.map(([metres, spin, pace, weight]) => `  { vec2 way = vec2(${glsl(Math.cos(spin))}, ${glsl(Math.sin(spin))}); slope += way * cos(dot(p, way) * ${glsl(Math.PI * 2 / metres)} - uTime * ${glsl(pace)} + sin(dot(p, way.yx) * ${glsl(2.1 / metres)}) * 1.7) * ${glsl(weight)} * (1.0 - smoothstep(${glsl(metres * 0.12)}, ${glsl(metres * 0.6)}, footprint)); }`).join('\n')}
   return slope * ${glsl(WATER.swellSlope)};
 }
-vec3 mirrored(vec3 way, float mip){
-  vec4 seen = uMirror * vec4(vPlace + way * ${glsl(WATER.reachMetres)}, 1.0);
-  vec2 at = clamp(seen.xy / max(seen.w, 0.0001), vec2(0.004), vec2(0.996));
-  return min(textureLod(tMirror, at, mip).rgb, vec3(14.0));
+vec3 mirrored(vec3 way, float least, float mip){
+  vec4 seen = uMirror * vec4(vPlace + vec3(way.x, max(way.y, least), way.z) * ${glsl(WATER.reachMetres)}, 1.0);
+  vec2 at = seen.xy / max(seen.w, 0.0001) - vec2(0.0, exp2(mip) * ${glsl(WATER.margin)} / float(textureSize(tMirror, 0).y));
+  return min(textureLod(tMirror, clamp(at, vec2(0.004), vec2(0.996)), mip).rgb, vec3(14.0));
 }
 void main(){
   vec3 toEye = cameraPosition - vPlace;
   float away = length(toEye);
   vec3 view = toEye / away;
-  float footprint = max(length(dFdx(vPlace.xz)), length(dFdy(vPlace.xz)));
-  vec2 slope = slopeAt(vPlace.xz, footprint);
+  vec2 stepX = dFdx(vPlace.xz), stepY = dFdy(vPlace.xz);
+  float footprint = max(length(stepX), length(stepY)), grain = max(min(length(stepX), length(stepY)), footprint / ${glsl(WATER.sharp)});
+  vec2 slope = slopeAt(vPlace.xz, grain);
   if (uCoastal > 0.0) slope += swellAt(vPlace.xz, footprint) * uCoastal;
+  float sunSeen = mix(1.0, probeSun(vPlace, uDusk), uProbed);
   vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
   float rough = ${glsl(WATER.chop)};
   float facing = clamp(dot(normal, view), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(max(1.0 - facing, 0.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * pow(max(rough, 0.0), 1.5));
   vec3 way = reflect(-view, normal);
   way.y = abs(way.y) + 0.01;
+  float least = max((cameraPosition.y - vPlace.y) * ((away + ${glsl(WATER.reachMetres)}) / max(away, ${glsl(WATER.farShore)}) - 1.0) / ${glsl(WATER.reachMetres)}, 0.0) + ${glsl(WATER.least)};
   float far = smoothstep(20.0, 420.0, away);
   float smear = mix(${WATER.smear.map(glsl).join(', ')}, far), mip = mix(${WATER.mips.map(glsl).join(', ')}, far);
-  vec3 sky = mirrored(way, mip) * 0.34;
-  sky += (mirrored(way + vec3(0.0, smear, 0.0), mip) + mirrored(way - vec3(0.0, smear, 0.0) * 0.7, mip)) * 0.21;
-  sky += (mirrored(way + vec3(0.0, smear * 2.6, 0.0), mip + 0.8) + mirrored(way + vec3(0.0, smear * 4.6, 0.0), mip + 1.2)) * 0.12;
+  vec3 sky = mirrored(way, least, mip) * 0.34;
+  sky += (mirrored(way + vec3(0.0, smear, 0.0), least, mip) + mirrored(way - vec3(0.0, smear, 0.0) * 0.7, least, mip)) * 0.21;
+  sky += (mirrored(way + vec3(0.0, smear * 2.6, 0.0), least, mip + 0.8) + mirrored(way + vec3(0.0, smear * 4.6, 0.0), least, mip + 1.2)) * 0.12;
   sky = mix(uSkyLow, sky, uMirrorOn);
   vec2 shoreAt = vPlace.xz / ${glsl(WATER.shoreHalf * 2)} + 0.5;
   float inside = step(0.0, shoreAt.x) * step(shoreAt.x, 1.0) * step(0.0, shoreAt.y) * step(shoreAt.y, 1.0);
@@ -178,14 +189,15 @@ void main(){
   body *= 0.86 + 0.5 * clamp(slope.x * 2.0 + slope.y, -0.4, 0.6);
   vec3 half3 = normalize(view + uSunWay);
   float glint = pow(max(dot(normal, half3), 0.0), 420.0) * 26.0 + pow(max(dot(normal, half3), 0.0), 70.0) * 0.55;
-  vec3 colour = body * (1.0 - fresnel) + sky * fresnel + uSunColour * min(glint, 9.0) * (0.02 + fresnel);
+  vec3 colour = body * (1.0 - fresnel) + sky * fresnel + uSunColour * sunSeen * min(glint, 9.0) * (0.02 + fresnel);
   if (uCoastal > 0.0) {
     float spread = mix(${glsl(WATER.path.near)}, ${glsl(WATER.path.far)}, smoothstep(${WATER.path.over.map(glsl).join(', ')}, footprint));
     vec2 lean = -half3.xz / max(half3.y, 0.05) - slope;
     float path = exp(-dot(lean, lean) / (2.0 * spread)) / (6.2831853 * spread);
     float sparkle = texture2D(tWaves, vPlace.xz / 2.7 + uTime * vec2(0.11, -0.07)).x + texture2D(tWaves, vPlace.zx / 4.3 - uTime * vec2(0.06, 0.09)).y;
-    path *= mix(smoothstep(${WATER.path.glitter.map(glsl).join(', ')}, sparkle) * 1.7, 1.0, smoothstep(0.5, 4.0, footprint));
-    colour += uSunColour * min(path * ${glsl(WATER.path.gain)}, ${glsl(WATER.path.most)}) * (0.03 + fresnel) * uCoastal;
+    float streak = texture2D(tWaves, vPlace.xz / ${glsl(WATER.path.streaks.metres[0])} + uTime * 0.006).x * 0.5 + texture2D(tWaves, vPlace.zx / ${glsl(WATER.path.streaks.metres[1])} - uTime * 0.013).y * 0.5;
+    path *= mix(smoothstep(${WATER.path.glitter.map(glsl).join(', ')}, sparkle) * 1.7, mix(${glsl(WATER.path.streaks.low)}, ${glsl(WATER.path.streaks.high)}, smoothstep(${WATER.path.streaks.level.map(glsl).join(', ')}, streak)), smoothstep(${WATER.path.calm.map(glsl).join(', ')}, footprint));
+    colour += uSunColour * sunSeen * min(path * ${glsl(WATER.path.gain)}, ${glsl(WATER.path.most)}) * (0.03 + fresnel) * uCoastal;
   }
   vec2 ripple = texture2D(tWaves, vPlace.xz / 7.3 + uTime * 0.03).xy + texture2D(tWaves, vPlace.zx / 3.1 - uTime * 0.05).xy;
   float lap = depth - 0.75 - 0.5 * sin(uTime * 0.8 + (vPlace.x + vPlace.z) * 0.11) + (ripple.x + ripple.y - 2.0) * 1.7;
@@ -209,11 +221,11 @@ export interface WaterView {
   update(night: number, dusk: number, sunWay: THREE.Vector3): void;
 }
 
-export function buildWater(track: Track, mirror: PlanarReflection, time: THREE.IUniform<number>, shore: Uint8Array): WaterView {
+export function buildWater(track: Track, mirror: PlanarReflection, shared: MirageUniforms, shore: Uint8Array): WaterView {
   const colour = (): THREE.IUniform<THREE.Color> => ({ value: new THREE.Color() });
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uTime: time,
+    tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uTime: shared.uTime, uDusk: shared.uDusk, tProbe: shared.tProbe, uProbed: shared.uProbed, uProbeTint: shared.uProbeTint,
     uDeep: colour(), uShallow: colour(), uFoam: colour(), uSunColour: colour(), uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uMirrorOn: { value: 1 }, uSkyLow: colour(), uCoastal: { value: 1 }, uClear: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true });

@@ -65,7 +65,7 @@ export function layStreets(track: Track, ground: Ground, sizes: readonly HouseSi
   const allowed = (x: number, z: number): boolean => {
     const station = ground.at('station', x, z), lateral = ground.at('lateral', x, z), y = ground.height(x, z);
     if (y < STREETS.low || y > STREETS.high || insideHarbour(site(x, z))) return false;
-    if (inHeadland(station)) return Math.abs(lateral) > STREETS.clearHeadland;
+    if (inHeadland(station)) return lateral > STREETS.clearHeadland;
     if (overWater(station) > 0.02 && lateral < 60) return false;
     return lateral > (terraced(station) ? STREETS.clearTerraces : STREETS.clearRoad);
   };

@@ -4,6 +4,7 @@ import type { Terrain } from '../../sim/body.ts';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import type { Track, TrackLayout } from '../../sim/track.ts';
 import type { Sky } from '../render/sky.ts';
+import type { FarVoice } from '../audio/far-voices.ts';
 import type { RoadSurface } from './road-material.ts';
 
 export type VenueId = 'world' | 'coast' | 'city' | 'beaver' | 'mirage';
@@ -40,6 +41,9 @@ export interface VenueView {
   readonly hillCrownReach?: number;
   readonly townDetailMetres?: number;
   readonly grassDensity?: number;
+  readonly dt?: number;
+  readonly lap?: number;
+  readonly speed?: number;
 }
 
 export interface Venue {
@@ -54,6 +58,7 @@ export interface Venue {
   readonly rainAmount: number;
   readonly rainDensity: number;
   readonly terrain: Terrain;
+  readonly voices?: readonly FarVoice[];
   update(view: VenueView): number;
   dispose?(): void;
 }

@@ -26,6 +26,8 @@ export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, s
 export const MIRAGE_SKY = {
   domeRadius: 1450,
   shadowHalfExtent: 74,
+  shadowWide: { mapSize: 4096, halfExtent: 150, distance: 520 },
+  shadowLead: 0.6,
   shadowDistance: 240,
   environmentSigma: 0.012,
   shelteredEnvironment: 0.09,
@@ -138,6 +140,7 @@ export interface MirageSky extends Sky {
   readonly sunWay: THREE.Vector3;
   readonly glintWay: THREE.Vector3;
   setMoment(moment: WorldMoment): void;
+  setView(x: number, z: number): void;
 }
 
 export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, shared: MirageUniforms, initiallyActive: boolean): MirageSky {
@@ -190,7 +193,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     previous.night.dispose();
   });
 
-  const sun = createShadowLight(scene, { direction: DAY.sun, colour: DAY.sunColour, intensity: DAY.sunIntensity, halfExtent: MIRAGE_SKY.shadowHalfExtent, distance: MIRAGE_SKY.shadowDistance });
+  const sun = createShadowLight(scene, { direction: DAY.sun, colour: DAY.sunColour, intensity: DAY.sunIntensity, halfExtent: MIRAGE_SKY.shadowHalfExtent, wide: MIRAGE_SKY.shadowWide, distance: MIRAGE_SKY.shadowDistance }), viewed = new THREE.Vector2();
   const background = new THREE.Color(0x000000);
   const fog = new THREE.FogExp2(0xffffff, DAY.fogDensity);
   const colours = [DAY, DUSK, NIGHT].map((act) => new THREE.Color(act.sunColour));
@@ -257,7 +260,11 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     sunWay: sun.direction,
     glintWay,
     get lampDay() { return (1 - moment.night) * (1 - moment.shelter); },
-    follow: sun.follow,
+    follow(x, z, y) {
+      const lead = sun.halfExtent * MIRAGE_SKY.shadowLead;
+      sun.follow(x + viewed.x * lead, z + viewed.y * lead, y);
+    },
+    setView(x, z) { viewed.set(x, z).normalize(); },
     update(camera) { dome.position.setFromMatrixPosition(camera.matrixWorld); },
     setShadowMapSize: sun.setMapSize,
     setShelter(shelter) {

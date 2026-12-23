@@ -62,6 +62,30 @@ export const VAPOUR = {
   exhaustLife: [0.34, 0.61],
   exhaustStartSize: [0.13, 0.18],
   exhaustEndSize: [0.52, 0.84],
+  nitro: {
+    rate: 24,
+    alpha: 0.05,
+    colour: [0.5, 0.48, 0.46],
+    behind: [0.9, 1.3],
+    jet: [2.6, 5],
+    lift: [0.35, 0.8],
+    life: [0.32, 0.55],
+    startSize: [0.2, 0.3],
+    endSize: [0.95, 1.4],
+  },
+  pop: {
+    puffs: 3,
+    most: 2,
+    alpha: 0.12,
+    colour: [0.42, 0.42, 0.43],
+    behind: [0.35, 0.95],
+    carry: [0.5, 0.72],
+    lift: [0.3, 0.75],
+    jitter: 0.45,
+    life: [0.7, 1.2],
+    startSize: [0.18, 0.28],
+    endSize: [1, 1.7],
+  },
 } as const;
 
 interface Traction {
@@ -85,37 +109,57 @@ export function exhaustOutput(throttle: number, speed: number, boosting: boolean
   const visible = lerp(1, VAPOUR.exhaustFastShare, smoothstep(...VAPOUR.exhaustSpeed, speed));
   const wetLift = lerp(1, VAPOUR.exhaustWetLift, clamp(humidity, 0, 1));
   return {
-    rate: boosting ? 0 : (VAPOUR.exhaustIdleRate + load * VAPOUR.exhaustLoadRate) * pulse * visible,
-    alpha: boosting ? 0 : VAPOUR.exhaustAlpha * visible * wetLift,
+    rate: boosting ? VAPOUR.nitro.rate : (VAPOUR.exhaustIdleRate + load * VAPOUR.exhaustLoadRate) * pulse * visible,
+    alpha: (boosting ? VAPOUR.nitro.alpha : VAPOUR.exhaustAlpha * visible) * wetLift,
   };
 }
 
+const within = ([low, high]: readonly [number, number]): number => between(Math.random, low, high);
+
 export function createPlayerExhaust(spawn: (puff: ParticleSpawn) => void) {
   const point = new Vector3();
-  let phase = 0, debt = 0, nextPipe = 0;
+  let phase = 0, debt = 0, nextPipe = 0, backfires = 0;
+  const smoke = (car: CarState, visual: Pick<CarVisual, 'exhausts' | 'localToWorld'>): void => {
+    const { pop } = VAPOUR;
+    for (let left = pop.puffs; left > 0; left--) {
+      const pipe = visual.exhausts[nextPipe % visual.exhausts.length];
+      if (!pipe) return;
+      nextPipe = (nextPipe + 1) % visual.exhausts.length;
+      visual.localToWorld(pipe.x, pipe.y, pipe.z - within(pop.behind), point);
+      const carry = within(pop.carry);
+      spawn({
+        x: point.x, y: point.y, z: point.z,
+        vx: car.vx * carry + between(Math.random, -pop.jitter, pop.jitter), vy: within(pop.lift), vz: car.vz * carry + between(Math.random, -pop.jitter, pop.jitter),
+        life: within(pop.life), startSize: within(pop.startSize), endSize: within(pop.endSize), colour: pop.colour, alpha: pop.alpha, tile: VAPOUR_TILE.exhaust,
+      });
+    }
+  };
   return {
     clear() { debt = 0; },
     shift() { debt += VAPOUR.exhaustShiftPuffs; },
-    emit(car: CarState, visual: Pick<CarVisual, 'exhausts' | 'localToWorld'>, throttle: number, rain: number, dt: number) {
+    emit(car: CarState, visual: Pick<CarVisual, 'exhausts' | 'localToWorld' | 'backfires'>, throttle: number, rain: number, dt: number) {
       phase = (phase + (VAPOUR.exhaustPulseBaseHz + car.rpm * VAPOUR.exhaustPulseRpmHz) * dt) % 1;
       const pulse = lerp(VAPOUR.exhaustPulseBaseline, 1, Math.sin(phase * Math.PI * 2) * 0.5 + 0.5);
       const exhaust = exhaustOutput(throttle, car.speed, car.boosting, pulse, rain);
-      debt = car.boosting ? 0 : debt + exhaust.rate * dt;
+      const { nitro } = VAPOUR, hot = car.boosting, fired = visual.backfires ?? 0;
+      for (let missed = Math.min(VAPOUR.pop.most, fired - backfires); missed > 0; missed--) smoke(car, visual);
+      backfires = fired;
+      debt += exhaust.rate * dt;
       while (debt >= 1) {
         debt -= 1;
         const pipe = visual.exhausts[nextPipe % visual.exhausts.length];
         if (!pipe) break;
         nextPipe = (nextPipe + 1) % visual.exhausts.length;
-        visual.localToWorld(pipe.x, pipe.y, pipe.z - VAPOUR.pipeOffset, point);
-        const back = between(Math.random, ...VAPOUR.exhaustJet) + throttle * VAPOUR.exhaustThrottleJet;
+        visual.localToWorld(pipe.x, pipe.y, pipe.z - (hot ? within(nitro.behind) : VAPOUR.pipeOffset), point);
+        const back = hot ? within(nitro.jet) : within(VAPOUR.exhaustJet) + throttle * VAPOUR.exhaustThrottleJet;
         spawn({
           x: point.x, y: point.y, z: point.z,
           vx: car.vx * VAPOUR.exhaustCarry - Math.sin(car.yaw) * back + between(Math.random, -VAPOUR.exhaustJitter, VAPOUR.exhaustJitter),
-          vy: between(Math.random, ...VAPOUR.exhaustLift),
+          vy: within(hot ? nitro.lift : VAPOUR.exhaustLift),
           vz: car.vz * VAPOUR.exhaustCarry - Math.cos(car.yaw) * back + between(Math.random, -VAPOUR.exhaustJitter, VAPOUR.exhaustJitter),
-          life: between(Math.random, ...VAPOUR.exhaustLife),
-          startSize: between(Math.random, ...VAPOUR.exhaustStartSize), endSize: between(Math.random, ...VAPOUR.exhaustEndSize),
-          colour: VAPOUR.exhaustColour, alpha: exhaust.alpha, tile: VAPOUR_TILE.exhaust,
+          life: within(hot ? nitro.life : VAPOUR.exhaustLife),
+          startSize: within(hot ? nitro.startSize : VAPOUR.exhaustStartSize), endSize: within(hot ? nitro.endSize : VAPOUR.exhaustEndSize),
+          colour: hot ? nitro.colour : VAPOUR.exhaustColour, alpha: exhaust.alpha, tile: VAPOUR_TILE.exhaust,
         });
       }
     },

@@ -1,0 +1,54 @@
+import * as THREE from 'three';
+import type { Track } from '../../../sim/track.ts';
+import type { FarVoice } from '../../audio/far-voices.ts';
+import type { Stage } from '../../render/stage.ts';
+import type { MirageUniforms } from './finish.ts';
+
+export interface LandmarkView {
+  readonly dt: number;
+  readonly lap: number;
+  readonly station: number;
+  readonly speed: number;
+  readonly night: number;
+  readonly dusk: number;
+  readonly shelter: number;
+  readonly eye: THREE.Vector3;
+  readonly car: THREE.Vector3;
+}
+
+export interface Landmark {
+  readonly group: THREE.Group;
+  readonly overlays?: readonly THREE.Object3D[];
+  readonly voices?: readonly FarVoice[];
+  update(view: LandmarkView): void;
+}
+
+export interface LandmarkSite {
+  readonly track: Track;
+  readonly shared: MirageUniforms;
+  readonly stage: Stage;
+}
+
+export type LandmarkMaker = (site: LandmarkSite) => Landmark;
+
+export interface Landmarks {
+  readonly group: THREE.Group;
+  readonly overlays: readonly THREE.Object3D[];
+  readonly voices: readonly FarVoice[];
+  update(view: LandmarkView): void;
+}
+
+export const LANDMARKS: readonly LandmarkMaker[] = [];
+
+export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {
+  const group = new THREE.Group(), built = makers.map((make) => make(site));
+  for (const landmark of built) group.add(landmark.group);
+  return {
+    group,
+    overlays: built.flatMap(({ overlays = [] }) => overlays),
+    voices: built.flatMap(({ voices = [] }) => voices),
+    update(view) {
+      for (const landmark of built) landmark.update(view);
+    },
+  };
+}

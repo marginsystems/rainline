@@ -82,6 +82,24 @@ test('edge blur leaves the player car sharp with and without scene depth', () =>
   assert.ok(shader.includes('edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))'));
 });
 
+test('exhaust fire stays as sharp as the car it comes from, and the road behind it keeps its blur', () => {
+  const shader = createLensShader().fragmentShader, main = shader.slice(shader.indexOf('void main()'));
+  const [x, y, z] = SHUTTER.fireCentre, [wide, tall, long] = SHUTTER.fireHalfExtents, [side, , half] = SHUTTER.carHalfExtents;
+  assert.ok(z + long > -half && z - long < -half);
+  assert.ok(Math.abs(x) + wide < side / 2 && y - tall > SHUTTER.carCentreY - SHUTTER.carHalfExtents[1]);
+  assert.match(shader, /bool insideVehicle[^}]+\|\| exhaustFire\(place\);/);
+  const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'colour = shutterBlur(source, depth, colour', 'colour = fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
+  assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
+  assert.ok(shader.includes('sum += lensTexel(tap) * weight;'));
+  assert.ok(main.includes('known = 0.0;') && shader.includes('float total = known / ownPixels;'));
+});
+
+test('the exhaust shimmer never drags a piece of the car over the road', () => {
+  const shader = createLensShader().fragmentShader;
+  assert.ok(shader.includes('if(!insideVehicle(0.5 + shimmer, texture2D(uHeatDepth, 0.5 + shimmer).x)) fromCentre = shimmer;'));
+  assert.equal(shader.match(/heatDisplacement\(sceneUv\)/g)?.length, 1);
+});
+
 test('a course can lower how bright a pixel may be before it blooms', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
   assert.ok(guarded.includes(`uniform float ${BLOOM_CEILING};`));

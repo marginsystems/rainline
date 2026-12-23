@@ -5,6 +5,8 @@ export const WEAVE = {
   dark: 0.011,
   light: 0.05,
   tilt: 0.16,
+  tiltFrom: 0.1,
+  tiltTo: 0.28,
   fadeFrom: 0.28,
   fadeTo: 0.62,
 } as const;
@@ -30,15 +32,15 @@ export const CARBON: Dressing = {
 vec3 weaveWay = abs(normalize(vRestNormal));
 vec2 weavePlace = (weaveWay.y > max(weaveWay.x, weaveWay.z) ? vRest.xz : weaveWay.x > weaveWay.z ? vRest.zy : vRest.xy) / ${glsl(WEAVE.tow)};
 vec2 weaveStep = fwidth(weavePlace);
-float weaveShow = 1.0 - smoothstep(${glsl(WEAVE.fadeFrom)}, ${glsl(WEAVE.fadeTo)}, max(weaveStep.x, weaveStep.y));
+float weaveFar = max(weaveStep.x, weaveStep.y), weaveShow = 1.0 - smoothstep(${glsl(WEAVE.fadeFrom)}, ${glsl(WEAVE.fadeTo)}, weaveFar);
 vec2 weaveCell = floor(weavePlace), weaveIn = fract(weavePlace) - 0.5;
 float weaveOver = step(mod(weaveCell.x - weaveCell.y, 4.0), 1.5);
 float weaveRound = 1.0 - 1.6 * (weaveOver > 0.5 ? weaveIn.x * weaveIn.x : weaveIn.y * weaveIn.y);
 diffuseColor.rgb = vec3(mix(${glsl((WEAVE.dark + WEAVE.light) / 2)}, mix(${glsl(WEAVE.dark)}, ${glsl(WEAVE.light)}, weaveOver) * weaveRound, weaveShow));
-normal = normalize(normal + mat3(viewMatrix) * (weaveOver > 0.5 ? vec3(weaveIn.x, 0.0, 0.0) : vec3(0.0, weaveIn.y, 0.0)) * ${glsl(WEAVE.tilt)} * weaveShow);`,
+normal = normalize(normal + mat3(viewMatrix) * (weaveOver > 0.5 ? vec3(weaveIn.x, 0.0, 0.0) : vec3(0.0, weaveIn.y, 0.0)) * ${glsl(WEAVE.tilt)} * (1.0 - smoothstep(${glsl(WEAVE.tiltFrom)}, ${glsl(WEAVE.tiltTo)}, weaveFar)));`,
 };
 
-export const UNDERTRAY: Dressing = { ...CARBON, key: 'undertray', spill: false };
+export const UNDERTRAY: Dressing = { ...CARBON, key: 'undertray', spill: false, tucked: 'under' };
 
 export const LENS: Dressing = {
   key: 'lens',
@@ -53,3 +55,7 @@ totalEmissiveRadiance *= mix(${glsl((1 + TAIL_LAMP.ribFloor) / 2)}, mix(${glsl(T
 };
 
 export const CLEAR: Dressing = { key: 'clear', declare: '', surface: '', uniforms: {}, spill: false };
+
+export const HOUSING: Dressing = { ...CLEAR, key: 'housing', tucked: 'under' };
+
+export const SLAT: Dressing = { ...CLEAR, key: 'slat', tucked: 'behind' };

@@ -1,14 +1,21 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
+import { roadLift } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
-import { between, seededRandom } from '../random.ts';
-import { coarseLocator, groundAt, inHeadland, LAND, layeredNoise, overWater } from './ground-plan.ts';
+import { seededRandom } from '../random.ts';
+import { coarseLocator, inHeadland, LAND, layeredNoise, overWater } from './ground-plan.ts';
 import type { Triple } from './solid.ts';
 
 export const GLIMMER = {
   lamps: 1500,
+  tries: 60,
+  within: [820, 560],
+  quarters: { scale: 0.012, least: 0.36 },
+  lanes: { climb: 0.33, along: 0.004, share: 0.5 },
+  bare: [640, 1290],
   shoreEvery: 24,
+  kerb: 13.4,
   reach: [64, 330],
   lift: 5.5,
   tones: [[1, 0.6, 0.26], [1, 0.72, 0.42], [1, 0.86, 0.66]],
@@ -23,22 +30,21 @@ export interface GlimmerView {
   update(night: number): void;
 }
 
-export function planGlimmer(track: Track): { readonly places: Triple[]; readonly tones: number[] } {
-  const random = seededRandom(303), locate = coarseLocator(track), places: Triple[] = [], tones: number[] = [];
+export function planGlimmer(track: Track, land: ArrayLike<number>): { readonly places: Triple[]; readonly tones: number[] } {
+  const random = seededRandom(303), locate = coarseLocator(track), places: Triple[] = [], tones: number[] = [], { within, quarters, lanes, reach, bare } = GLIMMER;
   const put = (x: number, y: number, z: number): void => {
     places.push([x, y + GLIMMER.lift, z]);
     tones.push(Math.floor(random() * GLIMMER.tones.length));
   };
-  for (let attempt = 0; attempt < GLIMMER.lamps * 8 && places.length < GLIMMER.lamps; attempt++) {
-    const x = between(random, -760, 820), z = between(random, -560, 560), at = locate(x, z);
-    if (at.lateral < GLIMMER.reach[0] || at.lateral > GLIMMER.reach[1] || overWater(at.station) > 0.02 || inHeadland(at.station)) continue;
-    const y = groundAt(at, x, z);
-    if (y < LAND.seaLevel + 1 || layeredNoise(x * 0.012, z * 0.012, 2) < 0.36 || Math.abs(Math.sin(y * 0.33 + x * 0.004)) > 0.5) continue;
-    put(x, y, z);
+  for (let attempt = 0; attempt < GLIMMER.lamps * GLIMMER.tries && places.length < GLIMMER.lamps; attempt++) {
+    const corner = Math.floor(random() * land.length / 3) * 3, x = land[corner] ?? 0, y = land[corner + 1] ?? 0, z = land[corner + 2] ?? 0;
+    if (Math.abs(x) > within[0] || Math.abs(z) > within[1] || y < LAND.seaLevel + 1 || Math.abs(Math.sin(y * lanes.climb + x * lanes.along)) > lanes.share || layeredNoise(x * quarters.scale, z * quarters.scale, 2) < quarters.least) continue;
+    const at = locate(x, z);
+    if (at.lateral > reach[0] && at.lateral < reach[1] && overWater(at.station) < 0.02 && !inHeadland(at.station)) put(x, y, z);
   }
   for (const sample of track.samples) {
-    if (Math.round(sample.s) % GLIMMER.shoreEvery !== 0 || overWater(sample.s) > 0.02 || inHeadland(sample.s) || (sample.s > 640 && sample.s < 1290)) continue;
-    put(sample.x + sample.nx * 13.4, 0, sample.z + sample.nz * 13.4);
+    if (Math.round(sample.s) % GLIMMER.shoreEvery !== 0 || overWater(sample.s) > 0.02 || inHeadland(sample.s) || (sample.s > bare[0] && sample.s < bare[1])) continue;
+    put(sample.x + sample.nx * GLIMMER.kerb, roadLift(sample.s), sample.z + sample.nz * GLIMMER.kerb);
   }
   return { places, tones };
 }
@@ -64,8 +70,8 @@ void main(){
   gl_FragColor = vec4(vTone * ${GLIMMER.gain.toFixed(2)} * vFade * uNight * (1.0 - smoothstep(0.35, 1.0, away)), 1.0);
 }`;
 
-export function buildGlimmer(track: Track, height: () => number): GlimmerView {
-  const plan = planGlimmer(track), geometry = new THREE.BufferGeometry();
+export function buildGlimmer(track: Track, land: THREE.BufferGeometry, height: () => number): GlimmerView {
+  const plan = planGlimmer(track, land.getAttribute('position').array), geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(plan.places.flat(), 3));
   geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(plan.tones.flatMap((tone) => [...(GLIMMER.tones[tone] ?? GLIMMER.tones[0])]), 3));
   const uniforms = { uNight: { value: 0 }, uHeight: { value: 720 } };

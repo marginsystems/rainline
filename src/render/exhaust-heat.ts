@@ -15,6 +15,9 @@ export const EXHAUST_HEAT = {
   startRadius: 0.068,
   endRadius: 0.23,
   maxPixels: 4.2,
+  boost: { rate: 9, strength: 0.85, length: 1.5, rise: 0.16, width: 0.45 },
+  eddies: [1.5, 7.5],
+  drift: [0.7, 6.5],
   minPixels: 3,
   depthFeather: [0.05, 0.34],
   boundsPadding: 1.17,
@@ -31,6 +34,11 @@ export class ExhaustHeat {
   private readonly end = new THREE.Vector3();
   private readonly cameraAt = new THREE.Vector3();
   private temperature: number = EXHAUST_HEAT.idle;
+  private surge = 0;
+
+  boost(on: boolean, dt: number): number {
+    return this.surge = damp(this.surge, on ? 1 : 0, EXHAUST_HEAT.boost.rate, dt);
+  }
 
   update(
     camera: THREE.PerspectiveCamera, model: THREE.Matrix4, pipes: readonly THREE.Vector3[],
@@ -39,12 +47,13 @@ export class ExhaustHeat {
     this.count = 0;
     const load = clamp(throttle, 0, 1);
     this.temperature = damp(this.temperature, lerp(EXHAUST_HEAT.idle, 1, load), EXHAUST_HEAT.spool, dt);
-    this.strength = amount * this.temperature * lerp(1, EXHAUST_HEAT.wetStrength, clamp(wetness, 0, 1)) * EXHAUST_HEAT.maxPixels / Math.max(1, viewHeight);
+    const { boost } = EXHAUST_HEAT;
+    this.strength = amount * this.temperature * (1 + boost.strength * this.surge) * lerp(1, EXHAUST_HEAT.wetStrength, clamp(wetness, 0, 1)) * EXHAUST_HEAT.maxPixels / Math.max(1, viewHeight);
     if (this.strength <= 0) return;
 
     const speedShare = smoothstep(...EXHAUST_HEAT.speedRange, speed);
-    const length = EXHAUST_HEAT.idleLength + EXHAUST_HEAT.speedLength * speedShare + EXHAUST_HEAT.throttleLength * this.temperature;
-    const rise = lerp(...EXHAUST_HEAT.rise, speedShare);
+    const length = EXHAUST_HEAT.idleLength + EXHAUST_HEAT.speedLength * speedShare + EXHAUST_HEAT.throttleLength * this.temperature + boost.length * this.surge;
+    const rise = lerp(...EXHAUST_HEAT.rise, speedShare) + boost.rise * this.surge, spread = 1 + boost.width * this.surge;
     this.cameraAt.setFromMatrixPosition(camera.matrixWorld);
     const yScale = (camera.projectionMatrix.elements[5] ?? 1) * 0.5;
     const aspect = camera.aspect;
@@ -63,7 +72,7 @@ export class ExhaustHeat {
 
       const sx = (start.x * 0.5 + 0.5) * aspect, sy = start.y * 0.5 + 0.5;
       const ex = (end.x * 0.5 + 0.5) * aspect, ey = end.y * 0.5 + 0.5;
-      const startRadius = EXHAUST_HEAT.startRadius * yScale / startDepth, endRadius = EXHAUST_HEAT.endRadius * yScale / endDepth;
+      const startRadius = EXHAUST_HEAT.startRadius * yScale / startDepth, endRadius = EXHAUST_HEAT.endRadius * spread * yScale / endDepth;
       if (Math.max(endRadius, Math.hypot(ex - sx, ey - sy)) * viewHeight < EXHAUST_HEAT.minPixels) continue;
       const pad = Math.max(startRadius, endRadius) * EXHAUST_HEAT.boundsPadding;
       const left = Math.min(sx, ex) - pad, right = Math.max(sx, ex) + pad;

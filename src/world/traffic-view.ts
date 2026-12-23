@@ -12,6 +12,7 @@ import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
 import { TRAFFIC_LAMPS, type TrafficLamps, type TrafficModelName } from './traffic-lamps.ts';
+import { dustPaint } from './traffic-dust.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from './traffic-materials.ts';
 
 export const TRAFFIC_LOOK = {
@@ -149,7 +150,10 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
           continue;
         }
         const finish = tuneTrafficMaterial(material);
-        if (finish.strength > 0 && material instanceof THREE.MeshStandardMaterial) finishes.push({ material, strength: finish.strength });
+        if (material instanceof THREE.MeshStandardMaterial) {
+          if (finish.dusty) dustPaint(material);
+          if (finish.strength > 0) finishes.push({ material, strength: finish.strength });
+        }
         const mesh = instanced(geometry, material);
         if (finish.painted) model.painted = mesh;
         if (material.name === TRAFFIC_FINISH.glass) glass.push(mesh);

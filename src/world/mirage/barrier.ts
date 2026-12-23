@@ -21,7 +21,7 @@ export const BARRIER = {
   plaster: [1.32, 1.08, 0.82],
   stain: [0.36, 0.27, 0.19],
   rail: { lateral: -12.5, middle: 0.62, half: 0.156, deep: 0.082, back: -0.004, step: 2, posts: 2, post: [0.11, 1.5, 0.008], blockout: [0.15, 0.32, 0.1], behind: 0.2, tube: 0.95 },
-  steel: [0.62, 0.62, 0.6],
+  steel: { colour: [0.5, 0.51, 0.51], rust: [0.21, 0.1, 0.045], metal: 0.42, scan: 1.4, sheet: 4 },
   chevron: { every: 13, lateral: 12.62, size: [1.9, 0.92, 0.05], y: 1.62, turn: 0.62, post: [0.07, 1.5, 0.07] },
 } as const;
 
@@ -96,7 +96,13 @@ diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(0.006, 0.02, wallJoint));`;
     show(field.mesh, key);
   }
 
-  const steel = (key: string, sides: THREE.Side): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('guardrail', 1 / 1.4), color: new THREE.Color().setRGB(...BARRIER.steel), metalness: 0.72, roughness: 0.62, side: sides }), shared, key, near);
+  const { colour, rust, metal, scan, sheet } = BARRIER.steel;
+  const galvanised = `float zincFine = texture2D(map, vMapUv * 0.9).g, zincWide = texture2D(map, vMapUv * vec2(0.5, 0.11) + 0.37).g;
+float zincLap = abs(fract(vMapUv.y * ${(scan / sheet).toFixed(3)}) - 0.5) * ${sheet.toFixed(1)}, zinc = clamp(zincFine * 5.0 + zincWide * 4.0, 0.0, 1.3);
+diffuseColor.rgb = diffuse * mix(0.66, 1.12, zinc) * mix(0.3, 1.0, smoothstep(0.004, 0.012, zincLap));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${rust.join(', ')}), 0.7 * exp(-zincLap * 6.0) * smoothstep(0.05, 0.14, zincFine));
+roughnessFactor = mix(0.68, 0.46, zinc);`;
+  const steel = (key: string, sides: THREE.Side): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map: surfaceMaps('guardrail', 1 / scan).map, color: new THREE.Color().setRGB(...colour), metalness: metal, side: sides }), shared, key, { ...near, fragment: galvanised });
   const beam = mergeGeometries(BARRIER.rails.map(([from, to]) => extrude(track, from, to, rail.step, beamProfile())));
   show(new THREE.Mesh(beam, steel('rail', THREE.DoubleSide)), 'rail');
   const posts: Tile[] = [], blocks: Tile[] = [];
