@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
-const PROBE = {
-  layer: 2,
+export const DETAIL = 'detail';
+
+export const PROBE = {
+  layer: 6,
   size: 64,
   near: 0.16,
   far: 1500,
@@ -39,7 +41,7 @@ export class VehicleProbe {
     this.included.push(dome);
     const include = (object: THREE.Object3D): void => {
       if (object instanceof THREE.Light) object.layers.enable(PROBE.layer);
-      if (!(object instanceof THREE.Mesh)) return;
+      if (!(object instanceof THREE.Mesh) || object.userData[DETAIL]) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (object.name === 'Skyline facades' || materials.every((material) => material instanceof THREE.MeshStandardMaterial)) {
         object.layers.enable(PROBE.layer);

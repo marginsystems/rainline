@@ -35,6 +35,8 @@ export const EDGE_BLUR = {
   sideWeight: [1.42, 0.74],
   pull: [1.18, 0.72],
   farTapWeight: 0.42,
+  samples: 6,
+  stretch: 0.45,
   onset: 10,
   peak: 54,
   speedShare: 0.85,
@@ -138,6 +140,47 @@ vec2 shutterTrail(vec2 uv, float depth){
   float limit = uScreenSize.y * ${SHUTTER.maxScreenHeights};
   return pixels * min(1.0, limit / max(length(pixels), 0.001)) / uScreenSize;
 }
+vec3 lensTap(vec2 uv){
+  vec3 tap = texture2D(tDiffuse, uv).rgb;
+  return ${finiteRgb('tap')};
+}
+float sceneDistance(float depth){ return depth < 1.0 ? -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y) : uHeatClip.y; }
+float reaches(float away, float trailPixels){ return clamp(1.0 - away / max(trailPixels * 0.5, 0.001), 0.0, 1.0); }
+float inFront(float nearer, float farther){ return clamp(1.0 + (farther - nearer) / max(min(nearer, farther) * ${SHUTTER.depthTolerance}, 0.001), 0.0, 1.0); }
+float shutterDither(vec2 pixel){ return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))); }
+vec2 passingTrail(vec2 uv, vec2 own, float fade){
+  vec2 longest = own;
+  vec2 close = shutterTrail(uv, viewZToPerspectiveDepth(-${SHUTTER.nearMetres.toFixed(1)}, uHeatClip.x, uHeatClip.y)) * fade;
+  float most = length(own * uScreenSize);
+  for(int i = 0; i < ${SHUTTER.nearSearch}; i++){
+    vec2 probe = clamp(uv + close * (float(i) / ${(SHUTTER.nearSearch - 1).toFixed(1)} - 0.5), vec2(0.0), vec2(1.0));
+    float depth = texture2D(uHeatDepth, probe).x;
+    if(insideVehicle(probe, depth)) continue;
+    vec2 trail = shutterTrail(probe, depth) * fade;
+    float pixels = length(trail * uScreenSize);
+    if(pixels > most && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0){ most = pixels; longest = trail; }
+  }
+  return longest;
+}
+vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float fade){
+  vec2 own = shutterTrail(uv, depth) * fade, trail = passingTrail(uv, own, fade);
+  if(length(trail * uScreenSize) <= ${SHUTTER.multiSamplePixels}) return sharp;
+  float here = sceneDistance(depth), ownPixels = max(length(own * uScreenSize), 0.5), jitter = shutterDither(gl_FragCoord.xy) - 0.5;
+  float total = 1.0 / ownPixels;
+  vec3 sum = sharp * total;
+  for(int i = 0; i < ${SHUTTER.velocitySamples}; i++){
+    vec2 path = mod(float(i), 2.0) < 0.5 ? trail : own;
+    vec2 tap = uv + path * ((float(i) + 0.5 + jitter * 2.0) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5);
+    if(any(lessThan(tap, vec2(0.0))) || any(greaterThan(tap, vec2(1.0)))) continue;
+    float tapDepth = texture2D(uHeatDepth, tap).x;
+    if(insideVehicle(tap, tapDepth)) continue;
+    float there = sceneDistance(tapDepth), away = length((tap - uv) * uScreenSize), tapPixels = max(length(shutterTrail(tap, tapDepth) * uScreenSize) * fade, 0.5);
+    float weight = inFront(there, here) * reaches(away, tapPixels) / tapPixels * 2.0 + inFront(here, there) * reaches(away, ownPixels) / ownPixels * 2.0;
+    sum += lensTap(tap) * weight;
+    total += weight;
+  }
+  return sum / total;
+}
 vec2 heatDisplacement(vec2 uv){
   vec2 p = vec2(uv.x * uAspect, uv.y);
   vec2 offset = vec2(0.0);
@@ -191,10 +234,6 @@ vec3 dropLayer(vec2 uv, float cells, float seed){
   float fade = smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.75, 1.0, life));
   return vec3(offset, (1.0 - smoothstep(0.7, 1.0, length(offset))) * present * fade);
 }
-vec3 lensTap(vec2 uv){
-  vec3 tap = texture2D(tDiffuse, uv).rgb;
-  return ${finiteRgb('tap')};
-}
 void main(){
   float reach = length(vUv - 0.5);
   vec3 drop = vec3(0.0);
@@ -216,23 +255,15 @@ void main(){
   float edge = uBlur > 0.0 ? smoothstep(${EDGE_BLUR.start}, ${EDGE_BLUR.full}, length(side * vec2(${EDGE_BLUR.sideWeight.join(', ')}))) * (1.0 - wet) : 0.0;
   float depth = uShutter > 0.0 ? texture2D(uHeatDepth, source).x : 1.0;
   if((uShutter > 0.0 || edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))){
-    vec2 shutter = uShutter > 0.0 ? shutterTrail(source, depth) * (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) : vec2(0.0);
-    vec2 trail = shutter - side * vec2(${EDGE_BLUR.pull.join(', ')}) * uBlur * edge;
-    if(length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){
-      bool layered = length(shutter * uScreenSize) > 0.01 && depth < 1.0;
-      float centreZ = layered ? -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y) : 0.0;
+    if(uShutter > 0.0) colour = shutterBlur(source, depth, colour, (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) * (1.0 + ${EDGE_BLUR.stretch} * edge));
+    vec2 trail = -side * vec2(${EDGE_BLUR.pull.join(', ')}) * uBlur * edge;
+    if(uShutter <= 0.0 && length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){
       float total = 1.0;
-      for(int i = 1; i < ${SHUTTER.velocitySamples}; i++){
-        float share = float(i) / ${(SHUTTER.velocitySamples - 1).toFixed(1)};
+      for(int i = 1; i < ${EDGE_BLUR.samples}; i++){
+        float share = float(i) / ${(EDGE_BLUR.samples - 1).toFixed(1)};
         vec2 tap = clamp(source + trail * share, vec2(0.0), vec2(1.0));
-        float weight = edge > 0.0 ? mix(1.0, ${EDGE_BLUR.farTapWeight}, share) : 1.0;
-        if(layered){
-          float tapDepth = texture2D(uHeatDepth, tap).x;
-          float tapZ = -perspectiveDepthToViewZ(tapDepth, uHeatClip.x, uHeatClip.y);
-          float difference = abs(tapZ - centreZ) / max(1.0, centreZ);
-          weight *= tapDepth < 1.0 ? 1.0 - smoothstep(${SHUTTER.depthTolerance.join(', ')}, difference) : 0.0;
-        }
-        if(weight > 0.0) colour += lensTap(tap) * weight;
+        float weight = mix(1.0, ${EDGE_BLUR.farTapWeight}, share);
+        colour += lensTap(tap) * weight;
         total += weight;
       }
       colour /= total;

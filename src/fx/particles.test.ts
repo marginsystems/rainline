@@ -37,3 +37,26 @@ test('a vapour atlas tile follows its particle through pool compaction', () => {
   assert.equal(geometry.instanceCount, 1);
   assert.equal(geometry.getAttribute('aShape').getZ(0), 2);
 });
+
+test('streaked sparks carry their own speed, and round puffs upload none', () => {
+  const spark = { x: 0, y: 4, z: 0, vx: 9, vy: 2, vz: -3, life: 1, startSize: 0.03, endSize: 0.01, colour: [1, 1, 1], alpha: 1 } as const;
+  const [streaks, puffs] = [0.02, 0].map((streakSeconds) => {
+    const pool = new Particles({ capacity: 4, map: new THREE.Texture(), additive: true, gravity: 0, drag: 0, streakSeconds }), drift = pool.object.geometry.getAttribute('aDrift') as THREE.InstancedBufferAttribute, before = drift.version;
+    pool.spawn(spark);
+    pool.update(1 / 60);
+    return { drift: [...drift.array.slice(0, 3)], uploads: drift.version - before };
+  });
+  assert.deepEqual(streaks?.drift, [9, 2, -3]);
+  assert.ok((streaks?.uploads ?? 0) > 0);
+  assert.equal(puffs?.uploads, 0);
+});
+
+test('sparks bounce off the road where it is, not off sea level', () => {
+  const pool = new Particles({ capacity: 2, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0 }), centres = pool.object.geometry.getAttribute('aCentre');
+  pool.ground = 12;
+  pool.spawn({ x: 0, y: 12.2, z: 0, vx: 0, vy: -8, vz: 0, life: 1, startSize: 0.03, endSize: 0.01, colour: [1, 1, 1], alpha: 1 });
+  pool.update(0.05);
+  assert.ok(Math.abs(centres.getY(0) - 12 - PARTICLE.floorY) < 1e-5);
+  pool.update(0.05);
+  assert.ok(centres.getY(0) > 12 + PARTICLE.floorY);
+});
