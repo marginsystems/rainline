@@ -20,7 +20,7 @@ export const COURSE_FEEL = {
   seaFade: 40,
   seaHighShare: 0.45,
   highest: 18,
-  rush: { reach: 2.6, tunnel: 0.42, rail: 0.7, open: 0 },
+  rush: { reach: 2.6, tunnel: 0.42, rail: 0.7 },
 } as const;
 
 export interface Mark {

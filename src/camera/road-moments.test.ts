@@ -108,6 +108,51 @@ test('a flat straight below the buffet is framed exactly as without the moments'
   assert.deepEqual(places[0], places[1]);
 });
 
+test('a camera named in the address is the first view, the cabin already seated, and V still changes it', () => {
+  const car = createCar(track), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), root = new THREE.Object3D();
+  for (const view of ['chase', 'far', 'hood', 'cockpit'] as const) {
+    const rig = new ChaseCamera();
+    rig.cabin = root;
+    rig.startView('far');
+    rig.film(`?capture=cruise&view=${view}`);
+    rig.startView('far');
+    rig.setMode('chase', car);
+    rig.update(camera, car, 0, 0, 0, 1 / 60);
+    assert.equal(rig.currentView, view);
+    assert.equal(rig.boarding, view === 'cockpit');
+    if (view === 'cockpit') assert.ok(camera.position.length() < 1.6, String(camera.position.length()));
+    assert.notEqual(rig.cycleView(), view);
+    rig.film(`?view=${view}`);
+    assert.notEqual(rig.currentView, view);
+  }
+  const plain = new ChaseCamera();
+  plain.film('?view=drone');
+  assert.equal(plain.currentView, 'far');
+});
+
+test('a start from the lobby plays the opening from outside, and a restart in the cabin stays in the seat', () => {
+  const car = createCar(track), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), rig = new ChaseCamera(), pads = { getGamepads: () => [] };
+  const page = Object.assign(new EventTarget(), { navigator: pads, matchMedia: () => ({ matches: false }) }) as unknown as Window;
+  const frames = (count: number): void => { for (let i = 0; i < count; i++) rig.update(camera, car, 0, 0, 0, 1 / 60); };
+  rig.floats = true;
+  rig.cabin = new THREE.Object3D();
+  rig.film('?view=cockpit');
+  frames(30);
+  rig.setMode('chase', car);
+  rig.open(page);
+  frames(40);
+  assert.equal(rig.boarding, false);
+  assert.ok(camera.position.length() > 5);
+  frames(300);
+  assert.ok(rig.boarding && camera.position.length() < 1.6);
+  rig.setMode('orbit', car);
+  rig.setMode('chase', car);
+  rig.open(page);
+  rig.snapAfterRespawn(car);
+  frames(1);
+  assert.ok(rig.boarding && camera.position.length() < 1.6, String(camera.position.length()));
+});
+
 test('time slows only over the gap of the big jump and comes back before the landing', () => {
   assert.equal(slowTime(STATION.rampTo - 2, 58, 1), 1);
   assert.equal(slowTime(1500, 58, 1), 1);

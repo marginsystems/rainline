@@ -1,6 +1,6 @@
 import { clamp, damp, lerp, smoothstep } from '../../sim/math.ts';
 import type { CarState } from '../../sim/car.ts';
-import { crossed, JOINTS } from '../course-feel.ts';
+import { COURSE_FEEL, crossed, JOINTS } from '../course-feel.ts';
 import { tunnelShelter } from '../../sim/mirage/world.ts';
 import { stepSpring, type SpringState } from '../ui-spring.ts';
 import { createAirTime, type AirTime, type Flight } from './air-time.ts';
@@ -22,7 +22,6 @@ export const MOMENTS = {
   joint: { response: 0.115, dampingFraction: 0.3 },
   jointSpeed: 0.62,
   jointFull: 45,
-  axle: 1.32,
   leanPerAccel: 0.0013,
   maxLean: 0.018,
   leanRate: 3.4,
@@ -30,6 +29,7 @@ export const MOMENTS = {
   buffet: [44, 60],
   buffetSway: 0.036,
   buffetLift: 0.02,
+  buffetLiftWave: [1.13, 4.2],
   buffetTunnelShare: 0.35,
   buffetWaves: [[1.9, 0, 0.5], [4.7, 1.1, 0.3], [11.3, 2.4, 0.2]],
 } as const;
@@ -59,10 +59,11 @@ export function slowTime(station: number, speed: number, share: number): number 
 }
 
 export function createRoadMoments(): RoadMoments {
+  const [liftRate, liftPhase] = MOMENTS.buffetLiftWave;
   const air = createAirTime(), hit: SpringState = { x: 0, v: 0 }, joint: SpringState = { x: 0, v: 0 };
   let pace = 1, blow = 0, lean = 0, sway = 0, lift = 0, station = Number.NaN;
   const strike = (from: number, to: number, speed: number): void => {
-    for (const axle of [MOMENTS.axle, -MOMENTS.axle]) if (crossed(JOINTS, from + axle, to + axle)) joint.v -= MOMENTS.jointSpeed * clamp(speed / MOMENTS.jointFull, 0, 1);
+    for (const axle of [COURSE_FEEL.axle, -COURSE_FEEL.axle]) if (crossed(JOINTS, from + axle, to + axle)) joint.v -= MOMENTS.jointSpeed * clamp(speed / MOMENTS.jointFull, 0, 1);
   };
   return {
     air,
@@ -99,7 +100,7 @@ export function createRoadMoments(): RoadMoments {
       lean = damp(lean, clamp(car.latAccel * MOMENTS.leanPerAccel, -MOMENTS.maxLean, MOMENTS.maxLean) * smoothstep(...MOMENTS.leanSpeed, car.speed) * held, MOMENTS.leanRate, dt);
       const push = ride ? smoothstep(...MOMENTS.buffet, car.speed) * lerp(1, MOMENTS.buffetTunnelShare, tunnelShelter(car.progress)) : 0;
       sway = gust(seconds, 0) * push * MOMENTS.buffetSway;
-      lift = gust(seconds * 1.13, 4.2) * push * MOMENTS.buffetLift;
+      lift = gust(seconds * liftRate, liftPhase) * push * MOMENTS.buffetLift;
     },
   };
 }

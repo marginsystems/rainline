@@ -10,6 +10,7 @@ export const AIR_TIME = {
   fullFall: 7,
   climbWindow: 0.05,
   maxClimb: 24,
+  rest: 1e-4,
 } as const;
 
 export interface Flight {
@@ -60,7 +61,7 @@ export function createAirTime(): AirTime {
       }
       const spec: SpringSpec = seconds > 0 ? AIR_TIME.rise : AIR_TIME.settle;
       stepSpring(share, seconds > 0 ? 1 : 0, spec, dt);
-      if (seconds === 0 && Math.abs(share.x) < 1e-4 && Math.abs(share.v) < 1e-4) share.x = share.v = 0;
+      if (seconds === 0 && Math.abs(share.x) < AIR_TIME.rest && Math.abs(share.v) < AIR_TIME.rest) share.x = share.v = 0;
     },
   };
 }

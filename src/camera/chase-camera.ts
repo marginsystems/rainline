@@ -138,6 +138,7 @@ export class ChaseCamera {
   private mode: CameraMode = 'orbit';
   private view: ChaseView = 'far';
   private picked = false;
+  private seated = false;
   private blend = 1;
   private placed = false;
   private readonly wanted = createPose();
@@ -190,7 +191,7 @@ export class ChaseCamera {
     if (!wanted || this.picked) return;
     this.picked = true;
     this.view = wanted;
-    if (wanted === 'cockpit') this.inside.sit();
+    this.seated = wanted === 'cockpit';
   }
 
   open(target: Window): void {
@@ -228,7 +229,9 @@ export class ChaseCamera {
       this.blend = 1;
     }
     resetFreeLook(this.look);
-    if (mode === 'chase') this.resetChase(car);
+    if (mode !== 'chase') return;
+    this.resetChase(car);
+    if (this.seated && this.view === 'cockpit') this.inside.sit();
   }
 
   snapAfterRespawn(car: CarState): void {
@@ -293,7 +296,8 @@ export class ChaseCamera {
     const jump = (moments.dip + moments.rattle + moments.lift) * felt, aside = moments.sway * felt;
     this.outside.set(this.shown.position.x + Math.cos(yaw) * aside, this.shown.position.y + this.floatY + uphill(this.shown.position) + jump, this.shown.position.z - Math.sin(yaw) * aside);
     this.outsideTarget.set(this.shown.target.x, this.shown.target.y + this.floatLookY + uphill(this.shown.target) + jump * CHASE.momentLookShare, this.shown.target.z);
-    this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit' && (!this.opening.active || this.opening.boards), dt);
+    if (this.opening.active && !this.opening.boards) this.inside.leave();
+    else this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit', dt);
     const riding = this.cabin && this.inside.active ? this.inside.update(this.cabin, { longAccel: car.longAccel, latAccel: car.latAccel, yawRate: car.yawRate, climb, jolt: moments.seat }, this.outside, this.outsideTarget, this.lookingBack, dt) : null;
     const { position, target } = riding ?? { position: this.outside, target: this.outsideTarget }, jolt = riding ? shake * CHASE.cabinShakeShare : shake;
     camera.position.set(position.x + Math.sin(t * 61) * jolt, position.y + Math.sin(t * 47 + 1.3) * jolt, position.z + Math.sin(t * 53 + 2.1) * jolt);
