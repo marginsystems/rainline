@@ -1,19 +1,35 @@
-# Rainline
+<p align="center"><a href="https://mergestorm.ai/?utm_source=rainline&amp;utm_medium=readme&amp;utm_campaign=built-by"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="96" alt="Mergestorm logo"></picture></a></p>
 
-Race the Strada V10 solo on Midnight Loop, a rain-soaked 1.9 mile city circuit. Long straights take the car past 130 mph, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
+<h1 align="center">Rainline</h1>
 
-The lobby has a second course, Mirage Coast: 1.6 miles that rebuild themselves around you. A vineyard road runs into a concrete tunnel whose panels flip over ahead of the car, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials and mirrors.
+<p align="center"><b>Built by <a href="https://mergestorm.ai/?utm_source=rainline&amp;utm_medium=readme&amp;utm_campaign=built-by">Mergestorm</a></b>, the software factory for AI agents.</p>
+
+<p align="center">
+  <a href="https://openwebarcade.com/games/rainline"><b>Play it on Open Web Arcade</b></a> &nbsp;·&nbsp;
+  <a href="https://rainline.openwebarcade.com/?track=mirage"><b>Straight to Mirage Coast</b></a> &nbsp;·&nbsp;
+  <a href="#run-it"><b>Run it yourself</b></a>
+</p>
+
+An open source racing game where the world rebuilds itself around you while you drive. It runs in a browser tab, with nothing to install.
+
+<p align="center"><img src="docs/mirage.webp" alt="Mirage Coast: the sunset folds into a wet city at night, the car jumps the missing stretch of a suspension bridge, and the night breaks into tiles to show a harbour town in the sun"></p>
+
+## Two courses
+
+**Mirage Coast** is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials and mirrors.
+
+| | |
+|---|---|
+| ![The coast road, with a bus coming the other way](docs/mirage-coast.jpg) | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) |
+| ![The night city folding up around the car while the sunset sky breaks into squares](docs/mirage-night.jpg) | ![In the air over the missing stretch of the bridge, a rival alongside](docs/mirage-jump.jpg) |
+
+**Midnight Loop** is a rain-soaked 1.9 mile city circuit that you drive solo in the Strada V10. Long straights take the car past 130 mph, wide sweepers and esses need a short lift at most, and three 90° bends match the car's natural slide. The road stays clear of traffic and ghost cars. Slides build your score and earn nitrous for the straights.
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
-**Play it:** https://rainline.openwebarcade.com · [Open Web Arcade listing](https://openwebarcade.com/games/rainline)
-
 Open Web Arcade features Rainline in its list of [open-source racing games like Need for Speed](https://openwebarcade.com/collections/open-source-racing-games).
 
-Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
-
-![The Strada V10 in the air over the bridge on Mirage Coast](public/og.jpg)
-
+Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game, apart from the Mergestorm logo, which stays the property of Mergestorm; see [ASSETS.md](ASSETS.md).
 
 ## Run it
 
@@ -224,3 +240,11 @@ Run `npm run car` with Blender on macOS, Python 3, curl and uv installed. The bu
 
 
 For a muted inspection, open `/?track=city&mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.
+
+## Built by Mergestorm
+
+<a href="https://mergestorm.ai/?utm_source=rainline&amp;utm_medium=readme&amp;utm_campaign=built-by"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="72" align="left" alt="Mergestorm logo"></picture></a>
+
+Rainline is made and maintained by [Mergestorm](https://mergestorm.ai/?utm_source=rainline&utm_medium=readme&utm_campaign=built-by), a cloud software factory for AI agents. Changes to this game go through it: Mergestorm reviews each pull request and lands it on `main`. The Mergestorm name and logo are not covered by the MIT licence.
+
+<br clear="left">
