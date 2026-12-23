@@ -15,6 +15,7 @@ import { headlandHeight, LAND, layeredNoise, VERGE, vergeHeight } from './ground
 import { buildLand, GROUND_PARS } from './land.ts';
 import { muralTexture, MURALS } from './murals.ts';
 import { extrude, type ProfilePoint } from './place.ts';
+import { buildRoadside } from './roadside.ts';
 import { buildRocks } from './rocks.ts';
 import { tunnelProfile } from './tunnel.ts';
 import { buildPoles } from './poles.ts';
@@ -105,9 +106,9 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     unshaded.push(mesh);
     return mesh;
   };
-  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, assets.dress, shared), town = buildTown(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared);
-  group.add(land, rocks.group, barrier, flora.group, town.group, poles.group);
-  unshaded.push(land, rocks.group, barrier, flora.group, town.group, poles.group);
+  const land = buildLand(assets.land, shared), rocks = buildRocks(assets.rocks, assets.land, assets.dress, shared), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, assets.dress, shared), town = buildTown(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
+  group.add(land, rocks.group, barrier, flora.group, town.group, poles.group, roadside.group);
+  unshaded.push(land, rocks.group, barrier, flora.group, town.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');
 
   const plaster = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('stucco', 1 / 4), color: shade(COAST.plaster), roughness: 1, side: THREE.DoubleSide }), shared, 'plaster', {
@@ -172,11 +173,12 @@ nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
   return {
     group, unshaded,
     update(_station, visible, at) {
-      barrier.visible = poles.group.visible = visible;
+      barrier.visible = poles.group.visible = roadside.group.visible = visible;
       rocks.update(at);
       flora.update(at);
       town.update(at);
       poles.update(at);
+      if (visible) roadside.update(at);
     },
   };
 }

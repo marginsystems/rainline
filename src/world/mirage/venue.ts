@@ -41,7 +41,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
   const coast = buildCoast(track, shared, mirageAssets());
   const harbour = buildHarbour(track, shared);
   const city = buildNight(track, shared), bridge = buildBridge(track, shared), lamps = createCarLamps(track);
-  const water = buildWater(track, stage.waterReflection, shared.uTime);
+  const water = buildWater(track, stage.waterReflection, shared.uTime, mirageAssets().land.shore);
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), glimmer = buildGlimmer(track, () => stage.renderer.getDrawingBufferSize(size).y);
   const group = new THREE.Group();
   group.add(ground.group, tunnel.group, coast.group, city.group, bridge.group, lamps.group, harbour.group, water.mesh, glimmer.points);
@@ -66,7 +66,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       light.update(shared.uTime.value);
       probes.update(shared.uTime.value);
       sky.setMoment(moment);
-      water.update(moment.night, moment.dusk, sky.sunWay);
+      water.update(moment.night, moment.dusk, sky.glintWay);
       stage.reflection.enabled = night > 0;
       stage.reflection.height = deckHeight(station);
       ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night));

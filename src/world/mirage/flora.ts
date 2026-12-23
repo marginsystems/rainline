@@ -18,6 +18,7 @@ interface Growth {
   readonly tint: readonly [number, number, number];
   readonly glow: number;
   readonly sway: number;
+  readonly shape?: readonly [number, number];
 }
 
 export const FLORA = {
@@ -33,7 +34,7 @@ export const FLORA = {
   sizes: [0.7, 1.6],
   behind: 120,
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.92, 0.96, 0.6], glow: 0.22, sway: 0.05 },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.92, 0.96, 0.6], glow: 0.22, sway: 0.05, shape: [1.26, 0.8] },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05 },
     olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04 },
     vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], tint: [0.66, 0.7, 0.42], glow: 0.42, sway: 0.03 },
@@ -122,10 +123,14 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
   const group = new THREE.Group(), wide = Object.keys(PLANT_ROW).length, { plants, note } = dress, count = plants.length / wide;
   const read = (row: number, field: keyof typeof PLANT_ROW): number => plants[row * wide + PLANT_ROW[field]] ?? 0;
   const matrices = new Float32Array(count * 16), matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), tall = new THREE.Vector3(), euler = new THREE.Euler();
+  const shapes = note.plants.map((full): readonly [number, number] => {
+    const name = full.split('-')[0] ?? '', growth: Growth | null = isSpecies(name) ? FLORA.species[name] : null;
+    return growth?.shape ?? [1, 1];
+  });
   const cells = new Map<string, { readonly x: number; readonly z: number; readonly rows: Map<number, number[]> }>();
   for (let row = 0; row < count; row++) {
-    const x = read(row, 'x'), z = read(row, 'z'), scale = read(row, 'scale'), piece = read(row, 'piece');
-    matrix.compose(place.set(x, read(row, 'y'), z), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale, scale * (0.88 + 0.24 * read(row, 'seed')), scale));
+    const x = read(row, 'x'), z = read(row, 'z'), scale = read(row, 'scale'), piece = read(row, 'piece'), [broad, high] = shapes[piece] ?? [1, 1];
+    matrix.compose(place.set(x, read(row, 'y'), z), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale * broad, scale * high * (0.88 + 0.24 * read(row, 'seed')), scale * broad));
     matrix.toArray(matrices, row * 16);
     const cx = Math.floor(x / FLORA.cell), cz = Math.floor(z / FLORA.cell), key = `${cx},${cz}`, cell = cells.get(key) ?? { x: (cx + 0.5) * FLORA.cell, z: (cz + 0.5) * FLORA.cell, rows: new Map<number, number[]>() };
     cells.set(key, cell);

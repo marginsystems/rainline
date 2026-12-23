@@ -60,6 +60,9 @@ The course, terrain, planting and light are made for Rainline. Rocks, plants, po
 | `public/mirage/poles/fittings-normal.webp` | [Modular Electricity Poles](https://polyhaven.com/a/modular_electricity_poles) by James Ray Cock, Poly Haven, reduced by `tools/coast/poles.ts` | CC0 |
 | `public/mirage/poles/fittings-surface.webp` | [Modular Electricity Poles](https://polyhaven.com/a/modular_electricity_poles) by James Ray Cock, Poly Haven, reduced by `tools/coast/poles.ts` | CC0 |
 | `public/mirage/sky/evening.webp` | [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky) by Jarod Guest and Sergej Majboroda, Poly Haven, encoded by `tools/bake-sky-photo.ts` | CC0 |
+| `public/mirage/sky/breaking.webp` | [Scythian Tombs (Pure Sky)](https://polyhaven.com/a/scythian_tombs_puresky) by Jarod Guest and Sergej Majboroda, Poly Haven, encoded by `tools/bake-sky-photo.ts` | CC0 |
+| `public/mirage/roadside/wall-colour.webp` | [Broken Wall](https://polyhaven.com/a/broken_wall) by Rob Tuytel, Poly Haven | CC0 |
+| `public/mirage/roadside/wall-normal.webp` | [Broken Wall](https://polyhaven.com/a/broken_wall) by Rob Tuytel, Poly Haven | CC0 |
 | `public/mirage/sky/sunset.webp` | [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) by Greg Zaal and Jarod Guest, Poly Haven, encoded by `tools/bake-sky-photo.ts` | CC0 |
 | `public/mirage/coast/land.bin` | Terrain grown around the course by `tools/coast/build.ts` | MIT, own work |
 | `public/mirage/land/normal.webp` | Slopes of the same terrain, from `tools/coast/build.ts` | MIT, own work |
