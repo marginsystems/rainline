@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STATION } from '../../../sim/mirage/course.ts';
+import { roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { tilePhase, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { seededRandom } from '../random.ts';
@@ -106,7 +106,7 @@ const glow = (colour: readonly [number, number, number]): THREE.MeshBasicMateria
 
 function archTube(track: Track, station: number, colour: readonly [number, number, number], radius: number, inset: number): THREE.Mesh {
   const at = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
-  const points = tunnelProfile(inset).map((point) => new THREE.Vector3(at.x + at.nx * point.lateral, Math.max(point.y, 0.1), at.z + at.nz * point.lateral));
+  const points = tunnelProfile(inset).map((point) => new THREE.Vector3(at.x + at.nx * point.lateral, Math.max(point.y, 0.1) + roadLift(station), at.z + at.nz * point.lateral));
   return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'centripetal'), 90, radius, 10), glow(colour));
 }
 
@@ -141,7 +141,8 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   inner.setAttribute('aStation', new THREE.Float32BufferAttribute(Array.from({ length: along.count }, (_, i) => [along.getY(i), along.getY(i) - TUNNEL.liningLead]).flat(), 2));
   const lining = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / TUNNEL.liningRib.metres), color: TUNNEL.lining, roughness: 1, side: THREE.DoubleSide }), shared, 'tunnel-lining', {
     indoor: true, lamps: true, turnGlow: TUNNEL.liningGlow,
-    fragment: `float liningBand = 1.0 - smoothstep(${TUNNEL.bandTop.toFixed(2)} - fwidth(vMirage.y), ${TUNNEL.bandTop.toFixed(2)} + fwidth(vMirage.y), vMirage.y);
+    fragment: `float liningRise = vMirage.y - roadLift(vStation.x);
+float liningBand = 1.0 - smoothstep(${TUNNEL.bandTop.toFixed(2)} - fwidth(liningRise), ${TUNNEL.bandTop.toFixed(2)} + fwidth(liningRise), liningRise);
 diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(${TUNNEL.liningAged.join(', ')}), vec3(1.0), lampTurn()), vec3(${TUNNEL.liningTeal.join(', ')}), liningBand * lampTurn());
 float liningRib = abs(fract(vStation.x / ${TUNNEL.liningRib.metres.toFixed(2)}) - 0.5) * ${TUNNEL.liningRib.metres.toFixed(2)};
 diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL.liningRib.half.toFixed(2)}, ${TUNNEL.liningRib.half.toFixed(2)} + max(fwidth(vStation.x), ${TUNNEL.liningRib.soft}), liningRib));`,

@@ -5,6 +5,7 @@ import { createJumpMeter } from '../sim/mirage/jump-meter.ts';
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { createRace, stepRace } from '../sim/race.ts';
+import { wheelSurface } from '../sim/track-surface.ts';
 import { buildTrack, locate, sampleAt } from '../sim/track.ts';
 import { createCircuitDrive, type CircuitDrive } from '../sim/coastline/race.ts';
 
@@ -59,6 +60,7 @@ const WRONG_WAY_DELAY_SECONDS = 1.2;
 const ROAD = { dryVenues: ['city', 'mirage'] as readonly string[], circuitWetness: 0 } as const;
 const FX = {
   flamesPerSecond: 65,
+  sparkStreakSeconds: 0.02,
   flameStartSize: 0.28,
   flameEndSize: 0.06,
   flameLife: [0.07, 0.08],
@@ -75,7 +77,7 @@ const FX = {
   debrisPerImpactSpeed: 0.8,
   debrisSpeedShare: 0.5,
   impactContactHeight: 0.5,
-  skidMaxHeight: 0.25,
+  skidMaxHeight: 0.8,
 } as const;
 
 async function boot(): Promise<void> {
@@ -97,12 +99,15 @@ async function boot(): Promise<void> {
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2 });
   const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff));
   const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
-  const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
+  const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
+  const flames = new Particles({ capacity: 160, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6 });
   const debris = new Debris();
   smoke.object.layers.set(UNREFLECTED_LAYER);
-  sparks.object.layers.set(UNREFLECTED_LAYER);
-  sparks.object.layers.enable(0);
-  stage.scene.add(debris.object, smoke.object, sparks.object);
+  for (const { object } of [sparks, flames]) {
+    object.layers.set(UNREFLECTED_LAYER);
+    object.layers.enable(0);
+  }
+  stage.scene.add(debris.object, smoke.object, sparks.object, flames.object);
 
   const camera = new ChaseCamera();
   const governor = createQualityGovernor();
@@ -117,7 +122,7 @@ async function boot(): Promise<void> {
   await openMenu(hud, portalStarted, (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)));
 
   const session = createVenueSession({
-    stage, hud, hudRoot, controls, smoke, sparks, debris,
+    stage, hud, hudRoot, controls, smoke, sparks, flames, debris,
     captureActive: capture !== null,
     getPaint: () => selectedPaint,
     writeStorage,
@@ -390,7 +395,7 @@ async function boot(): Promise<void> {
     burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, [3.2, 1.6, 0.4]);
     if (impact <= CAR.damageFreeImpact) return;
     if (impact < FX.debrisFromImpact) return;
-    debris.spawn(point.x, point.y, point.z, -nx, -nz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours);
+    debris.spawn(point.x, point.y, point.z, -nx, -nz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours, groundHeight());
   }
 
   function simulate(input: CarInput): void {
@@ -474,8 +479,8 @@ async function boot(): Promise<void> {
     active.carVisual.wheels.forEach((wheel, i) => {
       active.carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
       if (mode === 'racing' && ROAD.dryVenues.includes(active.info.id) && active.venue.rainAmount > 0 && wheel.rear && car.onRoad) active.venue.road.wake.contact(point.x, point.z, car.speed);
-      const marking = car.onRoad && (!active.track.relief || (drive.ride.grounded && ridePose.height < FX.skidMaxHeight)) && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
-      if (marking && mode === 'racing') active.skids.mark(i, point.x, point.z, wheel.rear ? Math.max(sliding, 0.5) : sliding * 0.8);
+      const { relief } = active.track, marking = car.onRoad && (!relief || (drive.ride.grounded && ridePose.height < relief.base(car.progress) + FX.skidMaxHeight)) && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
+      if (marking && mode === 'racing') active.skids.mark(i, point.x, point.z, wheel.rear ? Math.max(sliding, 0.5) : sliding * 0.8, relief ? wheelSurface(active.track, car.trackIndex, point.x, point.z) : 0);
       else active.skids.lift(i);
     });
     while (smokeDebt >= 1) {
@@ -526,7 +531,7 @@ async function boot(): Promise<void> {
       if (!exhaust) break;
       active.carVisual.localToWorld(exhaust.x, exhaust.y, exhaust.z, point);
       const back = 6 + Math.random() * 5;
-      sparks.spawn({
+      flames.spawn({
         x: point.x, y: point.y, z: point.z,
         vx: car.vx - Math.sin(car.yaw) * back, vy: (Math.random() - 0.3) * 0.8, vz: car.vz - Math.cos(car.yaw) * back,
         life: FX.flameLife[0] + Math.random() * FX.flameLife[1], startSize: FX.flameStartSize, endSize: FX.flameEndSize, colour: Math.random() < 0.5 ? FX.flameBlue : FX.flameAmber, alpha: 1,
@@ -547,7 +552,7 @@ async function boot(): Promise<void> {
 
   function aim(cameraDt: number, dt: number): void {
     camera.cabin = active.cockpit ? active.carVisual.root : null;
-    if (cameraDt > 0) camera.update(stage.camera, car, drawnAt.x, drawnAt.z, drawnAt.yaw, cameraDt, active.carVisual.root.position.y);
+    if (cameraDt > 0) camera.update(stage.camera, car, drawnAt.x, drawnAt.z, drawnAt.yaw, cameraDt, active.carVisual.root.position.y, active.track.relief ? ridePose.grade : 0);
     active.cockpit?.update({ steer: car.steer, rpm: car.rpm, speedKmh: car.speed * METRES_PER_SECOND_TO_KMH, boost: car.boost }, dt);
     active.cockpit?.frame(stage.camera.position, active.carVisual.root, camera.boarding);
     stage.rearView.follow(active.cockpit?.root.visible ? active.carVisual.root : null);
@@ -658,7 +663,7 @@ async function boot(): Promise<void> {
     active.venue.road.updateRain(liveRain, dt);
     if (weather.thunder) audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.38 + Math.random() * 0.3);
 
-    active.sky.follow(x, z);
+    active.sky.follow(x, z, groundHeight());
     const drawn = stage.drawnSize();
     const shelter = active.venue.update({
       x, z, yaw, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
@@ -667,7 +672,9 @@ async function boot(): Promise<void> {
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);
     emit(dt, driving, exposedRain, roadMoisture);
+    sparks.ground = groundHeight();
     sparks.update(dt);
+    flames.update(dt);
     debris.update(dt);
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
     const daylight = active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;

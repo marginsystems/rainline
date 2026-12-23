@@ -1,30 +1,36 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as THREE from 'three';
-import { MIRAGE_COAST } from '../sim/mirage/course.ts';
+import { MIRAGE_COAST, roadLift } from '../sim/mirage/course.ts';
 import { buildTrack } from '../sim/track.ts';
 import { PlanarReflection } from '../src/render/reflection.ts';
 import { BAKED, collectLit, giverOf, signatureOf, type LightGiver, type LitMesh } from '../src/world/mirage/baked.ts';
+import { lerp, smoothstep } from '../sim/math.ts';
 import { buildCoast } from '../src/world/mirage/coast.ts';
 import { createMirageUniforms } from '../src/world/mirage/finish.ts';
 import { buildGround } from '../src/world/mirage/ground.ts';
-import { LAND } from '../src/world/mirage/ground-plan.ts';
-import { buildHarbour } from '../src/world/mirage/harbour.ts';
+import { coarseLocator, harbourSite, inHeadland, insideHarbour, LAND, overWater } from '../src/world/mirage/ground-plan.ts';
+import { buildHarbour, planHarbour } from '../src/world/mirage/harbour.ts';
 import { buildNight } from '../src/world/mirage/night.ts';
-import { buildPlants } from '../src/world/mirage/plants.ts';
-import { DAY, DUSK, NIGHT } from '../src/world/mirage/sky.ts';
-import { buildTown } from '../src/world/mirage/town.ts';
+import { mirageAssets, prepareMirage } from '../src/world/mirage/assets.ts';
+import { PLANT_ROW } from '../src/world/mirage/dress.ts';
+import { PROBES, probeSpot } from '../src/world/mirage/probes.ts';
+import { townShare } from './coast/land.ts';
+import { DAY, DUSK, NIGHT, SKY_SHOT, skyTurn } from '../src/world/mirage/sky.ts';
 import { buildTrain } from '../src/world/mirage/train.ts';
 import { buildTunnel } from '../src/world/mirage/tunnel.ts';
 
 type Triple = readonly [number, number, number];
 
 const MAPS: Readonly<Record<string, Triple>> = {
-  rock: [0.13, 0.08, 0.045], grass: [0.31, 0.23, 0.1], stucco: [0.26, 0.21, 0.17], concrete: [0.25, 0.22, 0.19], sidewalk: [0.23, 0.2, 0.18], asphalt: [0.1, 0.095, 0.09], house: [0.62, 0.55, 0.48],
+  rock: [0.13, 0.08, 0.045], grass: [0.31, 0.23, 0.1], stucco: [0.26, 0.21, 0.17], concrete: [0.25, 0.22, 0.19], sidewalk: [0.23, 0.2, 0.18], asphalt: [0.1, 0.095, 0.09], house: [0.62, 0.55, 0.48], land: [0.2, 0.165, 0.1], stone: [0.3, 0.24, 0.175], town: [0.5, 0.36, 0.28], leaf: [0.075, 0.085, 0.036],
 };
 const SURFACE: Readonly<Record<string, string>> = {
-  cliff: 'rock', 'cliff-dusk': 'rock', shore: 'rock', 'shore-dusk': 'rock', bank: 'grass', 'bank-dusk': 'grass', terraces: 'grass', hill: 'grass', cape: 'grass', ridge: 'grass', plaster: 'stucco', murals: 'stucco', parapet: 'stucco',
+  land: 'land', rocks: 'stone', town: 'town', leaves: 'leaf', verge: 'land',
+  cliff: 'rock', 'cliff-dusk': 'rock', shore: 'rock', 'shore-dusk': 'rock', bank: 'stone', terraces: 'land', hill: 'grass', cape: 'grass', ridge: 'grass', plaster: 'stucco', murals: 'stucco', parapet: 'stucco',
   headwall: 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
 };
-const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014], harbour: [0.07, 0.045, 0.022] } as const;
+const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014] } as const;
 const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'];
 const SOUP = { reach: 900, flat: 1e-7, brightest: 0.9, sea: [0.03, 0.06, 0.07] } as const;
 
@@ -35,9 +41,32 @@ const handler: ProxyHandler<object> = {
 const element = (): object => ({ width: 1, height: 1, style: {}, getContext: () => new Proxy({}, handler), addEventListener: () => undefined, removeEventListener: () => undefined });
 Object.assign(globalThis, { document: { createElement: element, createElementNS: element, fonts: { ready: Promise.resolve(), load: () => Promise.resolve([]) } } });
 
+const bytesOf = (path: string): ArrayBuffer => {
+  const file = readFileSync(join('public', path));
+  return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+};
+globalThis.fetch = async (path) => new Response(bytesOf(String(path)));
+THREE.TextureLoader.prototype.loadAsync = async () => new THREE.Texture();
+await prepareMirage();
+
+const FAR_OFF = 1e6;
+const CROWNS: Readonly<Record<string, readonly [number, number, number]>> = { lucida: [0.62, 0.55, 0.62], burchell: [0.62, 0.6, 0.62], didelta: [0.45, 0.4, 0.45], scrub: [0.9, 0.7, 0.7], umbrella: [4.4, 9.4, 1.3], cypress: [0.9, 4.4, 4], olive: [1.8, 3, 1.5], bougain: [1.4, 0.8, 0.7] };
+
+function crowns(): THREE.InstancedMesh {
+  const { plants, note } = mirageAssets().dress, wide = Object.keys(PLANT_ROW).length, places: THREE.Matrix4[] = [];
+  for (let at = 0; at < plants.length; at += wide) {
+    const crown = CROWNS[(note.plants[plants[at + PLANT_ROW.piece] ?? 0] ?? '').split('-')[0] ?? ''], scale = plants[at + PLANT_ROW.scale] ?? 1;
+    if (crown) places.push(new THREE.Matrix4().makeScale(crown[0] * scale, crown[2] * scale, crown[0] * scale).setPosition(plants[at + PLANT_ROW.x] ?? 0, (plants[at + PLANT_ROW.y] ?? 0) + crown[1] * scale, plants[at + PLANT_ROW.z] ?? 0));
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial(), places.length);
+  mesh.name = 'leaves';
+  places.forEach((place, i) => mesh.setMatrixAt(i, place));
+  return mesh;
+}
+
 const track = buildTrack(MIRAGE_COAST), shared = createMirageUniforms(), reflection = new PlanarReflection(0);
-const ground = buildGround(track, reflection, shared), tunnel = buildTunnel(track, shared), coast = buildCoast(track, shared), town = buildTown(track, shared), harbour = buildHarbour(track, shared), plants = buildPlants(track, shared), city = buildNight(track, shared), train = buildTrain(track, shared, reflection);
-coast.group.add(town, plants);
+const ground = buildGround(track, reflection, shared), tunnel = buildTunnel(track, shared), coast = buildCoast(track, shared, mirageAssets()), harbour = buildHarbour(track, shared), city = buildNight(track, shared), train = buildTrain(track, shared, reflection);
+coast.group.add(crowns());
 const root = new THREE.Group();
 root.add(ground.group, tunnel.group, coast.group, city.group, train.group, harbour.group);
 
@@ -45,7 +74,7 @@ const settle = (station: number, dark: boolean): void => {
   shared.uTurn.value = dark ? 1 : 0;
   ground.update(station, 0);
   tunnel.update(dark ? STATE.tunnel : station);
-  coast.update(station, !dark);
+  coast.update(station, !dark, { x: FAR_OFF, z: FAR_OFF, yaw: 0, detail: 1 });
   city.update(station, dark);
   train.update(station, dark);
   harbour.update(2400);
@@ -99,8 +128,6 @@ function instanceSpots(mesh: THREE.InstancedMesh, faces: readonly Triple[]): voi
 
 export interface Soup { readonly corners: number[]; readonly paint: number[]; readonly glow: number[] }
 
-const ball = new THREE.IcosahedronGeometry(0.42, 1);
-
 interface Lamp extends LightGiver { readonly at: Triple }
 
 function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
@@ -108,9 +135,9 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
   const shown = (object: THREE.Object3D | null): boolean => object === null || (object.visible && shown(object.parent));
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || !shown(object)) return;
-    const key = keys.get(object) ?? '', giver = giverOf(object), material = Array.isArray(object.material) ? object.material[0] : object.material;
-    if (key === 'vine' || key === 'paint' || !(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial)) return;
-    const geometry: THREE.BufferGeometry = key === 'plant' ? ball : object.geometry, position = geometry.getAttribute('position'), index = geometry.getIndex(), colours = geometry.getAttribute('color'), tags = geometry.getAttribute('aTag'), uv = geometry.getAttribute('uv'), cut = geometry.getAttribute('aCut');
+    const key = keys.get(object) ?? object.name, giver = giverOf(object), material = Array.isArray(object.material) ? object.material[0] : object.material;
+    if (key === 'flora' || key === 'paint' || !(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial)) return;
+    const geometry: THREE.BufferGeometry = object.geometry, position = geometry.getAttribute('position'), index = geometry.getIndex(), colours = key === 'town' ? undefined : geometry.getAttribute('color'), tags = geometry.getAttribute('aTag'), uv = geometry.getAttribute('uv'), cut = geometry.getAttribute('aCut');
     const map = MAPS[SURFACE[key] ?? ''] ?? [1, 1, 1], shines = material instanceof THREE.MeshBasicMaterial, copies = object instanceof THREE.InstancedMesh ? object.count : 1, corners = index ? index.count : position.count;
     for (let copy = 0; copy < copies; copy++) {
       matrix.copy(object.matrixWorld);
@@ -130,8 +157,7 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
         soup.paint.push(...(shines ? [0, 0, 0] : colour));
         const lights = shared.uTurn.value > 0 && !giver;
         if (lights && key === 'facade' && tags && uv) soup.glow.push(...(uv.getY(first) < tags.getW(first) ? [0, 0, 0] : uv.getY(first) < tags.getZ(first) - 0.5 ? GLOW.shop : GLOW.room));
-        else if (lights && key === 'house') soup.glow.push(...GLOW.house);
-        else if (lights && key === 'harbour-wall') soup.glow.push(...GLOW.harbour);
+        else if (lights && key === 'town') soup.glow.push(...GLOW.house);
         else soup.glow.push(...(shines && lights && tint.r < 8 ? [tint.r * 0.5, tint.g * 0.5, tint.b * 0.5] : [0, 0, 0]));
       }
     }
@@ -152,6 +178,34 @@ for (const mesh of order) {
   take(mesh);
 }
 const night = gather();
+
+const probeFirst = spots.length / 6;
+function floorOver(): (x: number, z: number) => number {
+  const cell = PROBES.half * 2 / PROBES.size, heights = new Float32Array(PROBES.size * PROBES.size).fill(LAND.seaLevel), terraces = coast.group.children.find((object) => object instanceof THREE.Mesh && keys.get(object) === 'terraces');
+  if (!(terraces instanceof THREE.Mesh)) throw new Error('The coast has no terraces');
+  for (const geometry of [mirageAssets().land.geometry, terraces.geometry as THREE.BufferGeometry, planHarbour(track).quay.geometry()]) raise(geometry, cell, heights);
+  return (x, z) => heights[Math.floor((z + PROBES.half) / cell) * PROBES.size + Math.floor((x + PROBES.half) / cell)] ?? LAND.seaLevel;
+}
+
+function raise(geometry: THREE.BufferGeometry, cell: number, heights: Float32Array): void {
+  const position = geometry.getAttribute('position'), index = geometry.getIndex(), corner = (i: number): number => index?.getX(i) ?? i;
+  for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+    const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)] as const, ax = position.getX(a), az = position.getZ(a), bx = position.getX(b), bz = position.getZ(b), cx = position.getX(c), cz = position.getZ(c), area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(area) < SOUP.flat) continue;
+    const column = (x: number): number => Math.floor((x + PROBES.half) / cell);
+    for (let row = Math.max(0, column(Math.min(az, bz, cz))); row <= Math.min(PROBES.size - 1, column(Math.max(az, bz, cz))); row++) for (let col = Math.max(0, column(Math.min(ax, bx, cx))); col <= Math.min(PROBES.size - 1, column(Math.max(ax, bx, cx))); col++) {
+      const [x, z] = probeSpot(col, row), u = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area, v = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const at = row * PROBES.size + col;
+      heights[at] = Math.max(heights[at] ?? 0, position.getY(a) * (1 - u - v) + position.getY(b) * u + position.getY(c) * v);
+    }
+  }
+}
+const floor = floorOver(), nearRoad = coarseLocator(track), site = harbourSite(track);
+for (const way of PROBES.ways) for (let row = 0; row < PROBES.size; row++) for (let column = 0; column < PROBES.size; column++) {
+  const [x, z] = probeSpot(column, row), at = nearRoad(x, z), road = Math.abs(at.lateral) < 13 && !inHeadland(at.station) && overWater(at.station) < 0.5 ? roadLift(at.station) : LAND.seaLevel;
+  spots.push(x, Math.max(floor(x, z), road) + lerp(PROBES.lift, PROBES.townLift, insideHarbour(site(x, z)) ? 1 : smoothstep(0.1, 0.5, townShare(x, z))), z, ...way);
+}
 const look = ({ sun, sunColour, sunIntensity, environment }: typeof DAY) => ({ sun, colour: new THREE.Color(sunColour).toArray(), strength: sunIntensity, environment });
 
 const looks = [look(DAY), look(DUSK), look(NIGHT)], [daylight, dusk, moonlight] = looks;
@@ -159,5 +213,7 @@ const signature = signatureOf([spots, day.soup.corners, day.soup.paint, night.so
 
 export const BAKE_PLAN = {
   day: day.soup, night: night.soup, spots, links, counts, modes,
-  plan: { mark: BAKED.mark, signature, lamps: night.lamps, day: daylight, dusk, night: moonlight, meshes: lit.map((mesh) => [mesh.taker.key, firsts.get(mesh) ?? 0, mesh.slots] as const) },
+  plan: {
+    mark: BAKED.mark, signature, probes: { first: probeFirst, size: PROBES.size, ways: PROBES.ways.length, range: PROBES.range }, photo: { ...SKY_SHOT.day, turn: skyTurn.day, haze: SKY_SHOT.dayHaze, shoulder: SKY_SHOT.shoulder },
+    lamps: night.lamps, day: daylight, dusk, night: moonlight, meshes: lit.map((mesh) => [mesh.taker.key, firsts.get(mesh) ?? 0, mesh.slots] as const) },
 };

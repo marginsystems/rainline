@@ -1,0 +1,180 @@
+{
+  "houses": [
+    {
+      "name": "house-00",
+      "width": 6.6,
+      "depth": 8.6,
+      "height": 16.48,
+      "storeys": 5,
+      "roof": "tile",
+      "near": 3466,
+      "far": 54
+    },
+    {
+      "name": "house-01",
+      "width": 12.6,
+      "depth": 8.8,
+      "height": 10.6,
+      "storeys": 3,
+      "roof": "tile",
+      "near": 4310,
+      "far": 64
+    },
+    {
+      "name": "house-02",
+      "width": 8.0,
+      "depth": 8.4,
+      "height": 15.64,
+      "storeys": 5,
+      "roof": "flat",
+      "near": 2624,
+      "far": 74
+    },
+    {
+      "name": "house-03",
+      "width": 10.6,
+      "depth": 8.8,
+      "height": 13.7,
+      "storeys": 4,
+      "roof": "tile",
+      "near": 3332,
+      "far": 94
+    },
+    {
+      "name": "house-04",
+      "width": 6.1,
+      "depth": 6.2,
+      "height": 16.4,
+      "storeys": 5,
+      "roof": "tile",
+      "near": 3276,
+      "far": 40
+    },
+    {
+      "name": "house-05",
+      "width": 13.0,
+      "depth": 7.8,
+      "height": 13.56,
+      "storeys": 4,
+      "roof": "tile",
+      "near": 4065,
+      "far": 88
+    },
+    {
+      "name": "house-06",
+      "width": 9.6,
+      "depth": 8.0,
+      "height": 10.25,
+      "storeys": 3,
+      "roof": "flat",
+      "near": 1820,
+      "far": 126
+    },
+    {
+      "name": "house-07",
+      "width": 10.8,
+      "depth": 8.9,
+      "height": 16.33,
+      "storeys": 5,
+      "roof": "tile",
+      "near": 4233,
+      "far": 94
+    },
+    {
+      "name": "house-08",
+      "width": 12.0,
+      "depth": 10.4,
+      "height": 16.4,
+      "storeys": 5,
+      "roof": "tile",
+      "near": 2514,
+      "far": 112
+    },
+    {
+      "name": "house-09",
+      "width": 6.4,
+      "depth": 7.2,
+      "height": 16.35,
+      "storeys": 5,
+      "roof": "flat",
+      "near": 2004,
+      "far": 64
+    },
+    {
+      "name": "house-10",
+      "width": 10.4,
+      "depth": 8.6,
+      "height": 13.67,
+      "storeys": 4,
+      "roof": "tile",
+      "near": 4288,
+      "far": 72
+    },
+    {
+      "name": "house-11",
+      "width": 12.0,
+      "depth": 9.6,
+      "height": 16.4,
+      "storeys": 5,
+      "roof": "flat",
+      "near": 2792,
+      "far": 124
+    },
+    {
+      "name": "house-12",
+      "width": 8.5,
+      "depth": 7.2,
+      "height": 10.37,
+      "storeys": 3,
+      "roof": "tile",
+      "near": 2263,
+      "far": 66
+    },
+    {
+      "name": "house-13",
+      "width": 10.0,
+      "depth": 8.2,
+      "height": 13.2,
+      "storeys": 4,
+      "roof": "flat",
+      "near": 2824,
+      "far": 58
+    },
+    {
+      "name": "house-14",
+      "width": 8.8,
+      "depth": 8.6,
+      "height": 16.49,
+      "storeys": 5,
+      "roof": "tile",
+      "near": 4054,
+      "far": 100
+    },
+    {
+      "name": "house-15",
+      "width": 7.2,
+      "depth": 10.0,
+      "height": 9.9,
+      "storeys": 3,
+      "roof": "flat",
+      "near": 1440,
+      "far": 122
+    }
+  ],
+  "paints": [
+    "#e4b3a9",
+    "#ebc2a9",
+    "#dca59d",
+    "#f0d8c1",
+    "#dfb88b",
+    "#ebc6bb",
+    "#e4ac97",
+    "#da9c87",
+    "#e9cba9",
+    "#d1aeaa",
+    "#f0ddcc",
+    "#e9bb99",
+    "#c98978",
+    "#c18e80"
+  ]
+}

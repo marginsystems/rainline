@@ -187,15 +187,34 @@ Cycles samples four walls per tier, 48 points across each metre of road and 14 d
 
 ## Rebuilding Mirage Coast
 
-The course geometry is built in code, so the bake reads it from the game instead of from drawings. Use Node 22 and Blender 4.4 or later, and choose an empty work directory outside the source tree.
+The road, tunnel, train and night city are built in code. The coast around them is made by the tools in `tools/coast` and `blender/coast_*.py`: terrain with eroded valleys, scanned rock, grown plants, town houses and poles. Use Node 22, `cwebp` and Blender 4.4 or later, and choose an empty work directory outside the source tree.
 
 ```sh
 work=$(mktemp -d)
-node tools/mirage.ts "$work"
-blender -b --factory-startup --python-exit-code 1 -P blender/mirage.py -- "$work" public/mirage/light.bin
+node tools/coast/build.ts "$work/land"
+cwebp -q 93 -sharp_yuv "$work/land/land-normal.png" -o public/mirage/land/normal.webp
+cwebp -q 88 -sharp_yuv "$work/land/land-mask.png" -o public/mirage/land/mask.webp
+blender -b --factory-startup --python-exit-code 1 -P blender/coast_flora.py -- "$work/flora" "$work/flora/out"
+node tools/coast/grown.ts "$work/flora/out"
+blender -b --factory-startup --python-exit-code 1 -P blender/coast_houses.py -- "$work/houses" masonry parts atlas near far export
+node tools/coast/houses.ts "$work/houses" public/mirage/houses
+blender -b --factory-startup --python-exit-code 1 -P blender/coast_rock.py -- "$scans" "$work/rocks"
+node tools/coast/kit.ts "$work/rocks/rocks.glb" public/mirage/rocks/rocks.bin
+node tools/coast/plants.ts "$scans"
+node tools/coast/poles.ts "$scans"
+node tools/coast/dress-up.ts "$work"
 ```
 
-`tools/mirage.ts` writes every lit surface, lamp and sample point. Cycles then measures the sky, the bounced sun, how much of the day and dusk sun reaches each point, and the lamps at night. `light.bin` holds one day colour and one night colour per vertex or instance, in the order the scene lists them. Bake again after any change to the geometry or the lamps: `test/mirage-light.test.ts` fails until you do. The game itself only checks the count, and falls back to live light if it does not match.
+`$scans` is a directory with one folder per downloaded Poly Haven model. `tools/coast/dress-up.ts` runs last: it sets every rock, plant, house and pole on the terrain and writes `public/mirage/coast/dress.bin`. The sources of each scan are in `credits/mirage-coast.md`.
+
+Then bake the light. The bake reads the scene from the game, and lights it with the same photographed sky the game shows: the HDR file of [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky).
+
+```sh
+node --max-old-space-size=6000 tools/mirage.ts "$work/light"
+blender -b --factory-startup --python-exit-code 1 -P blender/mirage.py -- "$work/light" sky.hdr public/mirage/light.bin
+```
+
+`tools/mirage.ts` writes every lit surface, lamp and sample point. Cycles then measures the sky, the bounced sun, how much of the day and dusk sun reaches each point, and the lamps at night. `light.bin` holds one day colour and one night colour per vertex or instance, in the order the scene lists them. `coast/probes.bin` holds a grid of directional probes over the whole bay, which light the terrain, rocks, plants and houses. Bake again after any change to the geometry, the plants or the lamps: `test/mirage-light.test.ts` fails until you do. The game itself only checks the count, and falls back to live light if it does not match.
 
 The cockpit is `blender -b --factory-startup --python-exit-code 1 -P blender/cockpit.py -- preview.png public/models/cockpit.glb`.
 

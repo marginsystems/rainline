@@ -18,6 +18,7 @@ export const RIDE_POSE = {
 
 export interface RidePose {
   readonly height: number;
+  readonly grade: number;
   settle(ride: RideSample): void;
   reset(ride: RideSample): void;
   pose(root: THREE.Object3D, track: Track, index: number, ride: RideSample, speed: number, alpha: number, dt: number): void;
@@ -25,14 +26,15 @@ export interface RidePose {
 }
 
 export function createRidePose(): RidePose {
-  let before = 0, height = 0, pitch = 0, climb = 0, lift = 0;
+  let before = 0, height = 0, pitch = 0, climb = 0, lift = 0, grade = 0;
   const offsets = new Float32Array(4);
   return {
     get height() { return height; },
+    get grade() { return grade; },
     settle(ride) { before = ride.bodyY ?? 0; },
     reset(ride) {
       before = height = ride.bodyY ?? 0;
-      pitch = climb = lift = 0;
+      pitch = climb = lift = grade = 0;
     },
     pose(root, track, index, ride, speed, alpha, dt) {
       const body = lerp(before, ride.bodyY ?? 0, alpha), road = wheelSurface(track, index, root.position.x, root.position.z);
@@ -45,6 +47,7 @@ export function createRidePose(): RidePose {
       const rise = wheelSurface(track, index, x + sine, z + cosine) - wheelSurface(track, index, x - sine, z - cosine), slope = Math.atan2(rise, 2 * RIDE_POSE.wheelbase);
       const arc = Math.max(-RIDE_POSE.maxAirPitch, Math.min(RIDE_POSE.maxAirPitch, Math.atan2(climb, Math.max(speed, 1)) * RIDE_POSE.airPitchShare));
       pitch = ride.grounded && Math.abs(rise) < RIDE_POSE.ledge ? damp(pitch, -slope, RIDE_POSE.groundRate, dt) : damp(pitch, -arc, RIDE_POSE.airRate, dt);
+      if (ride.grounded && Math.abs(rise) < RIDE_POSE.ledge) grade = rise / (2 * RIDE_POSE.wheelbase);
       root.rotation.order = 'YXZ';
       root.position.y = height;
       root.rotation.x = pitch;

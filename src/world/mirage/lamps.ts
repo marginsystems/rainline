@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mod, smoothstep } from '../../../sim/math.ts';
-import { ROOF, STATION } from '../../../sim/mirage/course.ts';
+import { roadLift, ROOF, STATION } from '../../../sim/mirage/course.ts';
 import { nightShare, tilePhase, tunnelShelter, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { LAMPS } from './finish.ts';
@@ -55,7 +55,7 @@ export function createCarLamps(track: Track): CarLamps {
       lamps.forEach((lamp, i) => {
         const near = lampNear(station, i === 0 ? 0 : 1);
         frameAlong(track, mod(near.station, track.length), spot);
-        lamp.position.set(spot.x + spot.nx * near.lateral, near.y, spot.z + spot.nz * near.lateral);
+        lamp.position.set(spot.x + spot.nx * near.lateral, near.y + roadLift(mod(near.station, track.length)), spot.z + spot.nz * near.lateral);
         lamp.intensity = near.power;
         lamp.color.setRGB(...near.colour);
       });

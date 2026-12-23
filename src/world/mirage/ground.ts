@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { courseHeight, STATION, WIDTH } from '../../../sim/mirage/course.ts';
+import { mod } from '../../../sim/math.ts';
+import { COURSE_METRES, courseHeight, roadLift, STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { PLATE_WAVE, tilePhase } from '../../../sim/mirage/world.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
@@ -11,13 +12,14 @@ import { takesLight } from './baked.ts';
 import { finish, lampLit, type MirageUniforms } from './finish.ts';
 import { NIGHT } from './night.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
+import { ROAD_WEAR_BODY, ROAD_WEAR_PARS } from './road-wear.ts';
 import { createTileField, type Tile } from './tiles.ts';
 
 export const GROUND = {
   step: 2,
   edge: 12.5,
   lineLateral: 8.9,
-  lineWidth: 0.2,
+  lineWidth: 0.28,
   lineLift: 0.006,
   dash: [4.5, 12],
   paintColour: 0xd6d2c6,
@@ -46,7 +48,7 @@ export interface GroundView {
 }
 
 const riding = (laterals: readonly number[], lift: number) => (station: number): ProfilePoint[] =>
-  laterals.map((lateral) => ({ lateral, y: courseHeight(station, lateral, 0) + lift }));
+  laterals.map((lateral) => ({ lateral, y: courseHeight(mod(station, COURSE_METRES), lateral, 0) - roadLift(mod(station, COURSE_METRES)) + lift }));
 
 function markStations(geometry: THREE.BufferGeometry, scale: number, back: number): void {
   const uv = geometry.getAttribute('uv');
@@ -84,7 +86,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   const { stripGlow } = GROUND;
   const strips = `float stripGap = max(${stripGlow.inset.toFixed(1)} - abs(vMapUv.x * ${ROAD.tileMetres.toFixed(1)}), 0.0);
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${stripGlow.colour.join(', ')}) * ${stripGlow.gain.toFixed(1)} * exp(-stripGap / ${stripGlow.reach.toFixed(1)}) * uTurn * smoothstep(${NIGHT.from.toFixed(1)}, ${(NIGHT.from + 30).toFixed(1)}, vStation.x) * (1.0 - smoothstep(${(STATION.rampFrom - 20).toFixed(1)}, ${STATION.rampFrom.toFixed(1)}, vStation.x));`;
-  const tarmac = takesLight(new THREE.Mesh(surface, lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, strips)), { key: 'road' });
+  const tarmac = takesLight(new THREE.Mesh(surface, lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, strips, { pars: ROAD_WEAR_PARS, body: ROAD_WEAR_BODY })), { key: 'road' });
   tarmac.receiveShadow = true;
   tarmac.layers.set(UNREFLECTED_LAYER);
   group.add(tarmac);

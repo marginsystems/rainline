@@ -6,7 +6,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-work, out = Path(sys.argv[-2]), Path(sys.argv[-1])
+work, photo_file, out = Path(sys.argv[-3]), Path(sys.argv[-2]), Path(sys.argv[-1])
 plan = json.loads((work / 'plan.json').read_text())
 RANGE = {'day': 1.6, 'night': 2.4}
 SAMPLES = {'sky': 64, 'sun': 32, 'shade': 8, 'lamps': 160}
@@ -102,14 +102,48 @@ def mix(a: list, b: list, share: float) -> tuple:
     return tuple(x + (y - x) * share for x, y in zip(a, b))
 
 
-def day_sky(height: float) -> tuple:
-    low = 1 - height
-    return mix(mix([.2, .33, .5], [.66, .64, .6], low ** 3), [.74, .69, .61], np.exp(-height * 7.5) * .88)
-
-
 def night_sky(height: float) -> tuple:
     low = (1 - height) ** 4
     return tuple(a + b * low ** 3 for a, b in zip(mix([.0055, .0125, .031], [.016, .031, .06], low), [.05, .036, .022]))
+
+
+def look_up(photo: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    tall, wide = photo.shape[:2]
+    return photo[np.clip((v * tall).astype(int), 0, tall - 1), (np.mod(u, 1) * wide).astype(int)]
+
+
+def photo_sky(shot: dict, strength: float) -> None:
+    source = bpy.data.images.load(str(photo_file))
+    wide, tall = source.size
+    pixels = np.empty(wide * tall * 4, dtype=np.float32)
+    source.pixels.foreach_get(pixels)
+    step = 8
+    photo = pixels.reshape(tall, wide, 4)[:, :, :3]
+    photo = np.minimum(photo, 40).reshape(tall // step, step, wide // step, step, 3).mean(axis=(1, 3))
+    size = (256, 512)
+    v, u = np.meshgrid((np.arange(size[0]) + .5) / size[0], (np.arange(size[1]) + .5) / size[1], indexing='ij')
+    round_way, tilt = -(u - .5) * 2 * pi, pi * (1 - v)
+    x, y, z = np.sin(tilt) * np.cos(round_way), np.sin(tilt) * np.sin(round_way), np.cos(tilt)
+    seen = look_up(photo, np.arctan2(z, x) / (2 * pi) + .5 + shot['turn'], np.arcsin(np.clip(y, -1, 1)) / pi + .5) * np.array(shot['tint']) * shot['gain']
+    weights = np.array([.2126, .7152, .0722])
+    bright, shoulder = seen @ weights, shot['shoulder']
+    held = np.where(bright > shoulder['from'], shoulder['from'] + shoulder['reach'] * (1 - np.exp(-(bright - shoulder['from']) / shoulder['soft'])), bright)
+    seen *= (held / np.maximum(bright, 1e-4))[..., None]
+    sun = np.array(plan['day']['sun'])
+    flat = np.hypot(x, z) + 1e-6
+    toward = np.maximum((x * sun[0] + z * sun[2]) / flat / np.hypot(sun[0], sun[2]), 0) ** 3
+    haze = np.array(shot['haze']['far']) + (np.array(shot['haze']['near']) - np.array(shot['haze']['far'])) * toward[..., None]
+    share = (np.exp(-np.maximum(y, 0) * shot['haze']['fall']) * shot['haze']['share'])[..., None]
+    seen = seen + (haze - seen) * share
+    image = bpy.data.images.new('Seen', size[1], size[0], alpha=False, float_buffer=True, is_data=True)
+    image.pixels.foreach_set(np.concatenate([seen, np.ones(seen.shape[:2] + (1,))], axis=2).astype(np.float32).ravel())
+    nodes, links = scene.world.node_tree.nodes, scene.world.node_tree.links
+    nodes.clear()
+    end, back, shown = nodes.new('ShaderNodeOutputWorld'), nodes.new('ShaderNodeBackground'), nodes.new('ShaderNodeTexEnvironment')
+    shown.image = image
+    links.new(shown.outputs[0], back.inputs[0])
+    links.new(back.outputs[0], end.inputs[0])
+    back.inputs[1].default_value = strength
 
 
 HEIGHTS = [0, .05, .1, .2, .35, .6, 1]
@@ -176,7 +210,7 @@ def shade(look: dict) -> np.ndarray:
 
 
 place = world('day')
-sky([(height, day_sky(height)) for height in HEIGHTS], plan['day']['environment'])
+photo_sky(plan['photo'], plan['day']['environment'])
 day = bake(spots[:, 3:], {'DIRECT', 'INDIRECT'}, SAMPLES['sky'])
 sky(BLACK, 0)
 lamp = sun_light('Sun', plan['day'], plan['day']['strength'])
@@ -184,6 +218,41 @@ day += bake(spots[:, 3:], {'INDIRECT'}, SAMPLES['sun'])
 bpy.data.objects.remove(lamp, do_unlink=True)
 day_shade, dusk_shade = shade(plan['day']), shade(plan['dusk'])
 bpy.data.objects.remove(place, do_unlink=True)
+
+
+def patch_holes(values: np.ndarray, good: np.ndarray) -> np.ndarray:
+    for _ in range(40):
+        if good.all():
+            break
+        total, count = np.zeros_like(values), np.zeros(good.shape)
+        for across, down in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
+            count += np.roll(good, (across, down), (0, 1))
+            total += np.roll(values * good[..., None], (across, down), (0, 1))
+        fill = ~good & (count > 0)
+        values[fill] = total[fill] / count[fill][:, None]
+        good = good | fill
+    return values
+
+
+def write_probes() -> None:
+    shape = plan['probes']
+    size, ways, first = shape['size'], shape['ways'], shape['first']
+    grid = (ways, size, size)
+    glow = day[first:].reshape(*grid, 3)
+    suns = np.stack([day_shade[first:].reshape(grid).mean(axis=0), dusk_shade[first:].reshape(grid).mean(axis=0)], axis=-1)
+    good = glow[2].sum(axis=-1) > .06
+    print('PROBES holes', int((~good).sum()), 'mean', glow.mean(axis=(1, 2)).round(3).tolist(), 'sun', suns.mean(axis=(0, 1)).round(3).tolist(), flush=True)
+    suns = patch_holes(suns, good.copy())
+    cells = np.full((*grid, 4), 255, dtype=np.uint8)
+    for way in range(ways):
+        cells[way, ..., :3] = np.round(np.sqrt(np.clip(patch_holes(glow[way], good.copy()) / shape['range'], 0, 1)) * 255)
+        if way < 2:
+            cells[way, ..., 3] = np.round(np.clip(suns[..., way], 0, 1) * 255)
+    (out.parent / 'coast' / 'probes.bin').write_bytes(cells.tobytes())
+
+
+write_probes()
+spots, day, day_shade, dusk_shade = (values[:plan['probes']['first']] for values in (spots, day, day_shade, dusk_shade))
 
 world('night')
 sky([(height, night_sky(height)) for height in HEIGHTS], plan['night']['environment'])

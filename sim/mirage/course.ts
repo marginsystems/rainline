@@ -10,7 +10,7 @@ const SECTIONS: readonly CircuitSection[] = [
 ];
 
 export const STATION = {
-  crests: [72, 2150],
+  crests: [72, 2078],
   chevronsFrom: 252,
   chevronsTo: 356,
   tunnelFrom: 384,
@@ -27,10 +27,24 @@ export const STATION = {
 
 export const WIDTH = { road: 10, kerb: 0.6, wall: 12.4 } as const;
 export const CREST = { height: 0.62, metres: 25 } as const;
+export const CLIMBS = [[1840, 0], [2045, 11], [2168, 5.5], [2375, 18], [2520, 9], [2620, 9], [2746, 3.5], [2896, 14], [2992, 13], [3200, 0]] as const;
+export const COURSE_METRES = 2595.64;
+export const TUNNEL_FALL = [CLIMBS[8][0], CLIMBS[9][0]] as const;
 export const RAMP = { height: 2.9, halfWidth: 4.3 } as const;
 export const ROOF = { height: 4.3, halfWidth: 2.75, lip: 0.55, lipMetres: 9 } as const;
 export const JUMP = { trainMetres: 122, shoreMetres: 86, trainClimb: 8, shoreClimb: 3.6, gravityScale: [0.3, 2.2] } as const;
 export const VOID = -60;
+
+export function roadLift(station: number): number {
+  const first = CLIMBS[0], unrolled = station < first[0] ? station + COURSE_METRES : station;
+  for (let i = 1; i < CLIMBS.length; i++) {
+    const a = CLIMBS[i - 1], b = CLIMBS[i];
+    if (a && b && unrolled >= a[0] && unrolled < b[0]) return a[1] + (b[1] - a[1]) * smoothstep(a[0], b[0], unrolled);
+  }
+  return 0;
+}
+
+export const roadGrade = (station: number): number => (roadLift(station + 1) - roadLift(station - 1)) / 2;
 
 function crestHeight(station: number): number {
   let height = 0;
@@ -42,7 +56,7 @@ function crestHeight(station: number): number {
 }
 
 export function courseHeight(station: number, lateral: number, flat: number): number {
-  if (station < STATION.rampFrom || station >= STATION.shoreFrom) return flat + crestHeight(station);
+  if (station < STATION.rampFrom || station >= STATION.shoreFrom) return flat + crestHeight(station) + roadLift(station);
   if (station < STATION.rampTo) {
     if (Math.abs(lateral) > RAMP.halfWidth) return flat;
     return RAMP.height * ((station - STATION.rampFrom) / (STATION.rampTo - STATION.rampFrom)) ** 2;
@@ -69,6 +83,7 @@ export const COURSE_RELIEF: Relief = {
   ],
   hardLanding: 14,
   height: courseHeight,
+  base: roadLift,
 };
 
 export const MIRAGE_COAST: TrackLayout = {
