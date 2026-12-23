@@ -53,6 +53,9 @@ export function railLateral(track: Track, station: number, side: number): number
   return side * ((track.relief ? railOffset(track, track.relief, station) : WIDTH.wall) + 0.28);
 }
 
+const CAST_WEAR = `float castCloud = texture2D(map, vMapUv * 0.17).g, castStreak = texture2D(map, vec2((vMirage.x + vMirage.z) * 0.21, vMirage.y * 0.035)).g;
+diffuseColor.rgb *= (0.56 + 0.7 * castCloud) * mix(1.0, 0.6, smoothstep(0.34, 0.58, castStreak));`;
+
 const streetGlow = (gain: number, soften: number): string => `totalEmissiveRadiance += diffuseColor.rgb * vec3(${NIGHT.streetLight.join(', ')}) * ${gain.toFixed(2)} * exp(-max(vMirage.y - 1.0, 0.0) * ${soften.toFixed(3)});`;
 
 function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: Tile[]; readonly strips: Tile[] } {
@@ -81,7 +84,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   };
   const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
     tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
-  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true });
+  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true, fragment: CAST_WEAR });
   const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { slim: true, fragment: streetGlow(0.3, 0.12) });
 
   const barrier = barrierTiles(track);

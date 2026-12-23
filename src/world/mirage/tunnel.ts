@@ -34,6 +34,7 @@ export const TUNNEL = {
   edgeColour: [0.1, 0.092, 0.08],
   backGlow: [0.5, 0.36, 0.24],
   kerbRelief: 0.35,
+  kerbTint: 0x7d8791,
   sodiumColour: [3.8, 2.3, 1.05],
   stripColour: [1.7, 1.86, 1.9],
   bulkhead: { colour: [3, 1.95, 1.05], angle: 0.33, lens: [0.3, 0.08, 0.66], housing: [0.46, 0.13, 0.84] },
@@ -148,7 +149,7 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   ])));
   const vertices = kerbs.getAttribute('uv');
   kerbs.setAttribute('aStation', new THREE.Float32BufferAttribute(Array.from({ length: vertices.count }, (_, i) => [vertices.getY(i), vertices.getY(i)]).flat(), 2));
-  const kerbStone = concrete(0xa8a193, 'tunnel-kerb', false);
+  const kerbStone = concrete(TUNNEL.kerbTint, 'tunnel-kerb', false);
   kerbStone.normalScale.setScalar(TUNNEL.kerbRelief);
   const kerb = new THREE.Mesh(kerbs, kerbStone);
   group.add(kerb);

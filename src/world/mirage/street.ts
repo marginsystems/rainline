@@ -27,6 +27,7 @@ export const STREET = {
   bollards: { every: 2.6, lateral: 16.05, height: 0.92, runs: [[1002, 1030], [1096, 1118], [1184, 1206]] },
   bins: { every: 41, lateral: 16.3 },
   benches: { every: 39, lateral: 17.9 },
+  plates: { from: 948, every: 47, lateral: 15.95, high: 2.35, disc: 0.6, red: [0.3, 0.028, 0.02], face: [0.5, 0.49, 0.46] },
   shelters: [989, 1163],
   posters: [957, 1062, 1131, 1229],
   poster: { size: [1.24, 1.86], low: 0.62, glow: 1.15 },
@@ -108,6 +109,11 @@ export function planFurniture(track: Track, street: StreetPlan): Furniture {
     for (const k of [0, 1, 2]) made.stone.push(stand.part(0, k * 0.15 - 0.15, floor + 0.45, [1.8, 0.05, 0.12], wood, near));
     for (const k of [0, 1]) made.stone.push(stand.part(0, -0.3, floor + 0.62 + k * 0.17, [1.8, 0.12, 0.05], wood, near));
     for (const side of [-1, 1]) made.metal.push(stand.part(side * 0.72, -0.08, floor + 0.22, [0.06, 0.44, 0.46], steel, near), stand.part(side * 0.72, -0.33, floor + 0.62, [0.06, 0.5, 0.05], steel, near));
+  }
+  const { plates } = STREET, turned = { near: true, lean: Math.PI / 2 };
+  for (let station: number = plates.from; station < 1280; station += plates.every) {
+    const stand = beside(station, plates.lateral), high = floor + plates.high;
+    made.round.push(stand.part(0, 0, floor + plates.high / 2 + 0.2, [0.07, plates.high + 0.4, 0.07], steel, near), stand.part(-0.05, 0, high, [plates.disc, 0.03, plates.disc], plates.red, turned), stand.part(-0.07, 0, high, [plates.disc * 0.76, 0.03, plates.disc * 0.76], plates.face, turned));
   }
   STREET.shelters.forEach((station, i) => {
     const stand = beside(station, 17.1), roof = floor + 2.55;

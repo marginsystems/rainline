@@ -12,13 +12,13 @@ export const FITTINGS = {
   wall: 12.9, bandTop: 2.9,
   lining: { vault: [0.92, 0.9, 0.86], band: [0.98, 0.94, 0.84], joint: 0.03, shade: 0.16, bolt: 0.045, boltIn: 0.38, soot: [4.4, 8], stripe: [2.52, 2.68], stripeColour: [0.05, 0.12, 0.09], damp: [0.6, 1.7] },
   tray: { angle: 0.44, piece: 3.2, wide: 0.52, deep: 0.1, cables: [-0.16, -0.05, 0.08, 0.18], thick: [0.07, 0.05, 0.085, 0.045] },
-  pipe: { y: 2.62, out: 0.15, thick: 0.15, clamp: 6.4 },
+  pipe: { y: 2.86, out: 0.13, thick: 0.1, clamp: 6.4 },
   door: { from: 30, every: 56, wide: 1.25, high: 2.15, frame: 0.16 },
-  hose: { from: 44, every: 28, size: [0.24, 0.92, 0.78] },
-  phone: { from: 37, every: 28, size: [0.2, 0.44, 0.34] },
+  hose: { from: 44, every: 56, size: [0.22, 0.86, 0.72] },
+  phone: { from: 37, every: 56, size: [0.18, 0.4, 0.3] },
   box: { from: 21, every: 14, size: [0.16, 0.36, 0.3] },
   fan: { from: 48, every: 52, lateral: 2.1, high: 1.2 },
-  paints: { steel: [0.34, 0.35, 0.35], dark: [0.05, 0.052, 0.055], door: [0.1, 0.2, 0.15], frame: [0.5, 0.49, 0.46], red: [0.42, 0.05, 0.035], orange: [0.62, 0.26, 0.05], pale: [0.6, 0.59, 0.55] },
+  paints: { steel: [0.34, 0.35, 0.35], dark: [0.05, 0.052, 0.055], door: [0.1, 0.2, 0.15], frame: [0.5, 0.49, 0.46], pipe: [0.15, 0.045, 0.035], red: [0.24, 0.032, 0.024], orange: [0.3, 0.15, 0.05], pale: [0.6, 0.59, 0.55] },
   delay: 34,
 } as const;
 
@@ -33,7 +33,7 @@ export function planFittings(track: Track, vaultPoint: (angle: number, inset: nu
       put(station, at.lateral, at.y, [tray.wide, 0.03, tray.piece + 0.01], paints.steel, lean);
       for (const edge of [-1, 1]) put(station, at.lateral + across[0] * edge * tray.wide / 2, at.y + across[1] * edge * tray.wide / 2, [0.03, tray.deep, tray.piece + 0.01], paints.steel, lean);
       tray.cables.forEach((offset, i) => put(station, at.lateral + across[0] * offset + across[1] * 0.05, at.y + across[1] * offset - across[0] * 0.05, [tray.thick[i] ?? 0.05, tray.thick[i] ?? 0.05, tray.piece + 0.01], paints.dark, lean));
-      put(station, side * (wall - pipe.out), pipe.y, [pipe.thick, pipe.thick, tray.piece + 0.01], paints.red);
+      put(station, side * (wall - pipe.out), pipe.y, [pipe.thick, pipe.thick, tray.piece + 0.01], paints.pipe);
     }
     for (let station = tunnelFrom + 2; station < tunnelTo; station += pipe.clamp / 2) put(station, vaultPoint(angle, 0.2).lateral, vaultPoint(angle, 0.2).y, [tray.wide * 0.9, 0.34, 0.06], paints.steel, lean);
     for (let station = tunnelFrom + 1; station < tunnelTo; station += pipe.clamp) put(station, side * (wall - pipe.out / 2), pipe.y, [pipe.out + 0.16, 0.24, 0.08], paints.steel);
