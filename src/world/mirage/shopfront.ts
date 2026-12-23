@@ -4,7 +4,7 @@ import { FRONTAGE, type Blade, type ShopFront, type StreetPlan } from './frontag
 import type { Part } from './parts.ts';
 import { SHOPS, type SignKind } from './shop-list.ts';
 import type { RetainingPlan } from './retaining.ts';
-import { posterSheet, SHOP_SHEET, shopSigns } from './signs.ts';
+import { posterSheet, SHOP_SHEET } from './signs.ts';
 import { posterCell, STREET, type Furniture } from './street.ts';
 import { Solid, type Triple } from './solid.ts';
 
@@ -98,7 +98,7 @@ const facingOf = (corners: readonly Triple[]): Triple => {
   return [x / long, 0, z / long];
 };
 
-export function streetSigns(retaining: RetainingPlan, furniture: Furniture, shared: MirageUniforms): THREE.Mesh[] {
+export function streetSigns(retaining: RetainingPlan, furniture: Furniture, shared: MirageUniforms, sheet: THREE.Texture): THREE.Mesh[] {
   const blank = (): Quads => ({ positions: [], normals: [], uvs: [], glows: [] }), arches = blank(), posters = blank();
   for (const { corners, index } of retaining.fronts) {
     const [left, low, right, top] = sheetCell(index), shop = SHOPS[index];
@@ -108,7 +108,7 @@ export function streetSigns(retaining: RetainingPlan, furniture: Furniture, shar
     const [left, right] = posterCell(index);
     addQuad(posters, corners, [[left, 0], [right, 0], [right, 1], [left, 1]], facingOf(corners), STREET.poster.glow);
   }
-  return [new THREE.Mesh(sheetGeometry(arches), signMaterial(shared, shopSigns(), 'arch-sign', true)), new THREE.Mesh(sheetGeometry(posters), signMaterial(shared, posterSheet(), 'poster', true))];
+  return [new THREE.Mesh(sheetGeometry(arches), signMaterial(shared, sheet, 'arch-sign', true)), new THREE.Mesh(sheetGeometry(posters), signMaterial(shared, posterSheet(), 'poster', true))];
 }
 
 export interface ShopMeshes {
@@ -116,7 +116,7 @@ export interface ShopMeshes {
   readonly metal: Part[];
 }
 
-export function buildShopfronts(street: StreetPlan, shared: MirageUniforms): ShopMeshes {
+export function buildShopfronts(street: StreetPlan, shared: MirageUniforms, sheet: THREE.Texture): ShopMeshes {
   const quads: Quads = { positions: [], normals: [], uvs: [], glows: [] }, cloth = new Solid(), metal: Part[] = [];
   for (const front of street.shops) {
     boardSign(quads, front);
@@ -126,5 +126,5 @@ export function buildShopfronts(street: StreetPlan, shared: MirageUniforms): Sho
   const fabric = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SHOPFRONT.cloth.rough, side: THREE.DoubleSide }), shared, 'awning', {
     world: 'night', fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.cloth.through.join(', ')});`,
   });
-  return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, shopSigns(), 'shop-sign', false)), new THREE.Mesh(cloth.geometry(), fabric)], metal };
+  return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, sheet, 'shop-sign', false)), new THREE.Mesh(cloth.geometry(), fabric)], metal };
 }

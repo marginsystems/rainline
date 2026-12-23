@@ -19,7 +19,7 @@ import { planRetaining, RETAINING, retainingMaterial } from './retaining.ts';
 import { buildShopfronts, streetSigns } from './shopfront.ts';
 import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
 import { buildStreetTrees } from './street-trees.ts';
-import { roadSign, ROAD_SIGNS } from './signs.ts';
+import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { vergeHeight } from './ground-plan.ts';
 import { createTileField, type Tile, type TileField } from './tiles.ts';
@@ -140,7 +140,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2);
   ground(extrude(track, NIGHT.plazaTo - 4, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]), NIGHT.quay, 'pier', 3.2);
 
-  const plan = planCity(track), retaining = planRetaining(track, plan.walls), furniture = planFurniture(track, plan.street), shops = buildShopfronts(plan.street, shared), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint);
+  const plan = planCity(track), retaining = planRetaining(track, plan.walls), furniture = planFurniture(track, plan.street), sheet = shopSigns(), shops = buildShopfronts(plan.street, shared, sheet), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint);
   const show = (mesh: THREE.Mesh, reflected = true): void => {
     mesh.frustumCulled = false;
     if (reflected) mesh.layers.enable(WATER_LAYER);
@@ -164,7 +164,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   retaining.lamps.forEach((lamp, i) => lanterns.setMatrixAt(i, partMatrix(lamp)));
   givesLight(lanterns, { candela: RETAINING.lamp.candela, colour: NIGHT.streetLight });
   show(lanterns);
-  for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared)]) show(mesh);
+  for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared, sheet)]) show(mesh);
   const cars = buildParkedCars(track, shared), trees = buildStreetTrees(track, mirageAssets().flora, shared);
   group.add(cars.group, trees.group);
   glowing.push(cars.group, trees.group);
