@@ -13,7 +13,7 @@ export const SURROUND = {
   sea: { gain: 0.34, speedShare: 0.45, hz: 5200, pan: 0.45 },
   roof: { gain: 0.42 },
   cabin: { outsideHz: 1150, engineHz: 2600, openHz: 20000, outside: 0.74, wind: 0.5, sea: 0.4 },
-  engine: { flare: 0.15, flareSeconds: 0.22, flareFade: [0.35, 0.9], flareKeep: 0.45, quiet: 0.46, quietSeconds: [0.2, 0.85], slowPitch: 0.3 },
+  engine: { flare: 0.15, flareSeconds: 0.22, flareFade: [0.35, 0.9], flareKeep: 0.45, quiet: 0.5, quietSeconds: [0.16, 0.8], slowPitch: 0.3, slowQuiet: 0.4 },
   shots: { joint: 0.4, jointSpeed: [6, 46], pass: 0.62, passSpeed: [14, 58], passReach: 5.5, mouth: 0.7, landing: 1.15, horizon: 0.09, passPeak: 0.22, passRate: [0.75, 1.35], passPan: 0.8 },
   gulls: { every: [5, 12], volume: 0.5, rate: [0.9, 1.08], pan: [0.2, 0.75], from: 0.35 },
 } as const;
@@ -83,9 +83,9 @@ export interface EngineInAir {
 }
 
 export function engineInAir(seconds: number, throttle: number, pace: number): EngineInAir {
-  const { flare, flareSeconds, flareFade, flareKeep, quiet, quietSeconds, slowPitch } = SURROUND.engine;
+  const { flare, flareSeconds, flareFade, flareKeep, quiet, quietSeconds, slowPitch, slowQuiet } = SURROUND.engine;
   const rise = clamp(seconds / flareSeconds, 0, 1), keep = lerp(1, flareKeep, smoothstep(flareFade[0], flareFade[0] + flareFade[1], seconds));
-  return { revs: flare * clamp(throttle, 0, 1) * rise * keep, loud: 1 - quiet * smoothstep(...quietSeconds, seconds), pitch: 1 - slowPitch * (1 - pace) };
+  return { revs: flare * clamp(throttle, 0, 1) * rise * keep, loud: (1 - quiet * smoothstep(...quietSeconds, seconds)) * (1 - slowQuiet * (1 - pace)), pitch: 1 - slowPitch * (1 - pace) };
 }
 
 export type RoadShot = 'joint' | 'whoosh' | 'landing' | 'mouth';

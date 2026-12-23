@@ -1,4 +1,4 @@
-import { soundLocked } from './silent.ts';
+import { soundAsked, soundLocked } from './silent.ts';
 import { localAssets } from '../local-assets.ts';
 import { syncPlayer, type RadioTrack } from './radio.ts';
 import { buildTunnelRoom, type TunnelRoom } from './tunnel.ts';
@@ -78,6 +78,7 @@ export interface AudioFrame {
 
 export interface GameAudio {
   unlock(): void;
+  film(search: string): void;
   frame(frame: AudioFrame): void;
   play(name: ShotSound, volume?: number, rate?: number, pan?: number): void;
   setRadioTrack(track: RadioTrack | null, onEnded: () => void): void;
@@ -245,55 +246,60 @@ export function createAudio(): GameAudio {
     gullAt = now + between(Math.random, ...every);
   }
 
+  function unlock(): void {
+    if (silent) return;
+    if (rig) {
+      settle(rig.context);
+      return;
+    }
+    const context = new AudioContext();
+    const master = context.createGain();
+    master.gain.value = muted ? 0 : MIX.master * volume;
+    const compressor = context.createDynamicsCompressor();
+    master.connect(compressor).connect(context.destination);
+    const tunnel = buildTunnelRoom(context, master), sfx = tunnel.input, panel = context.createGain();
+    panel.connect(master);
+
+    const engine = context.createGain();
+    const engineHighpass = context.createBiquadFilter();
+    engineHighpass.type = 'highpass';
+    engineHighpass.frequency.value = MIX.engineHighpassHz;
+    engineHighpass.Q.value = MIX.engineHighpassQ;
+    const engineTone = context.createBiquadFilter();
+    engineTone.type = 'peaking';
+    engineTone.frequency.value = MIX.tunnelResonanceHz;
+    engineTone.Q.value = 1.1;
+    engineTone.gain.value = 0;
+    const roadside = buildRoadside(context, { car: sfx, open: master });
+    engine.connect(engineHighpass).connect(engineTone).connect(roadside.cabinEngine).connect(sfx);
+
+    const ambience = context.createGain();
+    ambience.connect(roadside.cabinWeather).connect(master);
+
+    const music = context.createGain();
+    music.gain.value = MIX.music;
+    music.connect(master);
+
+    const player = new Audio();
+    player.preload = 'none';
+    player.onended = () => {
+      if (player.ended) radioWanted?.onEnded();
+    };
+    const radioFilter = context.createBiquadFilter();
+    radioFilter.type = 'lowpass';
+    radioFilter.frequency.value = MIX.openRadioHz;
+    context.createMediaElementSource(player).connect(radioFilter).connect(music);
+
+    rig = { context, sfx, engine, engineTone, ambience, music, player, radioFilter, master, tunnel, panel, roadside };
+    document.addEventListener('visibilitychange', () => settle(context));
+    settle(context);
+    void boot(rig);
+  }
+
   return {
-    unlock() {
-      if (silent) return;
-      if (rig) {
-        settle(rig.context);
-        return;
-      }
-      const context = new AudioContext();
-      const master = context.createGain();
-      master.gain.value = muted ? 0 : MIX.master * volume;
-      const compressor = context.createDynamicsCompressor();
-      master.connect(compressor).connect(context.destination);
-      const tunnel = buildTunnelRoom(context, master), sfx = tunnel.input, panel = context.createGain();
-      panel.connect(master);
-
-      const engine = context.createGain();
-      const engineHighpass = context.createBiquadFilter();
-      engineHighpass.type = 'highpass';
-      engineHighpass.frequency.value = MIX.engineHighpassHz;
-      engineHighpass.Q.value = MIX.engineHighpassQ;
-      const engineTone = context.createBiquadFilter();
-      engineTone.type = 'peaking';
-      engineTone.frequency.value = MIX.tunnelResonanceHz;
-      engineTone.Q.value = 1.1;
-      engineTone.gain.value = 0;
-      const roadside = buildRoadside(context, { car: sfx, open: master });
-      engine.connect(engineHighpass).connect(engineTone).connect(roadside.cabinEngine).connect(sfx);
-
-      const ambience = context.createGain();
-      ambience.connect(roadside.cabinWeather).connect(master);
-
-      const music = context.createGain();
-      music.gain.value = MIX.music;
-      music.connect(master);
-
-      const player = new Audio();
-      player.preload = 'none';
-      player.onended = () => {
-        if (player.ended) radioWanted?.onEnded();
-      };
-      const radioFilter = context.createBiquadFilter();
-      radioFilter.type = 'lowpass';
-      radioFilter.frequency.value = MIX.openRadioHz;
-      context.createMediaElementSource(player).connect(radioFilter).connect(music);
-
-      rig = { context, sfx, engine, engineTone, ambience, music, player, radioFilter, master, tunnel, panel, roadside };
-      document.addEventListener('visibilitychange', () => settle(context));
-      settle(context);
-      void boot(rig);
+    unlock,
+    film(search) {
+      if (soundAsked(search)) unlock();
     },
     frame(frame) {
       if (!rig || !loaded) return;

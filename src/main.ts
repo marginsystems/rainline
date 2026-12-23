@@ -357,6 +357,7 @@ async function boot(): Promise<void> {
   resetVenueState();
   finishBoot(window, hud, audio, enterLobby, capture !== null);
   if (capture) {
+    audio.film(window.location.search);
     mode = 'racing';
     hud.setMode('racing');
     const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
