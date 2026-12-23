@@ -7,6 +7,7 @@ import type { MirageAssets } from './assets.ts';
 import { BARRIER } from './barrier.ts';
 import { apart, createStepper, unseen, type Facing } from './facing.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
+import { LAND } from './ground-plan.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { crestLift, footing, planLoose, planPosts, planStones, ROADSIDE, type RoadsideSpot } from './roadside-plan.ts';
 import { signCell, signSheet } from './roadside-signs.ts';
@@ -19,6 +20,7 @@ export const ROADSIDE_LOOK = {
   post: { tall: 1.02, wide: 0.115, deep: 0.075, white: [0.78, 0.77, 0.73], black: [0.02, 0.02, 0.02], red: [0.5, 0.035, 0.02], band: [0.74, 0.92] },
   stone: { wide: 0.34, tall: 0.62, deep: 0.17, tint: [2.1, 2.04, 1.92] },
   reflector: { size: [0.02, 0.075, 0.17], colour: [0.72, 0.2, 0.025] },
+  wing: { station: 104.4, lateral: 16.1, wide: 6.9, low: -0.7, thick: 0.62, coping: [0.09, 0.2] },
   steel: [0.44, 0.45, 0.45],
   signBack: [0.3, 0.31, 0.31],
   loose: { reach: 95, restep: 6, room: 2, kinds: 3, tint: [1.08, 0.98, 0.86], sunk: 0.34 },
@@ -97,6 +99,17 @@ diffuseColor.rgb *= 0.62 + 1.5 * facingCloud;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.155, 0.1) * (0.6 + facingFine), (1.0 - smoothstep(0.0, 0.3, vRise + (facingFine - 0.3) * 0.5)) * 0.8);
 diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.16, ${glsl(wall.rises[3])} - vRise));`,
   })), false);
+
+  const { wing } = ROADSIDE_LOOK, high = LAND.terraceTop + 0.05 - wing.low, end = new THREE.Shape([new THREE.Vector2(-wing.wide / 2, 0), new THREE.Vector2(wing.wide / 2, 0), new THREE.Vector2(wing.wide / 2, high), new THREE.Vector2(-wing.wide / 2, high)]);
+  const flank = new THREE.ExtrudeGeometry(end, { depth: wing.thick, bevelEnabled: false }).translate(0, 0, -wing.thick / 2), skin = flank.getAttribute('uv');
+  for (let i = 0; i < skin.count; i++) skin.setXY(i, skin.getX(i) / wall.metres, skin.getY(i) / wall.metres);
+  const [lip, slab] = wing.coping, cap = new THREE.BoxGeometry(wing.wide + lip * 2, slab, wing.thick + lip * 2).translate(0, high + slab / 2 - 0.02, 0), stood = tileAt(track, { station: wing.station, lateral: wing.lateral, y: wing.low, size: [1, 1, 1], pitch: 0 });
+  const masonry = finish(new THREE.MeshStandardMaterial({ map: tiledTexture(wall.colour, true, 1, 1), normalMap: tiledTexture(wall.normal, false, 1, 1), normalScale: new THREE.Vector2(wall.relief, wall.relief), color: shade(wall.tint), roughness: 0.96 }), shared, 'roadside-wing', { ...day, fragment: 'diffuseColor.rgb *= 0.62 + 1.4 * texture2D(map, vMapUv * 0.13 + 0.4).g;' });
+  for (const part of [flank, cap]) {
+    const mesh = add(new THREE.Mesh(part, masonry), true);
+    mesh.position.set(stood.x, stood.y, stood.z);
+    mesh.rotation.y = stood.yaw;
+  }
 
   const channel = extrude(track, ROADSIDE.span[0], ROADSIDE.span[1], gutter.step, (station) => gutter.profile.map(([lateral, y]) => ({ lateral, y: y + crestLift(station) })));
   add(new THREE.Mesh(channel, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 1.7), color: shade(gutter.tint), roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, 'roadside-gutter', {

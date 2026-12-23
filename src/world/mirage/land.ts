@@ -44,6 +44,7 @@ export const LAND_LOOK = {
   cover: { to: 0.5, grass: 0.9, base: 0.12, green: 0.35, silt: 0.35 },
   bare: { from: 0.32, to: 0.62, level: 0.2, gain: 0.8, green: 0.12 },
   scrubOnRock: 0.6,
+  spike: { rise: 40, steep: 12 },
   farRelief: 0.55,
 } as const;
 
@@ -68,6 +69,30 @@ export async function plainTexture(url: string, colour: boolean, repeat: boolean
   return texture;
 }
 
+export function settleSpikes(positions: Float32Array, triangles: ArrayLike<number>): number {
+  const { rise, steep } = LAND_LOOK.spike, count = positions.length / 3, sum = new Float64Array(count), near = new Uint16Array(count), calm = new Uint8Array(count);
+  for (let i = 0; i < triangles.length; i++) {
+    const corner = i - i % 3, at = triangles[i] ?? 0;
+    for (let k = 0; k < 3; k++) {
+      const other = triangles[corner + k] ?? 0;
+      if (other === at) continue;
+      const up = (positions[at * 3 + 1] ?? 0) - (positions[other * 3 + 1] ?? 0);
+      if (up < rise || up < steep * Math.hypot((positions[at * 3] ?? 0) - (positions[other * 3] ?? 0), (positions[at * 3 + 2] ?? 0) - (positions[other * 3 + 2] ?? 0))) {
+        calm[at] = 1;
+        continue;
+      }
+      sum[at] = (sum[at] ?? 0) + (positions[other * 3 + 1] ?? 0);
+      near[at] = (near[at] ?? 0) + 1;
+    }
+  }
+  let settled = 0;
+  for (let i = 0; i < count; i++) if (calm[i] === 0 && (near[i] ?? 0) > 0) {
+    positions[i * 3 + 1] = (sum[i] ?? 0) / Math.max(1, near[i] ?? 1);
+    settled++;
+  }
+  return settled;
+}
+
 function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeometry; readonly shore: Uint8Array; readonly note: LandNote } {
   const pack = openPack<LandNote>(buffer, MeshoptDecoder), { note } = pack, packed = pack.part('vertices'), triangles = pack.part('triangles'), count = packed.length / 4;
   const positions = new Float32Array(count * 3), cut = new Uint8Array(count), side = new Float32Array(count), scale = note.half * 2 / note.cells;
@@ -79,6 +104,7 @@ function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeo
     cut[i] = held >= 32768 ? 255 : 0;
     side[i] = (held % 32768) / 32767 * note.side * 2 - note.side;
   }
+  settleSpikes(positions, triangles);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aCut', new THREE.BufferAttribute(cut, 1, true));
