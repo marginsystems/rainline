@@ -18,17 +18,31 @@ export const RIVALS = {
   halfLength: 2.24,
   mass: 1450,
   accel: 12,
-  accelTop: 70,
+  accelTop: 104,
   brake: 17,
-  leash: { ahead: 260, behind: 520, slowest: 0.8, fastest: 1.16 },
-  form: { start: 0.92, rate: 0.09, range: [0.7, 1.12], fromSpeed: 18 },
-  topSpeed: 65,
+  leash: { ahead: 260, behind: 240, slowest: 0.8, fastest: 1.34 },
+  form: { start: 0.92, rate: 0.3, range: [0.72, 1.2], fromSpeed: 18 },
+  topSpeed: 62,
+  catchUp: 13,
   aimSeconds: 0.1,
   aimReach: 7,
   aimStep: 0.5,
   bridgeReach: 5.4,
   aheadSeconds: 2.4,
   aheadMetres: 14,
+  yieldSeconds: 1.5,
+  besideGap: 1.6,
+  besideSeconds: 0.45,
+  besideRoom: 2.15,
+  wallRoom: 0.1,
+  railOffset: 8.8,
+  wantedCost: 0.12,
+  changeCost: 0.1,
+  moveCost: 0.05,
+  dangerCost: 9,
+  dangerNear: 1.4,
+  followWidth: 0.2,
+  followBrakeShare: 0.8,
   sideRoom: 0.75,
   aimPull: 1.7,
   swervePerSpeed: 0.17,
@@ -55,6 +69,8 @@ export const RIVALS = {
   touchHeight: 1.25,
   hitCap: 11.5,
   scrapeFrom: 0.4,
+  ramMass: 3.4,
+  halfHeight: 0.64,
   rubApart: 1.96,
 } as const;
 
@@ -92,6 +108,7 @@ export interface Bump {
 }
 
 interface Obstacle {
+  readonly keen: boolean;
   readonly gap: number;
   readonly lateral: number;
   readonly speed: number;
@@ -131,12 +148,12 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
 
   function obstacles(rival: Rival, rider: Rider, traffic: Traffic | null): Obstacle[] {
     const found: Obstacle[] = [], reach = RIVALS.aheadMetres + rival.speed * RIVALS.aheadSeconds * 2;
-    const offer = (distance: number, lateral: number, speed: number, halfWidth: number, halfLength: number): void => {
+    const offer = (distance: number, lateral: number, speed: number, halfWidth: number, halfLength: number, keen = false): void => {
       const gap = distance - rival.distance;
-      if (gap > -halfLength && gap < reach) found.push({ gap, lateral, speed, halfWidth, halfLength });
+      if (gap > (keen ? -reach : -halfLength - RIVALS.halfLength - RIVALS.besideGap) && gap < reach) found.push({ keen, gap, lateral, speed, halfWidth, halfLength });
     };
-    offer(rider.distance, rider.lateral, rider.speed, RIVALS.halfWidth, RIVALS.halfLength);
-    for (const other of rivals) if (other !== rival && other.distance > rival.distance) offer(other.distance, other.lateral, other.speed, RIVALS.halfWidth, RIVALS.halfLength);
+    offer(rider.distance, rider.lateral, rider.speed, RIVALS.halfWidth, RIVALS.halfLength, true);
+    for (const other of rivals) if (other !== rival) offer(other.distance, other.lateral, other.speed, RIVALS.halfWidth, RIVALS.halfLength);
     for (const vehicle of traffic?.vehicles ?? []) {
       if (vehicle.hidden) continue;
       const box = vehicleBox(vehicle);
@@ -147,11 +164,12 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
 
   function dangerAt(rival: Rival, lateral: number, ahead: readonly Obstacle[]): number {
     let danger = 0;
-    for (const { gap, lateral: at, speed, halfWidth, halfLength } of ahead) {
-      const room = Math.abs(lateral - at) - halfWidth - RIVALS.halfWidth - RIVALS.sideRoom;
-      if (room >= 0) continue;
-      const seconds = Math.max(0, gap - halfLength - RIVALS.halfLength) / Math.max(Math.max(rival.speed, rival.cruise) - speed, 0.5);
-      if (seconds < RIVALS.aheadSeconds) danger += (1.4 - seconds / RIVALS.aheadSeconds) * Math.min(1, -room);
+    for (const { keen, gap, lateral: at, speed, halfWidth, halfLength } of ahead) {
+      const room = Math.abs(lateral - at) - halfWidth - RIVALS.halfWidth - RIVALS.sideRoom, behind = gap < 0;
+      if (room >= 0 || (behind && !keen)) continue;
+      const pace = Math.max(rival.speed, rival.cruise), closing = behind ? speed - rival.speed : pace - speed, within = behind ? RIVALS.yieldSeconds : RIVALS.aheadSeconds;
+      const seconds = Math.max(0, Math.abs(gap) - halfLength - RIVALS.halfLength) / Math.max(closing, 0.5);
+      if (seconds < within) danger += (RIVALS.dangerNear - seconds / within) * Math.min(1, -room);
     }
     return danger;
   }
@@ -163,37 +181,50 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
     let best = clamp(wanted, -reach, reach), least = Number.POSITIVE_INFINITY;
     for (let aim = -reach - RIVALS.aimStep; aim <= reach; aim += RIVALS.aimStep) {
       const lateral = aim < -reach ? clamp(wanted, -reach, reach) : aim;
-      const cost = Math.abs(lateral - wanted) * 0.12 + Math.abs(lateral - rival.aim) * 0.1 + Math.abs(lateral - rival.lateral) * 0.05 + dangerAt(rival, lateral, ahead) * 9;
+      const cost = Math.abs(lateral - wanted) * RIVALS.wantedCost + Math.abs(lateral - rival.aim) * RIVALS.changeCost + Math.abs(lateral - rival.lateral) * RIVALS.moveCost + dangerAt(rival, lateral, ahead) * RIVALS.dangerCost;
       if (cost < least) { least = cost; best = lateral; }
     }
     rival.aim = best;
+  }
+
+  function clearOf(rival: Rival, beside: readonly Obstacle[]): number {
+    let low = Number.NEGATIVE_INFINITY, high = Number.POSITIVE_INFINITY;
+    for (const { gap, lateral, speed, halfWidth, halfLength } of beside) {
+      const closing = Math.max(0, gap > 0 ? rival.speed - speed : speed - rival.speed);
+      if (Math.abs(gap) > halfLength + RIVALS.halfLength + RIVALS.besideGap + closing * RIVALS.besideSeconds) continue;
+      const room = halfWidth + RIVALS.besideRoom - RIVALS.halfWidth, apart = rival.lateral - lateral;
+      if (Math.abs(gap) > halfLength + RIVALS.halfLength && Math.abs(apart) < halfWidth + RIVALS.halfWidth) continue;
+      if (apart > 0) low = Math.max(low, lateral + room);
+      else high = Math.min(high, lateral - room);
+    }
+    return low > high ? (low + high) / 2 : clamp(rival.aim, low, high);
   }
 
   function drive(rival: Rival, rider: Rider, traffic: Traffic | null, thinking: boolean, dt: number): void {
     const ahead = obstacles(rival, rider, traffic), seat = seatOf(rival), { leash } = RIVALS, station = mod(rival.distance, track.length);
     if (thinking) choose(rival, ahead);
     const lead = rival.distance - rider.distance - seat.wish, pull = clamp(1 - lead / (lead > 0 ? leash.ahead : leash.behind), leash.slowest, leash.fastest);
-    let wanted = Math.min(RIVALS.topSpeed, line.speedAt(rival.distance + rival.speed * 0.2) * form * pull);
-    if (station > RACE_LINE.rampFrom && station < STATION.rampTo) wanted = clamp(wanted, ...RACE_LINE.rampSpeed);
+    let wanted = Math.min(Math.max(RIVALS.topSpeed, rider.speed + RIVALS.catchUp), line.speedAt(rival.distance + rival.speed * 0.2) * form * pull);
+    if (station > RACE_LINE.rampFrom && station < STATION.rampTo) wanted = clamp(wanted, RACE_LINE.rampSpeed[0], Math.max(RACE_LINE.rampSpeed[1], rider.speed));
     rival.cruise = wanted;
     for (const { gap, lateral, speed, halfWidth, halfLength } of ahead) {
-      if (gap < 0 || Math.abs(lateral - rival.lateral) > halfWidth + RIVALS.halfWidth + 0.2) continue;
+      if (gap < 0 || Math.abs(lateral - rival.lateral) > halfWidth + RIVALS.halfWidth + RIVALS.followWidth) continue;
       const room = Math.max(0, gap - halfLength - RIVALS.halfLength - RIVALS.followGap), pace = Math.max(0, speed);
-      wanted = Math.min(wanted, Math.sqrt(pace * pace + 2 * RIVALS.brake * 0.8 * room));
+      wanted = Math.min(wanted, Math.sqrt(pace * pace + 2 * RIVALS.brake * RIVALS.followBrakeShare * room));
     }
     const before = rival.speed;
     if (!rival.airborne) {
       const gain = RIVALS.accel * Math.max(0, 1 - (rival.speed / RIVALS.accelTop) ** 2) * (rival.stagger > 0 ? 0.4 : 1);
       rival.speed = wanted > rival.speed ? Math.min(wanted, rival.speed + gain * dt) : Math.max(wanted, rival.speed - RIVALS.brake * dt);
       const most = Math.min(RIVALS.swerveMax, rival.speed * RIVALS.swervePerSpeed);
-      const across = clamp((rival.aim - rival.lateral) * RIVALS.aimPull, -most, most);
+      const across = clamp((clearOf(rival, ahead) - rival.lateral) * RIVALS.aimPull, -most, most);
       rival.latVel = damp(rival.latVel, across, rival.stagger > 0 ? RIVALS.staggerRate : RIVALS.swerveRate, dt);
     }
     rival.braking = rival.speed < before - 2.5 * dt;
     rival.stagger = Math.max(0, rival.stagger - dt);
     rival.distance += rival.speed * dt;
     rival.lateral += rival.latVel * dt;
-    const limit = (onBridge(station) ? 8.8 : track.wallOffset) - RIVALS.halfWidth - 0.1;
+    const limit = (onBridge(station) ? RIVALS.railOffset : track.wallOffset) - RIVALS.halfWidth - RIVALS.wallRoom;
     if (Math.abs(rival.lateral) > limit) {
       rival.lateral = Math.sign(rival.lateral) * limit;
       rival.latVel *= -0.2;
@@ -242,7 +273,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF) {
     if (rival.airborne) return;
     frameAlong(track, rival.distance, frame);
     const body = {
-      distance: rival.distance, lateral: rival.lateral, tx: frame.tx, tz: frame.tz, mass: 3.4, halfWidth: RIVALS.halfWidth, halfLength: RIVALS.halfLength, halfHeight: 0.64, yawOffset: rival.yaw, speedFloor: true,
+      distance: rival.distance, lateral: rival.lateral, tx: frame.tx, tz: frame.tz, mass: RIVALS.ramMass, halfWidth: RIVALS.halfWidth, halfLength: RIVALS.halfLength, halfHeight: RIVALS.halfHeight, yawOffset: rival.yaw, speedFloor: true,
       vx: frame.tx * rival.speed + frame.nx * rival.latVel, vz: frame.tz * rival.speed + frame.nz * rival.latVel,
     };
     const hit = ramTraffic(traffic, body, false, dt);
