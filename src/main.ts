@@ -240,9 +240,7 @@ async function boot(): Promise<void> {
     return true;
   };
   const road = createRoadRace({
-    stage, hud,
-    capture: capture !== null,
-    search: window.location.search,
+    stage, hud, capture: capture !== null, search: window.location.search,
     paint: () => selectedPaint,
     bank: (points) => { drift.total += points; hud.driftBanked(); },
     passed: (heavy, intensity) => void playVaried('passby', heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * intensity),
