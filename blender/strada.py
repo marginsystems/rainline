@@ -235,7 +235,6 @@ def lettering(label: str, loc: Point, size: float, finish: str, lean: float) -> 
     bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
 
 lettering('S T R A D A',(0,2.03,.851),.034,graphite,.42)
-lettering('RL  610',(0,2.058,.409),.062,satin,.28)
 for row in range(4):
     for i in range(-25,26):
         x=(i+.5*(row%2))*.031
@@ -305,6 +304,6 @@ trees=[BVHTree.FromPolygons([v.co for v in o.data.vertices],[p.vertices[:] for p
 gap=min(tree.find_nearest(v.co)[3] for obj in bay.children for v in obj.data.vertices for tree in trees)
 print('Clearance to donor glass',gap,flush=True)
 assert gap>.015
-features=dict(wheelSpokeCluster=.016,wheelSpokeDepth=.023,accentRimBarrel=.016,accentBlade=.026,accentLamp=.025,accentSill=.024,brakeDisc=.027,brakeCaliper=.068,mirror=.071,vent=.025,diffuser=.018,tailLens=.012,exhaustBore=.092)
+features=dict(wheelSpokeCluster=.016,wheelSpokeDepth=.023,accentRimBarrel=.016,accentBlade=.026,accentLamp=.025,accentSill=.024,brakeDisc=.027,brakeCaliper=.068,mirror=.071,vent=.025,diffuser=.010,tailLens=.012,exhaustBore=.090)
 (root/'car.features.json').write_text(json.dumps([dict(name=k,minWidthMetres=v) for k,v in features.items()],indent=2)+'\n')
 bpy.ops.export_scene.gltf(filepath=str(root/'strada.glb'),export_apply=True,export_yup=True)

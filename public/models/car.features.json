@@ -41,7 +41,7 @@
   },
   {
     "name": "diffuser",
-    "minWidthMetres": 0.018
+    "minWidthMetres": 0.01
   },
   {
     "name": "tailLens",
@@ -49,6 +49,6 @@
   },
   {
     "name": "exhaustBore",
-    "minWidthMetres": 0.092
+    "minWidthMetres": 0.09
   }
 ]
