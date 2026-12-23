@@ -8,7 +8,7 @@ export const NOISE = {
   pinkRest: 0.1848,
   bed: { seconds: 5, fade: 0.6, seeds: [311, 947] },
   hum: { hz: 100, seconds: 1, partials: 26, loud: [0.45, 1], fall: 0.85, rough: [3, 7, 11], roughShare: 0.34, seed: 71 },
-  sea: { seconds: 13, fade: 1.2, seeds: [5101, 8123], waves: [[0.6, 1], [4.9, 0.74], [8.8, 0.9]], rise: 1.5, fall: 2.6, rest: 0.3, fizz: 0.5 },
+  sea: { seconds: 13, fade: 1.2, seeds: [5101, 8123], waves: [[0.6, 1], [4.9, 0.74], [8.8, 0.9]], rise: 1.5, fall: 2.6, rest: 0.3, fizz: 0.5, swellEvery: 32 },
   roof: { seconds: 3.4, perSecond: 62, seeds: [19, 733], hz: [620, 2700], decay: [0.0022, 0.0065], panelEvery: 9, panelHz: [170, 330], panelDecay: 0.016, panelShare: 0.8, attack: 6, tail: 7, quietest: 0.12, rare: 3, peak: 0.5 },
   joint: { seconds: 0.24, from: 92, to: 47, bend: 0.03, decay: 0.05, click: 0.004, clickLoud: 0.5, clank: [[412, 0.2, 0.035], [697, 0.16, 0.05], [1148, 0.1, 0.04], [1833, 0.06, 0.028]], peak: 0.8, seed: 5 },
   whoosh: { seconds: 0.56, peakAt: 0.22, wide: 0.075, from: 1250, to: 430, sweep: 1.4, near: 1.3, gone: 0.42, highestTune: 0.2, ring: 0.5, peak: 0.8, seed: 29 },
@@ -64,18 +64,25 @@ export function deckHum(rate: number): Samples {
   for (let n = 1; n <= partials; n++) {
     const loud = between(random, ...range) / n ** fall, tones = [[0, loud], ...rough.flatMap((off) => [[off, loud * roughShare], [-off, loud * roughShare]])] as const;
     for (const [off = 0, gain = 0] of tones) {
-      const step = turn * (hz * n + off) / rate, phase = random() * turn;
-      for (let i = 0; i < out.length; i++) out[i] = (out[i] ?? 0) + Math.sin(step * i + phase) * gain;
+      const step = turn * (hz * n + off) / rate, phase = random() * turn, cos = Math.cos(step), sin = Math.sin(step);
+      let x = Math.cos(phase) * gain, y = Math.sin(phase) * gain;
+      for (let i = 0; i < out.length; i++) {
+        out[i] = (out[i] ?? 0) + y;
+        const next = x * cos - y * sin;
+        y = x * sin + y * cos;
+        x = next;
+      }
     }
   }
   return levelled(out);
 }
 
 export function seaWash(rate: number, seed: number): Samples {
-  const { seconds, fade, waves, rise, fall, rest, fizz } = NOISE.sea, raw = make(rate, seconds + fade), random = seededRandom(seed), pink = pinkSource(random);
+  const { seconds, fade, waves, rise, fall, rest, fizz, swellEvery } = NOISE.sea, raw = make(rate, seconds + fade), random = seededRandom(seed), pink = pinkSource(random);
+  let swell = 0;
   for (let i = 0; i < raw.length; i++) {
-    const at = i / rate, swell = waves.reduce((sum, [start, size]) => {
-      const since = (at - start + seconds) % seconds;
+    if (i % swellEvery === 0) swell = waves.reduce((sum, [start, size]) => {
+      const since = (i / rate - start + seconds) % seconds;
       return sum + size * (since < rise ? (since / rise) ** 2 : Math.exp(-(since - rise) / fall));
     }, 0);
     raw[i] = pink() * (rest + swell) + white(random) * swell * swell * fizz;
