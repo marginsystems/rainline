@@ -13,7 +13,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureRace, captureStartKmh, captureStartMetres, cruiseInput } from './capture-mode.ts';
+import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, roadCast } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { Debris } from './fx/debris.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
@@ -242,7 +242,8 @@ async function boot(): Promise<void> {
   const road = createRoadRace({
     stage,
     capture: capture !== null,
-    wanted: () => capture === null || captureRace(window.location.search),
+    cast: () => roadCast(window.location.search, capture === null),
+    paint: () => selectedPaint,
     passed: (heavy, intensity) => void playVaried('passby', heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * intensity),
   });
   road.mount(active);
@@ -277,7 +278,7 @@ async function boot(): Promise<void> {
     playerExhaust.clear();
     smokeDebt = sprayDebt = flameDebt = wreckDebt = 0;
     mend();
-    road.reset(car);
+    road.reset(car, drive.ride);
     camera.setMode('orbit', car);
     for (let i = 0; i < active.carVisual.wheels.length; i++) active.skids.lift(i);
   }
@@ -346,7 +347,7 @@ async function boot(): Promise<void> {
       });
     },
     async warm() {
-      await stage.compile(active.venue.group);
+      await Promise.all([stage.compile(active.venue.group), road.ready()]);
       stage.primeNextFrame();
     },
     end(landed) {
@@ -369,7 +370,7 @@ async function boot(): Promise<void> {
     hud.setMode('racing');
     const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
     const startKmh = captureStartKmh(window.location.search);
-    if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; road.reset(car); }
+    if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; road.reset(car, drive.ride); }
     ridePose.reset(drive.ride);
     camera.setMode('chase', car);
   }
@@ -415,7 +416,7 @@ async function boot(): Promise<void> {
     const gearBefore = car.gear;
     ridePose.settle(drive.ride);
     drive.step(car, input, active.track, STEP, ROAD.dryVenues.includes(active.venue.info.id) ? ROAD.circuitWetness : rainStrength, road.fixtures ?? active.venue.fixtures);
-    road.step(car, drive.ride, STEP);
+    road.step(car, STEP);
     if (drive.ride.rescued) backOnTrack();
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
     if (jumped !== null) hud.toast(`Jump  ${lengthText(UNITS.current, jumped)}`, 'best');
@@ -720,7 +721,7 @@ async function boot(): Promise<void> {
     nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, trafficExhaustMetres(effectsTier));
     const exhaust = trafficExhaustMetres(effectsTier) > 0 ? nearbyExhaust.offer : undefined;
     active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
-    road.frame(car, { racing: mode === 'racing', alpha, seconds, dt, daylight, exhaust });
+    road.frame(car, { racing: mode === 'racing', alpha, seconds, dt, daylight, glint: active.sky.glintCeiling ?? null, exhaust });
     const openWorld = active.openWorld;
     if (openWorld) {
       const detail = treeDetailMetres(effectsTier);
@@ -782,7 +783,7 @@ async function boot(): Promise<void> {
     requestAnimationFrame(frame);
   }
 
-  await stage.compile(stage.scene).catch((error: unknown) => console.error(error));
+  await Promise.all([stage.compile(stage.scene), road.ready()]).catch((error: unknown) => console.error(error));
   stage.primeNextFrame();
   requestAnimationFrame(frame);
 }

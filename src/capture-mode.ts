@@ -44,7 +44,16 @@ export function captureStartKmh(search: string): number {
   return Number.isFinite(speed) && speed > 0 ? Math.min(speed, CAPTURE.maxStartKmh) : 0;
 }
 
-export const captureRace = (search: string): boolean => new URLSearchParams(search).get('race') === '1';
+export interface RoadCast {
+  readonly traffic: boolean;
+  readonly rivals: boolean;
+}
+
+export function roadCast(search: string, racing: boolean): RoadCast {
+  const query = new URLSearchParams(search), wanted = query.get('race'), all = wanted === '1' || (wanted !== '0' && racing);
+  const read = (name: string): boolean => query.get(name) === '1' || (query.get(name) !== '0' && all);
+  return { traffic: read('traffic'), rivals: read('rivals') };
+}
 
 export function captureInput(seconds: number): CarInput {
   if (seconds < CAPTURE.launchSeconds) return { ...IDLE_INPUT, throttle: 1 };

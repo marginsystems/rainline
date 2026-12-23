@@ -576,7 +576,7 @@ export function ramTraffic(traffic: Traffic, rammer: Rammer, wrecksOnly: boolean
   };
 }
 
-export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean, dt: number = 1 / 120): Ram | null {
+export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track, isRider: boolean, wrecksOnly: boolean, dt: number = 1 / 120, hardest: number = Number.POSITIVE_INFINITY): Ram | null {
   const along = sampleAt(track, car.trackIndex);
   const yawOffset = wrapAngle(car.yaw - Math.atan2(along.tx, along.tz));
   const rammer: Rammer = { distance: car.distance, lateral: car.lateral, tx: along.tx, tz: along.tz, ...(isRider ? TRAFFIC.rammer.rider : TRAFFIC.rammer.car), yawOffset, speedFloor: !isRider, vx: car.vx, vz: car.vz };
@@ -606,7 +606,7 @@ export function resolveCarTraffic(traffic: Traffic, car: CarState, track: Track,
   car.progress = loc.progress;
   car.trackIndex = loc.index;
   car.wallContact = car.wallContact || hit.scraping;
-  strikeCar(car, hit.impact, hit.nx, hit.nz);
+  strikeCar(car, Math.min(hit.impact, hardest), hit.nx, hit.nz);
   return hit;
 }
 

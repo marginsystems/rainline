@@ -38,6 +38,8 @@ export const TRAFFIC_LOOK = {
   tailIdleColour: [0.62, 0.025, 0.012],
   tailBrakeColour: [1.82, 0.062, 0.024],
   tailBrakeScale: 1.18,
+  nightTail: 2.6,
+  nightLampScale: 1.5,
   strobeHz: 6.5,
   strobeRed: [3.2, 0.13, 0.1],
   strobeBlue: [0.14, 0.59, 3.4],
@@ -208,6 +210,8 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
   const flipY = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
   const pose: Pose = { position: vec(0, 0, 0), rotation: { x: 0, y: 0, z: 0, w: 1 } };
   const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
+  let night = 1;
+  const tailTint = new THREE.Color();
   let previousShadow = 0, previousBeam = 0, previousHead = 0, previousTail = 0, previousStrobe = 0;
 
   const placeStrobe = (lens: readonly [number, number, number, number, number], facing: THREE.Quaternion, leftColour: THREE.Color, rightColour: THREE.Color, at: number): number => {
@@ -232,6 +236,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
     setDaylight(day) {
       beamMaterial.opacity = TRAFFIC_LOOK.beamOpacity * headlightShare(day, HEADLIGHT_DAY.beamShare);
       headLampMaterial.opacity = headlightShare(day, HEADLIGHT_DAY.glareShare);
+      night = 1 - Math.min(1, Math.max(0, day));
     },
     update(traffic, track, alpha, seconds = 0, exhaust) {
       for (const models of looks.values()) for (const model of models) model.count = 0;
@@ -294,12 +299,13 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
 
         const [headX, headY, headZ, headWidth, headHeight] = model.lamps.head;
         const [tailX, tailY, tailZ, tailWidth, tailHeight] = model.lamps.tail;
-        const brake = vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1;
+        const spread = 1 + (TRAFFIC_LOOK.nightLampScale - 1) * night, brake = (vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1) * spread;
+        tailTint.copy(vehicle.braking ? tailBrake : tailIdle).multiplyScalar(1 + (TRAFFIC_LOOK.nightTail - 1) * night);
         flip.copy(rotation).multiply(flipY);
         for (const side of SIDES) {
           if (headCount < maxLights) {
             localPoint.set(side * headX, headY, headZ).applyQuaternion(rotation).add(position);
-            auxScale.set(headWidth, headHeight, 1);
+            auxScale.set(headWidth * spread, headHeight * spread, 1);
             auxMatrix.compose(localPoint, rotation, auxScale);
             headLampMesh.setMatrixAt(headCount, auxMatrix);
             headCount += 1;
@@ -309,7 +315,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
             auxScale.set(tailWidth * brake, tailHeight * brake, 1);
             auxMatrix.compose(localPoint, flip, auxScale);
             tailLampMesh.setMatrixAt(tailCount, auxMatrix);
-            tailLampMesh.setColorAt(tailCount, vehicle.braking ? tailBrake : tailIdle);
+            tailLampMesh.setColorAt(tailCount, tailTint);
             tailCount += 1;
           }
         }
