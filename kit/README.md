@@ -8,14 +8,14 @@ One round on a Mergestorm machine (types, build and all tests in about five minu
 
 Rounds on GitHub, for the few things that need a Mac's graphics card or Blender:
 
-- `round.sh <name> <worktree> <shots.json> '"a,b", "c,d"' ["start,city"]`: a build and game pictures. `OPENING=1` adds the opening view in five sizes, `COST=1` compares the drawing cost with the live site, `CLIPS='"spin","jump","cabin"'` films short clips with sound, and the last argument counts scenery that changes in a single frame.
+- `round.sh <name> <worktree> <shots.json> '"a,b", "c,d"' ["start,city"]`: a build and game pictures. `OPENING=1` adds the opening view in five sizes, `COST=1` compares the drawing cost with the live site, `CLIPS='"spin","jump","cabin"'` films short clips with sound, `MEM=1` measures graphics memory at phone size, `SPEED=1` times the first picture against the live site at 50 Mbit in three rounds, and the last argument counts scenery that changes in a single frame.
 - `make.sh <name> <worktree> '<command>'`: one CAD and Blender build (build123d, Blender 4.4.3, node modules, a sky at /tmp/sky.hdr). It keeps `out/`.
 - `bake.sh <name> <worktree> <shots.json> '"a,b", "c,d"'`: the light bake, a build, then game pictures.
-- `shares.sh <name> <worktree> [shots.json]`: how long each part of a frame takes to draw.
+- `shares.sh <name> <worktree> [shots.json]`: how long each part of a frame takes to draw, live against new. The times of single parts scatter by 30 ms and more on GitHub's Macs, so trust only `whole` and the exact draw and triangle counts (`measure/shares-diff.mjs`, `measure/shares-count.mjs`).
 - `wait-run.sh <run id> <folder>`: waits for a run and fetches everything it made.
 
 Every round pushes the working tree, uncommitted edits included, to a temporary branch `claude/<name>-look-on-github` (or `-make-`, `-bake-`). Delete those branches afterwards.
 
 Pictures: `film/stills.mjs` takes them at given seconds of a scripted lap, `film/film.mjs` films frame by frame with sound, `film/pops.mjs` counts what changes in a single frame, `film/still.mjs` takes the opening view, `film/mem.mjs` measures graphics memory at phone size.
 
-Plain Node measurements in `measure/`, each with the worktree as its first argument: `ram.mjs` (three laps of ramming: shared area, spins, damage), `land.mjs` (drops onto a rival), `high.mjs` (cars leaving the ground), `signature.mjs` (whether the light bake still fits the scene), `parts.mjs` (material names in a car file), `ruin-cracks.mjs` (sky seen through the aqueduct), `heli-lean.mjs`, `snap.mjs`.
+Plain Node measurements in `measure/`, each with the worktree as its first argument: `ram.mjs` (three laps of ramming: shared area, spins, damage), `land.mjs` (drops onto a rival), `high.mjs` (cars leaving the ground), `signature.mjs` (whether the light bake still fits the scene), `inside.mjs` (cars set down inside each other), `landing.mjs` (the booster), `launch-same.mjs` (a fingerprint of the launch, to rename numbers safely), `rear-view.mjs <root> <out.ppm> <1|0> [car]` (a rival's rear drawn without a graphics card), `teeth.mjs` and `road-hulls.mjs` (what sticks out of an outline), `calls.mjs` (which lines are called out when), `tris.mjs` (triangles per car), `bare.mjs` (numbers without a name), `parts.mjs` (material names in a car file), `ruin-cracks.mjs` (sky seen through the aqueduct), `heli-lean.mjs`, `snap.mjs`.

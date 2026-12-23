@@ -1,0 +1,8 @@
+[
+ {"name": "row-night", "query": "track=mirage&capture=lap&at=925&kmh=60&race=0&traffic=1&view=chase&sound=1", "at": [0.6, 1.2, 1.8, 2.4, 3.2, 4.2]},
+ {"name": "road-day", "query": "track=mirage&capture=lap&at=40&kmh=80&race=0&traffic=1&view=chase&sound=1", "at": [0.1, 0.5, 1.0, 1.5, 2.0, 2.6, 3.4, 4.4]},
+ {"name": "road-night", "query": "track=mirage&capture=lap&at=720&kmh=80&race=0&traffic=1&view=chase&sound=1", "at": [0.1, 0.6, 1.2, 1.8, 2.6, 3.6, 4.6]},
+ {"name": "lookout", "query": "track=mirage&capture=lap&at=2292&kmh=90&race=0&traffic=1&view=chase&sound=1", "at": [0.3, 0.8, 1.2, 1.6, 2.1]},
+ {"name": "road-morning", "query": "track=mirage&capture=lap&at=1900&kmh=80&race=0&traffic=1&view=chase&sound=1", "at": [0.1, 0.6, 1.2, 1.8, 2.6, 3.6]},
+ {"name": "race-traffic", "query": "track=mirage&capture=lap&at=2420&kmh=150&pace=1&race=1&view=chase&sound=1", "at": [0.6, 1.4, 2.4, 3.6, 5.0]}
+]

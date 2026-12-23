@@ -46,6 +46,44 @@ jobs:
         if: always()
         with: { name: "look-\${{ steps.part.outputs.id }}", path: out, compression-level: 0 }
 YML
+[ -n "$MEM" ] && cat >> "$yml" <<YML
+  memory:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: film }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: |
+          mkdir -p out
+          node film/serve.mjs dist 5201 &
+          sleep 2
+          CHROME=/usr/bin/google-chrome ANGLE=swiftshader PHONE=1 timeout 1200 node film/mem.mjs "http://localhost:5201/?mute=1" phone 2>&1 | tee out/memory.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: memory, path: out, compression-level: 0 }
+YML
+[ -n "$SPEED" ] && cat >> "$yml" <<YML
+  speed:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: film }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: |
+          node film/serve.mjs dist 5199 &
+          sleep 2
+          NET=50 node film/speed.mjs 3 live=https://rainline.openwebarcade.com/?mute=1 new=http://localhost:5199/?mute=1 2>&1 | tee out-speed.txt
+          mkdir -p out && mv out-speed.txt out/speed.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: speed, path: out, compression-level: 0 }
+YML
 [ -n "$COST" ] && cat >> "$yml" <<YML
   cost:
     needs: build
@@ -149,7 +187,7 @@ git read-tree HEAD && git add -A -- . ':!film' ':!out' 2>/dev/null
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/pops.json"),film/pops.json"
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/cost.json"),film/cost.json"
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/clips.json"),film/clips.json"
-for f in stills.mjs serve.mjs inject.js pops.mjs still.mjs film.mjs; do git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/film/$f"),film/$f"; done
+for f in stills.mjs serve.mjs inject.js pops.mjs still.mjs film.mjs mem.mjs speed.mjs; do git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/film/$f"),film/$f"; done
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$shots"),film/shots.json"
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$yml"),.github/workflows/look-$name.yml"
 made=$(git commit-tree "$(git write-tree)" -p HEAD -m "Look $name"); unset GIT_INDEX_FILE

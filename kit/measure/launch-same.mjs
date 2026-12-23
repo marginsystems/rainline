@@ -1,0 +1,11 @@
+import { createHash } from 'node:crypto';
+const root = process.argv[2], plan = await import(`${root}/src/world/mirage/launch-plan.ts`), smoke = await import(`${root}/src/world/mirage/launch-smoke.ts`), site = await import(`${root}/src/world/mirage/launch-site.ts`), puffs = await import(`${root}/src/world/mirage/launch-puffs.ts`), THREE = await import(`${root}/node_modules/three/build/three.module.js`);
+const hash = (value) => createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex').slice(0, 16);
+const poses = [];
+for (const mission of [0, 1, 2, 3]) for (let clock = -60; clock < 95; clock += 0.05) for (const station of [100, 1040, 1080, 1300, 1420]) poses.push(plan.poseAt({ mission, clock, station, lap: 1 }));
+console.log('poses', poses.length, hash(poses));
+console.log('clock', hash([1, 10, 100, 900, 2500, 4000].map(plan.clockAt)));
+const shared = new Proxy({}, { get: () => ({ value: null }) }), made = smoke.buildSmoke('x', puffs.planGround(), smoke.createSmokeLight(new THREE.Texture(), new THREE.Texture(), new THREE.Vector3(), 0), shared, 0);
+console.log('smoke', hash(made.mesh.material.vertexShader), hash(made.mesh.material.fragmentShader));
+console.log('struts', hash([0, 0.2, 0.5, 1].flatMap((share) => [45, 135].flatMap((turn) => [...site.strutMatrix(turn, share).elements, ...site.legMatrix(turn, share).elements]))));
+console.log('stack', hash(poses.filter((_, i) => i % 50 === 0).map((pose) => { const { base, up } = site.stackPlace(pose); return [...base.toArray(), ...up.toArray()]; })));

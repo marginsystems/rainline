@@ -35,7 +35,7 @@ jobs:
           node film/serve.mjs dist 5199 &
           sleep 2
           echo "NEW"; node film/shares.mjs http://localhost:5199/ film/shares.json "" out/new
-          echo "LIVE"; node film/shares.mjs https://rainline.openwebarcade.com/ film/shares.json "bridge,arch,leap" out/live
+          echo "LIVE"; node film/shares.mjs https://rainline.openwebarcade.com/ film/shares.json "" out/live
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shares, path: out, compression-level: 0 }

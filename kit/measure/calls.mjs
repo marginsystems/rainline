@@ -1,0 +1,10 @@
+const root = process.argv[2], load = (f) => import(`${root}/${f}`);
+const { createRoadCalls, ROAD_CALLS } = await load('sim/mirage/road-calls.ts'), { createRivals } = await load('sim/mirage/rivals.ts'), { buildTrack } = await load('sim/track.ts'), { MIRAGE_COAST } = await load('sim/mirage/course.ts');
+const field = createRivals(buildTrack(MIRAGE_COAST)), QUIET = { ram: null, bump: null, spun: [], hits: [] }, STEP = 1 / 120;
+const apart = (...leads) => { for (const rival of field.rivals) Object.assign(rival, { distance: 500 + (leads[rival.seat] ?? 0), lateral: 6 }); };
+const calls = createRoadCalls(), view = { distance: 500, lateral: 0, speed: 5, sunk: true, traffic: null, rivals: field.rivals, contacts: QUIET }, [rival] = field.rivals;
+apart(40, 20, 6); calls.reset(500, field.rivals); apart(40, -30, -30);
+console.log(calls.step(view, STEP).call, calls.place);
+apart(40, 20, 6);
+console.log(calls.step({ ...view, sunk: false }, STEP).call?.text);
+console.log(calls.step({ ...view, contacts: { ...QUIET, spun: [rival] } }, STEP).points === ROAD_CALLS.spunPoints);

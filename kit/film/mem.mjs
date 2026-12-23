@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const [url, name] = process.argv.slice(2), phone = process.env.PHONE === '1', port = 9400 + Math.floor(Math.random() * 300), folder = mkdtempSync(join(tmpdir(), 'mem-'));
 mkdirSync('out', { recursive: true });
-const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--use-angle=${process.env.ANGLE ?? 'metal'}`, ...(process.env.ANGLE ? ['--use-gl=angle', '--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] : []), '--enable-gpu', '--no-first-run', `--user-data-dir=${folder}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--use-angle=${process.env.ANGLE ?? 'metal'}`, ...(process.env.ANGLE ? ['--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] : []), '--enable-gpu', '--no-first-run', `--user-data-dir=${folder}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target; for (let i = 0; i < 160 && !target; i++) { await sleep(250); target = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')).catch(() => undefined); }
 const socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => { socket.onopen = r; });
