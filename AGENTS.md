@@ -96,7 +96,7 @@ Sounds load by fixed base name (the list is in `src/audio/sounds.ts`): first `pu
 
 Asset URLs are relative (`models/car.glb`, not `/models/car.glb`) so the build runs from any folder, as portals serve it.
 
-The build packs the models and data files Mirage Coast loads (`tools/parcels.ts`); the files in `public/` stay as the tools wrote them. Load a model with `loadModel` (`src/render/models.ts`) and a data file with `fetchParcel` (`src/render/parcel.ts`): both read the packed and the plain file. A new model or data file for the coast goes on the list in `PARCELS`. Phones and computers with little memory load half-size copies that the build writes to `small/` (`tools/small-pictures.ts`; the rule is in `src/render/small-pictures.ts`). Load a picture with `fillTexture` or `fillLater` (`src/render/pictures.ts`), which pick the right copy, and never write a picture's pixel size into a shader: use `textureSize`.
+The build packs the models and data files Mirage Coast loads (`tools/parcels.ts`); the files in `public/` stay as the tools wrote them. Load a model with `loadModel` (`src/render/models.ts`) and a data file with `fetchParcel` (`src/render/parcel.ts`): both read the packed and the plain file. A new model or data file for the coast goes on the list in `PARCELS`. Phones and tablets load half-size copies (a computer always loads the full pictures, whatever its memory) that the build writes to `small/` (`tools/small-pictures.ts`; the rule is in `src/render/small-pictures.ts`). Load a picture with `fillTexture` or `fillLater` (`src/render/pictures.ts`), which pick the right copy, and never write a picture's pixel size into a shader: use `textureSize`.
 
 ## Running things
 

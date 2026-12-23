@@ -121,7 +121,7 @@ function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeo
 }
 
 const GROUND_SHEETS = [
-  ['tSoil', 'textures/field_soil_diff.jpg', true], ['tSoilRelief', 'textures/field_soil_nor_gl.jpg', false], ['tGrass', 'textures/hill_grass_diff.webp', true], ['tGrassRelief', 'textures/hill_grass_nor_gl.webp', false],
+  ['tSoil', 'textures/field_soil_diff.jpg', true], ['tSoilRelief', 'textures/field_soil_nor_gl.jpg', false], ['tGrass', 'textures/hill_grass_diff.jpg', true], ['tGrassRelief', 'textures/hill_grass_nor_gl.jpg', false],
   ['tRock', 'mirage/land/sandstone-colour.webp', true], ['tRockRelief', 'mirage/land/sandstone-normal.webp', false],
 ] as const;
 

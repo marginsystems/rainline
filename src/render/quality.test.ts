@@ -24,7 +24,7 @@ function run(governor: Governor, frameMs: number | ((level: number, frame: numbe
 const gpuBound = (level: number): number => 34 - level * 6;
 
 test('a phone starts one level down and draws at most two pixels for each point of its screen', () => {
-  const phone = { touch: true, memoryGigabytes: Infinity };
+  const phone = { touch: true };
   assert.deepEqual([startLevel(phone), startLevel(NO_DEVICE)], [1, 0]);
   assert.deepEqual([screenPixelRatio(3, phone), screenPixelRatio(1, phone), screenPixelRatio(3, NO_DEVICE)], [2, 1, 3]);
 });

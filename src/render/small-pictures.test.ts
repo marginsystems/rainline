@@ -6,12 +6,12 @@ import { SHRINK } from '../../tools/small-pictures.ts';
 import { surfaceUrl } from '../world/surfaces.ts';
 import { hasSmall, holdsLess, NO_DEVICE, readDevice, rightSize, SMALL, type Device } from './small-pictures.ts';
 
-const PHONE: Device = { touch: true, memoryGigabytes: Infinity };
-const browser = (coarse: boolean, navigator: object): Parameters<typeof readDevice>[0] => ({ navigator, matchMedia: (query: string) => ({ matches: coarse && query === '(pointer: coarse)' }) as MediaQueryList });
+const PHONE: Device = { touch: true };
+const browser = (coarse: boolean): Parameters<typeof readDevice>[0] => ({ matchMedia: (query: string) => ({ matches: coarse && query === '(pointer: coarse)' }) as MediaQueryList });
 
-test('a phone or a computer with little memory takes the small pictures, every other screen the full ones', () => {
-  const cases: readonly [Parameters<typeof readDevice>[0], boolean][] = [[browser(true, {}), true], [browser(false, { deviceMemory: 4 }), true], [browser(false, { deviceMemory: 8 }), false], [browser(false, {}), false]];
-  for (const [win, less] of cases) assert.equal(holdsLess(readDevice(win)), less);
+test('a phone or tablet takes the small pictures, every computer the full ones', () => {
+  assert.equal(holdsLess(readDevice(browser(true))), true);
+  assert.equal(holdsLess(readDevice(browser(false))), false);
   assert.equal(rightSize('mirage/rocks/long-colour.webp', PHONE), 'small/mirage/rocks/long-colour.webp');
   assert.equal(rightSize('models/strada.glb', PHONE), 'small/models/strada.glb');
   assert.equal(rightSize('mirage/rocks/long-colour.webp', NO_DEVICE), 'mirage/rocks/long-colour.webp');

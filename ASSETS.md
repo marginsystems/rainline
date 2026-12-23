@@ -124,10 +124,10 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/textures/gravel_diff.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
 | `public/textures/gravel_nor_gl.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 90 | CC0 1.0 |
 | `public/textures/gravel_rough.jpg` | [Tarred Gravel](https://polyhaven.com/a/tarred_gravel), Poly Haven | Re-encoded as JPEG quality 85 | CC0 1.0 |
-| `public/textures/guardrail_diff.webp` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k color map, recompressed as WebP | CC0 1.0 |
-| `public/textures/hill_grass_diff.webp` | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, Poly Haven | 2K, recompressed as WebP, circuit verges and the hillsides of Malibu and Mirage Coast | CC0 1.0 |
-| `public/textures/hill_grass_nor_gl.webp` | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, Poly Haven | 2K OpenGL normal, recompressed as WebP | CC0 1.0 |
-| `public/textures/hill_grass_rough.webp` | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, Poly Haven | 2K roughness, recompressed as WebP | CC0 1.0 |
+| `public/textures/guardrail_diff.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k color map | CC0 1.0 |
+| `public/textures/hill_grass_diff.jpg` | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, Poly Haven | 2K JPEG quality 85, circuit verges and the hillsides of Malibu and Mirage Coast | CC0 1.0 |
+| `public/textures/hill_grass_nor_gl.jpg` | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, Poly Haven | 2K OpenGL normal, JPEG quality 85 | CC0 1.0 |
+| `public/textures/hill_grass_rough.jpg` | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, Poly Haven | 2K roughness, JPEG quality 85 | CC0 1.0 |
 | `public/textures/hill_rock_diff.jpg` | [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02) by Rob Tuytel, Poly Haven | 2K JPEG quality 85, steep hillside rock | CC0 1.0 |
 | `public/textures/hill_rock_nor_gl.jpg` | [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02) by Rob Tuytel, Poly Haven | 2K OpenGL normal, JPEG quality 85 | CC0 1.0 |
 | `public/textures/road_shoulder_diff.jpg` | [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) by Rob Tuytel, Poly Haven | 2K diffuse map | CC0 1.0 |
@@ -139,8 +139,8 @@ Rebuild the Malibu trees with the Poly Haven 1K Blender files and their included
 | `public/models/scenery/delineator.glb` | Flexible roadside delineator post modelled in `blender/bake_delineator.py` (this project) | 1.22 m channel-profile post; weathered plastic, base dirt splash and reflector sheeting Cycles-baked with ambient occlusion into a 64×512 WebP colour map | CC0 1.0 |
 | `public/models/scenery/fallen-log-shadow.png` | Baked from [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk), Poly Haven | `blender/bake_scan.py`: Cycles ambient-occlusion ground shadow, 256 px alpha | CC0 1.0 |
 | `public/textures/latigo-coffee-ao.png` | Rainline's original Latigo Coffee frontage and patio geometry | `blender/bake_latigo_coffee.py`: 512 px whole-scene Cycles AO atlas. The awning darkens the recessed wall, and the façade and furniture add patio contacts. The sun casts the canopy shadow onto the patio in-game. | MIT |
-| `public/textures/guardrail_nor_gl.webp` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k OpenGL normal map, recompressed as WebP | CC0 1.0 |
-| `public/textures/guardrail_rough.webp` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k roughness map, recompressed as WebP | CC0 1.0 |
+| `public/textures/guardrail_nor_gl.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k OpenGL normal map | CC0 1.0 |
+| `public/textures/guardrail_rough.jpg` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02), Poly Haven | 1k roughness map | CC0 1.0 |
 | `public/textures/guardrail_post_diff.jpg` | [Brown Planks 03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, Poly Haven | 1k color map, recompressed | CC0 1.0 |
 | `public/textures/guardrail_post_nor_gl.jpg` | [Brown Planks 03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, Poly Haven | 1k OpenGL normal map, recompressed | CC0 1.0 |
 | `public/textures/guardrail_post_rough.jpg` | [Brown Planks 03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, Poly Haven | 1k roughness map, recompressed | CC0 1.0 |
