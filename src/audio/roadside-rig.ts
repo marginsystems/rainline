@@ -9,7 +9,8 @@ export const RIG = {
   wetQ: 0.4,
   dryQ: 0.6,
   rushPan: 0.75,
-  rushStart: 2.3,
+  rushStarts: [2.3, 0.4],
+  silent: 0.001,
   wetStart: 1.1,
   gustStart: 3.4,
   passSweep: 0.35,
@@ -63,7 +64,7 @@ export function buildRoadside(context: BaseAudioContext, outs: RoadsideOuts): Ro
   const dryTone = filter('lowpass', SURROUND.dry.hz[0], RIG.dryQ), wetTone = filter('highpass', SURROUND.wet.hz[0], RIG.wetQ), gustTone = filter('bandpass', SURROUND.gust.hz[0], RIG.gustQ), seaTone = filter('lowpass', SURROUND.sea.hz);
   const rushTones = [filter('bandpass', SURROUND.rush.hz[0], RIG.rushQ), filter('bandpass', SURROUND.rush.hz[0], RIG.rushQ)] as const;
   const dry = loop(bed, 0, dryTone, carShell), wet = loop(bed, RIG.wetStart, wetTone, carShell), hum = loop(hold(deckHum(rate)), 0, null, carShell);
-  const gust = loop(bed, RIG.gustStart, gustTone, openShell), left = loop(bed, RIG.rushStart, rushTones[0], carShell, -RIG.rushPan), right = loop(bed, 0.4, rushTones[1], carShell, RIG.rushPan);
+  const gust = loop(bed, RIG.gustStart, gustTone, openShell), left = loop(bed, RIG.rushStarts[0], rushTones[0], carShell, -RIG.rushPan), right = loop(bed, RIG.rushStarts[1], rushTones[1], carShell, RIG.rushPan);
   const sea = loop(hold(...NOISE.sea.seeds.map((seed) => seaWash(rate, seed))), 0, seaTone, openShell, SURROUND.sea.pan), roof = loop(hold(...NOISE.roof.seeds.map((seed) => roofDrops(rate, seed))), 0, null, outs.open);
 
   const ease = (param: AudioParam, value: number, smoothing: number = RIG.smoothing): void => { param.setTargetAtTime(value, context.currentTime, smoothing); };
@@ -88,7 +89,7 @@ export function buildRoadside(context: BaseAudioContext, outs: RoadsideOuts): Ro
       ease(cabinEngine.frequency, mix.engineHz, RIG.shellSmoothing);
     },
     shoot({ shot, wait, gain, rate: speed, pan }) {
-      if (gain <= 0.001) return;
+      if (gain <= RIG.silent) return;
       const source = context.createBufferSource(), level = context.createGain(), panner = context.createStereoPanner(), at = context.currentTime + wait;
       source.buffer = shots[shot];
       source.playbackRate.value = speed;

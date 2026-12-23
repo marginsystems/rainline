@@ -5,16 +5,17 @@ import { COURSE_FEEL, courseFeel, JOINTS, metresTo, MOUTHS, PASSES, travelled, t
 
 export const SURROUND = {
   topSpeed: 62,
-  dry: { gain: 0.62, power: 1.25, hz: [380, 1650] },
+  dry: { gain: 0.62, power: 1.25, hz: [380, 1650], wetLoss: 0.65, steelLoss: 0.55 },
   wet: { gain: 0.5, power: 1.1, hz: [2100, 3600] },
   hum: { gain: 0.3, from: [7, 26], perSpeed: 1 / 44, rate: [0.3, 1.9] },
-  gust: { gain: 0.72, power: 2, hz: [240, 760], air: 1.9, bridge: 0.25, tunnel: 0.4 },
+  gust: { gain: 0.72, power: 2, hz: [240, 760], air: 1.9, airPitch: 0.5, bridge: 0.25, tunnel: 0.4 },
+  slowPitch: 0.44,
   rush: { gain: 0.85, power: 1.7, hz: [420, 1350] },
   sea: { gain: 0.34, speedShare: 0.45, hz: 5200, pan: 0.45 },
   roof: { gain: 0.42 },
   cabin: { outsideHz: 1150, engineHz: 2600, openHz: 20000, outside: 0.74, wind: 0.5, sea: 0.4 },
   engine: { flare: 0.15, flareSeconds: 0.22, flareFade: [0.35, 0.9], flareKeep: 0.45, quiet: 0.5, quietSeconds: [0.16, 0.8], slowPitch: 0.3, slowQuiet: 0.4 },
-  shots: { joint: 0.4, jointSpeed: [6, 46], pass: 0.62, passSpeed: [14, 58], passReach: 5.5, mouth: 0.7, landing: 1.15, horizon: 0.09, passPeak: 0.22, passRate: [0.75, 1.35], passPan: 0.8 },
+  shots: { joint: 0.4, jointSpeed: [6, 46], jointAxle: { front: [0.85, 1.06], rear: [1, 0.96] }, pass: 0.62, passSpeed: [14, 58], passReach: 5.5, passNear: 1.6, passPitch: [1.1, 0.62], landingPitch: [1.25, 0.94], mouth: 0.7, landing: 1.15, horizon: 0.09, passPeak: 0.22, passRate: [0.75, 1.35], passPan: 0.8 },
   gulls: { every: [5, 12], volume: 0.5, rate: [0.9, 1.08], pan: [0.2, 0.75], from: 0.35 },
 } as const;
 
@@ -54,17 +55,17 @@ export const NO_SURROUND: SurroundMix = {
 export function surroundMix(course: CourseSound, speed: number, rain: number, onRoad: boolean): SurroundMix {
   const feel = courseFeel(course.station, course.lateral), fast = clamp(speed / SURROUND.topSpeed, 0, 1.15), { dry, wet, hum, gust, rush, sea, roof } = SURROUND;
   const flying = course.air.flying ? course.air.share : 0, touching = course.air.seconds > 0 ? 0 : 1, rolling = onRoad ? touching : 0, wetness = Math.max(feel.wet, rain);
-  const inside = course.cabin ? CABIN.outside : 1, slow = lerp(0.72, 1, course.pace), tarmac = 1 - feel.steel * 0.55;
+  const inside = course.cabin ? CABIN.outside : 1, slow = 1 - SURROUND.slowPitch * (1 - course.pace), tarmac = 1 - feel.steel * dry.steelLoss;
   const near = rush.gain * fast ** rush.power * inside;
   return {
-    dry: dry.gain * fast ** dry.power * (1 - wetness * 0.65) * rolling * tarmac * inside,
+    dry: dry.gain * fast ** dry.power * (1 - wetness * dry.wetLoss) * rolling * tarmac * inside,
     dryHz: lerp(...dry.hz, Math.min(1, fast)),
     wet: wet.gain * fast ** wet.power * wetness * rolling * inside,
     wetHz: lerp(...wet.hz, Math.min(1, fast)),
     hum: hum.gain * smoothstep(...hum.from, speed) * feel.steel * rolling * inside,
     humRate: clamp(speed * hum.perSpeed, ...hum.rate),
     gust: gust.gain * fast ** gust.power * (1 + flying * (gust.air - 1)) * (1 + feel.steel * gust.bridge) * lerp(1, gust.tunnel, feel.sheltered) * (course.cabin ? CABIN.wind : 1),
-    gustHz: lerp(...gust.hz, Math.min(1, fast)) * (1 + flying * 0.5) * slow,
+    gustHz: lerp(...gust.hz, Math.min(1, fast)) * (1 + flying * gust.airPitch) * slow,
     rushLeft: near * feel.left,
     rushRight: near * feel.right,
     rushHz: lerp(...rush.hz, Math.min(1, fast)) * slow,
@@ -122,8 +123,8 @@ function reacher(): (to: number, marks: readonly number[], hit: (index: number, 
 }
 
 export function passGain(mark: Mark, lateral: number, speed: number): number {
-  const { pass, passSpeed, passReach } = SURROUND.shots, gap = Math.max(0, Math.abs(mark.lateral - lateral) - COURSE_FEEL.carHalfWidth);
-  return pass * mark.size * smoothstep(...passSpeed, speed) * (passReach / (passReach + gap)) * 1.6;
+  const { pass, passSpeed, passReach, passNear } = SURROUND.shots, gap = Math.max(0, Math.abs(mark.lateral - lateral) - COURSE_FEEL.carHalfWidth);
+  return pass * mark.size * smoothstep(...passSpeed, speed) * (passReach / (passReach + gap)) * passNear;
 }
 
 export function createRoadEvents(): RoadEvents {
@@ -138,18 +139,18 @@ export function createRoadEvents(): RoadEvents {
     },
     step(course, speed, plan) {
       const { station, lateral, air, cabin } = course, inside = cabin ? CABIN.outside : 1, going = Math.max(speed, 1), rolling = air.seconds === 0, rate = lerp(...shots.passRate, clamp(speed / SURROUND.topSpeed, 0, 1));
-      const joints = (axle: number, loud: number) => (_: number, metres: number): void => {
-        if (rolling) plan({ shot: 'joint', wait: Math.max(0, shots.horizon + metres / going), gain: shots.joint * loud * smoothstep(...shots.jointSpeed, speed), rate: axle > 0 ? 1.06 : 0.96, pan: 0 });
+      const joints = ([loud, pitch]: readonly [number, number]) => (_: number, metres: number): void => {
+        if (rolling) plan({ shot: 'joint', wait: Math.max(0, shots.horizon + metres / going), gain: shots.joint * loud * smoothstep(...shots.jointSpeed, speed), rate: pitch, pan: 0 });
       };
-      front(station + COURSE_FEEL.axle + going * shots.horizon, JOINTS, joints(1, 0.85));
-      rear(station - COURSE_FEEL.axle + going * shots.horizon, JOINTS, joints(-1, 1));
+      front(station + COURSE_FEEL.axle + going * shots.horizon, JOINTS, joints(shots.jointAxle.front));
+      rear(station - COURSE_FEEL.axle + going * shots.horizon, JOINTS, joints(shots.jointAxle.rear));
       const early = shots.passPeak / rate;
       posts(station + going * early, passStations, (index, metres) => {
         const mark = PASSES[index];
-        if (mark) plan({ shot: 'whoosh', wait: Math.max(0, metres / going), gain: passGain(mark, lateral, speed) * inside, rate: rate * lerp(1.1, 0.62, mark.size), pan: -Math.sign(mark.lateral) * shots.passPan });
+        if (mark) plan({ shot: 'whoosh', wait: Math.max(0, metres / going), gain: passGain(mark, lateral, speed) * inside, rate: rate * lerp(...shots.passPitch, mark.size), pan: -Math.sign(mark.lateral) * shots.passPan });
       });
       mouths(station, MOUTHS, () => plan({ shot: 'mouth', wait: 0, gain: shots.mouth * smoothstep(...shots.passSpeed, speed), rate: 1, pan: 0 }));
-      if (air.landed > 0) plan({ shot: 'landing', wait: 0, gain: shots.landing * air.landed, rate: lerp(1.25, 0.94, air.landed), pan: 0 });
+      if (air.landed > 0) plan({ shot: 'landing', wait: 0, gain: shots.landing * air.landed, rate: lerp(...shots.landingPitch, air.landed), pan: 0 });
     },
   };
 }
