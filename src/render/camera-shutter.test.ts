@@ -84,6 +84,31 @@ test('an oncoming car streaks more than the road, and a car that was just put so
   assert.ok(Math.abs(placed.trail - placed.world) < 1e-9);
 });
 
+function bend(share: number): { trail: number; world: number } {
+  const radius = 60, speed = 30, hz = 60, camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), key = {};
+  const place = (object: THREE.Object3D, angle: number, height: number, turn: number): void => {
+    object.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+    object.rotation.y = turn - angle;
+    object.updateMatrixWorld();
+  };
+  const rival = new THREE.Object3D(), step = speed / hz / radius;
+  for (const frame of [0, 1]) {
+    place(camera, frame * step, 1.5, Math.PI);
+    place(rival, 0.25 + frame * step * share, 0, 0);
+    shutter.update(camera, new THREE.Matrix4(), 1 / hz, speed, true);
+    shutter.follow(camera, [{ key, matrix: rival.matrixWorld.clone(), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY }]);
+  }
+  const clip = new THREE.Vector3(0, 0.8, 0).applyMatrix4(rival.matrixWorld).project(camera), [previous] = shutter.moverPreviousClip, flat = clip.clone().setZ(0);
+  assert.ok(previous && Math.abs(clip.x) < 1 && clip.z < 1);
+  return { trail: clip.clone().applyMatrix4(previous).setZ(0).distanceTo(flat), world: clip.clone().applyMatrix4(shutter.previousClipFromClip).setZ(0).distanceTo(flat) };
+}
+
+test('a rival followed round a bend stays sharp, and a car parked there streaks exactly like the road', () => {
+  const followed = bend(1), parked = bend(0);
+  assert.ok(followed.trail < followed.world * 0.1, `${followed.trail} of ${followed.world}`);
+  assert.ok(parked.world > 0.002 && Math.abs(parked.trail - parked.world) < 1e-9, `${parked.trail} of ${parked.world}`);
+});
+
 test('only the nearest cars are followed, and one around the camera covers the whole picture', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter();
   camera.updateMatrixWorld();

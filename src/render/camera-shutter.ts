@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { smoothstep } from '../../sim/math.ts';
+import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 
 export const SHUTTER = {
   exposureSeconds: 1 / 30,
@@ -24,6 +24,7 @@ export const SHUTTER = {
   moverCut: 12,
   boundsMargin: 0.004,
   leastW: 0.05,
+  leastTravel: 0.000001,
 } as const;
 
 export interface Mover {
@@ -58,6 +59,12 @@ export class CameraShutter {
   private readonly unit = new THREE.Vector3(1, 1, 1);
   private readonly position = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
+  private readonly lastPosition = new THREE.Vector3();
+  private readonly lastRotation = new THREE.Quaternion();
+  private readonly travel = new THREE.Vector3();
+  private readonly moverTravel = new THREE.Vector3();
+  private readonly moverTurn = new THREE.Quaternion();
+  private readonly moverViewProjection = new THREE.Matrix4();
   private previousFov = 0;
   private active = false;
 
@@ -74,6 +81,9 @@ export class CameraShutter {
     this.previousTurn.copy(camera.quaternion).slerp(this.rotation, SHUTTER.turnShare);
     this.previousViewProjection.compose(this.position, this.previousTurn, this.unit).invert().premultiply(camera.projectionMatrix);
     this.previousClipFromClip.multiplyMatrices(this.previousViewProjection, this.worldFromClip);
+    this.lastPosition.copy(this.position);
+    this.lastRotation.copy(this.rotation);
+    this.travel.subVectors(camera.position, this.position);
     this.position.copy(camera.position);
     this.rotation.copy(camera.quaternion);
     this.previousFov = camera.fov;
@@ -101,7 +111,12 @@ export class CameraShutter {
     const track = this.tracks.get(key), now = matrix.elements, then = track?.matrix.elements;
     const steady = track !== undefined && then !== undefined && track.turn === this.turn - 1 && Math.hypot(now[12] - then[12], now[13] - then[13], now[14] - then[14]) < SHUTTER.moverCut;
     fromClip.copy(matrix).invert().multiply(this.worldFromClip);
-    previousClip.multiplyMatrices(this.previousViewProjection, steady ? track.matrix : matrix).multiply(fromClip);
+    if (steady) this.moverTravel.set(now[12] - then[12], now[13] - then[13], now[14] - then[14]);
+    else this.moverTravel.set(0, 0, 0);
+    const together = clamp(this.moverTravel.dot(this.travel) / Math.max(this.travel.lengthSq(), SHUTTER.leastTravel), 0, 1);
+    this.moverTurn.copy(camera.quaternion).slerp(this.lastRotation, lerp(SHUTTER.turnShare, 1, together));
+    this.moverViewProjection.compose(this.lastPosition, this.moverTurn, this.unit).invert().premultiply(camera.projectionMatrix);
+    previousClip.multiplyMatrices(this.moverViewProjection, steady ? track.matrix : matrix).multiply(fromClip);
     sizes.set(half[0], half[1], half[2], centreY);
     this.clipFromMover.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(matrix);
     let left = 1, bottom = 1, right = 0, top = 0;
