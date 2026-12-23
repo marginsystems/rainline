@@ -35,6 +35,15 @@ export const LAND_LOOK = {
   relief: { soil: 1.1, grass: 0.9, rock: 1.5 },
   roughness: 0.96,
   road: [-12.9, 17.4],
+  turn: 0.7,
+  twice: { share: 0.35, least: 0.02 },
+  triplanar: { top: 0.4, near: 0.37, far: 0.21, base: 0.55, broad: 0.9, level: 0.24, blend: 0.5 },
+  patches: { metres: 173, from: 0.12, gain: 1.6 },
+  green: { to: 0.32, grey: [1.18, 1.02, 0.72], far: 0.7 },
+  cover: { to: 0.5, grass: 0.9, base: 0.12, green: 0.35, silt: 0.35 },
+  bare: { from: 0.32, to: 0.62, level: 0.2, gain: 0.8, green: 0.12 },
+  scrubOnRock: 0.6,
+  farRelief: 0.55,
 } as const;
 
 export interface LandAssets {
@@ -105,52 +114,54 @@ export async function loadLand(): Promise<LandAssets> {
 const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const triple = (value: readonly number[]): string => `vec3(${value.map(float).join(', ')})`;
 
+const { triplanar, patches, green, cover, bare, twice } = LAND_LOOK;
+
 export const GROUND_PARS = `
 uniform sampler2D tSoil; uniform sampler2D tSoilRelief; uniform sampler2D tGrass; uniform sampler2D tGrassRelief; uniform sampler2D tRock; uniform sampler2D tRockRelief;
 float groundLuma(vec3 rgb){ return dot(rgb, vec3(0.2126, 0.7152, 0.0722)); }
 mat2 groundTurn(float angle){ float s = sin(angle), c = cos(angle); return mat2(c, -s, s, c); }
 vec3 groundTwice(sampler2D image, vec2 near, vec2 far, float away){
   vec3 close = texture2D(image, near).rgb, wide = texture2D(image, far).rgb;
-  return mix(close * mix(vec3(1.0), wide / max(vec3(groundLuma(wide)), vec3(0.02)), 0.35), wide, away);
+  return mix(close * mix(vec3(1.0), wide / max(vec3(groundLuma(wide)), vec3(${twice.least})), ${twice.share}), wide, away);
 }
 vec3 rockSides(vec3 place, vec3 up, float away, out vec3 lean){
   vec3 share = abs(up) * abs(up);
-  share.y *= 0.4;
+  share.y *= ${triplanar.top};
   share /= max(share.x + share.y + share.z, 0.0001);
   vec2 east = vec2(place.z, -place.y), north = vec2(place.x, -place.y), top = place.xz;
-  vec3 nearColour = texture2D(tRock, east / ${float(LAND_LOOK.rockMetres)}).rgb * share.x + texture2D(tRock, north / ${float(LAND_LOOK.rockMetres)} + 0.37).rgb * share.z + texture2D(tRock, top / ${float(LAND_LOOK.rockMetres)}).rgb * share.y;
-  vec3 farColour = texture2D(tRock, east / ${float(LAND_LOOK.rockFarMetres)} + 0.21).rgb * share.x + texture2D(tRock, north / ${float(LAND_LOOK.rockFarMetres)}).rgb * share.z + texture2D(tRock, top / ${float(LAND_LOOK.rockFarMetres)}).rgb * share.y;
-  vec3 a = texture2D(tRockRelief, east / ${float(LAND_LOOK.rockMetres)}).xyz * 2.0 - 1.0, b = texture2D(tRockRelief, north / ${float(LAND_LOOK.rockMetres)} + 0.37).xyz * 2.0 - 1.0;
-  vec3 c = texture2D(tRockRelief, east / ${float(LAND_LOOK.rockFarMetres)} + 0.21).xyz * 2.0 - 1.0, d = texture2D(tRockRelief, north / ${float(LAND_LOOK.rockFarMetres)}).xyz * 2.0 - 1.0;
+  vec3 nearColour = texture2D(tRock, east / ${float(LAND_LOOK.rockMetres)}).rgb * share.x + texture2D(tRock, north / ${float(LAND_LOOK.rockMetres)} + ${triplanar.near}).rgb * share.z + texture2D(tRock, top / ${float(LAND_LOOK.rockMetres)}).rgb * share.y;
+  vec3 farColour = texture2D(tRock, east / ${float(LAND_LOOK.rockFarMetres)} + ${triplanar.far}).rgb * share.x + texture2D(tRock, north / ${float(LAND_LOOK.rockFarMetres)}).rgb * share.z + texture2D(tRock, top / ${float(LAND_LOOK.rockFarMetres)}).rgb * share.y;
+  vec3 a = texture2D(tRockRelief, east / ${float(LAND_LOOK.rockMetres)}).xyz * 2.0 - 1.0, b = texture2D(tRockRelief, north / ${float(LAND_LOOK.rockMetres)} + ${triplanar.near}).xyz * 2.0 - 1.0;
+  vec3 c = texture2D(tRockRelief, east / ${float(LAND_LOOK.rockFarMetres)} + ${triplanar.far}).xyz * 2.0 - 1.0, d = texture2D(tRockRelief, north / ${float(LAND_LOOK.rockFarMetres)}).xyz * 2.0 - 1.0;
   a.xy += c.xy;
   b.xy += d.xy;
   lean = vec3(b.x * share.z, a.y * share.x + b.y * share.z, a.x * share.x) * ${float(LAND_LOOK.relief.rock)};
-  return mix(nearColour * (0.55 + 0.9 * groundLuma(farColour) / 0.24 * 0.5), farColour, away) * ${triple(LAND_LOOK.rockTint)};
+  return mix(nearColour * (${triplanar.base} + ${triplanar.broad} * groundLuma(farColour) / ${triplanar.level} * ${triplanar.blend}), farColour, away) * ${triple(LAND_LOOK.rockTint)};
 }
 struct Ground { vec3 colour; vec3 up; };
 Ground groundAt(vec3 place, vec3 up, vec3 mask, float metres){
   Ground made;
   float away = smoothstep(${LAND_LOOK.farFrom.map(float).join(', ')}, metres);
-  vec2 plan = place.xz, turned = groundTurn(0.7) * plan;
+  vec2 plan = place.xz, turned = groundTurn(${LAND_LOOK.turn}) * plan;
   vec3 soil = groundTwice(tSoil, plan / ${float(LAND_LOOK.soilMetres)}, turned / ${float(LAND_LOOK.soilFarMetres)}, away);
-  vec3 grass = groundTwice(tGrass, turned / ${float(LAND_LOOK.grassMetres)}, plan / ${float(LAND_LOOK.grassFarMetres)}, away * 0.7);
-  float patches = groundLuma(texture2D(tGrass, plan / 173.0).rgb), green = smoothstep(0.0, 0.32, grass.g - grass.b);
-  grass = mix(grass, vec3(groundLuma(grass)) * vec3(1.18, 1.02, 0.72), ${float(LAND_LOOK.grassGrey)}) * ${triple(LAND_LOOK.grassTint)};
+  vec3 grass = groundTwice(tGrass, turned / ${float(LAND_LOOK.grassMetres)}, plan / ${float(LAND_LOOK.grassFarMetres)}, away * ${green.far});
+  float patches = groundLuma(texture2D(tGrass, plan / ${float(patches.metres)}).rgb), green = smoothstep(0.0, ${green.to}, grass.g - grass.b);
+  grass = mix(grass, vec3(groundLuma(grass)) * ${triple(green.grey)}, ${float(LAND_LOOK.grassGrey)}) * ${triple(LAND_LOOK.grassTint)};
   vec3 earth = soil * mix(${triple(LAND_LOOK.soilTint)}, ${triple(LAND_LOOK.siltTint)}, mask.g);
-  float cover = smoothstep(0.0, 0.5, mask.b * 0.9 + 0.12 + green * 0.35 + (patches - 0.12) * 1.6 - mask.g * 0.35);
+  float cover = smoothstep(0.0, ${cover.to}, mask.b * ${cover.grass} + ${cover.base} + green * ${cover.green} + (patches - ${patches.from}) * ${patches.gain} - mask.g * ${cover.silt});
   vec3 colour = mix(earth, grass, cover);
   vec3 lean;
   vec3 stone = rockSides(place, up, away, lean);
   stone = mix(stone, groundLuma(stone) * ${triple(LAND_LOOK.rockPale)}, ${float(LAND_LOOK.rockGrey)});
-  float bare = smoothstep(0.32, 0.62, mask.r + (groundLuma(stone) - 0.2) * 0.8 - green * 0.12);
+  float bare = smoothstep(${bare.from}, ${bare.to}, mask.r + (groundLuma(stone) - ${bare.level}) * ${bare.gain} - green * ${bare.green});
   float brush = mask.b * smoothstep(${LAND_LOOK.scrubFrom.map(float).join(', ')}, metres);
   colour = mix(colour, stone, bare);
-  colour = mix(colour, ${triple(LAND_LOOK.scrubTint)}, brush * ${float(LAND_LOOK.scrubShare)} * (1.0 - bare * 0.6));
+  colour = mix(colour, ${triple(LAND_LOOK.scrubTint)}, brush * ${float(LAND_LOOK.scrubShare)} * (1.0 - bare * ${LAND_LOOK.scrubOnRock}));
   vec2 soilLean = (texture2D(tSoilRelief, plan / ${float(LAND_LOOK.soilMetres)}).xy * 2.0 - 1.0) * ${float(LAND_LOOK.relief.soil)};
   vec2 grassLean = (texture2D(tGrassRelief, turned / ${float(LAND_LOOK.grassMetres)}).xy * 2.0 - 1.0) * ${float(LAND_LOOK.relief.grass)};
   vec2 flatLean = mix(soilLean, grassLean, cover) * vec2(1.0, -1.0);
   made.colour = colour;
-  made.up = normalize(up + mix(vec3(flatLean.x, 0.0, flatLean.y), lean, bare) * (1.0 - away * 0.55));
+  made.up = normalize(up + mix(vec3(flatLean.x, 0.0, flatLean.y), lean, bare) * (1.0 - away * ${LAND_LOOK.farRelief}));
   return made;
 }`;
 

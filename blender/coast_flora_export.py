@@ -32,14 +32,15 @@ writeFileSync(jobFile, JSON.stringify(blocks.map((block) => block.length)));
 
 
 def press(root: Path, work: Path, jobs: list[dict[str, int | str]], raw: bytes) -> tuple[bytes, list[int]]:
-    versions = Path.home() / '.nvm/versions/node'
-    node = shutil.which('node') or max(folder / 'bin/node' for folder in versions.iterdir())
+    node = shutil.which('node')
+    if node is None:
+        raise SystemExit('node is missing: put Node 22 on the PATH before starting Blender')
     script, job_file, raw_file, out_file = (work / name for name in ('press.mjs', 'press.json', 'press-in.bin', 'press-out.bin'))
     script.write_text(PRESS)
     job_file.write_text(json.dumps(jobs))
     raw_file.write_bytes(raw)
     module = root / 'node_modules/meshoptimizer/index.module.js'
-    subprocess.run([str(node), str(script), module.as_uri(), str(job_file), str(raw_file), str(out_file)], check=True)
+    subprocess.run([node, str(script), module.as_uri(), str(job_file), str(raw_file), str(out_file)], check=True)
     return out_file.read_bytes(), json.loads(job_file.read_text())
 
 

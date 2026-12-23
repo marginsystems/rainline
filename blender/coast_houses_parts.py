@@ -426,7 +426,7 @@ def build_atlas(root: Path, work: Path) -> Sheet:
     ]
     for regions, sheets in groups:
         for region, sheet in zip(regions.values(), sheets):
-            paste(atlas, region, sheet, 2)
+            paste(atlas, region, sheet, 0 if regions is SHUTTERS else 2)
     paste(atlas, REED, reed_sheet(), 2)
     return atlas
 

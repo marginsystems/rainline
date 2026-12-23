@@ -84,7 +84,7 @@ diffuseColor.rgb *= (0.86 + 0.22 * shardHash(floor(quayBrick))) * mix(0.74, 1.0,
 diffuseColor.rgb *= mix(vec3(0.42, 0.46, 0.36), vec3(1.0), smoothstep(-6.8, -5.0, vMirage.y));`;
 
 export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView {
-  const group = new THREE.Group(), plan = planHarbour(track), vertex = { declare: 'attribute vec4 aTag;\nvarying vec4 vTag;\nvarying vec2 vFacade;\nvarying vec3 vFace;', body: 'vTag = aTag;\nvFacade = uv;\nvFace = normal;' };
+  const group = new THREE.Group(), plan = planHarbour(track);
   const skin = (solid: Solid, name: 'stucco', scale: number, key: string, options: FinishOptions): void => {
     const maps = surfaceMaps(name, 1 / scale), mesh = takesLight(new THREE.Mesh(solid.geometry(), finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, color: new THREE.Color().setScalar(HARBOUR.paint), roughnessMap: maps.roughnessMap, vertexColors: true, roughness: 1 }), shared, key, { ...options, baked: true })), { key });
     mesh.castShadow = mesh.receiveShadow = true;

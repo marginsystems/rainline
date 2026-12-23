@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { JUMP, MIRAGE_COAST, roadLift, STATION } from '../sim/mirage/course.ts';
+import { JUMP, MIRAGE_COAST, RAMP, roadLift, SPAN, STATION } from '../sim/mirage/course.ts';
 import { SUSPENSION, type RideSample } from '../sim/suspension.ts';
 import { buildTrack, locate, sampleAt } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
@@ -106,6 +106,7 @@ test('the drawn height never jumps, however deep the body sinks or when the whee
 });
 
 test('the lift keeps up with the fastest fall the jumps allow', () => {
+  assert.ok(SPAN.height >= RAMP.height, 'a jump that lands higher than it leaves never falls faster than it rose');
   const fall = JUMP.climb;
   assert.ok(RIDE_POSE.liftSpeed > fall * 1.2, String(fall));
   const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z);

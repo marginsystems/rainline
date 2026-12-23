@@ -232,7 +232,9 @@ def write_image(path: Path, pixels: Array) -> None:
 
 
 def write_webp(source: Path, target: Path, quality: int) -> None:
-    binary = shutil.which('cwebp') or '/opt/homebrew/bin/cwebp'
+    binary = shutil.which('cwebp')
+    if binary is None:
+        raise SystemExit('cwebp is missing: install the WebP tools and put cwebp on the PATH')
     subprocess.run([binary, '-quiet', '-exact', '-q', str(quality), '-alpha_q', '100', '-mt', '-m', '4', '-sharp_yuv',
                     str(source), '-o', str(target)], check=True)
 

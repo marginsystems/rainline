@@ -232,7 +232,6 @@ def limbs(tree: Tree, column: str, sway: Callable[[Array], Array], thinnest: flo
         if tree.parent[nodes[0]] >= 0 or len(nodes) > 1 and tree.parent[nodes[1]] == nodes[0] and order:
             radii[0] = radii[1]
         keep = radii >= thinnest
-        keep[:2] |= radii[:2] >= thinnest
         nodes, radii = nodes[keep], radii[keep]
         if len(nodes) < 2:
             continue

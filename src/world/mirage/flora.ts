@@ -30,6 +30,7 @@ export const FLORA = {
   shadows: 2,
   mirrored: { from: 3, tallest: 1000 },
   fade: 0.12,
+  sizes: [0.7, 1.6],
   behind: 120,
   species: {
     umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [0.92, 0.96, 0.6], glow: 0.22, sway: 0.05 },
@@ -170,9 +171,9 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
         const near = Math.hypot(cell.x - x, cell.z - z) - corner, hidden = unseen(at, cell.x, cell.z, corner);
         for (const [piece, rows] of cell.rows) {
           const bed = beds[piece], counts = used[piece];
-          if (!bed || !counts || near > (hidden ? Math.min(FLORA.behind, bed.reach[3]) : bed.reach[3])) continue;
+          if (!bed || !counts || near > (hidden ? Math.min(FLORA.behind, bed.reach[3]) : bed.reach[3] * FLORA.sizes[1])) continue;
           for (const row of rows) {
-            const away = Math.hypot((plants[row * wide + PLANT_ROW.x] ?? 0) - x, (plants[row * wide + PLANT_ROW.z] ?? 0) - z), size = Math.min(1.6, Math.max(0.7, plants[row * wide + PLANT_ROW.scale] ?? 1)), seen = bed.reach.findIndex((reach, step) => (step < 3 ? away / at.detail : away) < reach * size), level = hidden && seen >= 0 ? Math.min(3, seen + 1) : seen, slot = counts[level];
+            const away = Math.hypot((plants[row * wide + PLANT_ROW.x] ?? 0) - x, (plants[row * wide + PLANT_ROW.z] ?? 0) - z), size = Math.min(FLORA.sizes[1], Math.max(FLORA.sizes[0], plants[row * wide + PLANT_ROW.scale] ?? 1)), seen = bed.reach.findIndex((reach, step) => (step < 3 ? away / at.detail : away) < reach * size), level = hidden && seen >= 0 ? Math.min(3, seen + 1) : seen, slot = counts[level];
             if (slot === undefined) continue;
             for (const { mesh, cut, grow } of bed.levels[level] ?? []) {
               if (slot >= mesh.instanceMatrix.count) continue;

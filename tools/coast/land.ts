@@ -115,8 +115,11 @@ export function shapeLand(track: Track): Land {
       const cape = inHeadland(s) && l < LAND.flankReach;
       held[i] = row < 12 || column < 12 || row > size - 13 || column > size - 13 || !cape && l < SHAPE.rock.to + 1.5 || plain < -16 || (cape && Math.abs(l) < 24 && Math.min(s - STATION.tunnelFrom, STATION.tunnelTo - s) < 30) || (terraced(s) && l < 60 && l > 0) ? 1 : 0;
     }
-    const worn = erode(heights, size, held, from ? FINE_WEAR : COARSE_WEAR);
+    const pinned = heights.slice(), worn = erode(heights, size, held, from ? FINE_WEAR : COARSE_WEAR);
     relax(heights, size, held, from ? TALUS.fine : TALUS.coarse, TALUS.rounds);
+    if (from) held.forEach((on, i) => {
+      if (on) heights[i] = pinned[i] ?? 0;
+    });
     return { size, step, heights, station, lateral, ...worn };
   };
   return build(GRID.fine, build(GRID.coarse, null));

@@ -1,4 +1,4 @@
-import { clamp, lerp, mod, smoothstep } from '../../sim/math.ts';
+import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import { roadLift } from '../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../sim/track.ts';
 import { HOUSE_ROW } from '../../src/world/mirage/dress.ts';
