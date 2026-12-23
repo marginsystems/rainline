@@ -4,16 +4,21 @@ import { STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { nightPhase } from '../../../sim/mirage/world.ts';
 import { railOffset } from '../../../sim/relief.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
-import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
+import { UNREFLECTED_LAYER, WATER_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { CITY_PLAN, planCity } from './city.ts';
 import { FACADE, facadeMaterial } from './facade.ts';
 import { givesLight, takesLight, WALL_FACES } from './baked.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
-import { boxShape, partField, partMaterial, PARTS, roundShape } from './parts.ts';
-import { extrude, tileAt } from './place.ts';
-import { buildShopfronts } from './shopfront.ts';
+import { mirageAssets } from './assets.ts';
+import { buildParkedCars } from './parked.ts';
+import { boxShape, partField, partMaterial, partMatrix, PARTS, roundShape } from './parts.ts';
+import { extrude, tileAt, type ProfilePoint } from './place.ts';
+import { planRetaining, RETAINING, retainingMaterial } from './retaining.ts';
+import { buildShopfronts, streetSigns } from './shopfront.ts';
+import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
+import { buildStreetTrees } from './street-trees.ts';
 import { roadSign, ROAD_SIGNS } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { createTileField, type Tile, type TileField } from './tiles.ts';
@@ -27,8 +32,7 @@ export const NIGHT = {
   jitter: 34,
   beam: { lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
   bulb: { every: 11.6, size: 0.52, candela: 26, colour: [2.5, 1.95, 1.28] },
-  lamp: { lateral: 13.6, height: 7.4, reach: 3, candela: 260, colour: [4.2, 2.9, 1.6] },
-  paving: [0.62, 0.6, 0.57],
+  lamp: { lateral: 13.27, height: 7.4, reach: 2.67, candela: 260, colour: [4.2, 2.9, 1.6] },
   quay: [0.72, 0.68, 0.62],
   metal: 0x2b3033,
   concrete: [0.74, 0.72, 0.69],
@@ -63,7 +67,7 @@ function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: T
   return { walls, rails, strips };
 }
 
-export function buildNight(track: Track, shared: MirageUniforms): NightView {
+export function buildNight(track: Track, shared: MirageUniforms, mirror?: PlanarReflection): NightView {
   const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(88);
   const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
   const field = (tiles: readonly Tile[], material: THREE.Material, geometry: THREE.BufferGeometry = box(), shines = false): TileField => {
@@ -115,18 +119,22 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
   field(frames, steel);
 
   const night = { world: 'night', near: true } as const;
-  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number, belowRoad = false): void => {
-    const mesh = takesLight(new THREE.Mesh(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { ...night, baked: true })), { key });
+  const lay = (geometry: THREE.BufferGeometry, material: THREE.Material, key: string, belowRoad = false): void => {
+    const mesh = takesLight(new THREE.Mesh(geometry, material), { key });
     mesh.receiveShadow = true;
     if (belowRoad) mesh.layers.set(UNREFLECTED_LAYER);
     mesh.layers.enable(WATER_LAYER);
     group.add(mesh);
   };
-  ground(extrude(track, NIGHT.from, NIGHT.plazaTo, 4, [{ lateral: 12.9, y: 0.1 }, { lateral: 13.1, y: 0.16 }, { lateral: 16, y: 0.17 }, { lateral: 19.5, y: 0.18 }, { lateral: 24, y: 0.18 }, { lateral: 32, y: 0.19 }, { lateral: 58, y: 0.2 }]), NIGHT.paving, 'paving', 3.2);
-  ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2, true);
-  ground(mergeGeometries([1].map(() => extrude(track, NIGHT.plazaTo - 4, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]))), NIGHT.quay, 'pier', 3.2, true);
+  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number): void => lay(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { ...night, baked: true }), key, true);
+  const alongStreet = (profile: readonly ProfilePoint[]): THREE.BufferGeometry => extrude(track, STREET.from, NIGHT.plazaTo, 3, profile);
+  lay(mergeGeometries([extrude(track, NIGHT.from, STREET.from, 4, STREET.gutter), alongStreet(STREET.parking)]), streetMaterial(shared, 'asphalt', mirror), 'road', true);
+  lay(alongStreet(STREET.edge), streetMaterial(shared, 'kerb', mirror), 'trim', true);
+  lay(alongStreet(STREET.pavement), streetMaterial(shared, 'slab', mirror), 'paving', true);
+  ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2);
+  ground(extrude(track, NIGHT.plazaTo - 4, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]), NIGHT.quay, 'pier', 3.2);
 
-  const plan = planCity(track), shops = buildShopfronts(plan.street, shared), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint);
+  const plan = planCity(track), retaining = planRetaining(track, plan.walls), furniture = planFurniture(track, plan.street), shops = buildShopfronts(plan.street, shared), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint);
   const show = (mesh: THREE.Mesh, reflected = true): void => {
     mesh.frustumCulled = false;
     if (reflected) mesh.layers.enable(WATER_LAYER);
@@ -140,7 +148,19 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
   show(partField(plan.stone, masonry, boxShape(), 'trim'));
   show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal'), false);
   show(partField(plan.round, ironwork, roundShape(), 'part-metal'), false);
-  for (const mesh of shops.meshes) show(mesh);
+  const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }, true), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, true);
+  show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim'));
+  show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal'), false);
+  show(partField(furniture.round, nearMetal, roundShape(), 'part-metal'), false);
+  show(partField(furniture.cones, partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true }, true), coneShape(), 'plaster'));
+  show(takesLight(new THREE.Mesh(retaining.stone.geometry(), retainingMaterial(shared)), { key: 'bank' }));
+  const lanterns = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glow(RETAINING.lamp.colour), retaining.lamps.length);
+  retaining.lamps.forEach((lamp, i) => lanterns.setMatrixAt(i, partMatrix(lamp)));
+  givesLight(lanterns, { candela: RETAINING.lamp.candela, colour: NIGHT.streetLight });
+  show(lanterns);
+  for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared)]) show(mesh);
+  const cars = buildParkedCars(track, shared), trees = buildStreetTrees(track, mirageAssets().flora, shared);
+  group.add(cars.group, trees.group);
   const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), glow([2.4, 0.12, 0.06]), plan.beacons.length), matrix = new THREE.Matrix4();
   plan.beacons.forEach((at, i) => beacons.setMatrixAt(i, matrix.makeTranslation(...at)));
   beacons.frustumCulled = false;
@@ -152,7 +172,9 @@ export function buildNight(track: Track, shared: MirageUniforms): NightView {
     update(station, visible) {
       group.visible = visible;
       if (!visible) return;
-      beacons.visible = shared.uTurn.value >= 1;
+      beacons.visible = lanterns.visible = shared.uTurn.value >= 1;
+      cars.update(station);
+      trees.update(station);
       for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay));
     },
   };

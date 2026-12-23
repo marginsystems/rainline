@@ -3,7 +3,9 @@ import { finish, type MirageUniforms } from './finish.ts';
 import { FRONTAGE, type Blade, type ShopFront, type StreetPlan } from './frontage.ts';
 import type { Part } from './parts.ts';
 import { SHOPS, type SignKind } from './shop-list.ts';
-import { SHOP_SHEET, shopSigns } from './signs.ts';
+import type { RetainingPlan } from './retaining.ts';
+import { posterSheet, SHOP_SHEET, shopSigns } from './signs.ts';
+import { posterCell, STREET, type Furniture } from './street.ts';
 import { Solid, type Triple } from './solid.ts';
 
 export const SHOPFRONT = {
@@ -75,29 +77,54 @@ function awning(cloth: Solid, metal: Part[], front: ShopFront): void {
   metal.push(front.stand.part(front.across, front.front + reach, base + low, [wide, 0.045, 0.045], steel));
 }
 
+function sheetGeometry(quads: Quads): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(quads.positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(quads.normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(quads.uvs, 2));
+  geometry.setAttribute('aGlow', new THREE.Float32BufferAttribute(quads.glows, 1));
+  return geometry;
+}
+
+const signMaterial = (shared: MirageUniforms, map: THREE.Texture, key: string, near: boolean): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), shared, key, {
+  world: 'night', near, vertex: { declare: 'attribute float aGlow;\nvarying float vSignGlow;', body: 'vSignGlow = aGlow;' }, declare: 'varying float vSignGlow;',
+  fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.light.join(', ')}) * (vSignGlow + 0.06);`,
+});
+
+const facingOf = (corners: readonly Triple[]): Triple => {
+  const [a, b, , d] = corners;
+  if (!a || !b || !d) return [0, 1, 0];
+  const x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]), long = Math.hypot(x, z) || 1;
+  return [x / long, 0, z / long];
+};
+
+export function streetSigns(retaining: RetainingPlan, furniture: Furniture, shared: MirageUniforms): THREE.Mesh[] {
+  const blank = (): Quads => ({ positions: [], normals: [], uvs: [], glows: [] }), arches = blank(), posters = blank();
+  for (const { corners, index } of retaining.fronts) {
+    const [left, low, right, top] = sheetCell(index), shop = SHOPS[index];
+    addQuad(arches, corners, [[left, low], [right, low], [right, top], [left, top]], facingOf(corners), shop ? SHOPFRONT.glow[shop.kind] * 0.8 : 0);
+  }
+  for (const { corners, index } of furniture.posters) {
+    const [left, right] = posterCell(index);
+    addQuad(posters, corners, [[left, 0], [right, 0], [right, 1], [left, 1]], facingOf(corners), STREET.poster.glow);
+  }
+  return [new THREE.Mesh(sheetGeometry(arches), signMaterial(shared, shopSigns(), 'arch-sign', true)), new THREE.Mesh(sheetGeometry(posters), signMaterial(shared, posterSheet(), 'poster', true))];
+}
+
 export interface ShopMeshes {
   readonly meshes: THREE.Mesh[];
   readonly metal: Part[];
 }
 
 export function buildShopfronts(street: StreetPlan, shared: MirageUniforms): ShopMeshes {
-  const quads: Quads = { positions: [], normals: [], uvs: [], glows: [] }, cloth = new Solid(), metal: Part[] = [], { light } = SHOPFRONT;
+  const quads: Quads = { positions: [], normals: [], uvs: [], glows: [] }, cloth = new Solid(), metal: Part[] = [];
   for (const front of street.shops) {
     boardSign(quads, front);
     awning(cloth, metal, front);
   }
   for (const blade of street.blades) bladeSign(quads, metal, blade);
-  const signs = new THREE.BufferGeometry();
-  signs.setAttribute('position', new THREE.Float32BufferAttribute(quads.positions, 3));
-  signs.setAttribute('normal', new THREE.Float32BufferAttribute(quads.normals, 3));
-  signs.setAttribute('uv', new THREE.Float32BufferAttribute(quads.uvs, 2));
-  signs.setAttribute('aGlow', new THREE.Float32BufferAttribute(quads.glows, 1));
-  const board = finish(new THREE.MeshStandardMaterial({ map: shopSigns(), roughness: 0.5 }), shared, 'shop-sign', {
-    world: 'night', vertex: { declare: 'attribute float aGlow;\nvarying float vSignGlow;', body: 'vSignGlow = aGlow;' }, declare: 'varying float vSignGlow;',
-    fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${light.join(', ')}) * (vSignGlow + 0.06);`,
-  });
   const fabric = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SHOPFRONT.cloth.rough, side: THREE.DoubleSide }), shared, 'awning', {
     world: 'night', fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.cloth.through.join(', ')});`,
   });
-  return { meshes: [new THREE.Mesh(signs, board), new THREE.Mesh(cloth.geometry(), fabric)], metal };
+  return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, shopSigns(), 'shop-sign', false)), new THREE.Mesh(cloth.geometry(), fabric)], metal };
 }

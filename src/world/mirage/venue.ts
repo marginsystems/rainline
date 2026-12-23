@@ -40,7 +40,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
   const tunnel = buildTunnel(track, shared);
   const coast = buildCoast(track, shared, mirageAssets());
   const harbour = buildHarbour(track, shared);
-  const city = buildNight(track, shared), bridge = buildBridge(track, shared), lamps = createCarLamps(track);
+  const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), lamps = createCarLamps(track);
   const water = buildWater(track, stage.waterReflection, shared.uTime);
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), glimmer = buildGlimmer(track, () => stage.renderer.getDrawingBufferSize(size).y);
   const group = new THREE.Group();
