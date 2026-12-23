@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
-import { CameraShutter, SHUTTER } from './camera-shutter.ts';
+import { SHUTTER } from './camera-shutter.ts';
 import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
+import { MOTION_GLSL, PixelMotionPass } from './pixel-motion.ts';
 
 export interface LensShader {
   readonly uniforms: { [name: string]: THREE.IUniform };
@@ -96,42 +97,22 @@ export function guardedHighPass(fragmentShader: string): string {
   return `uniform float ${BLOOM_CEILING};\n${fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}\n${BLOOM_LIMIT}`)}`;
 }
 
-export const BLUR_REACH = 0.5 + 1 / SHUTTER.velocitySamples;
-
-export function createLensShader(heat = new ExhaustHeat(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600, shutter = new CameraShutter(), air = new CoastalAir()): LensShader {
+export function createLensShader(heat = new ExhaustHeat(), motion = new PixelMotionPass(), air = new CoastalAir()): LensShader {
   return {
     uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
-      uBarrel: { value: 0 }, uShutter: { value: 0 }, uPreviousClip: { value: shutter.previousClipFromClip },
-      uVehicleFromClip: { value: shutter.vehicleFromClip }, uVehicleBounds: { value: shutter.vehicleBounds }, uScreenSize: { value: shutter.screenSize },
-      uMovers: { value: 0 }, uMoverFromClip: { value: shutter.moverFromClip }, uMoverPreviousClip: { value: shutter.moverPreviousClip }, uMoverBounds: { value: shutter.moverBounds }, uMoverSizes: { value: shutter.moverSizes },
+      uBarrel: { value: 0 }, uMotion: { value: motion.texture },
+      ...motion.uniforms,
       ...air.uniforms,
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
-      uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `#include <packing>
 uniform sampler2D tDiffuse; uniform float uSpeedLines; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
-uniform sampler2D uHeatDepth; uniform vec2 uHeatClip; uniform int uHeatCount; uniform float uHeatStrength;
+uniform sampler2D uMotion; uniform int uHeatCount; uniform float uHeatStrength;
 uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.plumes}], uHeatShapes[${EXHAUST_HEAT.plumes}];
-uniform float uBarrel, uShutter;
-uniform mat4 uPreviousClip, uVehicleFromClip;
-uniform vec4 uVehicleBounds;
-uniform vec2 uScreenSize;
-uniform int uMovers;
-uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
-uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}];
-vec3 vehiclePlace(vec2 uv, float depth){
-  vec4 local = uVehicleFromClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
-  return depth >= 1.0 || local.w <= 0.0 ? vec3(uHeatClip.y) : local.xyz / max(local.w, 0.000001);
-}
-bool exhaustFire(vec3 place){
-  return place.z < ${-SHUTTER.carHalfExtents[2]} && all(lessThan(abs(place - vec3(${SHUTTER.fireCentre.join(', ')})), vec3(${SHUTTER.fireHalfExtents.join(', ')})));
-}
-bool insideVehicle(vec2 uv, float depth){
-  vec3 place = vehiclePlace(uv, depth);
-  return all(lessThan(abs(place - vec3(0.0, ${SHUTTER.carCentreY}, 0.0)), vec3(${SHUTTER.carHalfExtents.join(', ')}))) || exhaustFire(place);
-}
+uniform float uBarrel;
+${MOTION_GLSL}
 float behindFire(vec2 uv, float depth, float across){
   float metres = (vehiclePlace(uv + vec2(0.01, 0.0), depth).x - across) * 100.0;
   metres = metres < 0.0 ? min(metres, -0.5) : max(metres, 0.5);
@@ -157,51 +138,18 @@ bool vehicleOnRay(vec2 uv){
   vec3 enter = min(first, second), leave = max(first, second);
   return min(min(leave.x, leave.y), leave.z) > max(max(max(enter.x, enter.y), enter.z), 0.0);
 }
-int moverAt(vec2 uv, float depth){
-  if(depth >= 1.0) return -1;
-  for(int i = 0; i < ${SHUTTER.movers}; i++){
-    if(i >= uMovers) break;
-    vec4 bounds = uMoverBounds[i];
-    if(uv.x < bounds.x || uv.y < bounds.y || uv.x > bounds.z || uv.y > bounds.w) continue;
-    vec4 local = uMoverFromClip[i] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
-    if(local.w <= 0.0) continue;
-    vec3 body = local.xyz / max(local.w, 0.000001) - vec3(0.0, uMoverSizes[i].w, 0.0);
-    if(all(lessThan(abs(body), uMoverSizes[i].xyz))) return i;
-  }
-  return -1;
-}
-bool within(vec2 uv, vec2 span, vec4 bounds){ return all(greaterThanEqual(uv + span, bounds.xy)) && all(lessThanEqual(uv - span, bounds.zw)); }
-bool moverWithin(vec2 uv, vec2 span){
-  for(int i = 0; i < ${SHUTTER.movers}; i++){
-    if(i >= uMovers) break;
-    if(within(uv, span, uMoverBounds[i])) return true;
-  }
-  return false;
-}
-vec2 trailFrom(vec4 previous, vec2 uv){
-  if(previous.w <= 0.0) return vec2(0.0);
-  vec2 pixels = ((previous.xy / max(previous.w, 0.000001)) * 0.5 + 0.5 - uv) * uScreenSize * uShutter;
-  float limit = uScreenSize.y * ${SHUTTER.maxScreenHeights};
-  return pixels * min(1.0, limit / max(length(pixels), 0.001)) / uScreenSize;
-}
-vec2 shutterTrail(vec2 uv, float depth){
-  if(depth >= 1.0) return vec2(0.0);
-  return trailFrom(uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
-}
-vec2 trailOf(vec2 uv, float depth, int mover){
-  if(mover < 0) return shutterTrail(uv, depth);
-  return trailFrom(uMoverPreviousClip[max(mover, 0)] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
-}
 vec3 lensTap(vec2 uv){
   vec3 tap = texture2D(tDiffuse, uv).rgb;
   return ${finiteRgb('tap')};
 }
-vec3 lensTexel(vec2 uv){
+ivec2 texelAt(vec2 uv){
   ivec2 size = textureSize(tDiffuse, 0);
-  vec3 tap = texelFetch(tDiffuse, min(ivec2(uv * vec2(size)), size - 1), 0).rgb;
+  return min(ivec2(uv * vec2(size)), size - 1);
+}
+vec3 lensTexel(ivec2 at){
+  vec3 tap = texelFetch(tDiffuse, at, 0).rgb;
   return ${finiteRgb('tap')};
 }
-float sceneDistance(float depth){ return depth < 1.0 ? -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y) : uHeatClip.y; }
 float reaches(float away, float trailPixels){ return clamp(1.0 - away / max(trailPixels * 0.5, 0.001), 0.0, 1.0); }
 float inFront(float nearer, float farther){ return clamp(1.0 + (farther - nearer) / max(min(nearer, farther) * ${SHUTTER.depthTolerance}, 0.001), 0.0, 1.0); }
 float shutterDither(vec2 pixel){ return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))); }
@@ -209,14 +157,12 @@ vec2 passingTrail(vec2 uv, vec2 own, float fade){
   vec2 longest = own;
   vec2 close = shutterTrail(uv, viewZToPerspectiveDepth(-${SHUTTER.nearMetres.toFixed(1)}, uHeatClip.x, uHeatClip.y)) * fade;
   float most = length(own * uScreenSize);
-  bool crowded = moverWithin(uv, abs(close) * 0.5), beside = within(uv, abs(close) * 0.5, uVehicleBounds);
   for(int i = 0; i < ${SHUTTER.nearSearch}; i++){
     vec2 probe = clamp(uv + close * (float(i) / ${(SHUTTER.nearSearch - 1).toFixed(1)} - 0.5), vec2(0.0), vec2(1.0));
-    float depth = texture2D(uHeatDepth, probe).x;
-    if(beside && insideVehicle(probe, depth)) continue;
-    vec2 trail = trailOf(probe, depth, crowded ? moverAt(probe, depth) : -1) * fade;
-    float pixels = length(trail * uScreenSize);
-    if(pixels > most && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0){ most = pixels; longest = trail; }
+    vec4 seen = texelFetch(uMotion, texelAt(probe), 0);
+    if(seen.x < 0.0) continue;
+    float pixels = length(seen.yz) * fade;
+    if(pixels > most * ${SHUTTER.longerTrail} && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0){ most = pixels; longest = seen.yz * fade / uScreenSize; }
   }
   return longest;
 }
@@ -227,18 +173,17 @@ vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float known, float fade){
   float here = sceneDistance(depth), ownPixels = max(length(own * uScreenSize), 0.5), jitter = shutterDither(gl_FragCoord.xy) - 0.5;
   float total = known / ownPixels;
   vec3 sum = sharp * total;
-  vec2 span = max(abs(trail), abs(own)) * ${BLUR_REACH.toFixed(3)};
-  bool crowded = moverWithin(uv, span), beside = within(uv, span, uVehicleBounds);
   for(int i = 0; i < ${SHUTTER.velocitySamples}; i++){
     vec2 path = mod(float(i), 2.0) < 0.5 ? trail : own;
     vec2 tap = uv + path * ((float(i) + 0.5 + jitter * 2.0) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5);
     if(any(lessThan(tap, vec2(0.0))) || any(greaterThan(tap, vec2(1.0)))) continue;
-    float tapDepth = texture2D(uHeatDepth, tap).x;
-    if(beside && insideVehicle(tap, tapDepth)) continue;
-    int other = crowded ? moverAt(tap, tapDepth) : -1;
-    float there = sceneDistance(tapDepth), away = length((tap - uv) * uScreenSize), tapPixels = max(length(trailOf(tap, tapDepth, other) * uScreenSize) * fade, 0.5);
+    ivec2 at = texelAt(tap);
+    vec4 seen = texelFetch(uMotion, at, 0);
+    if(seen.x < 0.0) continue;
+    int other = int(seen.w);
+    float there = seen.x, away = length((tap - uv) * uScreenSize), tapPixels = max(length(seen.yz) * fade, 0.5);
     float weight = inFront(there, here) * reaches(away, tapPixels) / tapPixels * 2.0 + (other < 0 || other == mover ? inFront(here, there) * reaches(away, ownPixels) / ownPixels * 2.0 : 0.0);
-    sum += lensTexel(tap) * weight;
+    sum += lensTexel(at) * weight;
     total += weight;
   }
   return total > 0.0 ? sum / total : sharp;

@@ -16,6 +16,7 @@ import { ExhaustHeat } from './exhaust-heat.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
+import { PixelMotionPass } from './pixel-motion.ts';
 import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
 import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
@@ -207,7 +208,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let coastalSun: CoastalSun | undefined;
   const heat = new ExhaustHeat();
   const shutter = new CameraShutter();
-  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, scenePass.depth, camera.near, camera.far, shutter, air)));
+  const motion = new PixelMotionPass(shutter, scenePass.depth, camera.near, camera.far);
+  composer.addPass(motion);
+  const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, motion, air)));
   composer.addPass(lens);
   const output = coastGradedOutput();
   gradeWorldOutput(output.material);
@@ -251,6 +254,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
     if (!morphologicalAA(tier)) morphology?.setSize(1, 1);
+    if (!tierShutter(tier)) motion.setSize(1, 1);
     reflection.setSize(width * pixelRatio * Math.max(reflectionScale(tier), 0.05), height * pixelRatio * Math.max(reflectionScale(tier), 0.05));
     rearView.setWidth(rearViewWidth(tier));
     waterReflection.setSize(width * pixelRatio * waterScale(tier), height * pixelRatio * waterScale(tier));
@@ -267,6 +271,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     scenePass.setSamples(samples);
     ao.enabled = ambientOcclusion(next);
     bloom.enabled = tierBloom(next);
+    motion.enabled = tierShutter(next);
     if (morphologicalAA(next) && !morphology) {
       morphology = new SMAAPass();
       composer.insertPass(morphology, composer.passes.indexOf(output));

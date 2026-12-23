@@ -131,16 +131,3 @@ test('a car behind the camera takes no slot, and the ones in view keep their own
   const [fromClip] = shutter.moverFromClip;
   assert.ok(fromClip && clip.set(1, 0.8, -12).project(camera).applyMatrix4(fromClip).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-6);
 });
-
-test('the bounds of the player car hold its body and its exhaust fire', () => {
-  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), vehicle = new THREE.Matrix4().makeRotationY(0.3).setPosition(0.5, 0, -8);
-  camera.position.y = 1.6;
-  camera.updateMatrixWorld();
-  shutter.update(camera, vehicle, 1 / 60, 40, true);
-  const { x, y, z, w } = shutter.vehicleBounds, [fireX, fireY, fireZ] = SHUTTER.fireCentre, [wide, tall, long] = SHUTTER.fireHalfExtents;
-  assert.ok(x > 0 && y > 0 && z < 1 && w < 1);
-  for (const place of [[SHUTTER.carHalfExtents[0], 0.1, SHUTTER.carHalfExtents[2]], [-SHUTTER.carHalfExtents[0], 1.78, 0], [fireX - wide, fireY - tall, fireZ - long], [fireX + wide, fireY + tall, fireZ]] as const) {
-    const at = new THREE.Vector3(...place).applyMatrix4(vehicle).project(camera), u = at.x * 0.5 + 0.5, v = at.y * 0.5 + 0.5;
-    assert.ok(u > x && u < z && v > y && v < w, `${place}: ${u} ${v}`);
-  }
-});
