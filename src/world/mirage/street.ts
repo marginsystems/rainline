@@ -30,7 +30,7 @@ export const STREET = {
   plates: { from: 948, every: 47, lateral: 15.95, high: 2.35, disc: 0.6, red: [0.3, 0.028, 0.02], face: [0.5, 0.49, 0.46] },
   shelters: [989, 1163],
   posters: [957, 1062, 1131, 1229],
-  poster: { proud: 0.09, size: [1.24, 1.86], low: 0.62, glow: 1.15 },
+  poster: { size: [1.24, 1.86], low: 0.62, glow: 1.15 },
   terrace: { lateral: 18.6, chance: 0.75, rooms: [0, 1, 4, 5, 9, 13] },
   steel: [0.075, 0.077, 0.08],
   green: [0.05, 0.075, 0.062],
@@ -86,10 +86,8 @@ export interface Furniture {
 export function planFurniture(track: Track, street: StreetPlan): Furniture {
   const random = seededRandom(240), made: Furniture = { stone: [], metal: [], round: [], cones: [], posters: [] }, near = { near: true }, { steel, green, wood } = STREET, floor = 0.16;
   const beside = (station: number, lateral: number): ReturnType<typeof standBeside>['stand'] => standBeside(track, station, lateral).stand;
-  const poster = (station: number, lateral: number, index: number, facing: number, shift = 0): void => {
-    const behind = placeAt(track, station - 0.5, lateral, 0), ahead = placeAt(track, station + 0.5, lateral, 0);
-    const out = (facing * STREET.poster.proud + shift) / Math.hypot(ahead[0] - behind[0], ahead[2] - behind[2]);
-    const [wide, high] = STREET.poster.size, low = floor + STREET.poster.low, corner = (across: number, y: number): Triple => placeAt(track, station + out, lateral + across, low + y);
+  const poster = (station: number, lateral: number, index: number, facing: number): void => {
+    const [wide, high] = STREET.poster.size, low = floor + STREET.poster.low, out = facing * 0.08, corner = (across: number, y: number): Triple => placeAt(track, station + out, lateral + across, low + y);
     const half = -wide / 2 * facing;
     made.posters.push({ index, corners: [corner(half, 0), corner(-half, 0), corner(-half, high), corner(half, high)] });
   };
@@ -124,7 +122,7 @@ export function planFurniture(track: Track, street: StreetPlan): Furniture {
     made.metal.push(stand.part(2.1, 0.7, floor + 1.27, [0.07, 2.54, 0.07], steel, near));
     made.stone.push(stand.part(0.2, -0.46, floor + 0.48, [2.6, 0.05, 0.36], wood, near));
     made.metal.push(stand.part(-2.16, 0.02, floor + 1.55, [0.13, 2.06, 1.4], steel, near));
-    for (const facing of [-1, 1]) poster(station, 17.1, i, facing, -2.16);
+    for (const facing of [-1, 1]) poster(station + 2.16, 17.1, i, facing);
   });
   STREET.posters.forEach((station, i) => {
     const stand = beside(station, 16.9);
