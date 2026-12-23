@@ -35,7 +35,7 @@ export const GROUND = {
   plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
-  dayGain: { road: [0.98, 1.06, 1.2], paint: [0.72, 0.72, 0.72] },
+  dayGain: { road: [1, 1.11, 1.08], paint: [0.72, 0.72, 0.72] },
 } as const;
 
 export interface GroundView {

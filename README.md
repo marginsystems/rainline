@@ -12,7 +12,7 @@ Open Web Arcade features Rainline in its list of [open-source racing games like 
 
 Open source under the MIT licence. Every asset in this repository is CC0, CC BY 4.0, SIL OFL 1.1 or made for the game; see [ASSETS.md](ASSETS.md).
 
-![Strada V10](public/og.jpg)
+![The Strada V10 in the air over the bridge on Mirage Coast](public/og.jpg)
 
 
 ## Run it

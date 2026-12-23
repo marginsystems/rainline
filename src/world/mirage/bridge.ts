@@ -19,7 +19,8 @@ export const BRIDGE_LOOK = {
   metalness: 0.12,
   scan: 2.6,
   rust: [0.23, 0.135, 0.08],
-  rivet: { edge: 0.13, every: 0.19, half: [0.019, 0.036], widest: 0.5, tall: 0.013 },
+  paint: { gain: 0.74, panel: 0.16, grime: 0.42, seam: { at: 0.055, half: 0.006, dark: 0.55 } },
+  rivet: { edge: 0.13, every: 0.19, half: [0.019, 0.036], widest: 0.36, tall: 0.017, dark: 0.3 },
   joint: { every: 3.1, half: 0.012, tall: 0.008 },
   fade: [0.018, 0.06],
   lens: { size: [0.62, 0.05, 0.26], off: [0.32, 0.33, 0.33], on: [3.6, 3.2, 2.6], candela: 330 },
@@ -38,7 +39,7 @@ export interface BridgeView {
 const vec3 = (value: readonly number[]): string => `vec3(${value.map((n) => n.toFixed(4)).join(', ')})`;
 
 function steelShader(): { readonly fragment: string; readonly normal: string; readonly declare: string } {
-  const { rivet, joint, fade, rust } = BRIDGE_LOOK;
+  const { rivet, joint, fade, rust, paint } = BRIDGE_LOOK;
   const declare = `varying vec3 vPlate;
 float plateFade(){ return 1.0 - smoothstep(${fade[0]}, ${fade[1]}, max(fwidth(vPlate.x), fwidth(vPlate.y))); }
 float plateRivet(){
@@ -46,6 +47,7 @@ float plateRivet(){
   vec2 at = vec2(edge - ${rivet.edge}, (fract(vPlate.y / ${rivet.every}) - 0.5) * ${rivet.every});
   return (1.0 - smoothstep(${rivet.half[0]}, ${rivet.half[1]}, length(at))) * step(${rivet.widest}, vPlate.z);
 }
+float plateSeam(){ return (1.0 - smoothstep(${paint.seam.half}, ${paint.seam.half * 2.5}, abs(min(vPlate.x, vPlate.z - vPlate.x) - ${paint.seam.at}))) * step(0.2, vPlate.z); }
 float plateJoint(){ return (1.0 - smoothstep(${joint.half}, ${joint.half * 2.4}, abs(fract(vPlate.y / ${joint.every.toFixed(2)}) - 0.5) * ${joint.every.toFixed(2)})) * step(${rivet.widest}, vPlate.z); }`;
   const normal = `float plateNear = plateFade();
 if (plateNear > 0.0) {
@@ -57,9 +59,11 @@ if (plateNear > 0.0) {
 }`;
   const fragment = `float steelGrain = texture2D(map, vMapUv * 0.17 + 0.2).g, steelFine = texture2D(map, vMapUv * 0.9).g, steelRun = texture2D(map, vec2(vPlate.x * 0.33 + vPlate.z, vPlate.y * 0.021)).g;
 float steelFlat = step(0.001, abs(vPlate.z));
-diffuseColor.rgb = diffuse * mix(1.02, 0.8 + 0.3 * steelGrain + 0.12 * steelFine, steelFlat);
+float steelPanel = fract(sin(floor(vPlate.y / ${joint.every.toFixed(2)} + 0.5) * 12.9898 + floor(vPlate.z * 37.0)) * 43758.5453) - 0.5;
+float steelGrime = smoothstep(0.38, 0.72, steelRun * 0.55 + steelFine * 0.45);
+diffuseColor.rgb = diffuse * ${paint.gain} * mix(1.02, (0.8 + 0.3 * steelGrain + 0.12 * steelFine) * (1.0 + steelPanel * ${paint.panel}) * (1.0 - ${paint.grime} * steelGrime), steelFlat);
 diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(rust)}, smoothstep(0.62, 0.86, steelRun * 0.7 + steelGrain * 0.4) * 0.34 * steelFlat);
-diffuseColor.rgb *= 1.0 - 0.5 * plateJoint() * plateFade();`;
+diffuseColor.rgb *= 1.0 - plateFade() * min(0.75, 0.5 * plateJoint() + ${paint.seam.dark} * plateSeam() + ${rivet.dark} * plateRivet());`;
   return { fragment, normal, declare };
 }
 
