@@ -11,7 +11,7 @@ export const MOMENTS = {
   airGradeRate: 0.95,
   airDistance: 0.95,
   airFov: 6,
-  slow: { most: 0.5, down: [1412, 1432], up: [1474, 1506], fast: [34, 46] },
+  slow: { most: 0.5, down: [1410, 1428], up: [1454, 1486], fast: [34, 46] },
   airLow: 0.34,
   hit: { response: 0.42, dampingFraction: 0.42 },
   hitSpeed: 5.2,

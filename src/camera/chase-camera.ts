@@ -263,7 +263,8 @@ export class ChaseCamera {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
-  update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, dt: number, altitude = 0, grade = 0): void {
+  update(camera: THREE.PerspectiveCamera, car: CarState, x: number, z: number, yaw: number, frameDt: number, altitude = 0, grade = 0): void {
+    const dt = frameDt * this.moments.pace;
     this.placed = true;
     this.seconds += dt;
     if (this.view === 'cockpit' && !this.cabin) this.view = 'chase';

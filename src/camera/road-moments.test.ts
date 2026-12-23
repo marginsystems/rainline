@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { createCar, IDLE_INPUT, moveAlongTrack } from '../../sim/car.ts';
+import { createCircuitDrive } from '../../sim/coastline/race.ts';
+import { wrapAngle } from '../../sim/math.ts';
+import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
+import { buildTrack, sampleAt } from '../../sim/track.ts';
+import { cruiseInput } from '../capture-mode.ts';
+import { createRidePose } from '../ride-pose.ts';
+import { ChaseCamera, type ChaseView } from './chase-camera.ts';
+import { createRoadMoments, MOMENTS, slowTime } from './road-moments.ts';
+
+const track = buildTrack(MIRAGE_COAST), STEP = 1 / 120;
+
+interface Shot {
+  readonly station: number;
+  readonly grounded: boolean;
+  readonly above: number;
+  readonly pitch: number;
+  readonly roll: number;
+  readonly fov: number;
+  readonly back: number;
+}
+
+async function film(from: number, kmh: number, metres: number, view: ChaseView, frame = 1 / 60): Promise<Shot[]> {
+  const drive = await createCircuitDrive(track), car = createCar(track), pose = createRidePose(), root = new THREE.Object3D(), rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), shots: Shot[] = [], ahead = new THREE.Vector3();
+  moveAlongTrack(car, track, from);
+  const speed = kmh / 3.6;
+  car.vx = Math.sin(car.yaw) * speed;
+  car.vz = Math.cos(car.yaw) * speed;
+  car.speed = car.forwardSpeed = speed;
+  drive.reset(car);
+  pose.reset(drive.ride);
+  rig.floats = true;
+  rig.ride = drive.ride;
+  rig.cabin = root;
+  rig.film(`?view=${view}`);
+  rig.setMode('chase', car);
+  const start = car.distance;
+  let owed = 0;
+  try {
+    while (car.distance - start < metres) {
+      for (owed += frame * rig.pace; owed >= STEP; owed -= STEP) {
+        const at = sampleAt(track, car.trackIndex);
+        pose.settle(drive.ride);
+        drive.step(car, car.speed > 5 ? cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(at.tx, at.tz))) : IDLE_INPUT, track, STEP, 0);
+      }
+      root.position.set(car.x, 0, car.z);
+      root.rotation.set(0, car.yaw, 0, 'YXZ');
+      pose.pose(root, track, car.trackIndex, drive.ride, car.speed, 1, frame);
+      root.updateMatrixWorld(true);
+      rig.update(camera, car, car.x, car.z, car.yaw, frame, root.position.y, pose.grade);
+      camera.getWorldDirection(ahead);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      shots.push({ station: car.progress, grounded: drive.ride.grounded, above: camera.position.y - root.position.y, pitch: Math.asin(ahead.y), roll: Math.asin(right.y), fov: camera.fov, back: Math.hypot(camera.position.x - car.x, camera.position.z - car.z) });
+    }
+  } finally {
+    drive.dispose();
+  }
+  return shots.slice(Math.round(0.4 / frame));
+}
+
+const degrees = (radians: number): number => radians * 180 / Math.PI;
+const worst = (shots: readonly Shot[], read: (shot: Shot) => number): number => shots.slice(1).reduce((most, shot, i) => Math.max(most, Math.abs(read(shot) - read(shots[i] ?? shot))), 0);
+
+test('the bridge jump drops the camera, opens it up, and lands with a dip, with no frame that jumps', async () => {
+  const shots = await film(1340, 212, 260, 'chase'), before = shots.filter(({ station }) => station < STATION.rampFrom).at(-1), flight = shots.filter(({ grounded }) => !grounded), landing = shots.filter(({ station, grounded }) => grounded && station > 1500);
+  assert.ok(before && flight.length > 100);
+  assert.ok(Math.min(...flight.map(({ above }) => above)) < before.above - 1.4);
+  assert.ok(Math.max(...flight.map(({ fov }) => fov)) > before.fov + 4 && Math.max(...flight.map(({ back }) => back)) > before.back + 0.7);
+  assert.ok(Math.min(...flight.map(({ pitch }) => pitch)) > before.pitch - 0.01, 'the nose of the camera tips down in the air');
+  assert.ok(Math.min(...landing.map(({ above }) => above)) < before.above - 0.12);
+  const last = landing.at(-1);
+  assert.ok(last && Math.abs(last.above - before.above) < 0.06 && Math.abs(last.fov - before.fov) < 0.8);
+  assert.ok(degrees(worst(shots, ({ pitch }) => pitch)) < 0.6, String(degrees(worst(shots, ({ pitch }) => pitch))));
+  assert.ok(worst(shots, ({ above }) => above) < 0.12 && worst(shots, ({ fov }) => fov) < 0.6 && worst(shots, ({ back }) => back) < 0.12);
+});
+
+test('the crests lift lighter than the bridge and never tip the camera over the nose', async () => {
+  for (const crest of STATION.crests) {
+    const shots = await film(crest - 34, 172, 110, 'chase'), before = shots.filter(({ station }) => station < crest).at(-1);
+    assert.ok(before);
+    assert.ok(Math.min(...shots.map(({ pitch }) => pitch)) > before.pitch - 0.03, `crest ${crest}`);
+    assert.ok(degrees(worst(shots, ({ pitch }) => pitch)) < 0.45);
+    assert.ok(Math.max(...shots.map(({ fov }) => fov)) < before.fov + 6);
+  }
+});
+
+test('the cabin keeps a steadier horizon than the car over the jump', async () => {
+  const shots = await film(1340, 212, 260, 'cockpit'), pitches = shots.map(({ pitch }) => degrees(pitch));
+  assert.ok(Math.max(...pitches) < 4 && Math.min(...pitches) > -3.4, `${Math.max(...pitches)} ${Math.min(...pitches)}`);
+  assert.ok(degrees(worst(shots, ({ pitch }) => pitch)) < 0.35);
+});
+
+test('a flat straight below the buffet is framed exactly as without the moments', () => {
+  const car = createCar(track), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), places = [false, true].map((floats) => {
+    const rig = new ChaseCamera();
+    rig.floats = floats;
+    rig.ride = floats ? { grounded: true } : null;
+    car.speed = car.forwardSpeed = 30;
+    car.vx = Math.sin(car.yaw) * 30;
+    car.vz = Math.cos(car.yaw) * 30;
+    rig.setMode('chase', car);
+    for (let i = 0; i < 200; i++) rig.update(camera, car, car.x, car.z, car.yaw, 1 / 60);
+    return [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.fov];
+  });
+  assert.deepEqual(places[0], places[1]);
+});
+
+test('time slows only over the gap of the big jump and comes back before the landing', () => {
+  assert.equal(slowTime(STATION.rampTo - 2, 58, 1), 1);
+  assert.equal(slowTime(1500, 58, 1), 1);
+  assert.equal(slowTime(90, 58, 1), 1);
+  assert.equal(slowTime(1440, 58, 0), 1);
+  assert.equal(slowTime(1440, 20, 1), 1);
+  assert.ok(Math.abs(slowTime(1440, 58, 1) - (1 - MOMENTS.slow.most)) < 1e-9);
+});
+
+test('the camera leans into a bend and only a little', () => {
+  for (const side of [-1, 1]) {
+    const moments = createRoadMoments(), car = createCar(track);
+    car.speed = 45;
+    car.latAccel = 14 * side;
+    for (let i = 0; i < 240; i++) moments.step(car, { grounded: true }, 0, 0, i / 60, 1 / 60);
+    assert.ok(moments.lean * side > 0.01 && moments.lean * side <= MOMENTS.maxLean);
+  }
+});
