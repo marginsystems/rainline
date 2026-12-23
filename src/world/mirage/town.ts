@@ -94,6 +94,11 @@ if (uTurn > 0.0 || uDusk > 0.0) {
   });
 }
 
+export function loneHouses(houses: Float32Array): boolean[] {
+  const wide = Object.keys(HOUSE_ROW).length, places = Array.from({ length: houses.length / wide }, (_, row): readonly [number, number] => [houses[row * wide + HOUSE_ROW.x] ?? 0, houses[row * wide + HOUSE_ROW.z] ?? 0]);
+  return places.map(([x, z], row) => places.filter(([otherX, otherZ], other) => other !== row && Math.hypot(otherX - x, otherZ - z) < TOWN.lone.reach).length < TOWN.lone.fewest);
+}
+
 export function buildTown(assets: TownAssets, dress: Dress, shared: MirageUniforms): TownView {
   const group = new THREE.Group(), wide = Object.keys(HOUSE_ROW).length, { houses, note } = dress, count = houses.length / wide, read = (row: number, field: keyof typeof HOUSE_ROW): number => houses[row * wide + HOUSE_ROW[field]] ?? 0;
   const up = new THREE.Vector3(0, 1, 0), paint = new THREE.Color(), tints = new Float32Array(count * 4), matrices = Array.from({ length: count }, (_, row) => {
@@ -101,11 +106,7 @@ export function buildTown(assets: TownAssets, dress: Dress, shared: MirageUnifor
     tints.set([paint.r, paint.g, paint.b, read(row, 'seed')], row * 4);
     return new THREE.Matrix4().makeRotationAxis(up, read(row, 'yaw')).setPosition(read(row, 'x'), read(row, 'y'), read(row, 'z'));
   });
-  const lone = matrices.map((_, row) => {
-    let near = 0;
-    for (let other = 0; other < count; other++) if (other !== row && Math.hypot(read(other, 'x') - read(row, 'x'), read(other, 'z') - read(row, 'z')) < TOWN.lone.reach) near++;
-    return near < TOWN.lone.fewest;
-  });
+  const lone = loneHouses(houses);
   const skins = { near: material('near', assets, shared), far: material('far', assets, shared) };
   const fields = note.houses.map((name, piece) => {
     const rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece);

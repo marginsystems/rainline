@@ -5,7 +5,7 @@ import { HOUSE_ROW, type Dress } from './dress.ts';
 import { apart, createStepper, unseen, type Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { Solid, type Triple } from './solid.ts';
-import type { TownAssets } from './town.ts';
+import { loneHouses, type TownAssets } from './town.ts';
 
 export const TOWN_LIFE = {
   seed: 512,
@@ -75,10 +75,10 @@ export function buildTownLife(assets: TownAssets, dress: Dress, shared: MirageUn
     const box = geometry.boundingBox ?? new THREE.Box3();
     return { roof: roofOf(geometry), front: frontOf(geometry), box, size: box.getSize(new THREE.Vector3()), middle: box.getCenter(new THREE.Vector3()) };
   });
-  const homes: Home[] = [];
+  const homes: Home[] = [], lone = loneHouses(houses);
   for (let at = 0; at < houses.length / row; at++) {
     const form = forms[read(at, 'piece')], parts: [number, THREE.Matrix4][] = [], x = read(at, 'x'), z = read(at, 'z');
-    if (!form) continue;
+    if (!form || lone[at]) continue;
     const { size, middle, box } = form, house = new THREE.Matrix4().makeRotationAxis(up, read(at, 'yaw')).setPosition(x, read(at, 'y'), z);
     const put = (kind: number, place: Spot, scale: Spot, turn = 0): void => {
       parts.push([kind, new THREE.Matrix4().compose(new THREE.Vector3(...place), turn === 0 ? still : new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(...scale)).premultiply(house)]);

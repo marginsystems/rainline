@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { HOUSE_ROW } from './dress.ts';
 import { frontOf, roofOf, tank, TOWN_LIFE, washing } from './town-life.ts';
+import { loneHouses } from './town.ts';
 
 const house = new THREE.BoxGeometry(8, 12, 6).translate(0, 6, 0);
 
@@ -24,4 +26,13 @@ test('a water tank stands on its feet', () => {
   const vat = tank();
   vat.computeBoundingBox();
   assert.ok(Math.abs((vat.boundingBox?.min.y ?? 0) - TOWN_LIFE.tanks.foot) < 1e-6);
+});
+
+test('a house far from every other is lone, a street is not', () => {
+  const wide = Object.keys(HOUSE_ROW).length, places = [[0, 0], [9, 0], [18, 0], [9, 9], [400, 0]], houses = new Float32Array(places.length * wide);
+  places.forEach(([x = 0, z = 0], row) => {
+    houses[row * wide + HOUSE_ROW.x] = x;
+    houses[row * wide + HOUSE_ROW.z] = z;
+  });
+  assert.deepEqual(loneHouses(houses), [false, false, false, false, true]);
 });
