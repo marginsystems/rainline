@@ -8,7 +8,7 @@ function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; c
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('2d canvas is unavailable');
   return { canvas, context };
 }

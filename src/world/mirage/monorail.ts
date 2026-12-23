@@ -56,7 +56,7 @@ function windowTexture(): THREE.CanvasTexture {
   const { pixels: [wide, high], bays } = MONORAIL.window, canvas = document.createElement('canvas'), random = seededRandom(417);
   canvas.width = wide;
   canvas.height = high;
-  const paint = canvas.getContext('2d');
+  const paint = canvas.getContext('2d', { willReadFrequently: true });
   if (paint) {
     paint.fillStyle = '#000';
     paint.fillRect(0, 0, wide, high);

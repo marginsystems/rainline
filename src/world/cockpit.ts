@@ -11,7 +11,7 @@ import { paintedTexture } from './textures.ts';
 
 export const COCKPIT = {
   url: 'models/cockpit.glb',
-  wheelTurn: 1.25,
+  wheelTurn: 0.6,
   wheelRate: 16,
   needleRate: 14,
   sweep: [-2.3, 2.3],
