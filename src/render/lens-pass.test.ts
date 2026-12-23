@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { SHUTTER } from './camera-shutter.ts';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { BLUR_REACH, BLOOM_CEILING, BLOOM_CEILING_LEAST, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { speedLines } from './quality/speed-lines.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
@@ -122,4 +122,14 @@ test('nearby cars carry their own motion through the blur, and none are read whe
   assert.match(fragmentShader, /if\(mover < 0\) return shutterTrail\(uv, depth\);/);
   assert.match(fragmentShader, /if\(local\.w <= 0\.0\) continue;/);
   for (const name of ['uMoverFromClip', 'uMoverPreviousClip', 'uMoverBounds', 'uMoverSizes']) assert.equal(uniforms[name]?.value.length, SHUTTER.movers);
+});
+
+test('a pixel searches its blur for cars only when one is within reach, and the reach covers every sample', () => {
+  const shader = createLensShader().fragmentShader, blur = shader.slice(shader.indexOf('vec3 shutterBlur('), shader.indexOf('float heatHash('));
+  const asked = blur.indexOf('bool crowded = moverWithin(uv, span), beside = within(uv, span, uVehicleBounds);'), loop = blur.indexOf('for(int i = 0;');
+  assert.ok(asked > 0 && asked < loop);
+  assert.ok(blur.indexOf('if(beside && insideVehicle(tap, tapDepth)) continue;') > loop);
+  assert.ok(blur.indexOf('int other = crowded ? moverAt(tap, tapDepth) : -1;') > loop);
+  assert.ok(shader.includes(`float(i) + 0.5 + jitter * 2.0) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5`));
+  for (let i = 0; i < SHUTTER.velocitySamples; i++) for (const jitter of [-0.5, 0.5]) assert.ok(Math.abs((i + 0.5 + jitter * 2) / SHUTTER.velocitySamples - 0.5) <= BLUR_REACH);
 });

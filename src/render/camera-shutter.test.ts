@@ -111,11 +111,36 @@ test('a rival followed round a bend stays sharp, and a car parked there streaks 
 
 test('only the nearest cars are followed, and one around the camera covers the whole picture', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter();
+  camera.position.y = SHUTTER.carCentreY;
   camera.updateMatrixWorld();
   shutter.update(camera, new THREE.Matrix4(), 1 / 60, 40, true);
   const at = (z: number): Mover => ({ key: { z }, matrix: new THREE.Matrix4().makeTranslation(0, 0, z), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY });
   assert.equal(shutter.follow(camera, [-SHUTTER.moverReach - 1, -60, -50, -40, -30, -20, -10, 0].map(at)), SHUTTER.movers);
-  assert.deepEqual(shutter.moverBounds[0]?.toArray(), [0, 0, 1, 1]);
+  const [around] = shutter.moverBounds;
+  assert.ok(around && around.x <= 0 && around.y <= 0 && around.z >= 1 && around.w >= 1);
   for (const bounds of shutter.moverBounds.slice(1)) assert.ok(bounds.x > 0 && bounds.z < 1 && bounds.x < bounds.z && bounds.y < bounds.w);
   assert.equal(shutter.follow(camera, []), 0);
+});
+
+test('a car behind the camera takes no slot, and the ones in view keep their own motion', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), clip = new THREE.Vector3();
+  camera.updateMatrixWorld();
+  shutter.update(camera, new THREE.Matrix4(), 1 / 60, 40, true);
+  const at = (z: number): Mover => ({ key: { z }, matrix: new THREE.Matrix4().makeTranslation(1, 0, z), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY });
+  assert.equal(shutter.follow(camera, [at(6), at(-12)]), 1);
+  const [fromClip] = shutter.moverFromClip;
+  assert.ok(fromClip && clip.set(1, 0.8, -12).project(camera).applyMatrix4(fromClip).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-6);
+});
+
+test('the bounds of the player car hold its body and its exhaust fire', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), vehicle = new THREE.Matrix4().makeRotationY(0.3).setPosition(0.5, 0, -8);
+  camera.position.y = 1.6;
+  camera.updateMatrixWorld();
+  shutter.update(camera, vehicle, 1 / 60, 40, true);
+  const { x, y, z, w } = shutter.vehicleBounds, [fireX, fireY, fireZ] = SHUTTER.fireCentre, [wide, tall, long] = SHUTTER.fireHalfExtents;
+  assert.ok(x > 0 && y > 0 && z < 1 && w < 1);
+  for (const place of [[SHUTTER.carHalfExtents[0], 0.1, SHUTTER.carHalfExtents[2]], [-SHUTTER.carHalfExtents[0], 1.78, 0], [fireX - wide, fireY - tall, fireZ - long], [fireX + wide, fireY + tall, fireZ]] as const) {
+    const at = new THREE.Vector3(...place).applyMatrix4(vehicle).project(camera), u = at.x * 0.5 + 0.5, v = at.y * 0.5 + 0.5;
+    assert.ok(u > x && u < z && v > y && v < w, `${place}: ${u} ${v}`);
+  }
 });

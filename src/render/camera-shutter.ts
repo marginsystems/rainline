@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../sim/math.ts';
+import { screenBounds, type Corner } from './screen-bounds.ts';
 
 export const SHUTTER = {
   exposureSeconds: 1 / 30,
@@ -25,8 +26,6 @@ export const SHUTTER = {
   movers: 6,
   moverReach: 80,
   moverCut: 12,
-  boundsMargin: 0.004,
-  leastW: 0.05,
   leastTravel: 0.000001,
 } as const;
 
@@ -43,18 +42,24 @@ interface Past {
 }
 
 const slots = <T>(make: () => T): T[] => Array.from({ length: SHUTTER.movers }, make);
+const [carWide, carTall, carLong] = SHUTTER.carHalfExtents, [fireWide, fireTall, fireLong] = SHUTTER.fireHalfExtents, [fireX, fireY, fireZ] = SHUTTER.fireCentre;
+
+export const VEHICLE_BOX: { readonly low: Corner; readonly high: Corner } = {
+  low: [Math.min(-carWide, fireX - fireWide), Math.min(SHUTTER.carCentreY - carTall, fireY - fireTall), Math.min(-carLong, fireZ - fireLong)],
+  high: [Math.max(carWide, fireX + fireWide), Math.max(SHUTTER.carCentreY + carTall, fireY + fireTall), Math.max(carLong, fireZ + fireLong)],
+};
 
 export class CameraShutter {
   readonly previousClipFromClip = new THREE.Matrix4();
   readonly vehicleFromClip = new THREE.Matrix4();
+  readonly vehicleBounds = new THREE.Vector4(0, 0, 1, 1);
   readonly screenSize = new THREE.Vector2(1, 1);
   readonly moverFromClip = slots(() => new THREE.Matrix4());
   readonly moverPreviousClip = slots(() => new THREE.Matrix4());
   readonly moverBounds = slots(() => new THREE.Vector4());
   readonly moverSizes = slots(() => new THREE.Vector4());
   private readonly tracks = new WeakMap<object, Past>();
-  private readonly clipFromMover = new THREE.Matrix4();
-  private readonly corner = new THREE.Vector4();
+  private readonly clipFromBox = new THREE.Matrix4();
   private turn = 0;
   private readonly worldFromClip = new THREE.Matrix4();
   private readonly previousViewProjection = new THREE.Matrix4();
@@ -80,6 +85,7 @@ export class CameraShutter {
     this.active = engaged;
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
+    screenBounds(this.clipFrom(camera, vehicle), VEHICLE_BOX.low, VEHICLE_BOX.high, this.vehicleBounds);
     if (!engaged) return 0;
     this.previousTurn.copy(camera.quaternion).slerp(this.rotation, SHUTTER.turnShare);
     this.previousViewProjection.compose(this.position, this.previousTurn, this.unit).invert().premultiply(camera.projectionMatrix);
@@ -96,8 +102,12 @@ export class CameraShutter {
   follow(camera: THREE.PerspectiveCamera, movers: readonly Mover[]): number {
     this.turn++;
     const near = movers.map((mover) => ({ mover, away: Math.hypot(mover.matrix.elements[12] - camera.position.x, mover.matrix.elements[13] - camera.position.y, mover.matrix.elements[14] - camera.position.z) }))
-      .filter(({ away }) => away < SHUTTER.moverReach).sort((a, b) => a.away - b.away).slice(0, SHUTTER.movers);
-    near.forEach(({ mover }, slot) => this.place(camera, mover, slot));
+      .filter(({ away }) => away < SHUTTER.moverReach).sort((a, b) => a.away - b.away);
+    let seen = 0;
+    for (const { mover } of near) {
+      if (seen >= SHUTTER.movers) break;
+      if (this.place(camera, mover, seen)) seen++;
+    }
     for (const { key, matrix } of movers) {
       const track = this.tracks.get(key);
       if (track) {
@@ -105,12 +115,16 @@ export class CameraShutter {
         track.turn = this.turn;
       } else this.tracks.set(key, { matrix: matrix.clone(), turn: this.turn });
     }
-    return near.length;
+    return seen;
   }
 
-  private place(camera: THREE.PerspectiveCamera, { key, matrix, half, centreY }: Mover, slot: number): void {
+  private clipFrom(camera: THREE.PerspectiveCamera, box: THREE.Matrix4): THREE.Matrix4 {
+    return this.clipFromBox.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(box);
+  }
+
+  private place(camera: THREE.PerspectiveCamera, { key, matrix, half: [wide, tall, long], centreY }: Mover, slot: number): boolean {
     const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], bounds = this.moverBounds[slot], sizes = this.moverSizes[slot];
-    if (!fromClip || !previousClip || !bounds || !sizes) return;
+    if (!fromClip || !previousClip || !bounds || !sizes || !screenBounds(this.clipFrom(camera, matrix), [-wide, centreY - tall, -long], [wide, centreY + tall, long], bounds)) return false;
     const track = this.tracks.get(key), now = matrix.elements, then = track?.matrix.elements;
     const steady = track !== undefined && then !== undefined && track.turn === this.turn - 1 && Math.hypot(now[12] - then[12], now[13] - then[13], now[14] - then[14]) < SHUTTER.moverCut;
     fromClip.copy(matrix).invert().multiply(this.worldFromClip);
@@ -120,22 +134,8 @@ export class CameraShutter {
     this.moverTurn.copy(camera.quaternion).slerp(this.lastRotation, lerp(SHUTTER.turnShare, 1, together));
     this.moverViewProjection.compose(this.lastPosition, this.moverTurn, this.unit).invert().premultiply(camera.projectionMatrix);
     previousClip.multiplyMatrices(this.moverViewProjection, steady ? track.matrix : matrix).multiply(fromClip);
-    sizes.set(half[0], half[1], half[2], centreY);
-    this.clipFromMover.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(matrix);
-    let left = 1, bottom = 1, right = 0, top = 0;
-    for (let i = 0; i < 8; i++) {
-      this.corner.set(i & 1 ? half[0] : -half[0], centreY + (i & 2 ? half[1] : -half[1]), i & 4 ? half[2] : -half[2], 1).applyMatrix4(this.clipFromMover);
-      if (this.corner.w < SHUTTER.leastW) {
-        bounds.set(0, 0, 1, 1);
-        return;
-      }
-      const u = this.corner.x / this.corner.w * 0.5 + 0.5, v = this.corner.y / this.corner.w * 0.5 + 0.5;
-      left = Math.min(left, u);
-      right = Math.max(right, u);
-      bottom = Math.min(bottom, v);
-      top = Math.max(top, v);
-    }
-    bounds.set(left - SHUTTER.boundsMargin, bottom - SHUTTER.boundsMargin, right + SHUTTER.boundsMargin, top + SHUTTER.boundsMargin);
+    sizes.set(wide, tall, long, centreY);
+    return true;
   }
 
   reset(): void { this.active = false; }
