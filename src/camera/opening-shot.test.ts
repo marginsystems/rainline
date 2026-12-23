@@ -26,9 +26,11 @@ test('from any orbit the opening shot goes round the nose, never through the car
     const { shots, seconds } = run(angle, 1 / 60), last = shots.at(-1);
     assert.ok(last && last.position.distanceTo(CHASE.position) < 1e-9 && last.target.distanceTo(CHASE.target) < 1e-9 && Math.abs(last.fov - CHASE.fov) < 1e-9);
     assert.ok(Math.abs(seconds - OPENING.seconds) < 0.05);
+    let pace = 0;
     for (const [i, shot] of shots.entries()) {
-      const before = shots[i - 1] ?? shot;
-      assert.ok(shot.position.distanceTo(before.position) < 0.65, `${angle} ${i} ${shot.position.distanceTo(before.position)}`);
+      const before = shots[i - 1] ?? shot, stride = shot.position.distanceTo(before.position);
+      assert.ok(stride < 0.8 && Math.abs(stride - pace) < 0.09, `${angle} ${i} ${stride} ${pace}`);
+      pace = stride;
       assert.ok(Math.hypot(shot.position.x, shot.position.z) > 2.9 && Math.abs(shot.position.x) < 10.5);
     }
     assert.ok(shots.some(({ position }) => position.z > 3));
