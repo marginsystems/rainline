@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { budgetedPixelRatio, createQualityGovernor, GOVERNOR, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './quality.ts';
+import { budgetedPixelRatio, createQualityGovernor, GOVERNOR, observeFrame, QUALITY_TIERS, screenPixelRatio, setManualLevel, startLevel, tierAt } from './quality.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
 import { morphologicalAA } from './quality/morphological-aa.ts';
 import { ambientOcclusion } from './quality/ambient-occlusion.ts';
 import { reflectionScale } from './quality/reflection-scale.ts';
 import { shadowMapSize } from './quality/shadow-map-size.ts';
 import { hillCrownReach } from './quality/hill-crown-reach.ts';
+import { NO_DEVICE } from './small-pictures.ts';
 
 type Governor = ReturnType<typeof createQualityGovernor>;
 
@@ -21,6 +22,12 @@ function run(governor: Governor, frameMs: number | ((level: number, frame: numbe
 }
 
 const gpuBound = (level: number): number => 34 - level * 6;
+
+test('a phone starts one level down and draws at most two pixels for each point of its screen', () => {
+  const phone = { touch: true, memoryGigabytes: Infinity };
+  assert.deepEqual([startLevel(phone), startLevel(NO_DEVICE)], [1, 0]);
+  assert.deepEqual([screenPixelRatio(3, phone), screenPixelRatio(1, phone), screenPixelRatio(3, NO_DEVICE)], [2, 1, 3]);
+});
 
 test('each tier costs no more than the one above it', () => {
   for (let i = 1; i < QUALITY_TIERS.length; i++) {

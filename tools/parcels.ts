@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
 
 export const PARCELS = {
-  models: /^(models\/(strada|cockpit|traffic\/[^/]+)|circuit\/axle)\.glb$/,
+  models: /^(small\/)?(models\/(strada|cockpit|traffic\/[^/]+)|circuit\/axle)\.glb$/,
   data: /^(models\/rival|mirage\/.+)\.bin$/,
   level: 9,
   bits: { way: 12, other: 16 },
@@ -48,6 +48,8 @@ export interface ModelHead {
   readonly bufferViews: readonly View[];
   readonly buffers: readonly { readonly byteLength: number }[];
   readonly images?: readonly { readonly bufferView: number }[];
+  readonly textures?: readonly { readonly source?: number }[];
+  readonly materials?: readonly object[];
   readonly meshes: readonly { readonly primitives: readonly { readonly attributes: Readonly<Record<string, number>>; readonly indices?: number; readonly mode?: number }[] }[];
   readonly extensionsUsed?: readonly string[];
   readonly extensionsRequired?: readonly string[];

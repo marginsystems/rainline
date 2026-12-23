@@ -5,7 +5,6 @@ import { glslNumber } from './glsl.ts';
 export const ROOMS = {
   file: 'mirage/city/rooms.webp',
   across: 4,
-  tile: 512,
   pad: 0.012,
   eye: 0.44,
   stand: 0.7,
@@ -36,7 +35,7 @@ vec3 roomSeen(vec3 from, vec3 way, vec3 size, float tile, float mirrored, float 
   dome.x = mix(dome.x, 1.0 - dome.x, mirrored);
   dome = clamp(dome, ${glslNumber(ROOMS.pad)}, ${glslNumber(1 - ROOMS.pad)});
   vec2 place = vec2((mod(tile, ${glslNumber(ROOMS.across)}) + dome.x) / ${glslNumber(ROOMS.across)}, 1.0 - (floor(tile / ${glslNumber(ROOMS.across)}) + 1.0 - dome.y) / ${glslNumber(ROOMS.across)});
-  float level = clamp(log2(max(footprint * ${glslNumber(ROOMS.tile)} / max(size.x + size.z, 1.0), 1.0)), 0.0, 5.0);
+  float level = clamp(log2(max(footprint * float(textureSize(tRooms, 0).x) / ${glslNumber(ROOMS.across)} / max(size.x + size.z, 1.0), 1.0)), 0.0, 5.0);
   vec3 seen = textureLod(tRooms, place, level).rgb;
   float bright = dot(seen, vec3(0.2126, 0.7152, 0.0722));
   seen = mix(seen, vec3(1.0, 0.9, 0.76) * bright, ${glslNumber(ROOMS.calm)});

@@ -14,7 +14,7 @@ import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
-import { budgetedPixelRatio, START_LEVEL, tierAt, type QualityTier } from './quality.ts';
+import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
 import { createShownFirst } from './shown-first.ts';
@@ -183,7 +183,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   camera.layers.enable(MIRROR_LAYER);
   scene.add(camera);
 
-  let tier = tierAt(START_LEVEL);
+  let tier = tierAt(startLevel());
   const gl = renderer.getContext();
   const sampleCounts = 'getInternalformatParameter' in gl ? hdrSampleCounts(gl) : [];
   const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
@@ -245,7 +245,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const width = Math.max(1, window.innerWidth), height = Math.max(1, window.innerHeight);
     viewWidth = width;
     viewHeight = height;
-    pixelRatio = budgetedPixelRatio(tier, window.devicePixelRatio, width, height);
+    pixelRatio = budgetedPixelRatio(tier, screenPixelRatio(window.devicePixelRatio), width, height);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     composer.setPixelRatio(pixelRatio);

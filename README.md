@@ -67,7 +67,7 @@ Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six sh
 
 A gamepad works too: left stick steers, the triggers are throttle and brake, A is the handbrake, B or X is nitro.
 
-On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; reset, camera and pause at the top right. Touch devices start on Auto graphics.
+On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; reset, camera and pause at the top right. Touch devices start on Auto graphics, with pictures at half the width so the game fits in a phone's memory.
 
 Settings open from the lobby and from the pause screen: speed units (mph or km/h), camera, rain, volume, radio, graphics, a frame rate readout and the full list of controls. Speeds are in mph until you change them, on the HUD and on the cockpit dial, and distances follow. Units, volume, graphics and the frame rate readout are remembered.
 
@@ -171,7 +171,7 @@ npx wrangler deploy
 | `blender/` | `strada.py`, which generates the car model (`npm run car`). |
 | `public/` | Models, textures, the sky, sounds. `public/local/` (git-ignored) holds the private assets when present. |
 | `src/portal/` | Portal builds and the Playgama Bridge: which build adds what, `game_ready`, interstitials and pauses. |
-| `tools/` | `parcels.ts`, run by every build: it packs the models and data files Mirage Coast loads, in the built folder only. `portal-check.ts`, run by `npm run build:portal` and `npm run build:playgama`. |
+| `tools/` | `parcels.ts`, run by every build: it packs the models and data files Mirage Coast loads, in the built folder only. `small-pictures.ts`, also run by every build: it writes half-size copies of the big pictures to `small/` for phones. `portal-check.ts`, run by `npm run build:portal` and `npm run build:playgama`. |
 
 Credits and licences for every asset are in [ASSETS.md](ASSETS.md); licence texts are in `licenses/`.
 

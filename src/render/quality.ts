@@ -1,3 +1,5 @@
+import { holdsLess, ownDevice, SMALL, type Device } from './small-pictures.ts';
+
 export type TierLevel = 0 | 1 | 2 | 3 | 4;
 
 export type PerTier<T> = readonly [T, T, T, T, T];
@@ -24,6 +26,8 @@ export function tierSetting<T>(values: PerTier<T>): (tier: QualityTier) => T {
 }
 
 export const START_LEVEL = 0;
+export const startLevel = (on: Device = ownDevice()): number => (holdsLess(on) ? SMALL.startLevel : START_LEVEL);
+export const screenPixelRatio = (ratio: number, on: Device = ownDevice()): number => (on.touch ? Math.min(ratio, SMALL.pixelRatio) : ratio);
 export const MIN_PIXEL_RATIO = 0.6;
 export const PIXEL_RATIO_QUANTUM = 1 / 16;
 
@@ -79,7 +83,7 @@ export interface QualityGovernor {
   noGainLock: number;
 }
 
-export const createQualityGovernor = (level: number = START_LEVEL): QualityGovernor => ({
+export const createQualityGovernor = (level: number = startLevel()): QualityGovernor => ({
   level, auto: true, fps: 0, warmupMs: GOVERNOR.warmupMs, frames: [], elapsedMs: 0,
   slowWindows: 0, goodWindows: 0, windowsSinceRaise: Number.POSITIVE_INFINITY, raiseAfter: GOVERNOR.goodWindowsToRaise, headroomWindows: 0, headroomBlockedWindows: 0,
   beforeDropMs: null, windowsSinceDrop: 0, dropLockedWindows: 0, noGainLock: GOVERNOR.firstNoGainLockWindows,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rightSize } from './small-pictures.ts';
 
 export const PICTURES = { atOnce: 3 } as const;
 
@@ -81,8 +82,8 @@ async function imageOf(packed: Blob): Promise<HTMLImageElement> {
 }
 
 export function fillTexture(texture: THREE.Texture, url: string, others: readonly THREE.Texture[] = []): Picture {
-  const packed = desk ? fetchPacked(url) : null;
-  const loaded = (packed ? packed.then(imageOf) : images.loadAsync(url)).then((image) => {
+  const file = rightSize(url), packed = desk ? fetchPacked(file) : null;
+  const loaded = (packed ? packed.then(imageOf) : images.loadAsync(file)).then((image) => {
     texture.source.data = image;
     for (const each of [texture, ...others]) each.needsUpdate = true;
   });

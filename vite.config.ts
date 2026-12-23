@@ -2,7 +2,9 @@ import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { bridgeConfigText, PLAYGAMA_BRIDGE, PORTAL_BUILDS, portalBuildOf, withFirstScript } from './src/portal/builds.ts';
+import { SMALL } from './src/render/small-pictures.ts';
 import { packShipped } from './tools/parcels.ts';
+import { shrinkShipped } from './tools/small-pictures.ts';
 
 const PORTAL = {
   privateFolder: 'local',
@@ -18,6 +20,21 @@ function shipped(portal: boolean, source: string): boolean {
   return !portal || !PORTAL.siteOnly.some((file) => file === name);
 }
 
+const megabytes = (bytes: number): string => `${(bytes / 1048576).toFixed(1)} MB`;
+
+function fullSizeWhileDeveloping(): Plugin {
+  return {
+    name: 'full-size-while-developing',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        request.url = request.url?.replace(`/${SMALL.folder}`, '/');
+        next();
+      });
+    },
+  };
+}
+
 function copyPublic(portal: boolean, playgama: boolean, outDir: string): Plugin {
   return {
     name: 'copy-public',
@@ -25,8 +42,9 @@ function copyPublic(portal: boolean, playgama: boolean, outDir: string): Plugin 
     async writeBundle() {
       cpSync('public', outDir, { recursive: true, filter: (source) => shipped(portal, source) });
       if (playgama) writeFileSync(join(outDir, PLAYGAMA_BRIDGE.config), bridgeConfigText());
-      const { files, before, after } = await packShipped(outDir);
-      console.log(`packed ${files} model and data files: ${(before / 1048576).toFixed(1)} MB to ${(after / 1048576).toFixed(1)} MB`);
+      const small = await shrinkShipped(outDir), packed = await packShipped(outDir);
+      console.log(`made ${small.files} smaller copies for phones: ${megabytes(small.before)} to ${megabytes(small.after)}`);
+      console.log(`packed ${packed.files} model and data files: ${megabytes(packed.before)} to ${megabytes(packed.after)}`);
     },
     transformIndexHtml(html) {
       const page = portal ? html.replace(PORTAL.siteOnlyTags, '') : html;
@@ -47,6 +65,6 @@ export default defineConfig(({ mode }) => {
       outDir,
       copyPublicDir: false,
     },
-    plugins: [copyPublic(build !== null, build?.mode === PORTAL_BUILDS.playgama.mode, outDir)],
+    plugins: [fullSizeWhileDeveloping(), copyPublic(build !== null, build?.mode === PORTAL_BUILDS.playgama.mode, outDir)],
   };
 });
