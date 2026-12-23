@@ -167,6 +167,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared)]) show(mesh);
   const cars = buildParkedCars(track, shared), trees = buildStreetTrees(track, mirageAssets().flora, shared);
   group.add(cars.group, trees.group);
+  glowing.push(cars.group, trees.group);
   const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), glow([2.4, 0.12, 0.06]), plan.beacons.length), matrix = new THREE.Matrix4();
   plan.beacons.forEach((at, i) => beacons.setMatrixAt(i, matrix.makeTranslation(...at)));
   beacons.frustumCulled = false;

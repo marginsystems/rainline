@@ -9,7 +9,7 @@ export const ROOMS = {
   eye: 0.44,
   stand: 0.7,
   lampGain: 1.5,
-  calm: 0.42,
+  calm: 0.55,
   office: [14, 15],
   home: [9, 10, 11, 12, 13],
 } as const;

@@ -19,7 +19,7 @@ export const FACADE = {
   homeGain: 1.75,
   nearShare: 0.85,
   officeGain: 1.25,
-  shopGain: 0.95,
+  shopGain: 0.82,
   roomMean: 0.3,
   shopMean: 0.16,
   warm: [[1, 0.6, 0.32], [1, 0.72, 0.46], [1, 0.84, 0.64]],

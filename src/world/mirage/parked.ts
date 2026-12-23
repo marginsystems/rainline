@@ -8,16 +8,20 @@ import { contactShadowTexture } from '../textures.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from '../traffic-materials.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { standBeside } from './retaining.ts';
+import type { Triple } from './solid.ts';
 import { createSpan, spanMesh, type SpanRow } from './span.ts';
 
 export const PARKED = {
-  from: 940, to: 1280, every: 6.1, filled: 0.62,
+  from: 940, to: 1280, every: 6.1, filled: 0.76,
   lateral: 14.42, sway: 0.09, yaw: 0.022, y: 0.01,
   reach: [0, 165],
+  turned: 0.025,
   folder: 'models/traffic',
   models: ['compact', 'hatch', 'sedan', 'wagon', 'van'],
+  onePaint: 'compact',
   weights: [0.34, 0.6, 0.8, 0.93, 1],
   paints: [0xc9cbc8, 0x9aa0a5, 0x3f444b, 0x15171a, 0x1c2c45, 0x5d1a1a, 0x8c7d62, 0x2c3a33, 0xb9b2a2, 0x55585c],
+  shades: [[1.35, 1.05, 0.88], [0.42, 0.34, 0.3], [1.9, 1.42, 1.16], [1.1, 0.26, 0.2], [0.8, 0.62, 0.52], [0.24, 0.2, 0.18]],
   light: [0.36, 0.28, 0.2],
   shadow: [2.3, 5.6],
   shadowOpacity: 0.8,
@@ -34,7 +38,7 @@ export interface ParkedSlot {
 export function planParking(): ParkedSlot[] {
   const random = seededRandom(377), { from, to, every, filled, weights, paints, lateral, sway, yaw } = PARKED, slots: ParkedSlot[] = [];
   for (let station: number = from; station < to; station += every) {
-    const taken = random() < filled, pick = random(), paint = Math.floor(random() * paints.length), across = random() - 0.5, along = random() - 0.5, turn = random() - 0.5, facing = random() < 0.06;
+    const taken = random() < filled, pick = random(), paint = Math.floor(random() * paints.length), across = random() - 0.5, along = random() - 0.5, turn = random() - 0.5, facing = random() < PARKED.turned;
     if (taken) slots.push({ station: station + along * 0.7, model: weights.findIndex((weight) => pick < weight), paint, lateral: lateral + across * 2 * sway, yaw: turn * 2 * yaw + (facing ? Math.PI : 0) });
   }
   return slots;
@@ -58,8 +62,9 @@ export interface ParkedCars {
 
 export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCars {
   const group = new THREE.Group(), slots = planParking(), updates: ((station: number) => void)[] = [], paints = PARKED.paints.map((hex) => new THREE.Color(hex)), { light, shadow } = PARKED;
+  const shades = PARKED.shades.map((shade: Triple) => new THREE.Color().setRGB(...shade));
   const rowOf = (slot: ParkedSlot): SpanRow => {
-    const { stand, yaw, lift } = standBeside(track, slot.station, slot.lateral), [x, z] = stand.at(0, 0), colour = paints[slot.paint];
+    const { stand, yaw, lift } = standBeside(track, slot.station, slot.lateral), [x, z] = stand.at(0, 0), colour = PARKED.models[slot.model] === PARKED.onePaint ? shades[slot.paint % shades.length] : paints[slot.paint];
     const matrix = new THREE.Matrix4().makeRotationY(yaw + Math.PI / 2 + slot.yaw).setPosition(x, lift + PARKED.y, z);
     return { station: slot.station, matrix, ...(colour ? { colour } : {}) };
   };
@@ -75,7 +80,7 @@ export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCar
       const { painted } = tuneTrafficMaterial(material);
       material.emissiveIntensity = 0.04;
       const mesh = show(spanMesh(geometry, finish(material, shared, `parked-${name}-${material.name}`, { world: 'night', near: true, fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${light.join(', ')}) * (0.35 + 0.65 * max(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0));` }), rows.length));
-      if (painted) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+      if (painted || name === PARKED.onePaint) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
       meshes.push(mesh);
     }
     const plain = rows.map(({ station, matrix }) => ({ station, matrix })), tinted = meshes.filter((mesh) => mesh.instanceColor), other = meshes.filter((mesh) => !mesh.instanceColor);
