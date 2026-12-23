@@ -8,6 +8,8 @@ export const RUNS: readonly { readonly value: Run; readonly label: string; reado
   { value: 'trial', label: 'Time trial', start: 'Drive' },
 ];
 
+export const runOf = (stored: string | null): Run => (stored === 'trial' ? 'trial' : 'race');
+
 export const startText = (run: Run | null): string => RUNS.find(({ value }) => value === run)?.start ?? 'Race';
 
 export interface RunPicker {

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../sim/car.ts';
 import { createCircuitDrive } from '../sim/coastline/race.ts';
 import { buildTrack, driftEntries, MIDNIGHT_LOOP } from '../sim/track.ts';
-import { CAPTURE, captureEndMetres, captureInput, captureModeOf, captureStartKmh, createDriftLap } from './capture-mode.ts';
+import { CAPTURE, captureEndMetres, captureInput, captureModeOf, captureStartKmh, createDriftLap, roadCast } from './capture-mode.ts';
 
 const REPLAY = { limitSeconds: 110, restSpeed: 0.5 } as const;
 
@@ -13,6 +13,15 @@ test('capture mode is off unless the page asks for it', () => {
   assert.equal(captureModeOf('?capture=drift'), 'drift');
   assert.equal(captureModeOf('?capture=drive'), 'drive');
   assert.equal(captureModeOf('?capture=wreck'), 'wreck');
+});
+
+test('the address turns rivals and traffic on or off for filming, one at a time or together', () => {
+  assert.deepEqual(roadCast('?capture=cruise', false), { traffic: false, rivals: false });
+  assert.deepEqual(roadCast('', true), { traffic: true, rivals: true });
+  assert.deepEqual(roadCast('?race=1', false), { traffic: true, rivals: true });
+  assert.deepEqual(roadCast('?race=0', true), { traffic: false, rivals: false });
+  assert.deepEqual(roadCast('?race=1&traffic=0', false), { traffic: false, rivals: true });
+  assert.deepEqual(roadCast('?traffic=1', false), { traffic: true, rivals: false });
 });
 
 test('the scripted drive launches straight, then alternates handbrake slides', () => {
