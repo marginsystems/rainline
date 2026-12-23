@@ -570,7 +570,7 @@ async function boot(): Promise<void> {
   function frame(now: number): void {
     const frameMs = now - lastFrame;
     lastFrame = now;
-    const dt = Math.min(frameMs / 1000, 0.1);
+    const dt = Math.min(frameMs / 1000, 0.1) * camera.pace;
     const held = portal.paused();
     audio.hold(held);
     if (held) {
@@ -638,7 +638,7 @@ async function boot(): Promise<void> {
 
     let driving = mode === 'racing' ? input : IDLE_INPUT;
     if (mode === 'racing') {
-      accumulator += dt * camera.pace;
+      accumulator += dt;
       let steps = 0;
       while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
         if (endMetres !== null && car.distance - captureFrom >= endMetres) { accumulator = 0; break; }

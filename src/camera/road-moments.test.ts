@@ -41,16 +41,17 @@ async function film(from: number, kmh: number, metres: number, view: ChaseView, 
   let owed = 0;
   try {
     while (car.distance - start < metres) {
-      for (owed += frame * rig.pace; owed >= STEP; owed -= STEP) {
+      const dt = frame * rig.pace;
+      for (owed += dt; owed >= STEP; owed -= STEP) {
         const at = sampleAt(track, car.trackIndex);
         pose.settle(drive.ride);
         drive.step(car, car.speed > 5 ? cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(at.tx, at.tz))) : IDLE_INPUT, track, STEP, 0);
       }
       root.position.set(car.x, 0, car.z);
       root.rotation.set(0, car.yaw, 0, 'YXZ');
-      pose.pose(root, track, car.trackIndex, drive.ride, car.speed, 1, frame);
+      pose.pose(root, track, car.trackIndex, drive.ride, car.speed, 1, dt);
       root.updateMatrixWorld(true);
-      rig.update(camera, car, car.x, car.z, car.yaw, frame, root.position.y, pose.grade);
+      rig.update(camera, car, car.x, car.z, car.yaw, dt, root.position.y, pose.grade);
       camera.getWorldDirection(ahead);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       shots.push({ station: car.progress, grounded: drive.ride.grounded, above: camera.position.y - root.position.y, pitch: Math.asin(ahead.y), roll: Math.asin(right.y), fov: camera.fov, back: Math.hypot(camera.position.x - car.x, camera.position.z - car.z) });
