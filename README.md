@@ -171,7 +171,7 @@ npx wrangler deploy
 | `blender/` | `strada.py`, which generates the car model (`npm run car`). |
 | `public/` | Models, textures, the sky, sounds. `public/local/` (git-ignored) holds the private assets when present. |
 | `src/portal/` | Portal builds and the Playgama Bridge: which build adds what, `game_ready`, interstitials and pauses. |
-| `tools/` | `portal-check.ts`, run by `npm run build:portal` and `npm run build:playgama`. |
+| `tools/` | `parcels.ts`, run by every build: it packs the models and data files Mirage Coast loads, in the built folder only. `portal-check.ts`, run by `npm run build:portal` and `npm run build:playgama`. |
 
 Credits and licences for every asset are in [ASSETS.md](ASSETS.md); licence texts are in `licenses/`.
 

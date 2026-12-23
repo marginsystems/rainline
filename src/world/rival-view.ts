@@ -6,6 +6,7 @@ import { frameAlong, sampleAt, type Track, type TrackFrame } from '../../sim/tra
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import { SHUTTER, type Mover } from '../render/camera-shutter.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
+import { fetchParcel } from '../render/parcel.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { BARE, COAT, coat, createCoatUniforms, type CoatUniforms, type Dressing } from './car-coat.ts';
 import { softenGlints } from './car-glint.ts';
@@ -104,10 +105,8 @@ export interface RivalView {
 }
 
 async function loadShapes(): Promise<{ note: RivalNote; shapes: ReadonlyMap<string, THREE.BufferGeometry> }> {
-  const response = await fetch(RIVAL_PACK.file);
-  if (!response.ok) throw new Error(`Could not load ${RIVAL_PACK.file}`);
-  await MeshoptDecoder.ready;
-  const pack = openPack<RivalNote>(await response.arrayBuffer(), MeshoptDecoder), shapes = new Map<string, THREE.BufferGeometry>();
+  const [bytes] = await Promise.all([fetchParcel(RIVAL_PACK.file), MeshoptDecoder.ready]);
+  const pack = openPack<RivalNote>(bytes, MeshoptDecoder), shapes = new Map<string, THREE.BufferGeometry>();
   for (const { name } of pack.note.pieces) {
     const place = pack.part(`${name}-place`), count = place.length / 4, position = new Float32Array(count * 3), shade = new Uint8Array(count);
     for (let i = 0; i < count; i++) {

@@ -96,6 +96,8 @@ Sounds load by fixed base name (the list is in `src/audio/sounds.ts`): first `pu
 
 Asset URLs are relative (`models/car.glb`, not `/models/car.glb`) so the build runs from any folder, as portals serve it.
 
+The build packs the models and data files Mirage Coast loads (`tools/parcels.ts`); the files in `public/` stay as the tools wrote them. Load a model with `loadModel` (`src/render/models.ts`) and a data file with `fetchParcel` (`src/render/parcel.ts`): both read the packed and the plain file. A new model or data file for the coast goes on the list in `PARCELS`.
+
 ## Running things
 
 Do not start a dev server, a browser, or anything that can play sound unless the person asked for it in that session. Verify with `npm run typecheck`, `npm test` and `npm run build`.

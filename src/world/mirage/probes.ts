@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchParcel } from '../../render/parcel.ts';
 import type { MirageUniforms } from './finish.ts';
 
 export const PROBES = {
@@ -42,9 +43,8 @@ export interface ProbeLight {
 
 export function loadProbes(shared: MirageUniforms): ProbeLight {
   let readyAt = Infinity;
-  void fetch(PROBES.file).then(async (response) => {
-    if (!response.ok) throw new Error(`Missing ${PROBES.file}`);
-    shared.tProbe.value = probeTexture(new Uint8Array(await response.arrayBuffer()));
+  void fetchParcel(PROBES.file).then((bytes) => {
+    shared.tProbe.value = probeTexture(new Uint8Array(bytes));
     readyAt = 0;
   }).catch(console.error);
   return {

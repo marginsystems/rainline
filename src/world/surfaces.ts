@@ -6,6 +6,7 @@ export const SURFACES = {
   directory: 'textures',
   workerLimit: 2,
   scanDeadlineMs: 6000,
+  webp: ['guardrail', 'hill_grass'],
 } as const;
 
 export type SurfaceName = 'asphalt' | 'beach_sand' | 'concrete' | 'gravel' | 'grass' | 'bark' | 'tiles' | 'rock' | 'guardrail' | 'facade' | 'stucco' | 'brick' | 'sidewalk' | 'kerb' | 'hill_grass' | 'hill_rock' | 'road_shoulder' | 'guardrail_post' | 'worn_asphalt';
@@ -16,7 +17,7 @@ export interface SurfaceMaps {
   readonly roughnessMap: THREE.Texture;
 }
 
-export const surfaceUrl = (name: SurfaceName, kind: 'diff' | 'nor_gl' | 'rough'): string => `${SURFACES.directory}/${name}_${kind}.jpg`;
+export const surfaceUrl = (name: SurfaceName, kind: 'diff' | 'nor_gl' | 'rough'): string => `${SURFACES.directory}/${name}_${kind}.${SURFACES.webp.some((each) => each === name) ? 'webp' : 'jpg'}`;
 
 const compressedScans = new Map<string, THREE.CompressedTexture>();
 let scanPreparation: Promise<void> | undefined;

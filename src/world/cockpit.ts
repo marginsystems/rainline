@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clamp, damp } from '../../sim/math.ts';
 import { CABIN, cabinShows } from '../camera/cabin-view.ts';
+import { loadModel } from '../render/models.ts';
 import { mirrorCoordinates } from '../render/rear-view.ts';
 import { MIRROR_LAYER } from '../render/reflection.ts';
 import { paintById } from './car-model.ts';
@@ -134,7 +134,7 @@ if (hideFade > 0.0) {
 }
 
 export async function loadCockpit(rearView: THREE.Texture): Promise<Cockpit> {
-  const { scene } = await new GLTFLoader().loadAsync(COCKPIT.url), root = new THREE.Group(), holder = new THREE.Group(), dials: THREE.MeshStandardMaterial[] = [], painted: THREE.MeshStandardMaterial[] = [];
+  const { scene } = await loadModel(COCKPIT.url), root = new THREE.Group(), holder = new THREE.Group(), dials: THREE.MeshStandardMaterial[] = [], painted: THREE.MeshStandardMaterial[] = [];
   const seat = new THREE.Vector3(...CABIN.seat), eye = new THREE.Vector3(...CABIN.eye), spot = new THREE.Vector3();
   holder.position.copy(seat);
   holder.rotation.y = Math.PI;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { fetchParcel } from '../../render/parcel.ts';
 import { fillTexture } from '../../render/pictures.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { finish, type MirageUniforms } from './finish.ts';
@@ -120,7 +121,7 @@ function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeo
 }
 
 const GROUND_SHEETS = [
-  ['tSoil', 'textures/field_soil_diff.jpg', true], ['tSoilRelief', 'textures/field_soil_nor_gl.jpg', false], ['tGrass', 'textures/hill_grass_diff.jpg', true], ['tGrassRelief', 'textures/hill_grass_nor_gl.jpg', false],
+  ['tSoil', 'textures/field_soil_diff.jpg', true], ['tSoilRelief', 'textures/field_soil_nor_gl.jpg', false], ['tGrass', 'textures/hill_grass_diff.webp', true], ['tGrassRelief', 'textures/hill_grass_nor_gl.webp', false],
   ['tRock', 'mirage/land/sandstone-colour.webp', true], ['tRockRelief', 'mirage/land/sandstone-normal.webp', false],
 ] as const;
 
@@ -131,10 +132,7 @@ async function loadGround(): Promise<Record<string, THREE.IUniform>> {
 export async function loadLand(): Promise<LandAssets> {
   const { file, folder } = LAND_LOOK;
   const [buffer, normal, mask, ground] = await Promise.all([
-    fetch(file).then((response) => {
-      if (!response.ok) throw new Error(`Missing ${file}`);
-      return response.arrayBuffer();
-    }),
+    fetchParcel(file),
     plainTexture(`${folder}/normal.webp`, false, false),
     plainTexture(`${folder}/mask.webp`, false, false),
     loadGround(),

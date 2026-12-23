@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { COMPACT_LENGTH, COMPACT_URL } from './traffic-lamps.ts';
+import { loadModel as loadFile } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 
 const VIEW_DISTANCE = {
@@ -49,14 +49,13 @@ export interface SceneryPlacement {
 }
 
 export const SCENERY_CELL_METRES = 80;
-const loader = new GLTFLoader();
 const assets = new Map<SceneryModel, Promise<THREE.Group>>();
 
 function loadModel(model: SceneryModel): Promise<THREE.Group> {
   const existing = assets.get(model);
   if (existing) return existing;
   const url = model === 'parked-sedan' ? COMPACT_URL : `models/scenery/${model}.glb`;
-  const loading = loader.loadAsync(url).then(({ scene }) => {
+  const loading = loadFile(url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
     if (CUTOUT_MODELS.has(model)) scene.traverse((part) => { if (part instanceof THREE.Mesh) cutOut(part.material); });
     return scene;

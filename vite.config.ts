@@ -2,6 +2,7 @@ import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { bridgeConfigText, PLAYGAMA_BRIDGE, PORTAL_BUILDS, portalBuildOf, withFirstScript } from './src/portal/builds.ts';
+import { packShipped } from './tools/parcels.ts';
 
 const PORTAL = {
   privateFolder: 'local',
@@ -21,9 +22,11 @@ function copyPublic(portal: boolean, playgama: boolean, outDir: string): Plugin 
   return {
     name: 'copy-public',
     apply: 'build',
-    writeBundle() {
+    async writeBundle() {
       cpSync('public', outDir, { recursive: true, filter: (source) => shipped(portal, source) });
       if (playgama) writeFileSync(join(outDir, PLAYGAMA_BRIDGE.config), bridgeConfigText());
+      const { files, before, after } = await packShipped(outDir);
+      console.log(`packed ${files} model and data files: ${(before / 1048576).toFixed(1)} MB to ${(after / 1048576).toFixed(1)} MB`);
     },
     transformIndexHtml(html) {
       const page = portal ? html.replace(PORTAL.siteOnlyTags, '') : html;

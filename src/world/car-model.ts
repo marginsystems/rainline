@@ -3,12 +3,12 @@ import { CHASSIS, wheelAt } from '../../sim/chassis.ts';
 import { articulateBody } from './crash-body.ts';
 import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { clamp, damp, lerp } from '../../sim/math.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
+import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { BARE, COAT, coat, createCoatUniforms, restBody, type Dressing } from './car-coat.ts';
 import { CarDamage } from './car-damage.ts';
@@ -185,8 +185,7 @@ function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THR
 
 export async function loadCar(initialPaintId: string | null = null, coastReflections = false): Promise<CarVisual> {
   const coastEnvironment = coastReflections ? loadCoastReflectionMap() : null;
-  const loader = new GLTFLoader();
-  const [gltf, axle, marks] = await Promise.all([loader.loadAsync(CAR_LOOK.url), loader.loadAsync('circuit/axle.glb').catch(() => ({ scene: new THREE.Group() })), loadMarks()]);
+  const [gltf, axle, marks] = await Promise.all([loadModel(CAR_LOOK.url), loadModel('circuit/axle.glb').catch(() => ({ scene: new THREE.Group() })), loadMarks()]);
   const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(), paintShop = createPaintShop(marks);
   const root = new THREE.Group();
   const chassis = new THREE.Group();

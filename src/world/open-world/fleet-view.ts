@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { trafficTailpipe, type ExhaustKey, type OfferExhaust, type Tailpipe } from '../../fx/near-exhaust.ts';
+import { loadModel } from '../../render/models.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { contactShadowTexture, radialGlowTexture } from '../textures.ts';
 
@@ -138,7 +138,7 @@ export async function loadFleetView(url: string, capacity: number, options?: Fle
   const hasLightbar = options?.lightbar ?? true;
   const opacity = Math.min(1, Math.max(0, options?.opacity ?? 1));
   const seeThrough = opacity < 1;
-  const gltf = await new GLTFLoader().loadAsync(url);
+  const gltf = await loadModel(url);
   gltf.scene.updateMatrixWorld(true);
   const pieces = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const bounds = new THREE.Box3();

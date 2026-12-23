@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { fetchParcel } from '../../render/parcel.ts';
 import { openPack } from './pack.ts';
 
 export interface KitPiece {
@@ -24,10 +25,8 @@ export interface KitMesh {
 export type Kit = ReadonlyMap<string, readonly KitMesh[]>;
 
 export async function loadKit(url: string): Promise<Kit> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Missing ${url}`);
-  await MeshoptDecoder.ready;
-  const pack = openPack<KitNote>(await response.arrayBuffer(), MeshoptDecoder), kit = new Map<string, KitMesh[]>();
+  const [bytes] = await Promise.all([fetchParcel(url), MeshoptDecoder.ready]);
+  const pack = openPack<KitNote>(bytes, MeshoptDecoder), kit = new Map<string, KitMesh[]>();
   pack.note.pieces.forEach((piece, i) => {
     const packed = pack.part(`${i}p`), count = packed.length / 4, positions = new Float32Array(count * 3), flat = pack.part(`${i}t`), uvs = new Float32Array(count * 2), way = pack.part(`${i}n`), normals = new Int8Array(count * 3);
     const spread = (value: number, low: number, high: number): number => low + value / 65535 * (high - low);

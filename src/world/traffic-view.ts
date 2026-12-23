@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { baseOf, poseAt, vec, type Pose } from '../../sim/body.ts';
 import { mod } from '../../sim/math.ts';
@@ -9,6 +8,7 @@ import { trafficTailpipe, type OfferExhaust, type Tailpipe } from '../fx/near-ex
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import type { Mover } from '../render/camera-shutter.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
+import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
 import { TRAFFIC_LAMPS, type TrafficLamps, type TrafficModelName } from './traffic-lamps.ts';
@@ -129,13 +129,12 @@ function instanced(geometry: THREE.BufferGeometry, material: THREE.Material): TH
 export async function loadTrafficView(coastReflections = false): Promise<TrafficView> {
   const coastMap = coastReflections ? loadCoastReflectionMap() : null;
   const group = new THREE.Group();
-  const loader = new GLTFLoader();
   const kinds: VehicleKind[] = ['car', 'van', 'truck', 'bus'];
   const looks = new Map<VehicleKind, VehicleModel[]>();
   const glass: THREE.Object3D[] = [];
   const overlays: THREE.Object3D[] = [];
   const finishes: { material: THREE.MeshStandardMaterial; strength: number }[] = [];
-  const files = await Promise.all(kinds.map((kind) => Promise.all(TRAFFIC_LOOK.models[kind].map((name: TrafficModelName) => loader.loadAsync(`${TRAFFIC_LOOK.directory}/${name}.glb`).then((gltf) => ({ name, gltf }))))));
+  const files = await Promise.all(kinds.map((kind) => Promise.all(TRAFFIC_LOOK.models[kind].map((name: TrafficModelName) => loadModel(`${TRAFFIC_LOOK.directory}/${name}.glb`).then((gltf) => ({ name, gltf }))))));
   for (const [at, kind] of kinds.entries()) {
     const loaded = files[at] ?? [];
     looks.set(kind, loaded.map(({ name, gltf }) => {

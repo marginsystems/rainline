@@ -1,4 +1,5 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { fetchParcel } from '../../render/parcel.ts';
 import { openPack } from './pack.ts';
 
 export const ROCK_ROW = { piece: 0, x: 1, y: 2, z: 3, yaw: 4, pitch: 5, scale: 6, tall: 7, station: 8, seed: 9, wide: 10 } as const;
@@ -26,9 +27,7 @@ export interface Dress {
 }
 
 export async function loadDress(): Promise<Dress> {
-  const response = await fetch(DRESS.file);
-  if (!response.ok) throw new Error(`Missing ${DRESS.file}`);
-  await MeshoptDecoder.ready;
-  const pack = openPack<DressNote>(await response.arrayBuffer(), MeshoptDecoder);
+  const [bytes] = await Promise.all([fetchParcel(DRESS.file), MeshoptDecoder.ready]);
+  const pack = openPack<DressNote>(bytes, MeshoptDecoder);
   return { note: pack.note, rocks: new Float32Array(pack.part('rocks')), plants: new Float32Array(pack.part('plants')), houses: new Float32Array(pack.part('houses')), poles: new Float32Array(pack.part('poles')) };
 }

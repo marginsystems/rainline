@@ -10,7 +10,7 @@
     "build:playgama": "tsc -p tsconfig.json && vite build --mode playgama && cd dist-playgama && zip -qrFS ../rainline-playgama.zip . && cd .. && node tools/portal-check.ts playgama",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test 'sim/**/*.test.ts' 'src/**/*.test.ts' 'test/**/*.test.ts'",
+    "test": "node --test 'sim/**/*.test.ts' 'src/**/*.test.ts' 'test/**/*.test.ts' 'tools/**/*.test.ts'",
     "car": "work=$(mktemp -d) && python3 cad/source.py \"$work\" && uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py \"$work\" && /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 1 --python-exit-code 1 -P blender/strada.py -- \"$work/scene.gltf\" \"$work/engine.json\" && uv run --with numpy --with Pillow python cad/finish.py public/models/strada.glb public/models/strada.glb && npm run car:tail",
     "car:tail": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 4 --python-exit-code 1 -P blender/tail.py",
     "car:cover": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 1 --python-exit-code 1 -P blender/widebody_cover.py --"

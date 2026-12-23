@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Track } from '../../../sim/track.ts';
+import { loadModel } from '../../render/models.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { contactShadowTexture } from '../textures.ts';
@@ -74,7 +74,7 @@ export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCar
     return mesh;
   };
   const load = async (name: string, model: number): Promise<void> => {
-    const { scene } = await new GLTFLoader().loadAsync(`${PARKED.folder}/${name}.glb`), rows = slots.filter((slot) => slot.model === model).map(rowOf), meshes: THREE.InstancedMesh[] = [];
+    const { scene } = await loadModel(`${PARKED.folder}/${name}.glb`), rows = slots.filter((slot) => slot.model === model).map(rowOf), meshes: THREE.InstancedMesh[] = [];
     for (const [material, geometry] of partsOf(scene)) {
       if (material.name === TRAFFIC_FINISH.interior || !(material instanceof THREE.MeshStandardMaterial)) continue;
       const { painted } = tuneTrafficMaterial(material);

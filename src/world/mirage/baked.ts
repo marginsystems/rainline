@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchParcel } from '../../render/parcel.ts';
 import type { MirageUniforms } from './finish.ts';
 
 export const BAKED = {
@@ -104,9 +105,8 @@ export function loadLight(root: THREE.Object3D, shared: MirageUniforms): BakedLi
   const lit = collectLit(root);
   let readyAt = Infinity;
   prepareLight(lit);
-  void fetch(BAKED.file).then(async (response) => {
-    if (!response.ok) throw new Error(`Missing ${BAKED.file}`);
-    if (!spreadLight(lit, await response.arrayBuffer())) throw new Error(`${BAKED.file} does not match the course`);
+  void fetchParcel(BAKED.file).then((bytes) => {
+    if (!spreadLight(lit, bytes)) throw new Error(`${BAKED.file} does not match the course`);
     readyAt = 0;
   }).catch(console.error);
   return {
