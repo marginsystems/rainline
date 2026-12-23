@@ -20,6 +20,10 @@ export const CABIN = {
   shiftRate: 7,
   turnLook: 0.16,
   turnRate: 5,
+  level: 0.42,
+  levelRate: 7.5,
+  maxLevel: 0.2,
+  joltShare: 0.34,
 } as const;
 
 export interface CabinPose {
@@ -33,6 +37,7 @@ export interface CabinMotion {
   readonly latAccel: number;
   readonly yawRate: number;
   readonly climb: number;
+  readonly jolt?: number;
 }
 
 export function cabinPath(share: number, start: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
@@ -47,6 +52,7 @@ export class CabinView {
   private sway = 0;
   private sink = 0;
   private turn = 0;
+  private slope = Number.NaN;
   private readonly local = new THREE.Vector3();
   private readonly inverse = new THREE.Matrix4();
   readonly pose: CabinPose = { position: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
@@ -65,6 +71,7 @@ export class CabinView {
 
   step(inside: boolean, dt: number): void {
     this.share = clamp(this.share + (inside ? dt : -dt) / CABIN.seconds, 0, 1);
+    if (this.share === 0) this.slope = Number.NaN;
   }
 
   update(car: THREE.Object3D, motion: CabinMotion, outside: THREE.Vector3, outsideTarget: THREE.Vector3, lookingBack: boolean, dt: number): CabinPose {
@@ -73,13 +80,16 @@ export class CabinView {
     this.sway = damp(this.sway, clamp(motion.latAccel * CABIN.sway, -most, most), CABIN.shiftRate, dt);
     this.sink = damp(this.sink, clamp(-motion.climb * CABIN.sink, -most, most), CABIN.shiftRate, dt);
     this.turn = damp(this.turn, clamp(motion.yawRate * CABIN.turnLook, -CABIN.turnLook, CABIN.turnLook), CABIN.turnRate, dt);
+    const pitch = clamp(Math.asin(clamp(car.matrixWorld.elements[9] ?? 0, -1, 1)), -CABIN.maxLevel, CABIN.maxLevel);
+    this.slope = Number.isFinite(this.slope) && this.share > 0 ? damp(this.slope, pitch, CABIN.levelRate, dt) : pitch;
     this.inverse.copy(car.matrixWorld).invert();
     cabinPath(eased, this.local.copy(outside).applyMatrix4(this.inverse), position);
     position.x += this.sway * eased;
-    position.y += this.sink * eased;
+    position.y += (this.sink + (motion.jolt ?? 0) * CABIN.joltShare) * eased;
     position.z += this.surge * eased;
     const way = lookingBack ? -1 : 1, reach = CABIN.lookAhead;
     target.set(CABIN.eye[0] + Math.sin(this.turn) * reach * way, CABIN.eye[1] - CABIN.lookDrop, Math.cos(this.turn) * reach * way).applyMatrix4(car.matrixWorld);
+    target.y += (Math.tan(this.slope * (1 - CABIN.level)) - Math.tan(pitch)) * reach * way;
     target.lerpVectors(outsideTarget, target, smoothstep(0.25, 0.9, this.share));
     position.applyMatrix4(car.matrixWorld);
     up.set(0, 1, 0).transformDirection(car.matrixWorld).lerp(THREE.Object3D.DEFAULT_UP, 1 - eased).normalize();

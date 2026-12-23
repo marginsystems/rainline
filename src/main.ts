@@ -280,6 +280,7 @@ async function boot(): Promise<void> {
 
   function startCountdown(): void {
     camera.setMode('chase', car);
+    camera.open(window);
     stage.resetShutter();
     if (active.openWorld) { mode = 'racing'; hud.setMode('racing'); return; }
     mode = 'countdown';
@@ -554,6 +555,7 @@ async function boot(): Promise<void> {
 
   function aim(cameraDt: number, dt: number): void {
     camera.cabin = active.cockpit ? active.carVisual.root : null;
+    camera.ride = active.track.relief ? drive.ride : null;
     if (cameraDt > 0) camera.update(stage.camera, car, drawnAt.x, drawnAt.z, drawnAt.yaw, cameraDt, active.carVisual.root.position.y, active.track.relief ? ridePose.grade : 0);
     active.cockpit?.update({ steer: car.steer, rpm: car.rpm, speedKmh: car.speed * METRES_PER_SECOND_TO_KMH, boost: car.boost }, dt);
     active.cockpit?.frame(stage.camera.position, active.carVisual.root, camera.boarding);
