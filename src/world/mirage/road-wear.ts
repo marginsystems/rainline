@@ -1,3 +1,4 @@
+import { flatFill } from './day-fill.ts';
 import { ROAD } from '../road-material.ts';
 
 export const ROAD_WEAR = {
@@ -82,4 +83,5 @@ if (wearDay > 0.0) {
   float drainBar = mix(0.5, smoothstep(0.3, 0.42, abs(fract(drainAt.y / ${float(drains.size[1] * 2)} * ${float(drains.bars)}) - 0.5)), 1.0 - smoothstep(0.02, 0.12, wearSoft.y));
   vec3 drainColour = mix(${triple(drains.colour)} * 0.25, vec3(0.12, 0.1, 0.085), max(drainBar, 1.0 - smoothstep(0.0, ${float(drains.rim)}, drainEdge)));
   diffuseColor.rgb = mix(diffuseColor.rgb, drainColour, drainOn);
+  ${flatFill('wearDay')}
 }`;

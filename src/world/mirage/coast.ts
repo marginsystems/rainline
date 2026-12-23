@@ -10,6 +10,7 @@ import { takesLight } from './baked.ts';
 import { buildBarrier } from './barrier.ts';
 import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { DAY_FILL_GLSL } from './day-fill.ts';
 import { buildFlora } from './flora.ts';
 import { headlandHeight, LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS } from './land.ts';
@@ -94,7 +95,8 @@ float faceCloud = texture2D(map, facePlan * 0.031 + 0.2).g, facePatch = texture2
 diffuseColor.rgb *= 0.56 + 1.0 * faceCloud;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${HEADWALL.drip.join(', ')}), smoothstep(0.24, 0.42, faceStreak) * 0.62);
 float faceIvy = smoothstep(0.0, 0.14, (facePatch - 0.3) * 1.1 + (faceFine - 0.3) * 0.6 - 0.2 + 0.3 * smoothstep(9.0, 32.0, facePlan.y));
-diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${HEADWALL.leaf[0].join(', ')}), vec3(${HEADWALL.leaf[1].join(', ')}), clamp(faceFine * 2.2, 0.0, 1.0)), faceIvy * 0.94);`;
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${HEADWALL.leaf[0].join(', ')}), vec3(${HEADWALL.leaf[1].join(', ')}), clamp(faceFine * 2.2, 0.0, 1.0)), faceIvy * 0.94);
+${DAY_FILL_GLSL}`;
 
 const WALL_WEAR = `float wallBase = vMapUv.x * 4.0;
 float wallCloud = texture2D(map, vMapUv * 0.11).g, wallPatch = texture2D(map, vMapUv * 0.37 + 0.4).g, wallStreak = texture2D(map, vec2(vMapUv.y * 0.9, vMapUv.x * 0.06)).g;
@@ -156,7 +158,8 @@ bankUp *= bankUp.y < 0.0 ? -1.0 : 1.0;
 Ground face = groundAt(vMirage, bankUp, vec3(0.8 * (1.0 - smoothstep(0.7, 0.95, bankUp.y)), 0.5, 0.2), length(vViewPosition));
 diffuseColor.rgb = face.colour;
 normal = normalize((viewMatrix * vec4(face.up, 0.0)).xyz);
-nonPerturbedNormal = normalize((viewMatrix * vec4(bankUp, 0.0)).xyz);`,
+nonPerturbedNormal = normalize((viewMatrix * vec4(bankUp, 0.0)).xyz);
+${DAY_FILL_GLSL}`,
   })), 'bank');
 
   const { verge } = COAST, spans: readonly (readonly [number, number])[] = [[COAST.harbourUntil, LAP + STATION.tunnelFrom], [STATION.tunnelTo, 930]];
