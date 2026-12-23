@@ -1,0 +1,158 @@
+[
+ {
+  "name": "ostro-sun",
+  "query": "track=mirage&capture=lap&at=2130&kmh=150&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=0&hitat=0.2&traffic=0",
+  "at": [
+   1.6,
+   2.6
+  ]
+ },
+ {
+  "name": "ostro-side",
+  "query": "track=mirage&capture=lap&at=60&kmh=150&pace=1&race=1&view=chase&sound=1&hit=beside&hitseat=0&hitat=0.2&traffic=0",
+  "at": [
+   1.5,
+   2.4
+  ]
+ },
+ {
+  "name": "ostro-night",
+  "query": "track=mirage&capture=lap&at=720&kmh=130&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=0&hitat=0.2&traffic=0",
+  "at": [
+   1.6,
+   2.6
+  ]
+ },
+ {
+  "name": "libeccio-sun",
+  "query": "track=mirage&capture=lap&at=2130&kmh=150&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=1&hitat=0.2&traffic=0",
+  "at": [
+   1.6,
+   2.6
+  ]
+ },
+ {
+  "name": "libeccio-side",
+  "query": "track=mirage&capture=lap&at=60&kmh=150&pace=1&race=1&view=chase&sound=1&hit=beside&hitseat=1&hitat=0.2&traffic=0",
+  "at": [
+   1.5,
+   2.4
+  ]
+ },
+ {
+  "name": "libeccio-night",
+  "query": "track=mirage&capture=lap&at=720&kmh=130&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=1&hitat=0.2&traffic=0",
+  "at": [
+   1.6,
+   2.6
+  ]
+ },
+ {
+  "name": "ponente-sun",
+  "query": "track=mirage&capture=lap&at=2130&kmh=150&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=2&hitat=0.2&traffic=0",
+  "at": [
+   1.6,
+   2.6
+  ]
+ },
+ {
+  "name": "ponente-side",
+  "query": "track=mirage&capture=lap&at=60&kmh=150&pace=1&race=1&view=chase&sound=1&hit=beside&hitseat=2&hitat=0.2&traffic=0",
+  "at": [
+   1.5,
+   2.4
+  ]
+ },
+ {
+  "name": "ponente-night",
+  "query": "track=mirage&capture=lap&at=720&kmh=130&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=2&hitat=0.2&traffic=0",
+  "at": [
+   1.6,
+   2.6
+  ]
+ },
+ {
+  "name": "fleet-start",
+  "query": "track=mirage&capture=lap&at=0&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   0.4,
+   1.2,
+   2.5,
+   4.0,
+   6.0
+  ]
+ },
+ {
+  "name": "fleet-city",
+  "query": "track=mirage&capture=lap&at=700&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   1.0,
+   2.5,
+   4.0,
+   6.0
+  ]
+ },
+ {
+  "name": "fleet-tunnel",
+  "query": "track=mirage&capture=lap&at=400&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   0.8,
+   1.6,
+   2.4
+  ]
+ },
+ {
+  "name": "contact-quarter",
+  "query": "track=mirage&capture=lap&at=2040&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitat=1&traffic=0",
+  "at": [
+   1.8,
+   1.9,
+   2.1,
+   2.4,
+   2.8,
+   3.4
+  ]
+ },
+ {
+  "name": "contact-door",
+  "query": "track=mirage&capture=lap&at=2040&kmh=150&pace=1&race=1&view=chase&sound=1&hit=door&hitat=1&traffic=0",
+  "at": [
+   1.8,
+   1.95,
+   2.2,
+   2.6
+  ]
+ },
+ {
+  "name": "contact-nose",
+  "query": "track=mirage&capture=lap&at=2000&kmh=150&pace=1&race=1&view=chase&sound=1&hit=nose&hitat=1&traffic=0",
+  "at": [
+   1.97,
+   2.1,
+   2.4,
+   2.8,
+   3.3,
+   4
+  ]
+ },
+ {
+  "name": "damage-stays",
+  "query": "track=mirage&capture=lap&at=1880&kmh=150&pace=1&race=1&view=chase&sound=1&hit=nose&hitat=1&hitevery=8&traffic=0",
+  "at": [
+   9.6,
+   9.9,
+   10.1,
+   10.3
+  ]
+ },
+ {
+  "name": "contact-bridge",
+  "query": "track=mirage&capture=lap&at=1465&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitat=0.6&traffic=0",
+  "at": [
+   1.45,
+   1.7,
+   2.1,
+   2.6
+  ]
+ }
+]

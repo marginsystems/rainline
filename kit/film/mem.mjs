@@ -1,0 +1,64 @@
+import { execSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const [url, name] = process.argv.slice(2), phone = process.env.PHONE === '1', port = 9400 + Math.floor(Math.random() * 300), folder = mkdtempSync(join(tmpdir(), 'mem-'));
+mkdirSync('out', { recursive: true });
+const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--use-angle=${process.env.ANGLE ?? 'metal'}`, ...(process.env.ANGLE ? ['--use-gl=angle', '--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] : []), '--enable-gpu', '--no-first-run', `--user-data-dir=${folder}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let target; for (let i = 0; i < 160 && !target; i++) { await sleep(250); target = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')).catch(() => undefined); }
+const socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => { socket.onopen = r; });
+let id = 0; const waiting = new Map(), errors = []; let taken = 0, files = 0;
+socket.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result); waiting.delete(m.id); } if (m.method === 'Network.loadingFinished') { taken += m.params.encodedDataLength; files++; } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text + ' ' + (m.params.exceptionDetails.exception?.description ?? '')); };
+const send = (method, params = {}) => new Promise((r) => { const n = ++id; waiting.set(n, r); socket.send(JSON.stringify({ id: n, method, params })); });
+const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true }))?.result?.value;
+await send('Page.enable'); await send('Runtime.enable'); await send('Performance.enable'); await send('Network.enable');
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+  try { localStorage.setItem('rainline.audio', '{"volume":0.8,"muted":true}'); } catch {}
+  const P = WebGL2RenderingContext.prototype, G = WebGL2RenderingContext, M = window.__mem = { textures: new Map(), buffers: new Map(), renders: new Map(), peak: 0, now: 0 };
+  const depth = { [G.RGBA8]: 4, [G.SRGB8_ALPHA8]: 4, [G.RGBA]: 4, [G.RGB]: 4, [G.RGB8]: 4, [G.RGBA16F]: 8, [G.RGBA32F]: 16, [G.R11F_G11F_B10F]: 4, [G.RGB9_E5]: 4, [G.R8]: 1, [G.RG8]: 2, [G.R16F]: 2, [G.RG16F]: 4, [G.R32F]: 4, [G.RG32F]: 8, [G.RGB10_A2]: 4, [G.DEPTH_COMPONENT16]: 2, [G.DEPTH_COMPONENT24]: 4, [G.DEPTH_COMPONENT32F]: 4, [G.DEPTH24_STENCIL8]: 4, [G.DEPTH32F_STENCIL8]: 8, [G.RGB16F]: 8, [G.RGB32F]: 16, [G.RGBA8UI]: 4, [G.R32UI]: 4 };
+  const names = {}; for (const k of Object.getOwnPropertyNames(G)) if (typeof G[k] === 'number' && G[k] > 0x1900) names[G[k]] ??= k;
+  const perPixel = (f) => depth[f] ?? 4;
+  const bound = new Map(), slot = (t) => (t >= G.TEXTURE_CUBE_MAP_POSITIVE_X && t <= G.TEXTURE_CUBE_MAP_NEGATIVE_Z ? G.TEXTURE_CUBE_MAP : t);
+  let unit = G.TEXTURE0, buffer = new Map(), render = null;
+  const wrap = (key, before) => { const was = P[key]; P[key] = function (...a) { before.call(this, a); return was.apply(this, a); }; };
+  const note = (map, key, bytes, more) => { const old = map.get(key)?.bytes ?? 0; map.set(key, { ...(map.get(key) ?? {}), ...more, bytes }); M.now += bytes - old; if (M.now > M.peak) M.peak = M.now; };
+  const drop = (map, key) => { M.now -= map.get(key)?.bytes ?? 0; map.delete(key); };
+  wrap('activeTexture', ([u]) => { unit = u; });
+  wrap('bindTexture', ([t, x]) => { bound.set(unit + ':' + t, x); });
+  wrap('bindBuffer', ([t, b]) => { buffer.set(t, b); });
+  wrap('bindRenderbuffer', ([, r]) => { render = r; });
+  const current = (t) => bound.get(unit + ':' + slot(t));
+  wrap('texStorage2D', ([t, levels, f, w, h]) => { const x = current(t); if (!x) return; let bytes = 0; for (let l = 0; l < levels; l++) bytes += Math.max(1, w >> l) * Math.max(1, h >> l) * perPixel(f); note(M.textures, x, bytes * (t === G.TEXTURE_CUBE_MAP ? 6 : 1), { w, h, levels, f: names[f] ?? f, cube: t === G.TEXTURE_CUBE_MAP }); });
+  wrap('texStorage3D', ([t, levels, f, w, h, d]) => { const x = current(t); if (!x) return; let bytes = 0; for (let l = 0; l < levels; l++) bytes += Math.max(1, w >> l) * Math.max(1, h >> l) * d * perPixel(f); note(M.textures, x, bytes, { w, h, d, levels, f: names[f] ?? f }); });
+  wrap('texImage2D', (a) => { const x = current(a[0]); if (!x || a[1] !== 0) return; const w = a.length > 6 ? a[3] : a[5]?.width ?? 0, h = a.length > 6 ? a[4] : a[5]?.height ?? 0; note(M.textures, x, w * h * perPixel(a[2]) * (slot(a[0]) === G.TEXTURE_CUBE_MAP ? 6 : 1), { w, h, levels: 1, f: names[a[2]] ?? a[2], old: true }); });
+  wrap('texImage3D', (a) => { const x = current(a[0]); if (!x || a[1] !== 0) return; note(M.textures, x, a[3] * a[4] * a[5] * perPixel(a[2]), { w: a[3], h: a[4], d: a[5], levels: 1, f: names[a[2]] ?? a[2] }); });
+  wrap('texSubImage2D', (a) => { const x = current(a[0]), kept = x && M.textures.get(x); if (kept) { kept.filled = (kept.filled ?? 0) + 1; const from = a.at(-1); if (from?.src) kept.from = from.src; } });
+  wrap('deleteTexture', ([x]) => drop(M.textures, x));
+  wrap('bufferData', ([t, d]) => { const b = buffer.get(t); if (b) note(M.buffers, b, typeof d === 'number' ? d : d?.byteLength ?? 0, {}); });
+  wrap('deleteBuffer', ([b]) => drop(M.buffers, b));
+  wrap('renderbufferStorage', ([, f, w, h]) => { if (render) note(M.renders, render, w * h * perPixel(f), { w, h, samples: 1, f: names[f] ?? f }); });
+  wrap('renderbufferStorageMultisample', ([, s, f, w, h]) => { if (render) note(M.renders, render, w * h * perPixel(f) * Math.max(1, s), { w, h, samples: s, f: names[f] ?? f }); });
+  wrap('deleteRenderbuffer', ([r]) => drop(M.renders, r));
+  M.report = () => { const sum = (m) => [...m.values()].reduce((n, v) => n + v.bytes, 0), mb = (n) => +(n / 1048576).toFixed(1), pictures = [...M.textures.values()].filter((t) => t.filled || t.old), targets = [...M.textures.values()].filter((t) => !(t.filled || t.old)); const line = (t) => [mb(t.bytes), t.w + 'x' + t.h + (t.d ? 'x' + t.d : ''), t.levels, t.f, t.cube ? 'cube' : '', t.samples ?? ''].join(' '); const groups = {}; for (const t of pictures) { const k = line(t); groups[k] = (groups[k] ?? 0) + 1; } const aims = {}; for (const t of [...targets, ...M.renders.values()]) { const k = line(t); aims[k] = (aims[k] ?? 0) + 1; } const order = (g) => Object.entries(g).sort((a, b) => parseFloat(b[0]) * b[1] - parseFloat(a[0]) * a[1]).slice(0, 26).map(([k, n]) => n + ' x ' + k);
+    return JSON.stringify({ now: mb(M.now), peak: mb(M.peak), pictures: mb(pictures.reduce((n, t) => n + t.bytes, 0)), pictureCount: pictures.length, targets: mb(targets.reduce((n, t) => n + t.bytes, 0) + sum(M.renders)), buffers: mb(sum(M.buffers)), bufferCount: M.buffers.size, canvas: [document.querySelector('#game')?.width, document.querySelector('#game')?.height], groups: order(groups), aims: order(aims) }); };
+})()` });
+await send('Emulation.setDeviceMetricsOverride', phone ? { width: 393, height: 760, deviceScaleFactor: 3, mobile: true } : { width: 1720, height: 968, deviceScaleFactor: 1, mobile: false });
+if (phone) { await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); }
+if (process.env.AGENT) await send('Emulation.setUserAgentOverride', { userAgent: process.env.AGENT });
+const processes = () => execSync('ps -axo pid=,rss=,command=').toString().split('\n').filter((l) => l.includes(folder)).map((l) => { const [, , rss, rest] = l.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/) ?? []; return [rest?.match(/--type=([\w-]+)/)?.[1] ?? 'browser', Math.round(Number(rss) / 1024)]; }).filter(([t]) => ['renderer', 'gpu-process'].includes(t)).sort((a, b) => b[1] - a[1]).slice(0, 3).map((p) => p.join(' ')).join(', ');
+const from = Date.now(); await send('Page.navigate', { url });
+let most = ''; let top = 0; const watch = setInterval(() => { const text = processes(), sum = (text.match(/\d+/g) ?? []).reduce((n, v) => n + Number(v), 0); if (sum > top) { top = sum; most = `${text} at ${((Date.now() - from) / 1000).toFixed(0)} s`; } }, 1500);
+let shown = false; while (!shown && Date.now() - from < 240000) { await sleep(500); shown = (await evaluate("document.body?.dataset.scene === 'shown'")) === true; }
+const heap = async () => { const { metrics } = await send('Performance.getMetrics'); return Math.round((metrics.find((m) => m.name === 'JSHeapUsedSize')?.value ?? 0) / 1048576); };
+const tell = async (when) => { const r = JSON.parse(await evaluate('window.__mem.report()')); const { groups, aims, ...rest } = r; console.log(name, when, JSON.stringify(rest), 'script heap MB', await heap(), '| processes MB', processes(), '| downloaded MB', (taken / 1e6).toFixed(1), 'in', files, 'files'); return r; };
+console.log(name, 'shown', shown, ((Date.now() - from) / 1000).toFixed(1));
+await sleep(4000); await tell('menu');
+if (phone) await evaluate("document.querySelector('.start, [data-action=start], button.race')?.click()");
+for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await sleep(6000); await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87 }); await sleep(22000);
+const last = await tell('race');
+console.log('PICTURES'); for (const g of last.groups) console.log('  ', g); console.log('TARGETS'); for (const g of last.aims) console.log('  ', g);
+console.log(name, 'most memory seen', most);
+const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); if (shot?.data) writeFileSync(`out/${name}.jpg`, Buffer.from(shot.data, 'base64'));
+console.log(name, 'errors', JSON.stringify(errors.slice(0, 5))); clearInterval(watch); socket.close(); chrome.kill(); process.exit(0);

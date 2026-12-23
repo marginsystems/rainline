@@ -1,0 +1,34 @@
+[
+ {
+  "name": "cost-start",
+  "query": "track=mirage&capture=lap&at=20&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   2.0,
+   3.0
+  ]
+ },
+ {
+  "name": "cost-city",
+  "query": "track=mirage&capture=lap&at=900&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   2.0,
+   3.0
+  ]
+ },
+ {
+  "name": "cost-bridge",
+  "query": "track=mirage&capture=lap&at=1300&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   1.5,
+   2.5
+  ]
+ },
+ {
+  "name": "cost-arch",
+  "query": "track=mirage&capture=lap&at=2130&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   0.8,
+   1.6
+  ]
+ }
+]

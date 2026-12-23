@@ -1,0 +1,33 @@
+[
+ {
+  "name": "spin",
+  "query": "track=mirage&capture=lap&at=2040&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitseat=1&hitat=0.1&traffic=0",
+  "windows": [
+   [
+    0.3,
+    6.1
+   ]
+  ]
+ },
+ {
+  "name": "jump",
+  "query": "track=mirage&capture=lap&at=1262&kmh=210&pace=1&race=1&view=chase&sound=1&traffic=0",
+  "windows": [
+   [
+    0.2,
+    8.2
+   ]
+  ]
+ },
+ {
+  "name": "cabin",
+  "query": "track=mirage&capture=lap&at=215&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+  "settle": 9000,
+  "windows": [
+   [
+    0.2,
+    5.2
+   ]
+  ]
+ }
+]

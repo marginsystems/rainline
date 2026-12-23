@@ -1,0 +1,6 @@
+[
+ { "name": "coast", "query": "track=mirage&capture=lap&at=2130&kmh=70&pace=0.45&race=0&view=chase&sound=1", "seconds": 24 },
+ { "name": "start", "query": "track=mirage&capture=lap&at=20&kmh=70&pace=0.45&race=0&view=chase&sound=1", "seconds": 20 },
+ { "name": "city", "query": "track=mirage&capture=lap&at=690&kmh=70&pace=0.45&race=0&view=chase&sound=1", "seconds": 24 },
+ { "name": "town", "query": "track=mirage&capture=lap&at=1700&kmh=70&pace=0.45&race=0&view=chase&sound=1", "seconds": 22 }
+]

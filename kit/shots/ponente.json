@@ -1,0 +1,6 @@
+[
+  { "name": "ponente-start", "at": 0, "view": "chase", "seconds": [0.4, 1.2, 2.5, 4.0], "why": "Ponente ahead of or beside the player in the sun. Look for: pearl white that keeps soft shading and does not burn out, black roof and engine cover that stay black, a thin red light line with a lighter core across the whole tail (no glow ball), two round exhausts in a honeycomb, open tunnels beside the engine cover, no hole you can see the road through." },
+  { "name": "ponente-city", "at": 700, "view": "chase", "seconds": [1.0, 2.5, 4.0, 6.0], "why": "The same car in the wet city at night: the light line reads as a line and not as neon, the nine brake blocks under each end and the strip on the flap light only under braking, the red light on the tail sits at the line (height 0.69 to 0.79)." },
+  { "name": "ponente-tunnel", "at": 400, "view": "chase", "seconds": [0.8, 1.6, 2.4], "why": "Tunnel lamps running over the shoulders: long clean reflections, no dents, no step where the new tail meets the door." },
+  { "name": "ponente-pass", "at": 2200, "view": "cabin", "seconds": [0.5, 1.5, 3.0], "why": "Close from the driver's seat when it is beside: ten split spokes with a bronze caliper behind, side intake with two vanes, door handle and fuel flap lines, helmet under the roof and not through it." }
+]

@@ -1,0 +1,117 @@
+[
+ {
+  "name": "dish-from-start",
+  "at": 30,
+  "view": "chase",
+  "seconds": [
+   0,
+   1.5,
+   3
+  ],
+  "why": "The tracking station over the tunnel from the start line. The white dish must stand clear against the sky, on its terrace in the hill (no gap under the foot, no hill coming through the deck). On the first lap it swings slowly from the hills towards the rocket's pad (right), so it must stand a little different in each picture."
+ },
+ {
+  "name": "dish-mid",
+  "at": 180,
+  "view": "chase",
+  "seconds": [
+   0,
+   1
+  ],
+  "why": "Dish, tower, control building and radomes at middle distance: soft shadow of the bowl on itself, rust and dirt under the panels, struts without shimmer."
+ },
+ {
+  "name": "dish-near",
+  "at": 250,
+  "view": "chase",
+  "seconds": [
+   0,
+   0.8,
+   1.6
+  ],
+  "why": "Looking up at it just before the tunnel. Its shading lines must not print through the stone front, the parapet hides only the lowest metres, no plants or houses stand in the terrace."
+ },
+ {
+  "name": "dish-near-cabin",
+  "at": 250,
+  "view": "cabin",
+  "seconds": [
+   0,
+   1
+  ],
+  "why": "Same from the driver's seat."
+ },
+ {
+  "name": "dish-shadow",
+  "at": 330,
+  "view": "chase",
+  "seconds": [
+   0,
+   0.5
+  ],
+  "why": "Sun shadow of the dish on the hill or the road near the mouth: soft, no crawling edge while the dish turns."
+ },
+ {
+  "name": "dish-seam",
+  "at": 2560,
+  "view": "chase",
+  "seconds": [
+   0,
+   1
+  ],
+  "why": "The dish in haze from the finish. If the picture job can drive a second lap: on lap 2 at station 30 to 300 it follows the rocket and shows the driver its full round bowl."
+ },
+ {
+  "name": "port-first",
+  "at": 1180,
+  "view": "chase",
+  "seconds": [
+   0,
+   1
+  ],
+  "why": "Night city before the bridge. The shop fronts on the left hide the port up to about station 1255: check that nothing of it hangs over a roof."
+ },
+ {
+  "name": "port-opens",
+  "at": 1262,
+  "view": "chase",
+  "seconds": [
+   0,
+   0.7,
+   1.4
+  ],
+  "why": "The port comes into view on the left: three cranes, ship with its bow to us, stacks. The rocket's pad stands free to the right of the last crane boom. Warm lamps with light on the ground, red lamps on the booms, no neon. Nothing may pop in."
+ },
+ {
+  "name": "port-full",
+  "at": 1330,
+  "view": "chase",
+  "seconds": [
+   0,
+   1,
+   2
+  ],
+  "why": "The whole port across the water: trolleys and hanging containers move between the pictures, lamps mirror in the bay, the rocket stands free to the right of the cranes."
+ },
+ {
+  "name": "port-full-cabin",
+  "at": 1330,
+  "view": "cabin",
+  "seconds": [
+   0,
+   1
+  ],
+  "why": "Same from the driver's seat, crane lattice without shimmer."
+ },
+ {
+  "name": "port-ramp",
+  "at": 1395,
+  "view": "chase",
+  "seconds": [
+   0,
+   0.6,
+   1.2
+  ],
+  "why": "Last look at the port from the ramp and the jump. When the rocket fires, cranes and ship must light up with it."
+ }
+]

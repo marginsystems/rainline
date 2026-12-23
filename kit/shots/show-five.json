@@ -1,0 +1,154 @@
+[
+ {
+  "name": "fleet-start",
+  "query": "track=mirage&capture=lap&at=0&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   0.4,
+   2.5,
+   5.0,
+   7.0
+  ]
+ },
+ {
+  "name": "arch",
+  "query": "track=mirage&capture=lap&at=2130&kmh=150&pace=1&race=1&view=chase&sound=1&hit=ahead&hitseat=0&hitat=0.1&traffic=0",
+  "at": [
+   0.8,
+   1.4,
+   1.6,
+   2.2,
+   2.8
+  ]
+ },
+ {
+  "name": "ponente-side",
+  "query": "track=mirage&capture=lap&at=60&kmh=150&pace=1&race=1&view=chase&sound=1&hit=beside&hitseat=2&hitat=0.1&traffic=0",
+  "at": [
+   1.5,
+   2.4
+  ]
+ },
+ {
+  "name": "ostro-side",
+  "query": "track=mirage&capture=lap&at=60&kmh=150&pace=1&race=1&view=chase&sound=1&hit=beside&hitseat=0&hitat=0.1&traffic=0",
+  "at": [
+   1.5,
+   2.4
+  ]
+ },
+ {
+  "name": "libeccio-side",
+  "query": "track=mirage&capture=lap&at=2240&kmh=150&pace=1&race=1&view=chase&sound=1&hit=beside&hitseat=1&hitat=0.1&traffic=0",
+  "at": [
+   1.5,
+   2.4
+  ]
+ },
+ {
+  "name": "contact-quarter",
+  "query": "track=mirage&capture=lap&at=2040&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitseat=2&hitat=0.1&traffic=0",
+  "at": [
+   0.9,
+   1.2,
+   1.6,
+   2.2,
+   3.0
+  ]
+ },
+ {
+  "name": "damage-stays",
+  "query": "track=mirage&capture=lap&at=1880&kmh=150&pace=1&race=1&view=chase&sound=1&hit=nose&hitseat=1&hitat=0.1&hitevery=8&traffic=0",
+  "at": [
+   1.2,
+   1.8,
+   8.5,
+   8.9,
+   9.3,
+   10.3
+  ]
+ },
+ {
+  "name": "contact-bridge",
+  "query": "track=mirage&capture=lap&at=1465&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitseat=0&hitat=0.1&traffic=0",
+  "at": [
+   0.95,
+   1.3,
+   2.0,
+   2.8
+  ]
+ },
+ {
+  "name": "cabin-day",
+  "query": "track=mirage&capture=lap&at=215&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+  "at": [
+   0.2,
+   1.4,
+   2.4,
+   2.8,
+   3.6
+  ],
+  "settle": 9000
+ },
+ {
+  "name": "cabin-landing",
+  "query": "track=mirage&capture=lap&at=1380&kmh=210&pace=1&race=1&view=cockpit&sound=1",
+  "at": [
+   1.2,
+   2.9,
+   3.6
+  ],
+  "settle": 9000
+ },
+ {
+  "name": "cabin-city",
+  "query": "track=mirage&capture=lap&at=760&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+  "at": [
+   0.6,
+   2.0,
+   3.4
+  ],
+  "settle": 9000
+ },
+ {
+  "name": "city",
+  "query": "track=mirage&capture=lap&at=700&kmh=150&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   1.0,
+   2.5,
+   4.0,
+   6.0,
+   8.0
+  ]
+ },
+ {
+  "name": "morning",
+  "query": "track=mirage&capture=lap&at=1560&kmh=150&pace=1&race=0&view=chase&sound=1",
+  "at": [
+   1.6,
+   2.8,
+   3.4,
+   4.4,
+   6.0
+  ]
+ },
+ {
+  "name": "boost-day",
+  "query": "track=mirage&capture=lap&at=2200&kmh=170&pace=1&race=1&view=chase&sound=1",
+  "at": [
+   0.6,
+   2.4
+  ],
+  "events": [
+   [
+    0,
+    "down",
+    "ShiftLeft"
+   ],
+   [
+    3.0,
+    "up",
+    "ShiftLeft"
+   ]
+  ]
+ }
+]

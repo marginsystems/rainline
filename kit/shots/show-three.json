@@ -1,0 +1,283 @@
+[
+{
+"name": "fleet-start",
+"query": "track=mirage&capture=lap&at=0&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0.4,
+1.2,
+2.5,
+4.0,
+6.0
+]
+},
+{
+"name": "fleet-city",
+"query": "track=mirage&capture=lap&at=700&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+1.0,
+2.5,
+4.0,
+6.0
+]
+},
+{
+"name": "fleet-tunnel",
+"query": "track=mirage&capture=lap&at=400&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0.8,
+1.6,
+2.4
+]
+},
+{
+"name": "contact-nose",
+"query": "track=mirage&capture=lap&at=2000&kmh=150&pace=1&race=1&view=chase&sound=1&hit=nose&hitat=1&traffic=0",
+"at": [
+1.97,
+2.1,
+2.4,
+2.8,
+3.3,
+4
+]
+},
+{
+"name": "contact-quarter",
+"query": "track=mirage&capture=lap&at=2040&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitat=1&traffic=0",
+"at": [
+1.8,
+1.9,
+2.1,
+2.4,
+2.8,
+3.4
+]
+},
+{
+"name": "contact-door",
+"query": "track=mirage&capture=lap&at=2040&kmh=150&pace=1&race=1&view=chase&sound=1&hit=door&hitat=1&traffic=0",
+"at": [
+1.8,
+1.95,
+2.2,
+2.6
+]
+},
+{
+"name": "damage-stays",
+"query": "track=mirage&capture=lap&at=1880&kmh=150&pace=1&race=1&view=chase&sound=1&hit=nose&hitat=1&hitevery=8&traffic=0",
+"at": [
+9.6,
+9.9,
+10.1,
+10.3
+]
+},
+{
+"name": "contact-bridge",
+"query": "track=mirage&capture=lap&at=1465&kmh=150&pace=1&race=1&view=chase&sound=1&hit=quarter&hitat=0.6&traffic=0",
+"at": [
+1.45,
+1.7,
+2.1,
+2.6
+]
+},
+{
+"name": "contact-nose-cabin",
+"query": "track=mirage&capture=lap&at=2000&kmh=150&pace=1&race=1&view=cockpit&sound=1&hit=nose&hitat=1&traffic=0",
+"at": [
+1.97,
+2.2,
+2.6
+],
+"settle": 9000
+},
+{
+"name": "cabin-day",
+"query": "track=mirage&capture=lap&at=215&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+"at": [
+0.2,
+1.4,
+2.4,
+2.8,
+2.9,
+3.0,
+3.1,
+3.3,
+3.6
+],
+"events": [
+[
+2.85,
+"down",
+"KeyV"
+],
+[
+2.95,
+"up",
+"KeyV"
+]
+],
+"settle": 9000
+},
+{
+"name": "cabin-sun-bend",
+"query": "track=mirage&capture=lap&at=2340&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+"at": [
+0.3,
+2.4,
+4.8
+],
+"settle": 9000
+},
+{
+"name": "cabin-tunnel",
+"query": "track=mirage&capture=lap&at=470&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+"at": [
+0.4,
+0.6,
+1.8
+],
+"settle": 9000
+},
+{
+"name": "cabin-bridge-night",
+"query": "track=mirage&capture=lap&at=1230&kmh=150&pace=1&race=1&view=cockpit&sound=1",
+"at": [
+0.6,
+1.2,
+2.4,
+3.2
+],
+"settle": 9000
+},
+{
+"name": "cabin-boost",
+"query": "track=mirage&capture=lap&at=2200&kmh=170&pace=1&race=1&view=cockpit&sound=1",
+"at": [
+0.1,
+0.6,
+2.4,
+3.2
+],
+"events": [
+[
+0,
+"down",
+"ShiftLeft"
+],
+[
+3.0,
+"up",
+"ShiftLeft"
+]
+],
+"settle": 9000
+},
+{
+"name": "cabin-landing",
+"query": "track=mirage&capture=lap&at=1380&kmh=210&pace=1&race=1&view=cockpit&sound=1",
+"at": [
+1.2,
+2.9,
+3.1,
+3.6
+],
+"settle": 9000
+},
+{
+"name": "port-opens",
+"query": "track=mirage&capture=lap&at=1262&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0,
+0.7,
+1.4
+]
+},
+{
+"name": "port-full",
+"query": "track=mirage&capture=lap&at=1330&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0,
+1,
+2
+]
+},
+{
+"name": "port-ramp",
+"query": "track=mirage&capture=lap&at=1395&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0,
+0.6,
+1.2
+]
+},
+{
+"name": "dish-near",
+"query": "track=mirage&capture=lap&at=250&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0,
+0.8,
+1.6
+]
+},
+{
+"name": "glass-coast",
+"query": "track=mirage&capture=lap&at=60&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0.3,
+1.0,
+1.7
+]
+},
+{
+"name": "glass-night",
+"query": "track=mirage&capture=lap&at=760&kmh=150&pace=1&race=1&view=chase&sound=1",
+"at": [
+0.5,
+0.6,
+0.7,
+2.0,
+4.0
+]
+},
+{
+"name": "boost-day",
+"query": "track=mirage&capture=lap&at=2200&kmh=170&pace=1&race=1&view=chase&sound=1",
+"at": [
+0.1,
+0.6,
+2.4,
+3.1
+],
+"events": [
+[
+0,
+"down",
+"ShiftLeft"
+],
+[
+3.0,
+"up",
+"ShiftLeft"
+]
+]
+},
+{
+"name": "morning",
+"query": "track=mirage&capture=lap&at=1560&kmh=150&pace=1&race=0&view=chase&sound=1",
+"at": [
+1.6,
+2.2,
+2.6,
+2.8,
+3.0,
+3.1,
+3.2,
+3.4,
+3.8,
+4.4
+]
+}
+]

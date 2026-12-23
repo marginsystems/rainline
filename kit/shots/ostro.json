@@ -1,0 +1,6 @@
+[
+  { "name": "ostro-start", "at": 0, "view": "chase", "seconds": [0.4, 1.2, 2.5, 4.0], "why": "Ostro ahead or beside the player in the sun. Look for: deep green that glows in the sun and never turns black or toy green, three thin red blades per lamp over a honeycomb, two big tips in the middle, bronze wheels with dark barrels, no gap or hole you can see the road through, no flicker on the honeycombs." },
+  { "name": "ostro-city", "at": 700, "view": "chase", "seconds": [1.0, 2.5, 4.0, 6.0], "why": "The same car in the rainy night city: the green still reads green under the street lamps, lamps glow without a ball of light, third light on the wing only on the brake, light of the lamps on the tail panel sits beside the blades." },
+  { "name": "ostro-tunnel", "at": 400, "view": "chase", "seconds": [0.8, 1.6, 2.4], "why": "Tunnel lamps running over the creases: clean long reflections, no dents and no zigzag lines." },
+  { "name": "ostro-pass", "at": 2200, "view": "cabin", "seconds": [0.5, 1.5, 3.0], "why": "Close from the driver's seat when a rival is beside: slotted discs and amber calipers behind the spokes, driver faintly seen through the glass and not through the roof." }
+]

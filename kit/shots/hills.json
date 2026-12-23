@@ -1,0 +1,13 @@
+[
+  { "name": "cape-from-start", "at": 85, "view": "chase", "seconds": [0, 1], "why": "The cape right of the tunnel: rock ledges with lines of bushes instead of a bare, soft, striped face. Rocks must sit in the slope, none may stick out like a blade. Compare ci/dl/hills-d1/last/c3-0085.jpg." },
+  { "name": "cape-from-the-line", "at": 2560, "view": "chase", "seconds": [0, 1], "why": "The same cape in haze from farther away: outline with shoulders, still readable as rock and scrub, no shimmer." },
+  { "name": "cape-close", "at": 230, "view": "chase", "seconds": [0, 1, 2], "why": "Side view of the cape and the bank below the road: broken rock edges instead of soft streaks (new lookup in land.ts)." },
+  { "name": "tunnel-mouth", "at": 330, "view": "chase", "seconds": [0, 0.5, 1], "why": "Land window at the tunnel front is now cut by true sideways distance: no strip of hill left at the front's plane, no hole above it." },
+  { "name": "tunnel-exit", "at": 655, "view": "chase", "seconds": [0, 1], "why": "Seaward side after the tunnel, first cape rocks from 22 m behind the exit." },
+  { "name": "dusk-hills", "at": 722, "view": "chase", "seconds": [0, 1], "why": "Far hills in low sun: calm scrub in two sizes, no fur. Sea mirror is back to how it was before 9fe8a4d." },
+  { "name": "west-hill", "at": 2200, "view": "chase", "seconds": [0, 1], "why": "Hillside at speed: patches of scrub, earth and rock, no even dots." },
+  { "name": "west-hill-steep", "at": 2450, "view": "chase", "seconds": [0, 1], "why": "Steep slopes near the road with the broken rock edges: check nothing swims while driving past." },
+  { "name": "night-mountain", "at": 1405, "view": "chase", "seconds": [0, 1], "why": "Night outline: no beak, no tower, no floating lamps." },
+  { "name": "town", "at": 1770, "view": "chase", "seconds": [0, 1], "why": "The town was laid out again by the new build (847 houses): check no house hangs or cuts another." },
+  { "name": "cape-phone", "at": 85, "view": "chase", "seconds": [0], "why": "Phone size and phone quality, same place." }
+]
