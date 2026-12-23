@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
 
 export const PARCELS = {
-  models: /^(small\/)?(models\/(strada|cockpit|traffic\/[^/]+)|circuit\/axle)\.glb$/,
+  models: /^(small\/)?(models\/(strada|cockpit|helicopter|traffic\/[^/]+)|circuit\/axle|mirage\/landmarks\/[^/]+)\.glb$/,
   data: /^(models\/rival|mirage\/.+)\.bin$/,
   level: 9,
   bits: { way: 12, other: 16 },
@@ -96,7 +96,9 @@ function squeeze(values: Uint8Array, count: number, stride: number, role: string
 
 export async function packModel(file: Uint8Array): Promise<Uint8Array> {
   await MeshoptEncoder.ready;
-  const { head, body } = openModel(file), roles = rolesOf(head), views: View[] = [], pieces: Uint8Array[] = [], kept = new Map<number, number>();
+  const { head, body } = openModel(file);
+  if (head.extensionsRequired?.includes(SQUEEZE)) return file;
+  const roles = rolesOf(head), views: View[] = [], pieces: Uint8Array[] = [], kept = new Map<number, number>();
   let at = 0, loose = 0;
   const place = (piece: Uint8Array): number => {
     const from = at;

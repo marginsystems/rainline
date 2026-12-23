@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createPictureDesk, PICTURES, unpacksAside, type Unpack } from './pictures.ts';
+import { createPictureDesk, createPlaces, handOver, PICTURES, unpacksAside, type Unpack } from './pictures.ts';
 
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
@@ -58,6 +58,12 @@ test('textures that share one picture are all sent from the same unpacked copy',
   assert.equal(opened.length, 1);
 });
 
+test('every copy lets go of the flat colour before the first one takes the picture', () => {
+  const log: string[] = [], copies = ['a', 'b'].map((name) => Object.assign(new THREE.Texture(), { name }));
+  handOver(copies, ({ name }) => log.push(`${name} in`), ({ name }) => log.push(`${name} out`));
+  assert.deepEqual(log, ['a out', 'b out', 'a in', 'b in']);
+});
+
 test('only a few pictures lie unpacked at once', async () => {
   const { opened, unpack } = bitmaps(), desk = createPictureDesk(unpack, () => undefined), count = PICTURES.atOnce + 4;
   for (let i = 0; i < count; i++) void desk.send(packed, sheet().texture);
@@ -70,6 +76,38 @@ test('only a few pictures lie unpacked at once', async () => {
   await settled;
   assert.equal(opened.length, count);
   assert.ok(opened.every(({ closed }) => closed));
+});
+
+test('first and late pictures share one limit, and the first ones go ahead of the late ones that wait', async () => {
+  const { opened, unpack } = bitmaps(), places = createPlaces(), sent: string[] = [], late = PICTURES.atOnce + 3, first = 4;
+  const lateDesk = createPictureDesk(unpack, () => sent.push('late'), places, () => undefined), desk = createPictureDesk(unpack, () => sent.push('first'), places);
+  for (let i = 0; i < late; i++) void lateDesk.send(packed, sheet().texture, [], { width: 8, height: 8 });
+  for (let i = 0; i < first; i++) void desk.send(packed, sheet().texture);
+  const settled = Promise.all([desk.settled(), lateDesk.settled()]);
+  for (let i = 0; i < late + first; i++) {
+    await later();
+    assert.equal(opened.filter(({ closed }) => !closed).length, Math.min(PICTURES.atOnce, late + first - i));
+    opened[i]?.ready();
+  }
+  await settled;
+  assert.equal(sent.join(''), 'late'.repeat(PICTURES.atOnce) + 'first'.repeat(first) + 'late'.repeat(late - PICTURES.atOnce));
+});
+
+test('a late picture replaces the flat colour only once it is unpacked, or packed when that fails', async (context) => {
+  context.mock.method(console, 'warn', () => undefined);
+  for (const works of [true, false]) {
+    const { opened, unpack } = bitmaps(), texture = new THREE.Texture(), flat = { width: 1, height: 1 }, image = { width: 8, height: 8 }, seen: unknown[] = [];
+    texture.source.data = flat;
+    const sending = createPictureDesk(unpack, (sent) => seen.push(sent.source.data)).send(packed, texture, [], image);
+    await later();
+    assert.equal(texture.source.data, flat);
+    if (works) opened[0]?.ready();
+    else opened[0]?.fail(new Error('too large'));
+    await sending;
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0] === image, !works);
+    assert.equal(texture.source.data, image);
+  }
 });
 
 test('a picture that cannot be unpacked aside is left for the renderer and holds nothing up', async (context) => {

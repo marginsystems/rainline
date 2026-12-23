@@ -49,6 +49,8 @@ export const WEAVE = {
   jumpTo: STATION.shoreFrom - 60,
 } as const;
 
+export const HUNT = { behind: 4, ahead: 70, reach: 7.5, parameter: 'hunt' } as const;
+
 export interface Other {
   readonly distance: number;
   readonly lateral: number;
@@ -62,7 +64,18 @@ export function capturePace(search: string): number {
   return Number.isFinite(pace) && pace > 0 ? clamp(pace, LAP.slowestPace, LAP.fastestPace) : LAP.pace;
 }
 
+export const captureHunts = (search: string): boolean => new URLSearchParams(search).get(HUNT.parameter) === '1';
+
 type Mover = Pick<CarState, 'distance' | 'speed' | 'lateral'>;
+
+export function preyOf(car: Mover, others: readonly Other[]): Other | null {
+  let nearest: Other | null = null;
+  for (const other of others) {
+    const gap = other.distance - car.distance;
+    if (gap > -HUNT.behind && gap < HUNT.ahead && other.speed > 0 && (!nearest || gap < nearest.distance - car.distance)) nearest = other;
+  }
+  return nearest;
+}
 
 export interface Threat {
   readonly seconds: number;
@@ -116,16 +129,16 @@ export function planSpeeds(track: Track, pace: number): Float64Array {
   return speeds;
 }
 
-export function createLapDriver(track: Track, pace: number, hands: () => CarInput, others: () => readonly Other[]): (car: CarState, dt: number) => CarInput {
+export function createLapDriver(track: Track, pace: number, hands: () => CarInput, others: () => readonly Other[], hunts = false): (car: CarState, dt: number) => CarInput {
   const speeds = planSpeeds(track, pace);
   let lane: number = WEAVE.home, line = Number.NaN, drift = 0, ticks = 0, boosting = false, threat: Threat | null = null;
   return (car, dt) => {
     const station = mod(car.distance, track.length), jumping = station > WEAVE.jumpFrom && station < WEAVE.jumpTo;
     if (Number.isNaN(line)) line = lane = car.lateral;
     if (ticks++ % WEAVE.thinkEvery === 0) {
-      const near = others();
-      lane = chooseLane(car, lane, jumping ? 0 : WEAVE.home, jumping ? WEAVE.bridgeReach : WEAVE.reach, near);
-      threat = threatOn(car, lane, near);
+      const near = others(), prey = hunts && !jumping ? preyOf(car, near) : null;
+      lane = prey ? clamp(prey.lateral, -HUNT.reach, HUNT.reach) : chooseLane(car, lane, jumping ? 0 : WEAVE.home, jumping ? WEAVE.bridgeReach : WEAVE.reach, near);
+      threat = prey ? null : threatOn(car, lane, near);
     }
     const left = lane - line, wantedDrift = Math.sign(left) * Math.min(WEAVE.fastest, Math.sqrt(2 * WEAVE.accel * Math.abs(left)) * WEAVE.ease), push = clamp((wantedDrift - drift) / dt, -WEAVE.accel, WEAVE.accel);
     drift += push * dt;

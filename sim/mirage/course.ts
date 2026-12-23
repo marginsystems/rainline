@@ -32,7 +32,7 @@ export const COURSE_METRES = 2595.64;
 export const TUNNEL_FALL = [CLIMBS[8][0], CLIMBS[9][0]] as const;
 export const RAMP = { height: 2.9 } as const;
 export const SPAN = { height: 4.3, halfWidth: 8.8, riseFrom: STATION.rampFrom - 18 } as const;
-export const JUMP = { metres: 122, climb: 8, gravityScale: [0.3, 2.2] } as const;
+export const JUMP = { metres: 86, climb: 8, gravityScale: [1.1, 1.65], step: 0.35, bounce: 0.14, clears: 49 } as const;
 export const VOID = -60;
 
 export function roadLift(station: number): number {
@@ -75,10 +75,10 @@ export const COURSE_RELIEF: Relief = {
   ],
   railBounce: 0.15,
   jumps: [
-    { from: STATION.rampTo - 3, to: STATION.spanFrom, landing: STATION.rampTo + JUMP.metres, height: SPAN.height, climb: JUMP.climb, gravityScale: JUMP.gravityScale },
+    { from: STATION.rampTo - 3, to: STATION.spanFrom, landing: STATION.rampTo + JUMP.metres, height: SPAN.height, climb: JUMP.climb, gravityScale: JUMP.gravityScale, step: JUMP.step, bounce: JUMP.bounce },
   ],
   rescues: [
-    { from: STATION.rampTo, to: STATION.shoreFrom, station: STATION.rampFrom - 150, speed: 46, below: -1.4 },
+    { from: STATION.rampTo, to: STATION.shoreFrom, station: STATION.rampFrom - 150, speed: 46, below: -6.4, seconds: 0.55, sinking: 1.6 },
   ],
   hardLanding: 14,
   height: courseHeight,

@@ -3,6 +3,7 @@ import { mod } from '../../../sim/math.ts';
 import { COURSE_METRES } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
 import { between, seededRandom, type Random } from '../random.ts';
+import { clearPlants } from './clearings.ts';
 import { HOUSE_ROW, PLANT_ROW, type Dress } from './dress.ts';
 import { coarseLocator, inHeadland } from './ground-plan.ts';
 import { tileAt } from './place.ts';
@@ -79,5 +80,5 @@ export function withSlopePlants(track: Track, land: THREE.BufferGeometry, dress:
   const extra = slopePlants(track, land, dress), plants = new Float32Array(dress.plants.length + extra.length);
   plants.set(dress.plants);
   plants.set(extra, dress.plants.length);
-  return { ...dress, plants };
+  return clearPlants(track, { ...dress, plants });
 }

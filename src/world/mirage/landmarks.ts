@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import type { Track } from '../../../sim/track.ts';
 import type { FarVoice } from '../../audio/far-voices.ts';
 import type { Stage } from '../../render/stage.ts';
+import { buildAqueduct } from './aqueduct.ts';
+import { buildCountdown } from './countdown.ts';
+import { buildLaunchSigns } from './festa-signs.ts';
 import type { MirageUniforms } from './finish.ts';
+import { buildHelicopter } from './helicopter.ts';
+import { launchDay } from './launch-site.ts';
+import { buildPort } from './port.ts';
+import { buildTrackingStation } from './tracking-station.ts';
 
 export interface LandmarkView {
   readonly dt: number;
@@ -38,7 +45,15 @@ export interface Landmarks {
   update(view: LandmarkView): void;
 }
 
-export const LANDMARKS: readonly LandmarkMaker[] = [];
+export const LANDMARKS: readonly LandmarkMaker[] = [
+  buildCountdown,
+  buildAqueduct,
+  buildLaunchSigns,
+  launchDay,
+  buildHelicopter,
+  buildTrackingStation,
+  buildPort,
+];
 
 export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {
   const group = new THREE.Group(), built = makers.map((make) => make(site));

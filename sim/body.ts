@@ -150,6 +150,14 @@ export function setBodyYaw(body: BoxBody, yaw: number): void {
   body.rotation.w = Math.cos(half);
 }
 
+export function turnBody(body: BoxBody, angle: number): void {
+  const { x, y, z, w } = body.rotation, sin = Math.sin(angle * 0.5), cos = Math.cos(angle * 0.5);
+  body.rotation.x = cos * x + sin * z;
+  body.rotation.y = cos * y + sin * w;
+  body.rotation.z = cos * z - sin * x;
+  body.rotation.w = cos * w - sin * y;
+}
+
 function inverseInertia(body: BoxBody, v: Vec3): Vec3 {
   const { x: hx, y: hy, z: hz } = body.half;
   const k = body.mass / 3;

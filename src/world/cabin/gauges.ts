@@ -1,0 +1,179 @@
+import * as THREE from 'three';
+import { gearFor } from '../../../sim/car.ts';
+import { clamp, damp } from '../../../sim/math.ts';
+import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { buildTrack, locate } from '../../../sim/track.ts';
+import { courseOutline } from '../../hud/course-map.ts';
+import { stepSpring, UI_SPRINGS, type SpringState } from '../../ui-spring.ts';
+import { speedIn, UNITS } from '../../units.ts';
+import { COURSE_SCREEN, onScreen, screenMap } from './course-screen.ts';
+import { DIAL_FACES, glyphSheet, glyphTexture, GLYPHS, needleAngle } from './dial-face.ts';
+import { GAUGE_FACE, gaugeSheet } from './gauge-sheet.ts';
+import { glsl, vector } from './glsl.ts';
+import type { Dress } from './light.ts';
+import type { LampUniforms } from './trim.ts';
+
+export const GAUGES = {
+  rpm: { idle: 0.9, most: 8.5 },
+  needleRate: 17,
+  heat: { cold: 0.38, warm: 0.27, rate: 0.12 },
+  kmhPerMetre: 3.6,
+  onCourse: 40,
+  digits: 3,
+  face: { day: 0.34, night: 0.3, colour: [1, 0.9, 0.74], rough: 0.72 },
+  screen: { day: 1.05, night: 0.42, rough: 0.16 },
+  figures: { day: 1, night: 0.62, colour: [1, 0.93, 0.8] },
+  needle: { day: 0.12, night: 0.5 },
+  speed: { at: [0, 0.02], size: [0.215, 0.35] },
+  gear: { at: [0, -0.325], size: [0.105, 0.17] },
+  unit: { at: [0, 0.315], size: [0.34, 0.085] },
+  dot: { radius: 0.036, ring: 0.05, colour: [1, 0.17, 0.05], halo: 0.09 },
+  lamps: { from: [0.6, 0.72, 0.83, 0.92], over: 0.035, day: 2.2, night: 0.8 },
+} as const;
+
+export interface GaugeState {
+  readonly rpm: number;
+  readonly speedKmh: number;
+  readonly boost: number;
+}
+
+export function speedDigits(speed: number): readonly [number, number, number, number] {
+  const whole = clamp(Math.round(speed), 0, 999), text = String(whole);
+  return [Number(text[0] ?? 0), Number(text[1] ?? 0), Number(text[2] ?? 0), text.length];
+}
+
+export const engineSpeed = (share: number): number => GAUGES.rpm.idle + clamp(share, 0, 1) * (GAUGES.rpm.most - GAUGES.rpm.idle);
+
+export function shiftLamp(lamp: number, rpm: number): number {
+  return clamp((rpm - (GAUGES.lamps.from[lamp] ?? 1)) / GAUGES.lamps.over, 0, 1);
+}
+
+export interface NeedleAngles {
+  main: number;
+  boost: number;
+  heat: number;
+}
+
+const { digitShare } = glyphSheet();
+
+const DECLARE = `
+uniform sampler2D uGlyphs;
+uniform float uFigures;
+uniform vec2 uBacklight;
+uniform vec4 uSpeed;
+uniform float uUnit;
+uniform vec3 uGear;
+uniform vec3 uDot;
+float glyph(vec2 cell, float digit, vec2 across, vec2 down){
+  if (cell.x <= 0.0 || cell.x >= 1.0 || cell.y <= 0.0 || cell.y >= 1.0) return 0.0;
+  return textureGrad(uGlyphs, vec2((digit + cell.x) * ${glsl(1 / GLYPHS.digits)}, cell.y * ${glsl(digitShare)}), across, down).r;
+}`;
+
+const DIAL = `
+  vec2 spot = faceAt * 2.0 - 1.0, across = faceAcross * 2.0, down = faceDown * 2.0;
+  vec2 size = ${vector(GAUGES.speed.size)}, scale = vec2(${glsl(1 / GLYPHS.digits)}, ${glsl(digitShare)});
+  vec2 speedAt = (spot - ${vector(GAUGES.speed.at)}) / size + vec2(uSpeed.w * 0.5, 0.5);
+  float place = floor(speedAt.x), figure = place < 0.5 ? uSpeed.x : place < 1.5 ? uSpeed.y : uSpeed.z;
+  float shown = place >= 0.0 && place < uSpeed.w ? glyph(vec2(speedAt.x - place, speedAt.y), figure, across / size * scale, down / size * scale) : 0.0;
+  vec2 gearSize = ${vector(GAUGES.gear.size)}, gearAt = (spot - ${vector(GAUGES.gear.at)}) / gearSize + 0.5;
+  shown += mix(glyph(gearAt, uGear.x, across / gearSize * scale, down / gearSize * scale), glyph(gearAt, uGear.y, across / gearSize * scale, down / gearSize * scale), uGear.z);
+  vec2 unitSize = ${vector(GAUGES.unit.size)}, unitAt = (spot - ${vector(GAUGES.unit.at)}) / unitSize + 0.5, unitScale = vec2(${glsl(1 / GLYPHS.labels.length)}, ${glsl(1 - digitShare)});
+  if (unitAt.x > 0.0 && unitAt.x < 1.0 && unitAt.y > 0.0 && unitAt.y < 1.0) {
+    vec2 label = vec2(unitAt.x * unitScale.x, ${glsl(digitShare)} + unitAt.y * unitScale.y);
+    shown += 0.7 * mix(textureGrad(uGlyphs, label, across / unitSize * unitScale, down / unitSize * unitScale).r, textureGrad(uGlyphs, label + vec2(unitScale.x, 0.0), across / unitSize * unitScale, down / unitSize * unitScale).r, uUnit);
+  }
+  totalEmissiveRadiance += ${vector(GAUGES.figures.colour)} * (min(shown, 1.0) * uFigures);`;
+
+const [SCREEN_WIDE, SCREEN_TALL] = COURSE_SCREEN.size;
+const GEAR_SIZE = [COURSE_SCREEN.gear.tall * (SCREEN_TALL / SCREEN_WIDE) * (GLYPHS.cell[0] / GLYPHS.cell[1]), COURSE_SCREEN.gear.tall] as const;
+
+const SCREEN = `
+  vec2 size = ${vector(GEAR_SIZE)}, scale = vec2(${glsl(1 / GLYPHS.digits)}, ${glsl(digitShare)}), square = vec2(${glsl(SCREEN_WIDE / SCREEN_TALL)}, 1.0);
+  vec2 gearAt = (faceAt - ${vector(COURSE_SCREEN.gear.at)}) / size + 0.5;
+  float shown = glyph(gearAt + vec2(0.0, uGear.z * 0.35), uGear.x, faceAcross / size * scale, faceDown / size * scale) * (1.0 - uGear.z) + glyph(gearAt - vec2(0.0, (1.0 - uGear.z) * 0.35), uGear.y, faceAcross / size * scale, faceDown / size * scale) * uGear.z;
+  totalEmissiveRadiance += ${vector(GAUGES.figures.colour)} * (min(shown, 1.0) * uFigures);
+  float far = length((faceAt - uDot.xy) * square), edge = max(max(length(faceAcross * square), length(faceDown * square)), 0.0001);
+  float ring = 1.0 - smoothstep(${glsl(GAUGES.dot.ring)} - edge, ${glsl(GAUGES.dot.ring)} + edge, far), core = 1.0 - smoothstep(${glsl(GAUGES.dot.radius)} - edge, ${glsl(GAUGES.dot.radius)} + edge, far);
+  float halo = exp(-far * far / ${glsl(GAUGES.dot.halo ** 2)}) * 0.22;
+  totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(uFigures), ring * uDot.z);
+  totalEmissiveRadiance = mix(totalEmissiveRadiance, ${vector(GAUGES.dot.colour)} * uFigures, core * uDot.z) + ${vector(GAUGES.dot.colour)} * (halo * uFigures * uDot.z * (1.0 - ring));`;
+
+const SURFACE = `
+totalEmissiveRadiance += diffuseColor.rgb * (onScreen ? vec3(uBacklight.y) : ${vector(GAUGES.face.colour)} * uBacklight.x);
+if (onMain) {${DIAL}
+}
+if (onScreen) {${SCREEN}
+}`;
+
+const SWAPS = {
+  '#include <map_fragment>': GAUGE_FACE,
+  '#include <roughnessmap_fragment>': `float roughnessFactor = onScreen ? ${glsl(GAUGES.screen.rough)} : ${glsl(GAUGES.face.rough)};`,
+} as const;
+
+export class Gauges {
+  readonly angles: NeedleAngles = { main: needleAngle(GAUGES.rpm.idle, DIAL_FACES.main.most), boost: needleAngle(0, 1), heat: needleAngle(GAUGES.heat.cold, 1) };
+  gear = 0;
+  private readonly track = buildTrack(MIRAGE_COAST);
+  private readonly map = screenMap(courseOutline(this.track.samples));
+  private readonly fade: SpringState = { x: 1, v: 0 };
+  private readonly unit: SpringState = { x: UNITS.current === 'mph' ? 0 : 1, v: 0 };
+  private readonly dotShown: SpringState = { x: 0, v: 0 };
+  private hint: number | null = null;
+  private heat: number = GAUGES.heat.cold;
+  readonly sheet = gaugeSheet(this.map);
+  readonly glyphs = glyphTexture();
+  readonly material = new THREE.MeshStandardMaterial({ name: 'Gauges', map: this.sheet, fog: false });
+  readonly lamps: LampUniforms = { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } };
+  private readonly uniforms = {
+    uGlyphs: { value: this.glyphs },
+    uSpeed: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uUnit: { value: 0 },
+    uGear: { value: new THREE.Vector3(1, 1, 1) },
+    uDot: { value: new THREE.Vector3() },
+    uFigures: { value: 0 },
+    uBacklight: { value: new THREE.Vector2() },
+  };
+  readonly dress: Dress = { key: 'gauges', declare: DECLARE, swaps: SWAPS, surface: SURFACE, uniforms: this.uniforms };
+
+  update({ rpm, speedKmh, boost }: GaugeState, dt: number): boolean {
+    const { uSpeed, uUnit, uGear } = this.uniforms, { angles } = this, gear = gearFor(speedKmh / GAUGES.kmhPerMetre, this.gear), shifted = gear !== this.gear;
+    angles.main = damp(angles.main, needleAngle(engineSpeed(rpm), DIAL_FACES.main.most), GAUGES.needleRate, dt);
+    angles.boost = damp(angles.boost, needleAngle(boost, 1), GAUGES.needleRate, dt);
+    this.heat = damp(this.heat, GAUGES.heat.cold + GAUGES.heat.warm * clamp(rpm, 0, 1), GAUGES.heat.rate, dt);
+    angles.heat = needleAngle(this.heat, 1);
+    if (shifted) {
+      uGear.value.set(this.gear + 1, gear + 1, 0);
+      this.gear = gear;
+      this.fade.x = this.fade.v = 0;
+    }
+    stepSpring(this.fade, 1, UI_SPRINGS.snappy, dt);
+    uGear.value.z = clamp(this.fade.x, 0, 1);
+    stepSpring(this.unit, UNITS.current === 'mph' ? 0 : 1, UI_SPRINGS.snappy, dt);
+    uUnit.value = clamp(this.unit.x, 0, 1);
+    uSpeed.value.set(...speedDigits(speedIn(UNITS.current, speedKmh)));
+    this.lamps.uLamps.value.set(shiftLamp(0, rpm), shiftLamp(1, rpm), shiftLamp(2, rpm), shiftLamp(3, rpm));
+    return shifted;
+  }
+
+  follow(x: number, z: number, dt: number): number | null {
+    const { onCourse } = GAUGES;
+    let found = locate(this.track, x, z, this.hint);
+    if (Math.abs(found.lateral) > onCourse) found = locate(this.track, x, z, null);
+    const here = Math.abs(found.lateral) <= onCourse, { uDot } = this.uniforms;
+    this.hint = here ? found.index : null;
+    stepSpring(this.dotShown, here ? 1 : 0, UI_SPRINGS.smooth, dt);
+    if (here) {
+      const spot = onScreen(this.map, { x, z });
+      uDot.value.set(spot.x, spot.y, 0);
+    }
+    uDot.value.z = clamp(this.dotShown.x, 0, 1);
+    return here ? found.progress : null;
+  }
+
+  setNight(night: number): void {
+    const at = ({ day, night: dark }: { readonly day: number; readonly night: number }): number => day + (dark - day) * night;
+    this.uniforms.uBacklight.value.set(at(GAUGES.face), at(GAUGES.screen));
+    this.uniforms.uFigures.value = at(GAUGES.figures);
+    this.lamps.uGlow.value.set(at(GAUGES.lamps), at(GAUGES.needle));
+  }
+}

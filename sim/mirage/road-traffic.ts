@@ -34,6 +34,7 @@ export const ROAD_TRAFFIC = {
   oncomingAlarm: 85,
   oncomingCrawl: 7,
   oncomingDodge: 2.4,
+  hazard: { sight: 110, room: 0.7, brake: 6.5, behind: 3 },
   cars: [0, 0, 1, 1, 2, 2, 3, 6, 6, 4],
   paints: 12,
   railDepth: 1.1,
@@ -95,6 +96,11 @@ const order: TrafficCourse['order'] = (traffic, vehicle) => {
   if (left < rules.pullOverMetres && left > -rules.pullOverMetres) {
     lane = -direction * rules.shoulder;
     pace = left < rules.queueStop ? 0 : Math.sqrt(2 * rules.queueBrake * (left - rules.queueStop));
+  }
+  for (const { distance, lateral, halfWidth, halfLength } of traffic.hazards ?? []) {
+    const { sight, room, brake, behind } = rules.hazard, left = (distance - vehicle.distance) * direction - vehicle.body.half.z - halfLength - rules.queueStop;
+    if (left > sight || left < -behind || Math.abs(lateral - vehicle.lateral) > halfWidth + vehicle.body.half.x + room) continue;
+    pace = Math.min(pace, Math.sqrt(2 * brake * Math.max(0, left)));
   }
   const across = Math.abs((traffic.riderLateral ?? Number.POSITIVE_INFINITY) - vehicle.lateral);
   if (across > rules.riderWidth) return { lane, pace };

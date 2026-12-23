@@ -60,3 +60,19 @@ test('sparks bounce off the road where it is, not off sea level', () => {
   pool.update(0.05);
   assert.ok(centres.getY(0) > 12 + PARTICLE.floorY);
 });
+
+test('sparks on the bridge and sparks on the road below it each bounce off their own floor', () => {
+  const pool = new Particles({ capacity: 4, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0 }), centres = pool.object.geometry.getAttribute('aCentre');
+  const spark = { x: 0, z: 0, vx: 0, vy: -8, vz: 0, life: 1, startSize: 0.03, endSize: 0.01, colour: [1, 1, 1], alpha: 1 } as const;
+  pool.ground = 5;
+  pool.spawn({ ...spark, y: 5.1, life: 0.06 });
+  pool.spawn({ ...spark, y: 20.1, floor: 20 });
+  pool.spawn({ ...spark, y: 3.1, floor: 3 });
+  pool.spawn({ ...spark, y: 5.1 });
+  pool.update(0.05);
+  [5, 20, 3, 5].forEach((height, i) => assert.ok(Math.abs(centres.getY(i) - height - PARTICLE.floorY) < 1e-5, `${i}: ${centres.getY(i)}`));
+  pool.ground = 8;
+  pool.update(0.05);
+  [20, 3].forEach((height, i) => assert.ok(centres.getY(i) > height + PARTICLE.floorY && centres.getY(i) < height + 0.5, `${i}: ${centres.getY(i)}`));
+  assert.ok(Math.abs(centres.getY(2) - 8 - PARTICLE.floorY) < 1e-5);
+});

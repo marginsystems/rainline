@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { baseOf, collide, createBody, FLAT_TERRAIN, lowestPoint, placeBody, poseAt, rotate, setBodyYaw, stepBody, touching, vec, type BoxBody, type Terrain } from './body.ts';
+import { baseOf, collide, createBody, FLAT_TERRAIN, lowestPoint, placeBody, poseAt, rotate, setBodyYaw, stepBody, touching, turnBody, vec, type BoxBody, type Terrain } from './body.ts';
 
 const STEP = 1 / 120;
 
@@ -102,4 +102,16 @@ test('separating axis contact detects cross overlaps and side scrapes even when 
   placeBody(bus, 0, 0, 18);
   const sideHit = touching(coupe, bus);
   assert.ok(sideHit && sideHit.depth > 0.02 && sideHit.normal.x < -0.9, `expected side scrape contact, got ${JSON.stringify(sideHit)}`);
+});
+
+test('turning a body adds to its heading and leaves its lean alone', () => {
+  const body = createBody(vec(0.9, 0.7, 2.5), 1.4);
+  setBodyYaw(body, 0.4);
+  turnBody(body, 0.5);
+  const nose = rotate(body.rotation, vec(0, 0, 1));
+  assert.ok(Math.abs(Math.atan2(nose.x, nose.z) - 0.9) < 1e-9);
+  Object.assign(body.rotation, { x: 0, y: 0, z: Math.sin(0.5), w: Math.cos(0.5) });
+  const lean = up(body);
+  turnBody(body, 1.2);
+  assert.ok(Math.abs(up(body) - lean) < 1e-9);
 });

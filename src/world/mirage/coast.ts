@@ -152,12 +152,12 @@ nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
 
   return {
     group, unshaded,
-    update(_station, visible, at) {
-      barrier.visible = poles.group.visible = roadside.group.visible = visible;
+    update(station, visible, at) {
+      barrier.visible = roadside.group.visible = visible;
+      poles.group.visible = life.group.visible = visible || station > STATION.rampTo;
       rocks.update(at);
       flora.update(at);
       town.update(at);
-      life.group.visible = shared.uTurn.value < 1;
       if (life.group.visible) life.update(at);
       poles.update(at);
       if (visible) roadside.update(at);

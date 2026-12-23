@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fillLater } from '../../render/pictures.ts';
+import { toneOf } from '../surface-tones.ts';
 import { glslNumber } from './glsl.ts';
 
 export const ROOMS = {
@@ -19,7 +20,7 @@ export function roomSheet(): THREE.Texture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.anisotropy = 4;
-  fillLater(texture, ROOMS.file);
+  fillLater(texture, ROOMS.file, toneOf(ROOMS.file));
   return texture;
 }
 

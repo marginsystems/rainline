@@ -13,6 +13,7 @@ import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antial
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
+import { clearsNearby, InsideView } from './inside-view.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
@@ -146,11 +147,14 @@ export interface Stage {
   readonly reflection: PlanarReflection;
   readonly waterReflection: PlanarReflection;
   readonly rearView: RearView;
+  readonly inside: InsideView;
+  readonly firstPicture: Promise<void>;
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
   setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number): void;
   setMovers(movers: readonly Mover[]): void;
+  accompany(mover: Mover): void;
   setLensDrops(amount: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
@@ -175,7 +179,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
-  openPictureDesk(renderer);
+  const sharpener = openPictureDesk(renderer, () => document.body.dataset['scene'] === 'shown');
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, RENDER.near, RENDER.far);
@@ -191,6 +195,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true);
   waterReflection.enabled = false;
   const rearView = new RearView();
+  const inside = new InsideView();
+  let showFirst = (): void => undefined;
+  const firstPicture = new Promise<void>((resolve) => { showFirst = () => resolve(); });
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
   const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(msaaSamples(tier), sampleCounts));
   composer.addPass(scenePass);
@@ -198,6 +205,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   ao.blendIntensity = RENDER.aoIntensity;
   ao.updateGtaoMaterial({ radius: 1.8, distanceExponent: 1.4, thickness: 1.6, scale: 1.25, samples: RENDER.aoSamples, screenSpaceRadius: false });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: RENDER.aoDenoiseSamples });
+  clearsNearby(ao.gtaoMaterial, inside);
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
   bloom.materialHighPassFilter.fragmentShader = guardedHighPass(bloom.materialHighPassFilter.fragmentShader);
@@ -207,7 +215,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const air = new CoastalAir();
   let coastalSun: CoastalSun | undefined;
   const heat = new ExhaustHeat();
-  const shutter = new CameraShutter();
+  const shutter = new CameraShutter(), companions: Mover[] = [];
   const motion = new PixelMotionPass(shutter, scenePass.depth, camera.near, camera.far);
   composer.addPass(motion);
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, motion, air)));
@@ -292,6 +300,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     reflection,
     waterReflection,
     rearView,
+    inside,
+    firstPicture,
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
     resetShutter() { shutter.reset(); },
@@ -304,8 +314,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + RENDER.nitroAberration * surge);
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + RENDER.nitroVignette * surge);
     },
-    setMovers(movers) { setLensUniform('uMovers', shutter.follow(camera, movers)); },
-    setLensDrops(amount) { setLensUniform(LENS_DROPS, amount); },
+    setMovers(movers) {
+      setLensUniform('uMovers', shutter.follow(camera, movers, companions));
+      companions.length = 0;
+    },
+    accompany(mover) { if (!companions.includes(mover)) companions.push(mover); },
+    setLensDrops(amount) { setLensUniform(LENS_DROPS, inside.drops(amount)); },
     setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
       heat.update(camera, model, pipes, viewHeight, ambientOcclusion(tier) ? exhaustHeat(tier) : 0, speed, throttle, wetness, dt);
       setLensUniform(LENS_HEAT_COUNT, heat.count);
@@ -333,6 +347,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
     render(deltaSeconds) {
+      sharpener.step(deltaSeconds);
       camera.updateMatrixWorld();
       gradeSeconds = (gradeSeconds + deltaSeconds) % GRADE.grainSeedWrapSeconds;
       setLensUniform(LENS_TIME, gradeSeconds);
@@ -357,10 +372,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       waterReflection.enabled = false;
       reflection.enabled = true;
       air.update(camera, coastalSun, coastalAirSteps(tier));
+      const exposure = renderer.toneMappingExposure;
+      renderer.toneMappingExposure = inside.exposed(exposure);
       composer.render(deltaSeconds);
+      renderer.toneMappingExposure = exposure;
       for (const object of unculled) object.frustumCulled = true;
       unculled.length = 0;
       shownFirst.step();
+      showFirst();
     },
   };
 }

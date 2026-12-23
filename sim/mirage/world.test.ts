@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { STATION } from './course.ts';
-import { duskShare, nightPhase, nightShare, PLATE_WAVE, tilePhase, TURN, tunnelShelter, WAVES, worldAt } from './world.ts';
+import { duskShare, lateLamps, nightPhase, nightShare, tilePhase, tunnelShelter, worldAt, PLATE_WAVE, TURN, WAVES } from './world.ts';
 
 test('the lap starts and ends in the same daylight', () => {
   assert.deepEqual(worldAt(0), { station: 0, night: 0, dusk: 0, shelter: 0 });
@@ -58,5 +58,15 @@ test('no part of the world jumps between two metres of road', () => {
     const now = worldAt(station);
     for (const part of ['night', 'dusk', 'shelter'] as const) assert.ok(Math.abs(now[part] - last[part]) < 0.05, `${part} at ${station}`);
     last = now;
+  }
+});
+
+test('the wall lanterns and tower beacons warm up at full night and cool down before day', () => {
+  assert.equal(lateLamps(TURN.nightTo), 0);
+  assert.equal(lateLamps(1200), 1);
+  assert.equal(lateLamps(TURN.dayTo), 0);
+  for (let station = 0; station < 2595; station += 1) {
+    assert.ok(Math.abs(lateLamps(station + 1) - lateLamps(station)) < 0.05, String(station));
+    if (lateLamps(station) > 0) assert.ok(nightShare(station) > 0.5, String(station));
   }
 });

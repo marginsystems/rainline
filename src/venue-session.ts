@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { Track } from '../sim/track.ts';
 import { GARAGE_ECONOMY, parseGarageProgress } from '../sim/world/garage-upgrades.ts';
+import { viewAsked } from './camera/chase-camera.ts';
 import type { Controls } from './input.ts';
 import type { Debris } from './fx/debris.ts';
 import type { Particles } from './fx/particles.ts';
 import { createRain } from './fx/rain.ts';
-import { SkidMarks } from './fx/skid-marks.ts';
+import { SKID_WHEELS, SkidMarks } from './fx/skid-marks.ts';
 import type { Hud } from './hud/hud.ts';
 import { createTouchControls } from './hud/touch-controls.ts';
 import { createWorldMode, type WorldMode, type WorldModeHooks } from './open-world/world-mode.ts';
@@ -104,7 +105,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   let loadedRider: Rider | null = null;
   const trafficCache = new Map<'coast' | 'night', Promise<TrafficView | null>>();
   const backdrops = new Map<BackdropKey, CachedBackdrop>();
-  const skids = new SkidMarks(4);
+  const skids = new SkidMarks(SKID_WHEELS.player + SKID_WHEELS.rivals);
   skids.object.layers.set(UNREFLECTED_LAYER);
   stage.scene.add(skids.object);
 
@@ -113,19 +114,23 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     townTrees = await loadTownTreeAssets();
   };
 
+  const seatCabin = async (car: CarVisual): Promise<void> => {
+    const opensInside = viewAsked(window.location.search) === 'cockpit';
+    if (!opensInside) await stage.firstPicture;
+    const cockpit = await loadCockpit(stage);
+    car.root.add(cockpit.root);
+    if (!opensInside) await cockpit.warm();
+    cockpit.setPaint(getPaint());
+    loadedCockpit = cockpit;
+  };
+
   const ensureCar = async (): Promise<CarVisual> => {
     if (!carCache) {
       carCache = loadCar(getPaint()).then((car) => {
         loadedCar = car;
         car.root.visible = false;
         stage.scene.add(car.root);
-        void loadCockpit(stage.rearView.target.texture).then((cockpit) => {
-          car.root.add(cockpit.root);
-          cockpit.setPaint(getPaint());
-          loadedCockpit = cockpit;
-        }).catch((error: unknown) => {
-          console.error(error);
-        });
+        void seatCabin(car).catch((error: unknown) => console.error(error));
         return car;
       });
       void carCache.catch(() => {

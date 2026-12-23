@@ -1,18 +1,34 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCar, moveAlongTrack } from '../car.ts';
 import { mod } from '../math.ts';
 import { buildTrack } from '../track.ts';
+import { pastWall } from '../world/car-contact.ts';
+import { carHull } from '../world/car-hull.ts';
 import { MIRAGE_COAST, STATION } from './course.ts';
-import { createRivals, placeOf, RIVALS } from './rivals.ts';
+import { createRivals, placeOf, RIVALS, roomOf } from './rivals.ts';
 
-const track = buildTrack(MIRAGE_COAST), STEP = 1 / 120, field = createRivals(track);
+const track = buildTrack(MIRAGE_COAST), STEP = 1 / 120, field = createRivals(track), TOUCH = 0.0005;
 
 test('three rivals line up just ahead of the player', () => {
   field.reset(-14, 0);
   assert.equal(field.rivals.length, 3);
   assert.equal(placeOf(field.rivals, -14), 4);
   for (const rival of field.rivals) assert.ok(rival.distance + 14 < 30 && rival.speed === 0 && Math.abs(rival.lateral) < 8);
+});
+
+test('the room a rival takes on the road grows evenly while it turns, up to its whole length', () => {
+  const turn = 0.002;
+  for (const model of ['ostro', 'libeccio', 'ponente']) {
+    const hull = carHull(model), straight = roomOf(hull, RIVALS.slideMax), sideways = roomOf(hull, Math.PI / 2);
+    assert.deepEqual(straight, { halfWidth: RIVALS.halfWidth, halfLength: RIVALS.halfLength });
+    assert.ok(sideways.halfWidth > 2.2 && sideways.halfLength < 1.2, `${model}: ${sideways.halfWidth} by ${sideways.halfLength}`);
+    let last: ReturnType<typeof roomOf> = straight;
+    for (let yaw = 0; yaw < Math.PI; yaw += turn) {
+      const room = roomOf(hull, yaw);
+      assert.ok(Math.abs(room.halfWidth - last.halfWidth) < 0.012 && Math.abs(room.halfLength - last.halfLength) < 0.012, `${model} at ${yaw}`);
+      last = room;
+    }
+  }
 });
 
 test('the race stays close from 150 to 235 km/h, and every rival lands its jump on the far deck', () => {
@@ -52,19 +68,81 @@ test('a rival beside the player keeps its side instead of cutting across', () =>
   }
 });
 
-test('a bump moves the rival and never hits the player hard enough to cripple the car', () => {
-  const car = createCar(track);
-  moveAlongTrack(car, track, 300);
-  field.reset(car.distance, 0);
+function spinAt(station: number, speed: number, way: number) {
+  const [rival] = field.rivals, rider = { distance: station - 40, lateral: 3, speed };
+  if (!rival) throw new Error('No rival');
+  field.reset(rider.distance, speed);
+  for (const other of field.rivals) other.distance = station + other.seat * 300;
+  Object.assign(rival, { lateral: -3, aim: -3 });
+  for (let i = 0; i < 6; i++) field.step(rider, null, STEP);
+  field.letLoose(rival, 1.4, true);
+  rival.body.turn += way * 2.5;
+  rival.body.vx += way * 3 * Math.cos(rival.body.yaw);
+  rival.body.vz -= way * 3 * Math.sin(rival.body.yaw);
+  const { returns } = rival;
+  let away = 0, past = -9, turned = 0, jump = 0, lowest = 9, behind = 0, seconds = 0;
+  while (seconds < 14 && (away === 0 || seconds < away + 2)) {
+    const { x, z } = rival.body, was = rival.returns;
+    rider.distance += speed * STEP;
+    field.step(rider, null, STEP);
+    seconds += STEP;
+    turned = Math.max(turned, rival.loose?.most ?? 0);
+    lowest = Math.min(lowest, rival.height);
+    if (rival.returns === was) jump = Math.max(jump, Math.hypot(rival.body.x - x, rival.body.z - z));
+    else behind = rider.distance - rival.distance;
+    if (!rival.sunk) past = Math.max(past, pastWall(rival.body)?.over ?? past);
+    if (!rival.loose && away === 0) away = seconds;
+  }
+  return { away, past, turned, jump, lowest, behind, fell: rival.returns - returns, speed: rival.speed };
+}
+
+test('a rival hit again while it gathers itself still counts for the player who set it loose, but only once', () => {
   const [rival] = field.rivals;
   assert.ok(rival);
-  for (const other of field.rivals) other.distance = car.distance + 400 + other.seat * 40;
-  Object.assign(rival, { distance: car.distance + RIVALS.halfLength * 2 - 0.3, lateral: car.lateral, speed: 20 });
-  car.vx = Math.sin(car.yaw) * 50;
-  car.vz = Math.cos(car.yaw) * 50;
-  const height = rival.height, bump = field.bump(car, height);
-  assert.ok(bump && bump.rival === rival && bump.closing > 20, `${bump?.closing}`);
-  assert.ok(rival.speed > 24 && rival.stagger > 0);
-  assert.ok(car.impact <= RIVALS.hitCap + 0.01, `${car.impact}`);
-  assert.equal(field.bump(car, height + RIVALS.touchHeight + 1), null);
+  field.reset(300, 45);
+  const first = field.letLoose(rival, 1.4, true);
+  assert.equal(field.letLoose(rival, 1.6, false), first);
+  assert.ok(first.byPlayer && first.strength === 1.6);
+  first.phase = 'gather';
+  const again = field.letLoose(rival, 1.2, false);
+  assert.ok(again !== first && again.phase === 'slide' && again.byPlayer && again.strength === 1.2);
+  Object.assign(again, { phase: 'gather', called: true });
+  assert.equal(field.letLoose(rival, 1.2, false).byPlayer, false);
+  field.reset(300, 45);
+});
+
+test('a rival that bounces off the rail swings back without a snap of its nose', () => {
+  const [rival] = field.rivals;
+  assert.ok(rival);
+  for (const side of [-1, 1]) {
+    field.reset(300, 50);
+    Object.assign(rival, { lateral: side * 10.9, latVel: side * 9, aim: side * 10.9 });
+    let rubs = 0, turn = 0;
+    for (let i = 0; i < 90; i++) {
+      field.step({ distance: rival.distance - 60, lateral: 0, speed: 50 }, null, STEP);
+      rubs += field.grazes.length;
+      if (i > 1) turn = Math.max(turn, Math.abs(rival.body.turn));
+    }
+    assert.ok(rubs > 0 && turn < 3, `${rubs} rubs, turning at ${turn}`);
+  }
+});
+
+test('a rival that is knocked loose spins inside the road, moves without a jump and drives on', () => {
+  for (const [station, speed, way] of [[300, 45, 1], [900, 50, -1], [1470, 58, 1], [1560, 55, -1], [2200, 45, 1]] as const) {
+    const { away, past, turned, jump, lowest, fell, speed: after } = spinAt(station, speed, way);
+    assert.ok(turned > Math.PI / 2, `${station}: turned ${turned}`);
+    assert.ok(away > 1 && away < 7, `${station}: back after ${away} s`);
+    assert.ok(past < TOUCH, `${station}: ${past} m past the rail`);
+    assert.ok(jump < speed * STEP + 0.05, `${station}: moved ${jump} m in one step`);
+    assert.ok(fell === 0 && lowest > -0.5 && after > 15, `${station}: ${fell} ${lowest} ${after}`);
+  }
+});
+
+test('a rival that spins on the ramp misses the far deck, falls, and comes back out of sight behind the player', () => {
+  for (const [station, speed, way] of [[1385, 40, 1], [1370, 50, -1]] as const) {
+    const { past, lowest, behind, fell, speed: after } = spinAt(station, speed, way);
+    assert.equal(fell, 1, `${station}`);
+    assert.ok(lowest < -5 && past < TOUCH, `${station}: ${lowest} ${past}`);
+    assert.ok(behind > 120 && after > 30, `${station}: ${behind} m behind at ${after} m/s`);
+  }
 });

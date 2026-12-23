@@ -63,6 +63,7 @@ function fall(post: Post, motion: ReturnType<typeof release>, dt: number): void 
 export class Fixtures {
   readonly fallen = new Map<Post, ReturnType<typeof release>>();
   readonly posts: readonly Post[];
+  lift: { readonly y: number; readonly climb: number } | null = null;
   constructor(posts: readonly Post[]) { this.posts = posts; }
   reset(): void { this.fallen.clear(); }
   step(car: CarState, dt: number): boolean {

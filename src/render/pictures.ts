@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSharpener, mipBlur, type Sharpener } from './sharpen.ts';
 import { rightSize } from './small-pictures.ts';
 
 export const PICTURES = { atOnce: 3 } as const;
@@ -7,8 +8,13 @@ export type Unpack = (packed: Blob, flipped: boolean) => Promise<ImageBitmap>;
 export type Send = (texture: THREE.Texture) => void;
 
 export interface PictureDesk {
-  send(packed: Blob, texture: THREE.Texture, others?: readonly THREE.Texture[]): Promise<void>;
+  send(packed: Blob, texture: THREE.Texture, others?: readonly THREE.Texture[], held?: unknown): Promise<void>;
   settled(): Promise<void>;
+}
+
+export interface Places {
+  take(late: boolean): Promise<void>;
+  free(): void;
 }
 
 export interface Picture {
@@ -18,38 +24,53 @@ export interface Picture {
 
 export const unpacksAside = (agent: string): boolean => /\bChrome\/\d/.test(agent);
 
-export function createPictureDesk(unpack: Unpack, upload: Send): PictureDesk {
-  const waiting: (() => void)[] = [], open = new Set<Promise<void>>();
+export function handOver(textures: readonly THREE.Texture[], upload: Send, clear?: Send): void {
+  if (clear) for (const each of textures) clear(each);
+  for (const each of textures) upload(each);
+}
+
+export function createPlaces(): Places {
+  const first: (() => void)[] = [], after: (() => void)[] = [];
   let busy = 0;
-  const turn = (): Promise<void> => {
-    if (busy < PICTURES.atOnce) { busy++; return Promise.resolve(); }
-    return new Promise((resolve) => waiting.push(resolve));
+  return {
+    take(late) {
+      if (busy < PICTURES.atOnce) { busy++; return Promise.resolve(); }
+      return new Promise<void>((resolve) => (late ? after : first).push(resolve));
+    },
+    free() {
+      const next = first.shift() ?? after.shift();
+      if (next) next();
+      else busy--;
+    },
   };
-  const done = (): void => {
-    const next = waiting.shift();
-    if (next) next();
-    else busy--;
-  };
-  const deliver = async (packed: Blob, texture: THREE.Texture, others: readonly THREE.Texture[]): Promise<void> => {
-    await turn();
+}
+
+export function createPictureDesk(unpack: Unpack, upload: Send, places: Places = createPlaces(), clear?: Send): PictureDesk {
+  const open = new Set<Promise<void>>();
+  const deliver = async (packed: Blob, texture: THREE.Texture, others: readonly THREE.Texture[], held?: unknown): Promise<void> => {
+    await places.take(held !== undefined);
+    const { source } = texture;
     try {
-      const bitmap = await unpack(packed, texture.flipY), { source } = texture, image: unknown = source.data;
+      const bitmap = await unpack(packed, texture.flipY), image: unknown = held ?? source.data;
       try {
         source.data = bitmap;
-        for (const each of [texture, ...others]) upload(each);
+        handOver([texture, ...others], upload, clear);
       } finally {
         source.data = image;
         bitmap.close();
       }
     } catch (error) {
       console.warn('A picture is unpacked while drawing instead of ahead of it.', error);
+      if (held === undefined) return;
+      source.data = held;
+      handOver([texture, ...others], upload, clear);
     } finally {
-      done();
+      places.free();
     }
   };
   return {
-    send(packed, texture, others = []) {
-      const sending: Promise<void> = deliver(packed, texture, others).finally(() => { open.delete(sending); });
+    send(packed, texture, others = [], held) {
+      const sending: Promise<void> = deliver(packed, texture, others, held).finally(() => { open.delete(sending); });
       open.add(sending);
       return sending;
     },
@@ -58,17 +79,32 @@ export function createPictureDesk(unpack: Unpack, upload: Send): PictureDesk {
 }
 
 const images = new THREE.ImageLoader();
-let desk: PictureDesk | null = null;
+let desk: PictureDesk | null = null, lateDesk: PictureDesk | null = null;
 
-export function openPictureDesk(renderer: Pick<THREE.WebGLRenderer, 'initTexture'>): void {
-  if (!unpacksAside(navigator.userAgent)) return;
-  desk = createPictureDesk(
-    (packed, flipped) => createImageBitmap(packed, { imageOrientation: flipped ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }),
-    (texture) => renderer.initTexture(texture),
-  );
+const takeOff: Send = (texture) => {
+  texture.dispose();
+  texture.needsUpdate = true;
+};
+
+let arrive: Send = () => undefined;
+
+const unpackAside: Unpack = (packed, flipped) => createImageBitmap(packed, { imageOrientation: flipped ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+
+export function openPictureDesk(renderer: Pick<THREE.WebGLRenderer, 'initTexture' | 'getContext' | 'properties' | 'state'>, onScreen: () => boolean): Sharpener {
+  const sharpener = createSharpener(mipBlur(renderer));
+  arrive = (texture) => {
+    renderer.initTexture(texture);
+    if (onScreen()) sharpener.begin(texture, Math.max(texture.width, texture.height));
+  };
+  if (unpacksAside(navigator.userAgent)) {
+    const places = createPlaces();
+    desk = createPictureDesk(unpackAside, (texture) => renderer.initTexture(texture), places);
+    lateDesk = createPictureDesk(unpackAside, arrive, places, takeOff);
+  }
+  return sharpener;
 }
 
-export const picturesSettled = (): Promise<void> => desk?.settled() ?? Promise.resolve();
+export async function picturesSettled(): Promise<void> { await Promise.all([desk?.settled(), lateDesk?.settled()]); }
 
 async function fetchPacked(url: string): Promise<Blob> {
   const answer = await fetch(url);
@@ -91,6 +127,21 @@ export function fillTexture(texture: THREE.Texture, url: string, others: readonl
   return { loaded, sent };
 }
 
-export function fillLater(texture: THREE.Texture, url: string, others?: readonly THREE.Texture[]): void {
-  void fillTexture(texture, url, others).loaded.catch((error: unknown) => console.warn(`Could not load ${url}.`, error));
+async function replace(texture: THREE.Texture, url: string, others: readonly THREE.Texture[]): Promise<void> {
+  const file = rightSize(url);
+  if (lateDesk) {
+    const packed = await fetchPacked(file);
+    await lateDesk.send(packed, texture, others, await imageOf(packed));
+    return;
+  }
+  texture.source.data = await images.loadAsync(file);
+  handOver([texture, ...others], arrive, takeOff);
+}
+
+export function fillLater(texture: THREE.Texture, url: string, tone: number, others: readonly THREE.Texture[] = []): void {
+  if (typeof ImageData !== 'undefined') {
+    texture.source.data = new ImageData(Uint8ClampedArray.of(tone >> 16 & 255, tone >> 8 & 255, tone & 255, 255), 1, 1);
+    texture.needsUpdate = true;
+  }
+  void replace(texture, url, others).catch((error: unknown) => console.warn(`Could not load ${url}.`, error));
 }

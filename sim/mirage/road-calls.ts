@@ -1,6 +1,7 @@
 import { damp } from '../math.ts';
 import { DRAFT, measureDraft } from '../drafting.ts';
 import { checkNearMisses, type Traffic } from '../traffic.ts';
+import { spinsForPlayer } from './rival-loose.ts';
 import type { Contacts } from './road-contacts.ts';
 import type { Rival } from './rivals.ts';
 
@@ -13,7 +14,8 @@ export const ROAD_CALLS = {
   draftEvery: 8,
   holdSeconds: 1.2,
   bestStreak: 3,
-  weight: { draft: 1, miss: 2, place: 3, hit: 4 },
+  spunPoints: 1200,
+  weight: { draft: 1, miss: 2, place: 3, hit: 4, spun: 5 },
 } as const;
 
 export interface RoadCall {
@@ -25,6 +27,7 @@ export interface CallView {
   readonly distance: number;
   readonly lateral: number;
   readonly speed: number;
+  readonly sunk: boolean;
   readonly traffic: Traffic | null;
   readonly rivals: readonly Rival[];
   readonly contacts: Contacts;
@@ -43,6 +46,8 @@ export function missText(streak: number, oncoming: boolean, points: number): str
   return `${oncoming ? 'Oncoming miss' : 'Near miss'}${streak > 1 ? ` ×${streak}` : ''}  +${points.toLocaleString('en-US')}`;
 }
 
+export const spunText = (cars: number, points: number): string => `Spun out${cars > 1 ? ` ×${cars}` : ''}  +${points.toLocaleString('en-US')}`;
+
 export function createRoadCalls() {
   const ahead: boolean[] = [];
   let draft = 0, drafting = false, draftDue = 0, hitDue = 0, held = 0, weight = 0;
@@ -58,7 +63,7 @@ export function createRoadCalls() {
       draft = draftDue = hitDue = held = weight = 0;
       drafting = false;
     },
-    step({ distance, lateral, speed, traffic, rivals, contacts }: CallView, dt: number): CallResult {
+    step({ distance, lateral, speed, sunk, traffic, rivals, contacts }: CallView, dt: number): CallResult {
       const rules = ROAD_CALLS;
       let call: RoadCall | null = null, points = 0;
       held = Math.max(0, held - dt);
@@ -95,15 +100,20 @@ export function createRoadCalls() {
         if (ahead[rival.seat] ? lead < -rules.passMargin : lead > rules.passMargin) ahead[rival.seat] = lead > 0;
       }
       const place = placeNow();
-      if (place < before) say({ text: place === 1 ? 'Overtake  in the lead' : `Overtake  up to ${placeText(place)}`, tone: place === 1 ? 'best' : 'good' }, rules.weight.place);
-      else if (place > before) say({ text: `Passed  down to ${placeText(place)}`, tone: 'bad' }, rules.weight.place);
+      if (!sunk && place < before) say({ text: place === 1 ? 'Overtake  in the lead' : `Overtake  up to ${placeText(place)}`, tone: place === 1 ? 'best' : 'good' }, rules.weight.place);
+      else if (!sunk && place > before) say({ text: `Passed  down to ${placeText(place)}`, tone: 'bad' }, rules.weight.place);
 
       if (push > rules.hitFrom) {
         if (traffic) traffic.nearMissStreak = 0;
-        if (hitDue === 0) {
+        if (hitDue === 0 && !(bump && spinsForPlayer(bump.rival.loose, Math.hypot(bump.rival.body.vx, bump.rival.body.vz)) && bump.closing >= (ram?.impact ?? 0))) {
           hitDue = rules.hitEvery;
           say({ text: (bump?.closing ?? 0) >= (ram?.impact ?? 0) ? 'Contact' : 'Hit', tone: 'bad' }, rules.weight.hit);
         }
+      }
+      if (contacts.spun.length > 0) {
+        const won = contacts.spun.length * rules.spunPoints;
+        points += won;
+        say({ text: spunText(contacts.spun.length, won), tone: 'best' }, rules.weight.spun);
       }
       return { call, points };
     },

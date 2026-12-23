@@ -28,7 +28,7 @@ export const BRIDGE = {
   lip: { metres: 0.7, thick: 0.05 },
   lamps: { from: 1366, every: 28.5, last: 1772, lateral: 9.7, height: 8.4, reach: 2.5, pole: 0.15 },
   pier: { size: [5.4, 5.6], tall: 4.6, base: [35, 11], baseTall: 1.6 },
-  anchor: { size: [4.4, 13], lateral: 13.2, tall: 11 },
+  anchor: { size: [4.4, 13], lateral: 13.2, tall: 11, footing: { below: 3, steps: [{ out: 2.6, rise: 0.55 }, { out: 1.3, rise: 1.35 }] } },
   abutment: { from: 1762, to: 1802, lateral: 13.4, down: 9 },
 } as const;
 
@@ -112,10 +112,11 @@ export interface BridgePlan {
   readonly under: Steelwork;
   readonly concrete: Steelwork;
   readonly foundations: Steelwork;
+  readonly footings: Steelwork;
 }
 
 export function planBridge(track: Track): BridgePlan {
-  const steel = new Steelwork(), under = new Steelwork(), concrete = new Steelwork(), foundations = new Steelwork();
+  const steel = new Steelwork(), under = new Steelwork(), concrete = new Steelwork(), foundations = new Steelwork(), footings = new Steelwork();
   const { towers, anchors, truss, beam, slab, curb, rail, cable, pier, anchor, abutment, lip } = BRIDGE, up: Triple = [0, 1, 0];
   for (const station of towers) {
     buildTower(steel, under, station);
@@ -166,12 +167,13 @@ export function planBridge(track: Track): BridgePlan {
     steel.tube([[side * cable.lateral, high - rise * long, station - long], [side * cable.lateral, high + rise * long, station + long]], cable.radius + cable.band[1], cable.sides);
   }
   anchors.forEach((station, i) => {
-    const way = i === 0 ? -1 : 1, [wide, long] = anchor.size;
+    const way = i === 0 ? -1 : 1, [wide, long] = anchor.size, { below, steps: courses } = anchor.footing, middle = station + way * long * 0.32;
     for (const side of [-1, 1]) {
       foundations.member([side * anchor.lateral, cable.end - anchor.tall, station + way * long * 0.32], [side * anchor.lateral, cable.end + 0.75, station + way * long * 0.32], { wide, deep: long * 0.64, metres: 3 });
       foundations.member([side * anchor.lateral, cable.end - anchor.tall, station + way * long * 0.4], [side * anchor.lateral, cable.end + 1.5, station + way * long * 0.4], { wide: wide * 0.86, deep: long * 0.36, metres: 3 });
+      for (const { out, rise } of courses) footings.member([side * anchor.lateral, LAND.seaLevel - below, middle], [side * anchor.lateral, LAND.seaLevel + rise, middle], { wide: wide + out * 2, deep: long * 0.64 + out * 2, metres: 3 });
     }
   });
   foundations.member([0, -slab.thick - abutment.down / 2, abutment.from], [0, -slab.thick - abutment.down / 2, abutment.to], { wide: abutment.lateral * 2, deep: abutment.down, up, metres: 4 });
-  return { steel, under, concrete, foundations };
+  return { steel, under, concrete, foundations, footings };
 }

@@ -15,9 +15,10 @@ import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
 import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
-import { capturePace, createLapDriver } from './lap-driver.ts';
+import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
 import { Debris } from './fx/debris.ts';
 import { strikeLanding } from './fx/landing.ts';
+import { createPlunge } from './fx/plunge.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
 import { burst, Particles } from './fx/particles.ts';
 import { createStorm, stepStorm, STORM } from './fx/storm.ts';
@@ -36,6 +37,7 @@ import { startVenueOf } from './portal/builds.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.ts';
+import { tooSlowText } from './jump-speed.ts';
 import { lengthText, UNITS } from './units.ts';
 import { createRidePose } from './ride-pose.ts';
 import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
@@ -210,7 +212,7 @@ async function boot(): Promise<void> {
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
   const ridePose = createRidePose();
-  const jumpMeter = createJumpMeter();
+  const jumpMeter = createJumpMeter(), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); hud.toast(tooSlowText(UNITS.current), 'bad'); } });
   const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
   let accumulator = 0;
   let countdown = 0;
@@ -253,6 +255,7 @@ async function boot(): Promise<void> {
   function mend(): void {
     repairCar(car);
     drive.reset(car);
+    plunge.step({ sunk: 0, rescued: false }, car);
     active.carVisual.damage.repair();
     active.carVisual.resetRide?.();
     debris.clear();
@@ -369,7 +372,7 @@ async function boot(): Promise<void> {
     camera.setMode('chase', car);
   }
   const endMetres = capture === 'cruise' ? captureEndMetres(window.location.search) : null, captureFrom = car.distance;
-  const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(active.track, capturePace(window.location.search), () => controls.read(), () => road.others) : null;
+  const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(active.track, capturePace(window.location.search), () => controls.read(), () => road.others, captureHunts(window.location.search)) : null;
   let scripted: CarInput = IDLE_INPUT;
 
   function launchAt(kmh: number): void {
@@ -411,7 +414,7 @@ async function boot(): Promise<void> {
     ridePose.settle(drive.ride);
     drive.step(car, input, active.track, STEP, ROAD.dryVenues.includes(active.venue.info.id) ? ROAD.circuitWetness : rainStrength, road.fixtures ?? active.venue.fixtures);
     road.step(car, STEP);
-    if (drive.ride.rescued) backOnTrack();
+    plunge.step(drive.ride, car);
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
     if (jumped !== null) hud.toast(`Jump  ${lengthText(UNITS.current, strikeLanding(sparks, car, groundHeight(), jumped))}`, 'best');
 

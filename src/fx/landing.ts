@@ -2,7 +2,7 @@ import { clamp } from '../../sim/math.ts';
 import { burst, type Particles } from './particles.ts';
 
 export const LANDING = {
-  metres: [35, 100],
+  metres: [35, 80],
   count: [24, 74],
   speed: [5, 9],
   colour: [3.6, 1.9, 0.55],

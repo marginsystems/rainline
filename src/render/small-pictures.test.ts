@@ -14,6 +14,7 @@ test('a phone or tablet takes the small pictures, every computer the full ones',
   assert.equal(holdsLess(readDevice(browser(false))), false);
   assert.equal(rightSize('mirage/rocks/long-colour.webp', PHONE), 'small/mirage/rocks/long-colour.webp');
   assert.equal(rightSize('models/strada.glb', PHONE), 'small/models/strada.glb');
+  assert.equal(rightSize('cabin/sheet-normal.webp', PHONE), 'small/cabin/sheet-normal.webp');
   assert.equal(rightSize('mirage/rocks/long-colour.webp', NO_DEVICE), 'mirage/rocks/long-colour.webp');
   assert.equal(rightSize('mirage/light.bin', PHONE), 'mirage/light.bin');
   assert.equal(rightSize('mirage/first/upright.webp', PHONE), 'mirage/first/upright.webp');

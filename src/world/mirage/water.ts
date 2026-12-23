@@ -7,6 +7,7 @@ import { DRAW_ORDER } from './draw-order.ts';
 import type { MirageUniforms } from './finish.ts';
 import { coarseLocator, groundAt, inHeadland, LAND, overWater } from './ground-plan.ts';
 import { PROBE_PARS } from './probes.ts';
+import { handOver } from './sky.ts';
 
 export const WATER = {
   size: 3000,
@@ -248,6 +249,7 @@ export function buildWater(track: Track, mirror: PlanarReflection, shared: Mirag
       blend(uniforms.uShallow.value, (mood) => mood.shallow);
       blend(uniforms.uFoam.value, (mood) => mood.foam);
       blend(uniforms.uSunColour.value, (mood) => mood.sun);
+      uniforms.uSunColour.value.multiplyScalar(handOver(night));
       uniforms.uCoastal.value = lerp(lerp(day.coastal, sunset.coastal, dusk), dark.coastal, turned);
       uniforms.uClear.value = lerp(lerp(day.clear, sunset.clear, dusk), dark.clear, turned);
       uniforms.uSkyLow.value.copy(uniforms.uFoam.value);

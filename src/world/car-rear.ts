@@ -25,7 +25,7 @@ const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed
 
 export const CARBON: Dressing = {
   key: 'carbon',
-  declare: '',
+  declare: 'uniform mat3 normalMatrix;',
   uniforms: {},
   spill: true,
   surface: `
@@ -37,7 +37,7 @@ vec2 weaveCell = floor(weavePlace), weaveIn = fract(weavePlace) - 0.5;
 float weaveOver = step(mod(weaveCell.x - weaveCell.y, 4.0), 1.5);
 float weaveRound = 1.0 - 1.6 * (weaveOver > 0.5 ? weaveIn.x * weaveIn.x : weaveIn.y * weaveIn.y);
 diffuseColor.rgb = vec3(mix(${glsl((WEAVE.dark + WEAVE.light) / 2)}, mix(${glsl(WEAVE.dark)}, ${glsl(WEAVE.light)}, weaveOver) * weaveRound, weaveShow));
-normal = normalize(normal + mat3(viewMatrix) * (weaveOver > 0.5 ? vec3(weaveIn.x, 0.0, 0.0) : vec3(0.0, weaveIn.y, 0.0)) * ${glsl(WEAVE.tilt)} * (1.0 - smoothstep(${glsl(WEAVE.tiltFrom)}, ${glsl(WEAVE.tiltTo)}, weaveFar)));`,
+normal = normalize(normal + normalMatrix * (weaveOver > 0.5 ? vec3(weaveIn.x, 0.0, 0.0) : vec3(0.0, weaveIn.y, 0.0)) * ${glsl(WEAVE.tilt)} * (1.0 - smoothstep(${glsl(WEAVE.tiltFrom)}, ${glsl(WEAVE.tiltTo)}, weaveFar)));`,
 };
 
 export const UNDERTRAY: Dressing = { ...CARBON, key: 'undertray', spill: false, tucked: 'under' };

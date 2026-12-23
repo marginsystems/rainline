@@ -211,7 +211,7 @@ export function gearFor(forwardSpeed: number, current: number): number {
   return gear;
 }
 
-function rpmFor(forwardSpeed: number, gear: number): number {
+export function rpmFor(forwardSpeed: number, gear: number): number {
   const tops = CAR.gearTopSpeeds;
   const low = gear === 0 ? 0 : (tops[gear - 1] ?? 0) * 0.55;
   const high = tops[gear] ?? CAR.boostTopSpeed;

@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
+import { fadedDepth } from './crossfade.ts';
 import { POLE_ROW, type Dress } from './dress.ts';
-import { apart, createStepper, unseen, type Facing } from './facing.ts';
+import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { createHerds, createSpots, measure, patchesOf, type HerdPart } from './herd.ts';
 import { loadKit, type Kit } from './kit.ts';
 import { plainTexture } from './land.ts';
 
 export const POLE_LINE = {
   folder: 'mirage/poles',
-  levels: ['near', 'mid', 'far'],
-  until: [42, 120],
-  restep: 6,
+  levels: [{ name: 'near', from: 0, until: 42, step: 2 }, { name: 'mid', from: 42, until: 120, step: 4 }, { name: 'far', from: 120, until: 0, step: 8 }],
   scale: 1.5,
   hooks: [[-0.57, 5.12], [-0.2, 5.12], [0.2, 5.12], [0.57, 5.12]],
   longest: 64,
@@ -54,24 +54,25 @@ export function buildPoles(assets: PoleAssets, dress: Dress, shared: MirageUnifo
     new THREE.Vector3(read(row, 'x'), read(row, 'y'), read(row, 'z')),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(read(row, 'lean') * 0.6, read(row, 'yaw'), read(row, 'lean'), 'YXZ')),
     new THREE.Vector3(scale, scale, scale),
-  ));
+  )), spots = createSpots(count, (row, into) => { into.copy(matrices[row] ?? new THREE.Matrix4()); });
+  spots.cut.fill(1);
   const skins = new Map([...assets.sheets].map(([sheet, maps]) => [sheet, finish(new THREE.MeshStandardMaterial({ ...maps, roughnessMap: maps.aoMap, metalnessMap: maps.aoMap, roughness: 1, metalness: 1 }), shared, `pole-${sheet}`, {
-    probes: true, uniforms: { uPoleTint: { value: sheet === 'pole' ? new THREE.Vector3(...POLE_LINE.woodTint) : new THREE.Vector3(1, 1, 1) } }, declare: 'uniform vec3 uPoleTint;', fragment: 'diffuseColor.rgb *= uPoleTint;',
+    probes: true, world: 'both', fade: 'detail', uniforms: { uPoleTint: { value: sheet === 'pole' ? new THREE.Vector3(...POLE_LINE.woodTint) : new THREE.Vector3(1, 1, 1) } }, declare: 'uniform vec3 uPoleTint;', fragment: 'diffuseColor.rgb *= uPoleTint;',
   })] as const));
-  const fields = note.poles.map((name, piece) => {
-    const rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece);
-    return { rows, meshes: POLE_LINE.levels.map((level) => rows.length === 0 ? [] : (assets.kit.get(`${name}-${level}`) ?? []).flatMap(({ material, geometry }) => {
+  const depths = new Map([...skins].map(([sheet, skin]) => [sheet, fadedDepth(skin, shared, { fade: 'detail', world: 'both' })] as const)), herds = createHerds(shared);
+  note.poles.forEach((name, piece) => {
+    const rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece), shapes = (level: string): HerdPart[] => (assets.kit.get(`${name}-${level}`) ?? []).flatMap(({ material, geometry }) => {
       const skin = skins.get(material);
-      if (!skin) return [];
-      const mesh = new THREE.InstancedMesh(geometry, skin, rows.length);
-      mesh.name = 'poles';
-      mesh.count = 0;
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
+      return skin ? [{ geometry, material: skin, depth: depths.get(material) }] : [];
+    });
+    if (rows.length === 0) return;
+    measure(spots, rows, shapes('near').map(({ geometry }) => geometry));
+    const patches = patchesOf(spots, rows);
+    for (const { name: level, from, until, step } of POLE_LINE.levels) for (const mesh of herds.add({ name: 'poles', spots, patches, parts: shapes(level), inner: from, outer: until, step, casts: true })) {
+      mesh.receiveShadow = true;
       mesh.layers.set(UNREFLECTED_LAYER);
       group.add(mesh);
-      return [mesh];
-    })) };
+    }
   });
 
   const segments: THREE.Matrix4[] = [], ahead = new THREE.Vector3(), forward = new THREE.Vector3(0, 0, 1), turn = new THREE.Quaternion();
@@ -86,7 +87,8 @@ export function buildPoles(assets: PoleAssets, dress: Dress, shared: MirageUnifo
       }
     }
   }
-  const wires = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), finish(new THREE.MeshStandardMaterial({ color: POLE_LINE.wireColour, roughness: 0.7, transparent: true, depthWrite: false }), shared, 'pole-wire', { slim: true, fragment: 'diffuseColor.a *= clamp(vSlim * 1.35, 0.0, 1.0);' }), segments.length);
+  const strand = new THREE.BoxGeometry(1, 1, 1).setAttribute('aFade', new THREE.InstancedBufferAttribute(Float32Array.from({ length: segments.length * 4 }, (_, i) => (i % 4 === 3 ? 1 : 0)), 4));
+  const wires = new THREE.InstancedMesh(strand, finish(new THREE.MeshStandardMaterial({ color: POLE_LINE.wireColour, roughness: 0.7, transparent: true, depthWrite: false }), shared, 'pole-wire', { slim: true, world: 'both', fade: 'detail', fragment: 'diffuseColor.a *= clamp(vSlim * 1.35, 0.0, 1.0);' }), segments.length);
   segments.forEach((segment, i) => wires.setMatrixAt(i, segment));
   wires.name = 'wires';
   wires.frustumCulled = false;
@@ -94,25 +96,5 @@ export function buildPoles(assets: PoleAssets, dress: Dress, shared: MirageUnifo
   wires.layers.enable(WATER_LAYER);
   group.add(wires);
 
-  const stepped = createStepper(POLE_LINE.restep);
-  return {
-    group,
-    update(at) {
-      if (!stepped(at)) return;
-      for (const { rows, meshes } of fields) {
-        const used = [0, 0, 0];
-        for (const row of rows) {
-          const x = read(row, 'x'), z = read(row, 'z'), away = apart(at, x, z), level = unseen(at, x, z, 6) ? 2 : away < POLE_LINE.until[0] ? 0 : away < POLE_LINE.until[1] ? 1 : 2, matrix = matrices[row], slot = used[level] ?? 0;
-          if (!matrix) continue;
-          for (const mesh of meshes[level] ?? []) mesh.setMatrixAt(slot, matrix);
-          used[level] = slot + 1;
-        }
-        meshes.forEach((level, step) => level.forEach((mesh) => {
-          mesh.count = used[step] ?? 0;
-          mesh.visible = mesh.count > 0;
-          mesh.instanceMatrix.needsUpdate = true;
-        }));
-      }
-    },
-  };
+  return { group, update: herds.update };
 }

@@ -66,8 +66,8 @@ const degrees = (radians: number): number => radians * 180 / Math.PI;
 const worst = (shots: readonly Shot[], read: (shot: Shot) => number): number => shots.slice(1).reduce((most, shot, i) => Math.max(most, Math.abs(read(shot) - read(shots[i] ?? shot))), 0);
 
 test('the bridge jump drops the camera, opens it up, and lands with a dip, with no frame that jumps', async () => {
-  const shots = await film(1340, 212, 260, 'chase'), before = shots.filter(({ station }) => station < STATION.rampFrom).at(-1), flight = shots.filter(({ grounded }) => !grounded), landing = shots.filter(({ station, grounded }) => grounded && station > 1500);
-  assert.ok(before && flight.length > 100);
+  const shots = await film(1340, 212, 260, 'chase'), before = shots.filter(({ station }) => station < STATION.rampFrom).at(-1), flight = shots.filter(({ grounded }) => !grounded), down = flight.at(-1)?.station ?? Infinity, landing = shots.filter(({ station }) => station > down);
+  assert.ok(before && flight.length > 70 && landing.length > 60);
   assert.ok(Math.min(...flight.map(({ above }) => above)) < before.above - 1.4);
   assert.ok(Math.max(...flight.map(({ fov }) => fov)) > before.fov + 4 && Math.max(...flight.map(({ back }) => back)) > before.back + 0.7);
   assert.ok(Math.min(...flight.map(({ pitch }) => pitch)) > before.pitch - 0.01, 'the nose of the camera tips down in the air');

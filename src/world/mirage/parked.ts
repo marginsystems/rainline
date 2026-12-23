@@ -7,14 +7,15 @@ import { seededRandom } from '../random.ts';
 import { contactShadowTexture } from '../textures.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from '../traffic-materials.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { alongTrack, createHerds, createSpots, measure, patchesOf, type HerdPart, type Kept } from './herd.ts';
 import { standBeside } from './retaining.ts';
 import type { Triple } from './solid.ts';
-import { createSpan, spanMesh, type SpanRow } from './span.ts';
 
 export const PARKED = {
   from: 940, to: 1280, every: 6.1, filled: 0.76,
   lateral: 14.42, sway: 0.09, yaw: 0.022, y: 0.01,
-  reach: [0, 165],
+  reach: 165,
+  step: 5,
   turned: 0.025,
   folder: 'models/traffic',
   models: ['compact', 'hatch', 'sedan', 'wagon', 'van'],
@@ -44,7 +45,7 @@ export function planParking(): ParkedSlot[] {
   return slots;
 }
 
-function partsOf(scene: THREE.Object3D): Map<THREE.Material, THREE.BufferGeometry> {
+export function partsOf(scene: THREE.Object3D): Map<THREE.Material, THREE.BufferGeometry> {
   const lists = new Map<THREE.Material, THREE.BufferGeometry[]>();
   scene.updateMatrixWorld(true);
   scene.traverse((object) => {
@@ -61,35 +62,38 @@ export interface ParkedCars {
 }
 
 export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCars {
-  const group = new THREE.Group(), slots = planParking(), updates: ((station: number) => void)[] = [], paints = PARKED.paints.map((hex) => new THREE.Color(hex)), { light, shadow } = PARKED;
-  const shades = PARKED.shades.map((shade: Triple) => new THREE.Color().setRGB(...shade));
-  const rowOf = (slot: ParkedSlot): SpanRow => {
-    const { stand, yaw, lift } = standBeside(track, slot.station, slot.lateral), [x, z] = stand.at(0, 0), colour = PARKED.models[slot.model] === PARKED.onePaint ? shades[slot.paint % shades.length] : paints[slot.paint];
-    const matrix = new THREE.Matrix4().makeRotationY(yaw + Math.PI / 2 + slot.yaw).setPosition(x, lift + PARKED.y, z);
-    return { station: slot.station, matrix, ...(colour ? { colour } : {}) };
-  };
-  const show = (mesh: THREE.InstancedMesh): THREE.InstancedMesh => {
-    mesh.layers.set(UNREFLECTED_LAYER);
-    group.add(mesh);
-    return mesh;
+  const group = new THREE.Group(), slots = planParking(), paints = PARKED.paints.map((hex) => new THREE.Color(hex)), shades = PARKED.shades.map((shade: Triple) => new THREE.Color().setRGB(...shade)), { light, shadow } = PARKED;
+  const night = { world: 'night', near: true, fade: 'metres' } as const, colours = new Float32Array(slots.length * 3).fill(1), herds = createHerds(shared, 'metres'), spots = createSpots(slots.length, (row, into) => {
+    const slot = slots[row];
+    if (!slot) return;
+    const { stand, yaw, lift } = standBeside(track, slot.station, slot.lateral), [x, z] = stand.at(0, 0);
+    into.makeRotationY(yaw + Math.PI / 2 + slot.yaw).setPosition(x, lift + PARKED.y, z);
+    (PARKED.models[slot.model] === PARKED.onePaint ? shades[slot.paint % shades.length] : paints[slot.paint])?.toArray(colours, row * 3);
+  });
+  const show = (name: string, rows: readonly number[], parts: readonly HerdPart[], kept: readonly Kept[] = []): void => {
+    if (rows.length === 0 || parts.length === 0) return;
+    measure(spots, rows, parts.map(({ geometry }) => geometry));
+    for (const mesh of herds.add({ name, spots, patches: patchesOf(spots, rows), parts, kept, outer: PARKED.reach, step: PARKED.step })) {
+      mesh.layers.set(UNREFLECTED_LAYER);
+      group.add(mesh);
+    }
   };
   const load = async (name: string, model: number): Promise<void> => {
-    const { scene } = await loadModel(`${PARKED.folder}/${name}.glb`), rows = slots.filter((slot) => slot.model === model).map(rowOf), meshes: THREE.InstancedMesh[] = [];
+    const { scene } = await loadModel(`${PARKED.folder}/${name}.glb`), rows = slots.flatMap((slot, row) => (slot.model === model ? [row] : [])), tinted: HerdPart[] = [], other: HerdPart[] = [];
     for (const [material, geometry] of partsOf(scene)) {
       if (material.name === TRAFFIC_FINISH.interior || !(material instanceof THREE.MeshStandardMaterial)) continue;
       const { painted } = tuneTrafficMaterial(material);
       material.emissiveIntensity = 0.04;
-      const mesh = show(spanMesh(geometry, finish(material, shared, `parked-${name}-${material.name}`, { world: 'night', near: true, fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${light.join(', ')}) * (0.35 + 0.65 * max(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0));` }), rows.length));
-      if (painted || name === PARKED.onePaint) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-      meshes.push(mesh);
+      (painted || name === PARKED.onePaint ? tinted : other).push({
+        geometry,
+        material: finish(material, shared, `parked-${name}-${material.name}`, { ...night, fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${light.join(', ')}) * (0.35 + 0.65 * max(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0));` }),
+      });
     }
-    const plain = rows.map(({ station, matrix }) => ({ station, matrix })), tinted = meshes.filter((mesh) => mesh.instanceColor), other = meshes.filter((mesh) => !mesh.instanceColor);
-    updates.push(createSpan(rows, [{ reach: PARKED.reach, meshes: tinted }]), createSpan(plain, [{ reach: PARKED.reach, meshes: other }]));
+    show('parked', rows, tinted, [{ name: 'instanceColor', wide: 3, from: colours }]);
+    show('parked', rows, other);
   };
-  const under = finish(new THREE.MeshStandardMaterial({ map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: PARKED.shadowOpacity, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), shared, 'parked-shadow', { world: 'night', near: true });
-  const shade = show(spanMesh(new THREE.PlaneGeometry(shadow[0], shadow[1]).rotateX(-Math.PI / 2), under, slots.length));
-  shade.name = 'flora';
-  updates.push(createSpan(slots.map(rowOf).map(({ station, matrix }) => ({ station, matrix })), [{ reach: PARKED.reach, meshes: [shade] }]));
+  const under = finish(new THREE.MeshStandardMaterial({ map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: PARKED.shadowOpacity, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), shared, 'parked-shadow', night);
+  show('flora', slots.map((_, row) => row), [{ geometry: new THREE.PlaneGeometry(shadow[0], shadow[1]).rotateX(-Math.PI / 2), material: under }]);
   if (typeof window !== 'undefined') void Promise.all(PARKED.models.map(load)).catch(console.error);
-  return { group, update: (station) => updates.forEach((update) => update(station)) };
+  return { group, update: (station) => herds.update(alongTrack(track, station, shared)) };
 }

@@ -19,12 +19,12 @@ export const SHUTTER = {
   nearSearch: 5,
   nearMetres: 4.5,
   longerTrail: 1.002,
-  carHalfExtents: [1.12, 0.84, 2.34],
+  carHalfExtents: [1.14, 0.84, 2.34],
   carCentreY: 0.94,
   fireCentre: [0, 0.47, -2.97],
   fireHalfExtents: [0.5, 0.36, 0.7],
   fireBeside: 0.32,
-  movers: 6,
+  movers: 7,
   moverReach: 80,
   moverCut: 12,
   leastTravel: 0.000001,
@@ -92,16 +92,17 @@ export class CameraShutter {
     return continuous ? SHUTTER.exposureSeconds / seconds * smoothstep(...SHUTTER.engageSpeed, Math.abs(speed)) : 0;
   }
 
-  follow(camera: THREE.PerspectiveCamera, movers: readonly Mover[]): number {
+  follow(camera: THREE.PerspectiveCamera, movers: readonly Mover[], companions: readonly Mover[] = []): number {
     this.turn++;
     const near = movers.map((mover) => ({ mover, away: Math.hypot(mover.matrix.elements[12] - camera.position.x, mover.matrix.elements[13] - camera.position.y, mover.matrix.elements[14] - camera.position.z) }))
       .filter(({ away }) => away < SHUTTER.moverReach).sort((a, b) => a.away - b.away);
     let seen = 0;
     for (const { mover } of near) {
-      if (seen >= SHUTTER.movers) break;
+      if (seen >= SHUTTER.movers - companions.length) break;
       if (this.place(camera, mover, seen)) seen++;
     }
-    for (const { key, matrix } of movers) {
+    for (const companion of companions) if (this.place(camera, companion, seen)) seen++;
+    for (const { key, matrix } of [...movers, ...companions]) {
       const track = this.tracks.get(key);
       if (track) {
         track.matrix.copy(matrix);

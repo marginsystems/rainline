@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CABIN, cabinPath, cabinShows, CabinView } from './cabin-view.ts';
+import { CABIN, CABIN_FEEL, cabinPath, cabinShows, CabinView } from './cabin-view.ts';
 
 const STILL = { longAccel: 0, latAccel: 0, yawRate: 0, climb: 0 };
 const behind = new THREE.Vector3(0, 2.4, -7), ahead = new THREE.Vector3(0, 1, 4);
@@ -47,9 +47,28 @@ test('braking and landing push the head, within limits', () => {
   assert.ok(pose.position.distanceTo(new THREE.Vector3(...CABIN.eye)) <= CABIN.maxShift * Math.sqrt(3) + 1e-6);
 });
 
+test('the cabin gets the same push as the head, as a share of the most it can move', () => {
+  const view = new CabinView(), car = new THREE.Object3D();
+  car.updateMatrixWorld(true);
+  view.sit();
+  for (let i = 0; i < 120; i++) view.update(car, { longAccel: -400, latAccel: 6, yawRate: 0, climb: 0, jolt: 0.02 }, behind, ahead, false, 1 / 60);
+  assert.ok(Math.abs(CABIN_FEEL.surge - 1) < 1e-6 && CABIN_FEEL.sway > 0.2 && CABIN_FEEL.sway < 0.6);
+  assert.equal(CABIN_FEEL.jolt, 0.02);
+});
+
+test('the head tilts into a bend, never far enough to feel sick', () => {
+  const view = new CabinView(), car = new THREE.Object3D();
+  car.updateMatrixWorld(true);
+  view.sit();
+  let pose = view.pose;
+  for (let i = 0; i < 120; i++) pose = view.update(car, { longAccel: 0, latAccel: 60, yawRate: 0, climb: 0 }, behind, ahead, false, 1 / 60);
+  assert.ok(pose.up.x > 0.01 && pose.up.x < 0.02);
+});
+
 test('the body hides only once the eye is inside it', () => {
   assert.deepEqual(cabinShows(5, true), { body: true, cabin: false });
-  assert.deepEqual(cabinShows(1.5, true), { body: true, cabin: true });
+  assert.deepEqual(cabinShows(1.5, true), { body: true, cabin: false });
+  assert.deepEqual(cabinShows(0.9, true), { body: true, cabin: true });
   assert.deepEqual(cabinShows(0.2, true), { body: false, cabin: true });
 });
 

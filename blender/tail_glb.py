@@ -7,14 +7,15 @@ import numpy as np
 
 KINDS = {5126: ('<f4', 4), 5125: ('<u4', 4), 5123: ('<u2', 2), 5121: ('u1', 1)}
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-MARK = 'tail'
+STEPS = ('tail', 'bay')
 LISTS = ('accessors', 'bufferViews', 'materials')
 SURFACE = {'POSITION': 'VEC3', 'NORMAL': 'VEC3', 'TEXCOORD_0': 'VEC2'}
 WRAP = np.array([[.89, .34], [-.51, .76], [.38, -.63]])
 
 
 class Model:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, step: str = 'tail') -> None:
+        self.step = step
         raw = path.read_bytes()
         size = struct.unpack_from('<I', raw, 12)[0]
         self.doc: dict = json.loads(raw[20:20 + size])
@@ -24,7 +25,9 @@ class Model:
 
     def restore(self) -> None:
         extras = self.doc['asset'].setdefault('extras', {})
-        kept = extras.pop(MARK, None)
+        later = [step for step in STEPS[STEPS.index(self.step) + 1:] if step in extras]
+        assert not later, f'the {later[0]} step is already in this file: start from the last one without it'
+        kept = extras.pop(self.step, None)
         self.carved = kept is not None
         if kept:
             for name in LISTS:
@@ -39,6 +42,8 @@ class Model:
         self.mark['nodes'], self.mark['meshes'] = copy.deepcopy(self.doc['nodes']), copy.deepcopy(self.doc['meshes'])
 
     def repack(self) -> None:
+        for step in STEPS:
+            self.doc['asset']['extras'].pop(step, None)
         held = [node for node in self.doc['nodes']]
         reached: set[int] = set()
         queue = list(self.doc['scenes'][0]['nodes'])
@@ -161,36 +166,46 @@ class Model:
         self.doc['materials'].append(made)
         return len(self.doc['materials']) - 1
 
-    def body(self) -> dict:
-        return next(node for node in self.doc['nodes'] if node['name'] == 'Body')
+    def plain(self, name: str, colour: tuple[float, float, float], metal: float, rough: float, alpha: float = 1) -> int:
+        made: dict = dict(name=name, pbrMetallicRoughness=dict(baseColorFactor=[*colour, alpha], metallicFactor=metal, roughnessFactor=rough))
+        if alpha < 1:
+            made['alphaMode'] = 'BLEND'
+        self.doc['materials'].append(made)
+        return len(self.doc['materials']) - 1
 
-    def part(self, name: str, material: int, points: np.ndarray, normals: np.ndarray, triangles: np.ndarray, colours: np.ndarray | None = None) -> int:
+    def node(self, name: str) -> dict:
+        return next(node for node in self.doc['nodes'] if node['name'] == name)
+
+    def body(self) -> dict:
+        return self.node('Body')
+
+    def part(self, name: str, material: int, points: np.ndarray, normals: np.ndarray, triangles: np.ndarray, colours: np.ndarray | None = None, uv: np.ndarray | None = None, parent: str = 'Body') -> int:
         attributes = dict(
             POSITION=self.append(points.astype('<f4'), 'VEC3', 34962),
             NORMAL=self.append(normals.astype('<f4'), 'VEC3', 34962),
-            TEXCOORD_0=self.append(np.einsum('ij,jk->ik', points, WRAP).astype('<f4'), 'VEC2', 34962),
+            TEXCOORD_0=self.append((np.einsum('ij,jk->ik', points, WRAP) if uv is None else uv).astype('<f4'), 'VEC2', 34962),
         )
         if colours is not None:
             attributes['COLOR_0'] = self.append(np.rint(np.clip(colours, 0, 1) * 255).astype(np.uint8), 'VEC4', 34962, True)
         self.doc['meshes'].append(dict(name=name, primitives=[dict(attributes=attributes, indices=self.indices(triangles), material=material)]))
         self.doc['nodes'].append(dict(name=name, mesh=len(self.doc['meshes']) - 1))
-        self.body()['children'].append(len(self.doc['nodes']) - 1)
+        self.node(parent).setdefault('children', []).append(len(self.doc['nodes']) - 1)
         return len(self.doc['meshes']) - 1
 
     def hide(self, names: set[str]) -> None:
         body = self.body()
         body['children'] = [child for child in body['children'] if self.doc['nodes'][child]['name'] not in names]
 
-    def shown(self) -> list[tuple[int, dict]]:
+    def shown(self, parent: str = 'Body') -> list[tuple[int, dict]]:
         found = []
-        for child in self.body()['children']:
+        for child in self.node(parent).get('children', []):
             mesh = self.doc['nodes'][child].get('mesh')
             if mesh is not None:
                 found.extend((mesh, primitive) for primitive in self.doc['meshes'][mesh]['primitives'])
         return found
 
     def save(self, path: Path) -> None:
-        self.doc['asset']['extras'][MARK] = self.mark
+        self.doc['asset']['extras'][self.step] = self.mark
         self.data.extend(bytes(-len(self.data) % 4))
         self.doc['buffers'][0]['byteLength'] = len(self.data)
         text = json.dumps(self.doc, separators=(',', ':')).encode()

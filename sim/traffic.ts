@@ -102,6 +102,13 @@ export interface LaneOrder {
   readonly pace: number;
 }
 
+export interface Hazard {
+  readonly distance: number;
+  readonly lateral: number;
+  readonly halfWidth: number;
+  readonly halfLength: number;
+}
+
 export interface TrafficCourse {
   place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, random: TrafficRandom, first: boolean): void;
   gone(traffic: Traffic, vehicle: Vehicle, riderDistance: number): boolean;
@@ -145,6 +152,7 @@ export interface Traffic {
   readonly twoWay?: boolean;
   readonly lanes?: readonly number[];
   readonly course?: TrafficCourse;
+  hazards?: readonly Hazard[];
   riderLateral?: number;
   nearMissStreak?: number;
   nearMissSeconds?: number;
@@ -199,7 +207,7 @@ function shapeBody(vehicle: Vehicle): void {
   vehicle.body.mass = shape.mass;
 }
 
-function hold(vehicle: Vehicle): void {
+export function hold(vehicle: Vehicle): void {
   const body = vehicle.body;
   body.position.x = vehicle.lateral;
   body.position.y = body.half.y;
@@ -319,7 +327,7 @@ function score(traffic: Traffic, vehicle: Vehicle, domino: boolean): Launch {
   return { vehicle, ...bankHit(traffic, VEHICLES[vehicle.kind].points), domino };
 }
 
-function setFlying(vehicle: Vehicle): void {
+export function setFlying(vehicle: Vehicle): void {
   if (!vehicle.flying) hold(vehicle);
   vehicle.flying = true;
   vehicle.braking = false;

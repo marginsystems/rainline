@@ -12,6 +12,7 @@ from mathutils.geometry import delaunay_2d_cdt
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from car_shade import shade
 from tail_glb import Model, cleaved, compact, islands, smooth
 
 TARGET = Path(__file__).resolve().parents[1] / 'public/models/strada.glb'
@@ -41,7 +42,6 @@ SEAM_SNAP = 2e-5
 BACKING_NUDGES = (0, .006, -.006, .012, -.012, .03, -.03)
 BACKING = dict(half=.70, rows=(.55, .58, .62, .65), depth=.016, steps=61)
 TWIN = dict(gap=.0016, align=.94)
-SHADE = dict(rays=40, reach=.42, lift=.002, floor=.06, ground=(1.02, 2.2))
 PLAN = [(0, -2.056), (.3, -2.052), (.5, -2.040), (.6, -2.022), (.7, -1.988), (.8, -1.943), (.9, -1.885), (.97, -1.828), (1.02, -1.768), (1.06, -1.705), (1.2, -1.46)]
 BROW = [(0, .528), (.42, .527), (.56, .521), (.64, .511), (.72, .496), (.8, .477), (.88, .453), (.96, .416), (1.0, .396), (1.06, .366), (1.2, .296)]
 EASE = dict(reach=1.10, count=881, spread=11, span=33)
@@ -745,55 +745,7 @@ for x, y, z in letters[0]:
 model.part('TailBadge', badge, np.array(sheet), letters[1] * np.array([-1, 1, -1]), letters[2])
 flush()
 
-solids: list[tuple[np.ndarray, np.ndarray]] = []
 clear = {model.material(name) for name in ('Glass', 'EngineGlass', 'Optic')}
-for _, primitive in model.shown():
-    if primitive['material'] not in clear:
-        solids.append((model.read(primitive['attributes']['POSITION']), triangles_of(primitive)))
-for wheel in [node for node in doc['nodes'] if node['name'] in ('WheelFL', 'WheelFR', 'WheelRL', 'WheelRR')]:
-    x, y, z = wheel['translation']
-    drum = lathe([(-.15, 0), (-.15, y * .98), (.15, y * .98), (.15, 0)], (0, 0, 0), 40)
-    turned = np.stack([drum[0][:, 2], drum[0][:, 1], drum[0][:, 0]], 1)
-    solids.append((turned + np.array([x, y, z]), drum[2]))
-wide, long = SHADE['ground']
-solids.append((np.array([[-wide, 0, -long], [wide, 0, -long], [wide, 0, long], [-wide, 0, long]]), np.array([[0, 1, 2], [0, 2, 3]])))
-cloud, stack, offset = [], [], 0
-for point, triangle in solids:
-    cloud.append(point)
-    stack.append(triangle + offset)
-    offset += len(point)
-world = BVHTree.FromPolygons([Vector(p) for p in np.vstack(cloud)], [tuple(t) for t in np.vstack(stack).tolist()])
-golden = pi * (3 - 5 ** .5)
-fan = [(((i + .5) / SHADE['rays']) ** .5, i * golden) for i in range(SHADE['rays'])]
-seen: dict[tuple[float, ...], int] = {}
-
-
-def exposure(point: np.ndarray, normal: np.ndarray) -> int:
-    key = (*np.round(point, 4), *np.round(normal, 1))
-    if key in seen:
-        return seen[key]
-    way = Vector(normal).normalized()
-    side = way.cross(Vector((0, 1, 0)) if abs(way.y) < .9 else Vector((1, 0, 0))).normalized()
-    other = way.cross(side)
-    start = Vector(point) + way * SHADE['lift']
-    open_share = 0.
-    for radius, turn in fan:
-        ray = side * (radius * cos(turn)) + other * (radius * sin(turn)) + way * (1 - radius * radius) ** .5
-        gap = world.ray_cast(start, ray, SHADE['reach'])[3]
-        open_share += 1 if gap is None else min(1, gap / SHADE['reach']) ** 1.6
-    seen[key] = round(255 * max(SHADE['floor'], open_share / SHADE['rays']))
-    return seen[key]
-
-
-for _, primitive in model.shown():
-    attributes = primitive['attributes']
-    point, normal = model.read(attributes['POSITION']), model.read(attributes['NORMAL'])
-    if primitive['material'] in clear or point[:, 2].min() > 0:
-        continue
-    used = np.zeros(len(point), bool)
-    used[triangles_of(primitive).reshape(-1)] = True
-    shade = np.array([exposure(p, n) if on else 255 for p, n, on in zip(point, normal, used)], np.uint8)
-    attributes['_AO'] = model.append(shade, 'SCALAR', 34962, True)
-print('shaded', len(seen), flush=True)
+print('shaded', shade(model, clear), flush=True)
 model.save(TARGET)
 print('saved', TARGET.stat().st_size, flush=True)

@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { blankUniforms } from './light.ts';
+import { paneThrough } from './openings.ts';
+import { GLASS, glassFragment, glassSky, Windscreen } from './windscreen.ts';
+import { WIPERS } from './wipers.ts';
+
+const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+const front = paneThrough('front', [at(-0.57, -0.24, -1.16), at(1.25, -0.24, -1.16), at(1.04, 0.18, -0.44), at(-0.36, 0.18, -0.44)]), panes = [front, front, front];
+const wet = { rain: 1, night: 1, dusk: 0, shelter: 0, speedKmh: 200 };
+
+test('the sky in the glass goes from day to night and into the tunnel without a jump', () => {
+  let last = glassSky({ night: 0, dusk: 0, shelter: 0 })[2];
+  for (let night = 0; night <= 1; night += 0.01) {
+    const blue = glassSky({ night, dusk: 0, shelter: 0 })[2];
+    assert.ok(Math.abs(blue - last) < 0.02 && blue > 0);
+    last = blue;
+  }
+  assert.ok(last < 0.05);
+  assert.ok(glassSky({ night: 0, dusk: 0, shelter: 1 })[2] < glassSky({ night: 0, dusk: 0, shelter: 0 })[2] * 0.2);
+  assert.ok(glassSky({ night: 0, dusk: 1, shelter: 0 })[0] > glassSky({ night: 0, dusk: 1, shelter: 0 })[2]);
+});
+
+test('the glass keeps its place for the shader and is nothing for the shading of corners', () => {
+  const geometry = new THREE.PlaneGeometry(1, 1), before = Array.from(geometry.getAttribute('position').array), mesh = new THREE.Mesh(geometry), glass = new Windscreen(panes, blankUniforms());
+  glass.fit(mesh, false);
+  assert.deepEqual(Array.from(geometry.getAttribute('aPlace').array), before);
+  assert.ok(Array.from(geometry.getAttribute('position').array).every((value) => value === 0));
+  assert.ok(mesh.material instanceof THREE.ShaderMaterial && mesh.material.transparent && !mesh.material.depthWrite);
+});
+
+test('the runs of rain go on where they were when their clock starts again', () => {
+  const { wrap, turns, pace, down, up } = GLASS.run, mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), glass = new Windscreen(panes, blankUniforms()), second = down + wet.speedKmh * up;
+  for (let i = 0; i < pace.steps; i++) {
+    const rounds = wrap * (pace.least + pace.step * i) / turns;
+    assert.ok(Math.abs(rounds - Math.round(rounds)) < 1e-9, `pace ${i} makes ${rounds} rounds`);
+  }
+  glass.fit(mesh, false);
+  assert.ok(mesh.material instanceof THREE.ShaderMaterial && mesh.material.fragmentShader.includes(`mod(floor(along), ${turns}.0)`));
+  const clock: unknown = mesh.material.uniforms['uGlassRain']?.value;
+  assert.ok(clock instanceof THREE.Vector4);
+  let last = 0, wraps = 0;
+  for (let i = 0; i < wrap * 2.5 / second; i++) {
+    glass.update(wet, 1);
+    const moved = clock.y - last, wrapped = moved < 0;
+    assert.ok(Math.abs(moved + (wrapped ? wrap : 0) - second) < 1e-6, `${i}: ${last} to ${clock.y}`);
+    if (wrapped) wraps++;
+    last = clock.y;
+  }
+  assert.equal(wraps, 2);
+});
+
+test('only the windscreen has wipers, and no loop over the lamps declares a number twice', () => {
+  const screen = glassFragment(panes, false), side = glassFragment(panes, true);
+  assert.ok(screen.includes('leftArc = wiperAt(') && !side.includes('leftArc = wiperAt('));
+  for (const text of [screen, side]) {
+    assert.doesNotMatch(text, /NaN|undefined/);
+    const loop = text.split('#pragma unroll_loop_start')[1]?.split('#pragma unroll_loop_end')[0] ?? '';
+    assert.ok(loop.length > 0 && !/\n\s*(float|vec[234]) /.test(loop));
+  }
+});
+
+test('the wipers start in the rain, finish their stroke and stop when it ends', () => {
+  const glass = new Windscreen(panes, blankUniforms());
+  for (let i = 0; i < 30; i++) glass.update(wet, 1 / 60);
+  assert.ok(glass.wipers.share > 0.1);
+  let last = glass.wipers.share;
+  for (let i = 0; i < WIPERS.seconds * 60 + 5; i++) {
+    glass.update({ ...wet, rain: 0 }, 1 / 60);
+    assert.ok(Math.abs(glass.wipers.share - last) < 0.12);
+    last = glass.wipers.share;
+  }
+  assert.equal(glass.wipers.share, 0);
+});

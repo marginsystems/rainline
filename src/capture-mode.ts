@@ -15,6 +15,7 @@ export const CAPTURE = {
   cruiseLateralGain: 0.06,
   cruiseHeadingGain: 1.6,
   maxStartKmh: 280,
+  hitAfterSeconds: 1.5,
 } as const;
 
 export const DRIFT_LAP = { seed: 5, reactionSeconds: 0.2, pace: 0.78, drifts: true, tapSeconds: 0.25, tapPastMetres: 0, stopSpeed: 0.5 } as const;
@@ -53,6 +54,22 @@ export function roadCast(search: string, racing: boolean): RoadCast {
   const query = new URLSearchParams(search), wanted = query.get('race'), all = wanted === '1' || (wanted !== '0' && racing);
   const read = (name: string): boolean => query.get(name) === '1' || (query.get(name) !== '0' && all);
   return { traffic: read('traffic'), rivals: read('rivals') };
+}
+
+export const STAGED_HITS = ['rub', 'quarter', 'door', 'nose'] as const;
+export const STAGED_LOOKS = ['ahead', 'beside'] as const;
+export type StagedKind = (typeof STAGED_HITS)[number] | (typeof STAGED_LOOKS)[number];
+
+export interface StagedHit {
+  readonly kind: StagedKind;
+  readonly seat: number;
+  readonly after: number;
+  readonly every: number;
+}
+
+export function stagedHit(search: string): StagedHit | null {
+  const query = new URLSearchParams(search), kind = [...STAGED_HITS, ...STAGED_LOOKS].find((name) => name === query.get('hit')), seat = Number(query.get('hitseat') ?? 0), after = Number(query.get('hitat') ?? CAPTURE.hitAfterSeconds), every = Number(query.get('hitevery') ?? 0);
+  return kind ? { kind, seat: seat > 0 ? Math.floor(seat) : 0, after: after > 0 ? after : 0, every: every > 0 ? every : 0 } : null;
 }
 
 export function captureInput(seconds: number): CarInput {

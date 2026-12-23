@@ -20,6 +20,12 @@ test('the cabin and the tunnel both take most of it away', () => {
   assert.ok(tunnel.gain < open.gain * 0.2);
 });
 
+test('a sound in the same tunnel as the ear is not held back, one inside it is when the ear is out', () => {
+  const open = farMix(voice(60), ear()), together = farMix(voice(60, { shelter: 1 }), ear({ shelter: 1 })), inside = farMix(voice(60, { shelter: 1 }), ear());
+  assert.equal(together.gain, open.gain);
+  assert.ok(inside.gain < open.gain * 0.2);
+});
+
 test('the pitch rises on the way in, falls on the way out and ignores a jump', () => {
   assert.ok(farBend(100, 99, 1 / 60) > 1.1);
   assert.ok(farBend(100, 101, 1 / 60) < 0.9);

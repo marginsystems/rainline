@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "unit": "metre",
+  "up": "+y",
+  "ahead": "+z",
+  "site": { "x": -110.8, "sea": -7, "z": 554, "alongX": -0.8957, "alongZ": 0.4447 },
+  "parts": {
+    "port": { "parent": null, "pivot": [0, 0, 0] },
+    "trolley": { "parent": "port", "pivot": [0, 47.1, 0], "axis": [0, 0, 1], "limits": [-24, 45] },
+    "load": { "parent": "trolley", "pivot": [0, -6, 0], "axis": [0, -1, 0], "limits": [0, 32] },
+    "ropes": { "parent": "trolley", "pivot": [0, 0, 0], "axis": [0, -1, 0], "limits": [5.4, 37.4] }
+  },
+  "quay": { "deck": 4, "west": 190, "east": -250, "south": -130, "wall": 7, "cope": 0.45, "bollard": 18, "fender": 12 },
+  "causeway": { "z": -110, "wide": 14, "to": -490, "every": 22 },
+  "crane": {
+    "at": [-70.9, 25, 91.1],
+    "boom": [1.36, 0, 0],
+    "gauge": [-4, -34],
+    "half": 9,
+    "leg": [1.7, 1.5],
+    "sill": 2.9,
+    "portal": 15.5,
+    "top": 41.2,
+    "crown": 49.1,
+    "runway": { "web": 3.12, "flange": 2.72, "drop": 0.78 },
+    "cycle": { "raised": 1, "ship": 19.35, "quay": -15, "trailer": 31.75 },
+    "girder": { "low": 43.2, "tall": 4.4, "half": 3.1, "back": -53, "hinge": 0.8, "front": 50, "bay": 5.1, "chord": 0.62, "web": 0.3 },
+    "apex": [79, -7],
+    "house": { "from": -51, "to": -37, "wide": 8.4, "tall": 5.4 },
+    "work": [null, 24.95, 14.79]
+  },
+  "ship": {
+    "bow": -104,
+    "stern": 104,
+    "south": 2.6,
+    "beam": 32,
+    "keel": -3.5,
+    "deck": 10.5,
+    "sections": [
+      [-104, [0.15, 0.15, 0.2, 0.5, 1.9]],
+      [-101.5, [0.25, 0.4, 0.9, 2, 4.6]],
+      [-97, [0.8, 1.3, 2.4, 4.4, 7.7]],
+      [-90, [2.6, 3.7, 5.6, 8.2, 11.6]],
+      [-80, [6.4, 7.9, 10.1, 12.6, 14.8]],
+      [-68, [10.8, 12.2, 13.9, 15.3, 15.9]],
+      [-52, [14.6, 15.4, 15.9, 16, 16]],
+      [-30, [16, 16, 16, 16, 16]],
+      [60, [16, 16, 16, 16, 16]],
+      [78, [13.4, 14.9, 15.9, 16, 16]],
+      [92, [8.4, 11.6, 14.8, 16, 16]],
+      [104, [2.4, 6.4, 12.4, 15.6, 16]]
+    ],
+    "levels": [-3.5, 0, 3, 6.6, 10.5],
+    "forecastle": { "to": -82, "tall": 3.4 },
+    "hold": { "from": -77, "pitch": 13.7, "bays": 9, "rows": 12, "base": 12.5 },
+    "aft": { "from": 85, "rows": 12, "base": 12.5 },
+    "house": { "from": 55, "to": 67.5, "decks": 7, "storey": 3.05, "half": 15.4 },
+    "overside": [[-93, 4.4, 3.4], [-76, 0.8, 0], [-52, 0, 0], [-26, 0, 0], [0, 0, 0], [26, 0, 0], [50, 0, 0], [76, 0, 0]],
+    "funnel": { "from": 71, "to": 78.5, "half": 3.4, "top": 38.5 }
+  },
+  "box": { "long": 12.19, "wide": 2.44, "tall": 2.59, "gap": 0.1, "liveries": [5, 5, 2, 3, 2, 6, 5, 1], "again": 0.42 },
+  "yard": {
+    "blocks": [
+      { "x": -240, "z": -14, "bays": 7, "rows": 7, "tiers": 4 },
+      { "x": -240, "z": -80, "bays": 9, "rows": 7, "tiers": 5 },
+      { "x": -118, "z": -80, "bays": 9, "rows": 7, "tiers": 5 },
+      { "x": 6, "z": -80, "bays": 13, "rows": 7, "tiers": 5 },
+      { "x": -118, "z": -106, "bays": 21, "rows": 7, "tiers": 4 }
+    ],
+    "gantries": [[-196, -23], [-62, -89], [70, -89]]
+  },
+  "masts": [[-236, -4.5, 30], [-168, -4.5, 30], [-122, -68, 34], [-196, -68, 34], [0, -68, 34], [84, -68, 34], [168, -68, 34], [-122, -124, 34], [60, -127, 34], [182, -8, 30]],
+  "clear": { "stacks and buildings": 0.4, "trolley and frame": 0.02, "load and frame": 0.6, "raised load and stacks": 2, "lowered load and frame": 0.3, "lowered load and stacks": 0.05, "lowered load and trailer": 0.05 }
+}

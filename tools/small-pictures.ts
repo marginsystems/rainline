@@ -9,7 +9,7 @@ export const SHRINK = {
   quality: 86,
   effort: 5,
   exact: /^hdr\//,
-  colour: /colour|diff|\/sky\/|rooms/,
+  colour: /colour|diff|-base|-night|\/sky\/|rooms/,
   tinted: /^(baseColor|emissive|specularColor|sheenColor|diffuse)Texture$/,
 } as const;
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fillLater } from '../render/pictures.ts';
+import { toneOf } from './surface-tones.ts';
 
 export const SURFACES = {
   anisotropy: 16,
@@ -67,7 +68,7 @@ function sharedImageTexture(url: string): THREE.Texture {
   const shared = sharing.get(url), texture = new THREE.Texture();
   if (shared === undefined) {
     const others: THREE.Texture[] = [];
-    fillLater(texture, url, others);
+    fillLater(texture, url, toneOf(url), others);
     sharing.set(url, { first: texture, others });
     return texture;
   }

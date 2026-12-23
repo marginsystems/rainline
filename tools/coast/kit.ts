@@ -13,7 +13,7 @@ interface Squeezed {
 }
 
 interface GlbHead {
-  readonly nodes: readonly { readonly name: string; readonly mesh?: number; readonly translation?: readonly number[]; readonly rotation?: readonly number[]; readonly scale?: readonly number[] }[];
+  readonly nodes: readonly { readonly name: string; readonly children?: readonly number[]; readonly mesh?: number; readonly translation?: readonly number[]; readonly rotation?: readonly number[]; readonly scale?: readonly number[] }[];
   readonly meshes: readonly { readonly primitives: readonly { readonly attributes: Readonly<Record<string, number>>; readonly indices: number; readonly material?: number }[] }[];
   readonly materials?: readonly { readonly name: string }[];
   readonly accessors: readonly { readonly bufferView: number; readonly byteOffset?: number; readonly componentType: number; readonly count: number; readonly type: string }[];
@@ -66,15 +66,37 @@ function placedAt(values: Float32Array, node: GlbHead['nodes'][number], directio
   return out;
 }
 
-export function readGlb(path: string, placed = false): GlbPart[] {
-  const { head, body } = openModel(path);
-  const pull = (index: number, share: boolean): Float32Array => {
-    const accessor = head.accessors[index], view = accessor ? head.bufferViews[accessor.bufferView] : undefined, kind = accessor ? READ[accessor.componentType] : undefined;
-    if (!accessor || !view || !kind) throw new Error(`Unreadable accessor ${index} in ${path}`);
-    const wide = WIDE[accessor.type] ?? 1, stride = view.byteStride ?? wide * kind.bytes, start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0), out = new Float32Array(accessor.count * wide);
-    for (let i = 0; i < accessor.count; i++) for (let k = 0; k < wide; k++) out[i * wide + k] = kind.read(body, start + i * stride + k * kind.bytes) / (share ? kind.full : 1);
-    return out;
+export interface GlbSolid {
+  readonly name: string;
+  readonly material: string;
+  readonly index: Uint32Array;
+  readonly position: Float32Array;
+}
+
+type Opened = ReturnType<typeof openModel>;
+
+const puller = ({ head, body }: Opened, path: string) => (index: number, share: boolean): Float32Array => {
+  const accessor = head.accessors[index], view = accessor ? head.bufferViews[accessor.bufferView] : undefined, kind = accessor ? READ[accessor.componentType] : undefined;
+  if (!accessor || !view || !kind) throw new Error(`Unreadable accessor ${index} in ${path}`);
+  const wide = WIDE[accessor.type] ?? 1, stride = view.byteStride ?? wide * kind.bytes, start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0), out = new Float32Array(accessor.count * wide);
+  for (let i = 0; i < accessor.count; i++) for (let k = 0; k < wide; k++) out[i * wide + k] = kind.read(body, start + i * stride + k * kind.bytes) / (share ? kind.full : 1);
+  return out;
+};
+
+export function readSolids(path: string): GlbSolid[] {
+  const model = openModel(path), { head } = model, pull = puller(model, path);
+  const above = new Map(head.nodes.flatMap((node) => (node.children ?? []).map((child) => [head.nodes[child], node] as const)));
+  const lifted = (position: Float32Array, node: GlbHead['nodes'][number]): Float32Array => {
+    const placed = placedAt(position, node, false), parent = above.get(node);
+    return parent ? lifted(placed, parent) : placed;
   };
+  return head.nodes.flatMap((node) => (node.mesh === undefined ? [] : head.meshes[node.mesh]?.primitives ?? []).map(({ attributes, indices, material }): GlbSolid => ({
+    name: node.name, material: head.materials?.[material ?? 0]?.name ?? '', index: Uint32Array.from(pull(indices, false)), position: lifted(pull(attributes['POSITION'] ?? -1, false), node),
+  })));
+}
+
+export function readGlb(path: string, placed = false): GlbPart[] {
+  const model = openModel(path), { head } = model, pull = puller(model, path);
   return head.nodes.flatMap((node) => (node.mesh === undefined ? [] : head.meshes[node.mesh]?.primitives ?? []).map((primitive): GlbPart => {
     const { POSITION, NORMAL, TEXCOORD_0, COLOR_0 } = primitive.attributes;
     if (POSITION === undefined || NORMAL === undefined || TEXCOORD_0 === undefined) throw new Error(`${node.name} lacks an attribute`);

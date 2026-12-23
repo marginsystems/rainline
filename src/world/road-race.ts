@@ -8,7 +8,7 @@ import { createRoadTraffic, ROAD_TRAFFIC } from '../../sim/mirage/road-traffic.t
 import { createPassByTracker } from '../../sim/passby.ts';
 import { sampleAt } from '../../sim/track.ts';
 import { vehicleBox, type Traffic } from '../../sim/traffic.ts';
-import { roadCast } from '../capture-mode.ts';
+import { roadCast, stagedHit } from '../capture-mode.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import type { Hud } from '../hud/hud.ts';
 import type { RacePlace } from '../hud/race-readout.ts';
@@ -18,7 +18,10 @@ import { readStorage, writeStorage } from '../page.ts';
 import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
 import { seededRandom } from './random.ts';
+import { fleetCar } from './rival-fleet.ts';
+import { createRivalFx, rivalPools, type RivalFx, type RivalPools } from './rival-fx.ts';
 import { loadRivalView, type RivalView } from './rival-view.ts';
+import { createStagedHits, type StagedHits } from './staged-hits.ts';
 import { loadTrafficView, type TrafficView } from './traffic-view.ts';
 
 export const ROAD_RACE = {
@@ -55,7 +58,19 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
   let cars: TrafficView | null = null, rivals: RivalView | null = null, carsLoading: Promise<void> | null = null, rivalsLoading: Promise<void> | null = null;
   let run: Run = runOf(readStorage(ROAD_RACE.storageKey)), sprayed = '';
   const hiddenFromAo = new Set<object>();
-  const contacts = new RoadContacts(() => here && { track: here.track, traffic, rivals: racing, bodyY: last?.ride.bodyY ?? null });
+  const wantedHit = capture ? stagedHit(search) : null;
+  let staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
+
+  function advance(car: CarState, dt: number): void {
+    if (racing) {
+      rivals?.settle(racing.rivals);
+      staged?.step(racing, car, dt);
+      racing.step({ distance: car.distance, lateral: car.lateral, speed: car.speed }, traffic, dt);
+    }
+    if (traffic && road) road.step(traffic, car.distance, car.lateral, dt);
+  }
+
+  const contacts = new RoadContacts(() => here && { track: here.track, traffic, rivals: racing, bodyY: last?.ride.bodyY ?? null, advance });
 
   const show = async (group: Parameters<Stage['compile']>[0]): Promise<void> => {
     await stage.compile(group);
@@ -88,12 +103,19 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
   function reset(car: CarState, ride: CircuitDrive['ride']): void {
     const wanted = roadCast(search, !capture && run === 'race');
     last = { car, ride };
-    contacts.take();
+    contacts.forget();
+    fx?.clear();
+    staged = wantedHit && createStagedHits(wantedHit);
     traffic = road && wanted.traffic ? road.fill(car.distance, capture ? ROAD_TRAFFIC.stagedSpawn : ROAD_TRAFFIC.firstSpawn) : null;
     racing = here && wanted.rivals ? field : null;
     racing?.reset(car.distance, car.speed);
     calls.reset(car.distance, racing?.rivals ?? []);
     if (racing) rivals?.settle(racing.rivals);
+    if (racing && !pools) {
+      pools = rivalPools();
+      fx = createRivalFx(pools);
+      show(pools.group).catch((error: unknown) => console.error(error));
+    }
     if (traffic) loadCars();
     if (racing && here) loadRivals(here);
   }
@@ -112,7 +134,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
         const box = vehicleBox(vehicle);
         return { distance: vehicle.distance, lateral: vehicle.lateral, speed: vehicle.flying ? 0 : vehicle.pace * vehicle.direction, halfWidth: box.width / 2, halfLength: box.length / 2 };
       });
-      return [...cars, ...(racing?.rivals ?? []).map((rival): Other => ({ distance: rival.distance, lateral: rival.lateral, speed: rival.speed, halfWidth: RIVALS.halfWidth, halfLength: RIVALS.halfLength }))];
+      return [...cars, ...(racing?.rivals ?? []).map((rival): Other => ({ distance: rival.distance, lateral: rival.lateral, speed: rival.speed, halfWidth: rival.halfWidth, halfLength: rival.halfLength }))];
     },
     get counts(): boolean { return traffic === null && racing === null; },
     get place(): RacePlace | null { return racing ? { now: calls.place, field: racing.rivals.length + 1 } : null; },
@@ -123,23 +145,20 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
     mount(active: ActiveVenue): void {
       here = active.info.id === ROAD_RACE.venue ? active : null;
       road = here && createRoadTraffic(active.track, random);
-      field = here && (field ?? createRivals(active.track));
+      field = here && (field ?? createRivals(active.track, active.track.relief, RIVALS.grid.map((_, seat) => fleetCar(seat).id)));
       hiddenFromAo.clear();
       hud.setRun(here && !capture ? run : null);
     },
     step(car: CarState, dt: number): void {
       if (!here) return;
-      if (racing) {
-        rivals?.settle(racing.rivals);
-        racing.step({ distance: car.distance, lateral: car.lateral, speed: car.speed }, traffic, dt);
-      }
-      if (traffic && road) {
-        road.step(traffic, car.distance, car.lateral, dt);
+      if (traffic) {
         const along = sampleAt(here.track, car.trackIndex), pass = passBys.step(traffic.vehicles, car.distance, car.lateral, car.vx * along.tx + car.vz * along.tz);
         if (pass) passed(pass.heavy, pass.intensity);
       }
       if (!traffic && !racing) return;
-      const { call, points } = calls.step({ distance: car.distance, lateral: car.lateral, speed: car.speed, traffic, rivals: racing?.rivals ?? [], contacts: contacts.take() }, dt);
+      const taken = contacts.take(), { call, points } = calls.step({ distance: car.distance, lateral: car.lateral, speed: car.speed, sunk: (last?.ride.sunk ?? 0) > 0, traffic, rivals: racing?.rivals ?? [], contacts: taken }, dt);
+      staged?.seen(taken);
+      for (const hit of taken.hits) fx?.hit(hit);
       if (points > 0) bank(points);
       if (call) hud.toast(call.text, call.tone);
     },
@@ -160,6 +179,10 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
         hide(rivals);
         if (sprayed !== paint()) rivals.spray(sprayed = paint());
         rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, glint, exhaust });
+      }
+      if (racing && pools && fx) {
+        hide(pools);
+        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wheels: rivals?.wheels });
       }
       stage.setMovers([...(racing && rivals ? rivals.movers : []), ...(traffic && cars ? cars.movers : [])]);
     },

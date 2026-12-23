@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { filesIn, openModel, packModel, packShipped, PARCELS, type Model } from './parcels.ts';
 
 const WIDE: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
-const SLACK = { metres: 0.0002, way: 0.0008, picture: 0.0003, tint: 0.0001 } as const;
+const SLACK = { metres: 0.0002, step: 2 ** -15, way: 0.0008, picture: 0.0003, tint: 0.0001 } as const;
 const shipped = filesIn('public').filter((name) => PARCELS.models.test(name));
 
 await MeshoptDecoder.ready;
@@ -26,7 +26,7 @@ function values({ head, body }: Model, index: number): Float64Array {
   return Float64Array.from(new View(bytes.buffer));
 }
 
-const slackOf = (name: string, reach: number): number => (name === 'POSITION' ? SLACK.metres : name === 'NORMAL' || name === 'TANGENT' ? SLACK.way : name.startsWith('TEXCOORD') ? SLACK.picture * Math.max(1, reach) : SLACK.tint);
+const slackOf = (name: string, reach: number): number => (name === 'POSITION' ? Math.max(SLACK.metres, reach * SLACK.step) : name === 'NORMAL' || name === 'TANGENT' ? SLACK.way : name.startsWith('TEXCOORD') ? SLACK.picture * Math.max(1, reach) : SLACK.tint);
 
 function corners(index: ArrayLike<number>, triangle: number): readonly number[] {
   const own = [index[triangle] ?? 0, index[triangle + 1] ?? 0, index[triangle + 2] ?? 0], first = own.indexOf(Math.min(...own));
@@ -70,6 +70,11 @@ test('the build packs the models and data of the coast and leaves every other fi
   for (const name of left) assert.deepEqual(readFileSync(join(folder, name)), readFileSync(`public/${name}`), name);
   assert.deepEqual(gunzipSync(readFileSync(join(folder, 'models/rival.bin'))), readFileSync('public/models/rival.bin'));
   assert.ok(openModel(gunzipSync(readFileSync(join(folder, 'circuit/axle.glb')))).head.extensionsRequired?.includes('EXT_meshopt_compression'));
+});
+
+test('a model that is stored packed stays as it is', async () => {
+  const file = readFileSync('public/models/cockpit.glb'), packed = await packModel(file);
+  assert.deepEqual(await packModel(packed), packed);
 });
 
 test('the car a visitor downloads is under half the size of the one in the repository', async () => {

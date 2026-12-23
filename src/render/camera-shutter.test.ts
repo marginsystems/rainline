@@ -122,6 +122,20 @@ test('only the nearest cars are followed, and one around the camera covers the w
   assert.equal(shutter.follow(camera, []), 0);
 });
 
+test('a companion far ahead keeps a slot of its own beside the nearest cars', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), far = SHUTTER.moverReach + 40;
+  const at = (metres: number): Mover => ({ key: {}, matrix: new THREE.Matrix4().makeTranslation(0, 0, -metres), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY });
+  const cars = Array.from({ length: SHUTTER.movers + 2 }, (_, i) => at(6 + i * 4)), companion = at(far), roof = new THREE.Vector3(0, 0.8, -far);
+  camera.updateMatrixWorld();
+  shutter.update(camera, new THREE.Matrix4(), 1 / 60, 40, true);
+  assert.equal(shutter.follow(camera, cars), SHUTTER.movers);
+  assert.equal(shutter.follow(camera, [companion]), 0);
+  assert.equal(shutter.follow(camera, [], [companion]), 1);
+  assert.equal(shutter.follow(camera, cars, [companion]), SHUTTER.movers);
+  const own = shutter.moverFromClip[SHUTTER.movers - 1];
+  assert.ok(own && roof.project(camera).applyMatrix4(own).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-4);
+});
+
 test('a car behind the camera takes no slot, and the ones in view keep their own motion', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), clip = new THREE.Vector3();
   camera.updateMatrixWorld();

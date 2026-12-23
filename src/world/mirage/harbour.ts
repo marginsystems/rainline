@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mod } from '../../../sim/math.ts';
+import { STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
@@ -10,7 +11,7 @@ import { LAND } from './ground-plan.ts';
 import { Solid, type Triple } from './solid.ts';
 
 export const HARBOUR = {
-  shownFrom: 868,
+  hidden: [STATION.tunnelFrom + 60, STATION.tunnelTo - 60],
   rows: [{ station: 1806, lift: 3.4 }, { station: 1824, lift: 9.5 }, { station: 1843, lift: 18 }, { station: 1862, lift: 27 }],
   lateral: [17.5, 236],
   stepBack: 9,
@@ -88,7 +89,6 @@ export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView 
   const skin = (solid: Solid, name: 'stucco', scale: number, key: string, options: FinishOptions): void => {
     const maps = surfaceMaps(name, 1 / scale), mesh = takesLight(new THREE.Mesh(solid.geometry(), finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, color: new THREE.Color().setScalar(HARBOUR.paint), roughnessMap: maps.roughnessMap, vertexColors: true, roughness: 1 }), shared, key, { ...options, baked: true })), { key });
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
     mesh.layers.set(UNREFLECTED_LAYER);
     mesh.layers.enable(WATER_LAYER);
     group.add(mesh);
@@ -100,7 +100,6 @@ export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView 
   const masts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), finish(new THREE.MeshStandardMaterial({ color: 0xb9b2a4, roughness: 0.5 }), shared, 'mast', {}), plan.boats.length);
   paints.forEach((paint, i) => hulls.setColorAt(i, paint));
   for (const mesh of [hulls, masts]) {
-    mesh.frustumCulled = false;
     mesh.layers.set(UNREFLECTED_LAYER);
     mesh.layers.enable(WATER_LAYER);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -110,7 +109,7 @@ export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView 
   return {
     group,
     update(station) {
-      group.visible = station > HARBOUR.shownFrom;
+      group.visible = station < HARBOUR.hidden[0] || station > HARBOUR.hidden[1];
       if (!group.visible) return;
       const time = shared.uTime.value;
       plan.boats.forEach((boat, i) => {

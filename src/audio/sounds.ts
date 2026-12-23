@@ -3,6 +3,7 @@ import { localSoundUrl } from '../local-assets.ts';
 export const LOOP_SOUNDS = [
   'engine-loop', 'engine-idle-loop', 'engine-low-loop', 'engine-mid-loop', 'engine-high-loop', 'skid-loop', 'skid-loop-2', 'rain-loop', 'rain-heavy-loop',
   'wind-loop', 'road-wet-loop', 'gravel-loop', 'scrape-loop', 'nitro-loop', 'police-siren-loop',
+  'far-helicopter-loop', 'far-rival-ostro-loop', 'far-rival-ponente-loop', 'far-rival-libeccio-loop',
 ] as const;
 
 export const SHOT_SOUNDS = [
@@ -16,6 +17,8 @@ export const SHOT_SOUNDS = [
   'meme-vocal-1', 'meme-vocal-2', 'meme-vocal-3', 'meme-vocal-4', 'meme-vocal-5', 'meme-vocal-6', 'meme-vocal-7', 'meme-vocal-8', 'meme-vocal-9',
   'meme-bus-horn', 'meme-horn-2', 'meme-horn-3', 'meme-horn-4', 'meme-ouch', 'meme-ouch-2', 'meme-ouch-3', 'meme-crash', 'meme-crash-2', 'meme-crash-3',
   'meme-fanfare', 'meme-fanfare-2', 'meme-record-scratch', 'meme-boing-1', 'meme-boing-2',
+  'far-count-start', 'far-count-10', 'far-count-9', 'far-count-8', 'far-count-7', 'far-count-6', 'far-count-5', 'far-count-4', 'far-count-3', 'far-count-2', 'far-count-1', 'far-count-lift',
+  'far-launch',
 ] as const;
 
 

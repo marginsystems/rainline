@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { BAY_KINDS } from './car-bay.ts';
 import { LIVERY_IDS } from './car-livery.ts';
 import { CAR_PAINTS, paintById } from './car-model.ts';
 import { EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
@@ -35,8 +36,11 @@ test('the Strada has independent wheel pivots, a wider rear track and larger rea
   assert.equal(nodes.some(node => node.name === 'HatchPivot'), false);
 });
 
-test('the widebody ships a complete surface set for every finish', () => {
+const DRAWN_IN_CODE: readonly string[] = ['Bay', 'BayGlass'];
+
+test('the widebody ships a complete surface set for every finish that no shader draws', () => {
   for (const material of materials) {
+    if (DRAWN_IN_CODE.includes(material.name)) continue;
     assert.ok(material.pbrMetallicRoughness?.baseColorTexture, material.name);
     assert.ok(material.normalTexture, material.name);
     assert.ok(material.pbrMetallicRoughness.metallicRoughnessTexture, material.name);
@@ -64,9 +68,9 @@ test('the Strada tapers between the axles and keeps the glass deck above the V10
   let waist = 0, haunch = 0, glassBottom = Infinity, glassRear = 0;
   for (const mesh of doc.meshes) for (const primitive of mesh.primitives) {
     const finish = materials[primitive.material]?.name;
-    if (finish !== 'Paint' && finish !== 'EngineGlass') continue;
+    if (finish !== 'Paint' && finish !== 'BayGlass') continue;
     const points = doc.accessors[primitive.attributes.POSITION];
-    if (finish === 'EngineGlass') {
+    if (finish === 'BayGlass') {
       glassBottom = Math.min(glassBottom, points.min[1]);
       glassRear = Math.min(glassRear, points.min[2]);
       continue;
@@ -84,20 +88,22 @@ test('the Strada tapers between the axles and keeps the glass deck above the V10
     }
   }
   assert.ok(waist > 0.89 && haunch - waist > 0.13);
-  assert.ok(Math.abs(glassBottom - 0.9223) < 0.001);
-  assert.ok(Math.abs(glassRear + 1.7431) < 0.001);
+  assert.ok(Math.abs(glassBottom - 0.9145) < 0.001);
+  assert.ok(Math.abs(glassRear + 1.7378) < 0.001);
 });
 
 const doc: {
-  nodes: { name: string; mesh?: number; translation?: number[] }[];
-  meshes: { primitives: { material: number; attributes: Record<string, number> }[] }[];
+  nodes: { name: string; mesh?: number; children?: number[]; translation?: number[] }[];
+  meshes: { primitives: { material: number; indices: number; attributes: Record<string, number> }[] }[];
   materials: { name: string }[];
   accessors: { min: number[]; max: number[] }[];
 } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
 
-const binary: { accessors: { bufferView: number; byteOffset?: number; count: number }[]; bufferViews: { byteOffset?: number }[] } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+const binary: { accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number }[]; bufferViews: { byteOffset?: number }[] } = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
 
-const REAR = { clearance: 0.115, tipDiameter: [0.095, 0.11], boreDepth: 0.15, tail: -2.2, splitter: { behind: -1.88, under: 0.23, least: 0.175, half: 0.74, step: 0.03 } } as const;
+const UINT16 = 5123;
+
+const REAR = { glass: { cell: 0.04, least: 0.002, covered: 20000 }, clearance: 0.115, tipDiameter: [0.095, 0.11], boreDepth: 0.15, tail: -2.2, splitter: { behind: -1.88, under: 0.23, least: 0.175, half: 0.74, step: 0.03 } } as const;
 
 function rearPart(name: string) {
   const primitive = doc.meshes[doc.nodes.find((node) => node.name === name)?.mesh ?? -1]?.primitives[0];
@@ -108,11 +114,25 @@ function rearPart(name: string) {
   return { primitive, minX, minY, minZ, maxX, maxY, maxZ };
 }
 
-function rearVertices(name: string): [number, number, number][] {
-  const { primitive } = rearPart(name), accessor = binary.accessors[primitive.attributes['POSITION'] ?? -1], view = binary.bufferViews[accessor?.bufferView ?? -1];
+function stored(name: string, index: number | undefined): { readonly start: number; readonly count: number; readonly kind: number } {
+  const accessor = binary.accessors[index ?? -1], view = binary.bufferViews[accessor?.bufferView ?? -1];
   assert.ok(accessor && view, name);
-  const start = 28 + glb.readUInt32LE(12) + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
-  return Array.from({ length: accessor.count }, (_, i) => [glb.readFloatLE(start + i * 12), glb.readFloatLE(start + i * 12 + 4), glb.readFloatLE(start + i * 12 + 8)]);
+  return { start: 28 + glb.readUInt32LE(12) + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0), count: accessor.count, kind: accessor.componentType };
+}
+
+function rearVertices(name: string): [number, number, number][] {
+  const { start, count } = stored(name, rearPart(name).primitive.attributes['POSITION']);
+  return Array.from({ length: count }, (_, i) => [glb.readFloatLE(start + i * 12), glb.readFloatLE(start + i * 12 + 4), glb.readFloatLE(start + i * 12 + 8)]);
+}
+
+function rearNotes(name: string): [number, number][] {
+  const { start, count } = stored(name, rearPart(name).primitive.attributes['TEXCOORD_0']);
+  return Array.from({ length: count }, (_, i) => [glb.readFloatLE(start + i * 8), glb.readFloatLE(start + i * 8 + 4)]);
+}
+
+function rearTriangles(name: string): [number, number, number][] {
+  const { start, count, kind } = stored(name, rearPart(name).primitive.indices), at = (i: number): number => (kind === UINT16 ? glb.readUInt16LE(start + i * 2) : glb.readUInt32LE(start + i * 4));
+  return Array.from({ length: count / 3 }, (_, i) => [at(i * 3), at(i * 3 + 1), at(i * 3 + 2)]);
 }
 
 test('the rear end carries its lamps, tips, housing and diffuser as separate shaded parts', () => {
@@ -125,6 +145,42 @@ test('the rear end carries its lamps, tips, housing and diffuser as separate sha
     assert.equal(doc.materials[primitive.material]?.name, finish, name);
     assert.ok('_AO' in primitive.attributes, name);
   }
+});
+
+test('the engine bay is one shaded part under its own pane, and both carry the notes their shaders read', () => {
+  const engine = rearPart('EngineBay').primitive, pane = rearPart('EnginePane').primitive;
+  assert.equal(doc.materials[engine.material]?.name, 'Bay');
+  assert.equal(doc.materials[pane.material]?.name, 'BayGlass');
+  assert.ok('_AO' in engine.attributes);
+  assert.deepEqual(doc.nodes.find(({ name }) => name === 'Powertrain')?.children?.map((child) => doc.nodes[child]?.name), ['EngineBay']);
+  for (const [kind, heat] of rearNotes('EngineBay')) assert.ok(BAY_KINDS[Math.floor(kind)] !== undefined && Math.abs(kind % 1 - 0.5) < 0.001 && heat >= 0 && heat <= 1, `${kind} ${heat}`);
+  const edges = rearNotes('EnginePane').map(([edge]) => edge);
+  assert.ok(Math.min(...edges) === 0 && Math.max(...edges) > 0.25);
+});
+
+test('the glass faces up everywhere and nothing in the engine bay touches it', () => {
+  const pane = rearVertices('EnginePane'), over = new Map<string, [number, number, number][][]>(), { cell, least } = REAR.glass;
+  const spot = (x: number, z: number): string => `${Math.floor(x / cell)} ${Math.floor(z / cell)}`;
+  for (const [i, j, k] of rearTriangles('EnginePane')) {
+    const a = pane[i], b = pane[j], c = pane[k];
+    assert.ok(a && b && c);
+    assert.ok((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0, `${a}`);
+    const near = new Set<string>(), xs = [a[0], b[0], c[0]], zs = [a[2], b[2], c[2]];
+    for (let x = Math.floor(Math.min(...xs) / cell); x <= Math.floor(Math.max(...xs) / cell); x++) for (let z = Math.floor(Math.min(...zs) / cell); z <= Math.floor(Math.max(...zs) / cell); z++) near.add(`${x} ${z}`);
+    for (const key of near) over.set(key, [...over.get(key) ?? [], [a, b, c]]);
+  }
+  let covered = 0;
+  for (const [x, y, z] of rearVertices('EngineBay')) {
+    for (const [a, b, c] of over.get(spot(x, z)) ?? []) {
+      if (!a || !b || !c) continue;
+      const whole = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / whole, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / whole;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      assert.ok(a[1] * u + b[1] * v + c[1] * (1 - u - v) - y > least, `${x} ${y} ${z}`);
+      covered++;
+      break;
+    }
+  }
+  assert.ok(covered > REAR.glass.covered);
 });
 
 test('the car has no number plate, plate lamp or lettering for one', () => {

@@ -1,0 +1,39 @@
+import type { LoopSound } from '../audio/sounds.ts';
+import type { LampLine } from './car-coat.ts';
+import type { PlainPaint } from './car-paint.ts';
+import type { FinCut } from './rival-fins.ts';
+
+export interface FleetCar {
+  readonly id: string;
+  readonly file: string;
+  readonly paint: PlainPaint | null;
+  readonly engine: LoopSound;
+  readonly tail?: LampLine;
+  readonly fins?: FinCut;
+}
+
+const STRADA: FleetCar = { id: 'strada', file: 'models/rival.bin', paint: null, engine: 'far-rival-ostro-loop' };
+
+const OSTRO: FleetCar = {
+  id: 'ostro', file: 'models/rival-ostro.bin', paint: { colour: 0x0c6837, metalness: 0.58, roughness: 0.22 },
+  engine: 'far-rival-ostro-loop', tail: { from: [0.42, 0.7, -2.06], to: [0.88, 0.8, -1.86] },
+  fins: { wide: 0.6, along: [-1.46, -2.18], low: 0.103, high: [0.2225, 0.19], bend: 1.3 },
+};
+
+const PONENTE: FleetCar = {
+  id: 'ponente', file: 'models/rival-ponente.bin', paint: { colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
+  engine: 'far-rival-ponente-loop', tail: { from: [0, 0.785, -2.36], to: [0.73, 0.74, -2.33] },
+};
+
+const LIBECCIO: FleetCar = {
+  id: 'libeccio', file: 'models/rival-libeccio.bin', paint: { colour: 0x8a0a10, metalness: 0.52, roughness: 0.21 },
+  engine: 'far-rival-libeccio-loop', tail: { from: [0.46, 0.78, -2.09], to: [0.74, 0.78, -2.04] },
+  fins: {
+    wide: 0.5, along: [-1.46, -2.15], low: 0.12, high: [0.346, 0], bend: 1.45, keel: { half: 0.02, foot: 0.25 }, side: 0.42,
+    outside: { edge: [[-1.7, 0.125], [-1.9, 0.152], [-2.04, 0.172]], back: -2.03 },
+  },
+};
+
+export const FLEET: readonly FleetCar[] = [OSTRO, LIBECCIO, PONENTE];
+
+export const fleetCar = (seat: number): FleetCar => FLEET[seat] ?? STRADA;

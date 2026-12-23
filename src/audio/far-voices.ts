@@ -26,6 +26,7 @@ export interface FarVoice {
   readonly near: number;
   readonly reach: number;
   readonly takes: number;
+  readonly shelter?: number;
 }
 
 export interface Ear {
@@ -42,11 +43,11 @@ export interface FarMix {
   readonly pan: number;
 }
 
-export function farMix(voice: Pick<FarVoice, 'place' | 'loud' | 'near' | 'reach'>, ear: Ear): FarMix {
+export function farMix(voice: Pick<FarVoice, 'place' | 'loud' | 'near' | 'reach' | 'shelter'>, ear: Ear): FarMix {
   const metres = voice.place.distanceTo(ear.place), { cabin } = SURROUND, side = voice.place.clone().sub(ear.place).dot(ear.right) / Math.max(FAR.panNear, metres);
   return {
     metres,
-    gain: voice.loud * voice.near / Math.max(voice.near, metres) * (1 - smoothstep(voice.reach * FAR.fadeFrom, voice.reach, metres)) * (ear.cabin ? cabin.outside : 1) * (1 - FAR.tunnel * clamp(ear.shelter, 0, 1)),
+    gain: voice.loud * voice.near / Math.max(voice.near, metres) * (1 - smoothstep(voice.reach * FAR.fadeFrom, voice.reach, metres)) * (ear.cabin ? cabin.outside : 1) * (1 - FAR.tunnel * Math.abs(clamp(ear.shelter, 0, 1) - clamp(voice.shelter ?? 0, 0, 1))),
     hz: Math.min(FAR.openHz / (1 + metres / FAR.airMetres), ear.cabin ? cabin.outsideHz : FAR.openHz),
     pan: clamp(side * FAR.pan, -1, 1),
   };

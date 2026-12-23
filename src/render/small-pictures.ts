@@ -1,7 +1,7 @@
 export const SMALL = {
   folder: 'small/',
-  pictures: /^(mirage\/(?!first\/).+\.webp|textures\/(field_soil|hill_grass|grass|sidewalk)_(diff|nor_gl)\.(jpg|webp)|hdr\/malibu-clear-sky\.webp)$/,
-  models: /^models\/(strada|traffic\/[^/]+)\.glb$/,
+  pictures: /^(mirage\/(?!first\/).+\.webp|cabin\/.+\.webp|textures\/(field_soil|hill_grass|grass|sidewalk)_(diff|nor_gl)\.(jpg|webp)|hdr\/malibu-clear-sky\.webp)$/,
+  models: /^models\/(strada|helicopter|traffic\/[^/]+)\.glb$/,
   pixelRatio: 2,
   shadowMapSize: 2048,
   startLevel: 1,

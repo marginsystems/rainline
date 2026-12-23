@@ -61,6 +61,7 @@ export interface Hud {
   setRun(run: Run | null): void;
   onRun(handler: (run: Run) => void): void;
   behindVeil(change: () => void): void;
+  setVeil(on: boolean): void;
   onTrack(handler: (id: string) => void): void;
   onPause(handler: (choice: Exclude<PauseChoice, 'settings'>) => void): void;
   readonly settingsOpen: boolean;
@@ -232,6 +233,11 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
         change();
         delete root.dataset['veil'];
       }, springSeconds(UI_SPRINGS.smooth) * 1000);
+    },
+    setVeil(on) {
+      window.clearTimeout(veilTimer);
+      if (on) root.dataset['veil'] = 'on';
+      else delete root.dataset['veil'];
     },
     onTrack: lobby.picker.onChange,
     onPause(handler) { pause.onPick((choice) => { if (choice !== 'settings') handler(choice); }); },

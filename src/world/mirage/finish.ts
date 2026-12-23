@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { keepSunPlace, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
+import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
 
@@ -34,6 +35,8 @@ export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.82, 0.96, 1.14], curv
 
 export const FRONT_AWAY = -1e6;
 
+export const BLAZE = { reach: 350, sky: { wide: 0.006, wideCurve: 3, air: 0.02, cloud: 0.2, curve: 20 } } as const;
+
 export interface MirageUniforms {
   readonly uTurn: THREE.IUniform<number>;
   readonly uOutdoor: THREE.IUniform<number>;
@@ -47,16 +50,21 @@ export interface MirageUniforms {
   readonly uDusk: THREE.IUniform<number>;
   readonly uDayTint: THREE.IUniform<THREE.Color>;
   readonly uSunWay: THREE.IUniform<THREE.Vector3>;
+  readonly uDayWay: THREE.IUniform<THREE.Vector3>;
   readonly tProbe: THREE.IUniform<THREE.DataArrayTexture>;
   readonly uProbed: THREE.IUniform<number>;
   readonly uProbeTint: THREE.IUniform<THREE.Color>;
+  readonly uBlaze: THREE.IUniform<THREE.Color>;
+  readonly uBlazeAt: THREE.IUniform<THREE.Vector3>;
+  readonly uWatch: THREE.IUniform<THREE.Vector4>;
 }
 
 export function createMirageUniforms(): MirageUniforms {
   return {
     uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
-    uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) },
-    tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) },
+    uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
+    tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) },
+    uBlaze: { value: new THREE.Color(0, 0, 0) }, uBlazeAt: { value: new THREE.Vector3(0, 0, 0) },
   };
 }
 
@@ -165,11 +173,22 @@ const SLIM_VERTEX = `#ifdef USE_INSTANCING
   vSlim = 1.0;
 #endif`;
 
-const UNIFORM_GLSL = 'uniform vec3 uSunWay; uniform float uOutdoor; uniform float uIndoor; uniform float uShade; uniform float uFront; uniform float uFlipMetres; uniform float uTime;';
+const UNIFORM_GLSL = 'uniform vec3 uSunWay; uniform vec3 uDayWay; uniform float uOutdoor; uniform float uIndoor; uniform float uShade; uniform float uFront; uniform float uFlipMetres; uniform float uTime; uniform vec3 uBlaze; uniform vec3 uBlazeAt;';
+
+const BLAZE_LIGHT = `if (uBlaze.r > 0.0) {
+  vec3 blazeWay = uBlazeAt - vMirage;
+  totalEmissiveRadiance += diffuseColor.rgb * uBlaze * max(dot(normal, normalize((viewMatrix * vec4(blazeWay, 0.0)).xyz)), 0.0) / (1.0 + dot(blazeWay, blazeWay) / ${glsl(BLAZE.reach ** 2)});
+}`;
+
+export const BLAZE_SKY = `vec3 blazeSky(vec3 dir, float cloud){
+  if (uBlaze.r <= 0.0) return vec3(0.0);
+  float toward = max(dot(dir, normalize(uBlazeAt - cameraPosition)), 0.0);
+  return uBlaze * (${glsl(BLAZE.sky.wide)} * pow(max(toward, 0.0), ${glsl(BLAZE.sky.wideCurve)}) + (${glsl(BLAZE.sky.air)} + ${glsl(BLAZE.sky.cloud)} * cloud) * pow(max(toward, 0.0), ${glsl(BLAZE.sky.curve)}));
+}`;
 
 const HAZE = `#ifdef USE_FOG
   vec3 airWay = vMirage - cameraPosition;
-  float airMetres = max(length(airWay) - ${glsl(THIN_AIR.clearMetres)}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uSunWay.xz + vec2(0.0001))), 0.0);
+  float airMetres = max(length(airWay) - ${glsl(THIN_AIR.clearMetres)}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);
   vec3 airTint = mix(vec3(1.0), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), (1.0 - uTurn) * (1.0 - uShade));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-fogDensity * fogDensity * airMetres * airMetres));
 #endif`;
@@ -193,6 +212,7 @@ ${wear.body}
 totalEmissiveRadiance += diffuseColor.rgb * lampLight(0.0) * mirageInside * ${glsl(LAMPS.roadGain)};
 float streetGap = abs(fract(vStation.x / ${glsl(LAMPS.streetSpacing)}) - 0.5) * 2.0;
 totalEmissiveRadiance += diffuseColor.rgb * ${vec3(LAMPS.street)} * (${glsl(LAMPS.streetFloor)} + (1.0 - ${glsl(LAMPS.streetFloor)}) * exp(-streetGap * streetGap * 7.0)) * uTurn * (1.0 - mirageInside) * (1.0 - uBaked);
+${BLAZE_LIGHT}
 ${night}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 float mirageSky = mix(uOutdoor, uIndoor, mirageInside), mirageSun = mix(1.0, uShade, mirageInside);
@@ -221,6 +241,10 @@ export interface FinishOptions {
   readonly plates?: boolean;
   readonly boxed?: boolean;
   readonly slim?: boolean;
+  readonly fade?: FadeMeasure;
+  readonly cutout?: string;
+  readonly lit?: string;
+  readonly shown?: string;
   readonly fragment?: string;
   readonly normal?: string;
   readonly declare?: string;
@@ -247,7 +271,8 @@ export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared
 ${place}
 ${lamps ? LAMP_VERTEX : options.boxed ? 'attribute vec2 aStation;' : ''}
 ${options.vertex?.declare ?? ''}
-${options.world === 'both' ? 'attribute float aCut;\nvarying float vCut;' : ''}
+${options.fade ? FADE_GLSL.vertexPars : ''}
+${options.world === 'both' ? `${options.fade ? '' : 'attribute float aCut;\n'}varying float vCut;` : ''}
 ${baked ? BAKE.vertex : ''}
 ${plates ? 'attribute vec4 aPlace;' : ''}
 ${options.slim ? 'uniform float uTall;\nvarying float vSlim;' : ''}`)
@@ -270,7 +295,8 @@ vec4 miragePlace = vec4(transformed, 1.0);
 #endif
 vMirage = (modelMatrix * miragePlace).xyz;
 ${options.vertex?.body ?? ''}
-${options.world === 'both' ? 'vCut = aCut;' : ''}
+${options.fade ? FADE_GLSL.vertex(options.fade, options.slim === true) : ''}
+${options.world === 'both' ? `vCut = ${options.fade ? 'aFade.w' : 'aCut'};` : ''}
 ${baked ? 'vBakeDay = aBakeDay;\nvBakeNight = aBakeNight;' : ''}
 ${lamps ? `vStation = aStation;
 vMirageNormal = objectNormal;
@@ -281,6 +307,7 @@ vMirageNormal = objectNormal;
       .replace('#include <common>', `#include <common>
 ${place}
 ${options.world === 'both' ? 'varying float vCut;' : ''}
+${options.fade ? FADE_GLSL.fragmentPars : ''}
 ${options.slim ? 'varying float vSlim;' : ''}
 ${UNIFORM_GLSL}
 ${lamps ? LAMP_GLSL : ''}
@@ -290,13 +317,17 @@ ${SHARD_GLSL}
 ${options.declare ?? ''}`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+${options.fade ? FADE_GLSL.fragment : ''}
 ${options.lean ? `vMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
 ${options.world ? `vec2 shard = ${options.near ? 'shardNear(vMirage)' : 'shardAt(normalize(vMirage - cameraPosition))'};
-${options.world === 'both' ? 'if (shard.x > 0.5 && vCut > 0.5) discard;' : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
+${options.world === 'both' ? 'if (shard.x > 0.5 ? vCut > 0.5 : vCut < -0.5) discard;' : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
+      .replace('#include <alphatest_fragment>', `${options.cutout ?? ''}
+#include <alphatest_fragment>`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${options.normal ?? ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 ${options.slim ? 'diffuseColor.rgb *= vSlim;' : ''}
+${BLAZE_LIGHT}
 ${options.fragment ?? ''}
 ${options.world && options.world !== 'both' ? `totalEmissiveRadiance += ${vec3(SHARDS.edgeColour)} * shard.y;` : ''}
 ${lamps ? `float lampShade = 0.45 + 0.55 * max(abs(vMirageNormal.x), abs(vMirageNormal.z));
@@ -313,7 +344,10 @@ ${indoor ? 'reflectedLight.directDiffuse *= uShade;\nreflectedLight.directSpecul
 #endif
 reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${options.fragment === undefined ? '6.0' : '0.8'}));
 ${baked ? BAKE.lights(options.world ? 'shard.x' : 'uTurn', 'uBaked') : ''}
-${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}`);
+${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}
+${options.lit ?? ''}`)
+      .replace('#include <opaque_fragment>', `${options.shown ?? ''}
+#include <opaque_fragment>`);
     if (options.lean) keepSunPlace(shader);
   };
   sendUvOnce(material);

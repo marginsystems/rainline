@@ -27,6 +27,7 @@ export const TURN = {
   duskFadeFrom: STATION.rampTo + 24,
   duskFadeTo: STATION.spanFrom + 70,
   shelterMetres: 26,
+  lateLamps: [60, 40],
 } as const;
 
 export function tilePhase(wave: Wave, station: number, tile: number, delay = 0): number {
@@ -43,6 +44,11 @@ export function nightPhase(station: number, tile: number, delay = 0): number {
 export function nightShare(station: number): number {
   return clamp((station - TURN.nightFrom) / (TURN.nightTo - TURN.nightFrom), 0, 1)
     * (1 - clamp((station - TURN.dayFrom) / (TURN.dayTo - TURN.dayFrom), 0, 1));
+}
+
+export function lateLamps(station: number): number {
+  const [warmUp, coolDown] = TURN.lateLamps;
+  return smoothstep(TURN.nightTo, TURN.nightTo + warmUp, station) * (1 - smoothstep(TURN.dayFrom, TURN.dayFrom + coolDown, station));
 }
 
 export function duskShare(station: number): number {

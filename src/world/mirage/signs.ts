@@ -58,8 +58,42 @@ export const ROAD_SIGNS: readonly RoadSign[] = [
   { ground: '#12407c', lines: [['CENTRO', '↑'], ['STAZIONE MARE', '↗']] },
   { ground: '#0c5a3c', lines: [['LIDO AZZURRO', '↑'], ['PORTO', '↗']] },
   { ground: '#12407c', lines: [['PONTE MOBILE', '↑'], ['LUNGOMARE', '↖']] },
-  { ground: '#7a4a12', lines: [['PONTE MOBILE', '↑'], ['RALLENTARE', '!']] },
 ];
+
+export const LIGHT_BOARD = { columns: 144, rows: 48, cell: 8, dot: 3.2, ground: '#0b0c0c', off: '#1b1812', on: '#ffb347', core: '#ffe2a8', font: '700 21px Arial, Helvetica, sans-serif', lines: [13, 36], lit: 118 } as const;
+
+export function lightDots(lines: readonly string[]): boolean[] {
+  const { columns, rows, font, lines: heights, lit } = LIGHT_BOARD, canvas = document.createElement('canvas');
+  canvas.width = columns;
+  canvas.height = rows;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return [];
+  context.font = font;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = '#fff';
+  lines.forEach((line, i) => context.fillText(line, columns / 2, heights[i] ?? rows / 2, columns - 4));
+  const { data } = context.getImageData(0, 0, columns, rows);
+  return Array.from({ length: columns * rows }, (_, i) => (data[i * 4 + 3] ?? 0) > lit);
+}
+
+export const lightBoard = (lines: readonly string[]): THREE.CanvasTexture => paintedTexture(LIGHT_BOARD.columns * LIGHT_BOARD.cell, LIGHT_BOARD.rows * LIGHT_BOARD.cell, (context) => {
+  const { columns, rows, cell, dot, ground, off, on, core } = LIGHT_BOARD, dots = lightDots(lines);
+  context.fillStyle = ground;
+  context.fillRect(0, 0, columns * cell, rows * cell);
+  for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+    const lit = dots[row * columns + column] ?? false, x = (column + 0.5) * cell, y = (row + 0.5) * cell;
+    context.fillStyle = lit ? on : off;
+    context.beginPath();
+    context.arc(x, y, dot, 0, Math.PI * 2);
+    context.fill();
+    if (!lit) continue;
+    context.fillStyle = core;
+    context.beginPath();
+    context.arc(x, y, dot * 0.5, 0, Math.PI * 2);
+    context.fill();
+  }
+});
 
 export const roadSign = (sign: RoadSign): THREE.CanvasTexture => paintedTexture(1024, 342, (context) => {
   context.fillStyle = sign.ground;

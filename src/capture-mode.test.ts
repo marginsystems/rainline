@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../sim/car.ts';
 import { createCircuitDrive } from '../sim/coastline/race.ts';
 import { buildTrack, driftEntries, MIDNIGHT_LOOP } from '../sim/track.ts';
-import { CAPTURE, captureEndMetres, captureInput, captureModeOf, captureStartKmh, createDriftLap, roadCast } from './capture-mode.ts';
+import { CAPTURE, captureEndMetres, captureInput, captureModeOf, captureStartKmh, createDriftLap, roadCast, stagedHit } from './capture-mode.ts';
 
 const REPLAY = { limitSeconds: 110, restSpeed: 0.5 } as const;
 
@@ -23,6 +23,13 @@ test('the address turns rivals and traffic on or off for filming, one at a time 
   assert.deepEqual(roadCast('?race=0', true), { traffic: false, rivals: false });
   assert.deepEqual(roadCast('?race=1&traffic=0', false), { traffic: false, rivals: true });
   assert.deepEqual(roadCast('?traffic=1', false), { traffic: true, rivals: false });
+});
+
+test('the address stages one hit on a rival, once or again and again', () => {
+  assert.equal(stagedHit('?capture=lap'), null);
+  assert.equal(stagedHit('?capture=lap&hit=explosion'), null);
+  assert.deepEqual(stagedHit('?capture=lap&hit=quarter'), { kind: 'quarter', seat: 0, after: CAPTURE.hitAfterSeconds, every: 0 });
+  assert.deepEqual(stagedHit('?capture=lap&hit=nose&hitat=3&hitevery=9&hitseat=2'), { kind: 'nose', seat: 2, after: 3, every: 9 });
 });
 
 test('the scripted drive launches straight, then alternates handbrake slides', () => {

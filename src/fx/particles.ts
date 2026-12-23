@@ -13,6 +13,7 @@ export interface ParticleSpawn {
   readonly colour: readonly [number, number, number];
   readonly alpha: number;
   readonly tile?: number;
+  readonly floor?: number;
 }
 
 export interface ParticleOptions {
@@ -25,7 +26,7 @@ export interface ParticleOptions {
   readonly streakSeconds?: number;
 }
 
-const STRIDE = 16;
+const STRIDE = 17;
 
 export const PARTICLE = {
   floorY: 0.05,
@@ -125,6 +126,7 @@ void main(){
     s[base + 13] = p.alpha;
     s[base + 14] = Math.random() * Math.PI * 2;
     s[base + 15] = p.tile ?? 0;
+    s[base + 16] = p.floor ?? Number.NaN;
     this.alive++;
   }
 
@@ -133,7 +135,6 @@ void main(){
     const s = this.state, centres = this.centres.array, colours = this.colours.array, shapes = this.shapes.array, drifts = this.drifts.array;
     const drag = Math.exp(-this.options.drag * dt);
     const at = (index: number): number => s[index] ?? 0;
-    const floor = this.ground + PARTICLE.floorY;
     let write = 0;
     for (let read = 0; read < this.alive; read++) {
       const r = read * STRIDE;
@@ -141,6 +142,7 @@ void main(){
       if (age >= life) continue;
       let vx = at(r + 3) * drag, vy = (at(r + 4) - this.options.gravity * dt) * drag, vz = at(r + 5) * drag;
       const x = at(r) + vx * dt, rawY = at(r + 1) + vy * dt, z = at(r + 2) + vz * dt;
+      const own = at(r + 16), floor = (Number.isNaN(own) ? this.ground : own) + PARTICLE.floorY;
       let y = rawY;
       if (rawY <= floor) {
         y = floor;
@@ -171,6 +173,7 @@ void main(){
       s[w + 13] = alpha;
       s[w + 14] = spin;
       s[w + 15] = tile;
+      s[w + 16] = own;
       const t = age / life;
       const c = write * 3;
       centres[c] = x;

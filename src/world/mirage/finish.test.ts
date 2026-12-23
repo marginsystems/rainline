@@ -30,3 +30,45 @@ test('a lean surface works out its world place and sun place per pixel, and the 
   assert.match(full.fragmentShader, /varying vec3 vMirage;/);
   assert.match(full.vertexShader, /#include <shadowmap_pars_vertex>/);
 });
+
+test('a fire far away lights every finished material and costs nothing while it is out', () => {
+  const material = finish(new THREE.MeshStandardMaterial(), createMirageUniforms(), 'fire', {}), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  assert.ok('uBlaze' in shader.uniforms && 'uBlazeAt' in shader.uniforms);
+  assert.ok(shader.fragmentShader.includes('if (uBlaze.r > 0.0)'));
+  assert.ok(shader.fragmentShader.indexOf('vec3 blazeWay') > shader.fragmentShader.indexOf('#include <normal_fragment_maps>'));
+});
+
+function sourcesOf(options: FinishOptions): { readonly vertex: string; readonly fragment: string } {
+  const material = finish(new THREE.MeshStandardMaterial(), createMirageUniforms(), 'probe', options);
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  return { vertex: shader.vertexShader, fragment: shader.fragmentShader };
+}
+
+test('a fading finish works out both weights and drops the pixels of the other version', () => {
+  const { vertex, fragment } = sourcesOf({ fade: 'detail', world: 'both' });
+  for (const part of ['attribute vec4 aFade;', 'vFade = vec2(fadeFrom, fadeTo);', 'vCut = aFade.w;']) assert.ok(vertex.includes(part), part);
+  for (const part of ['varying vec2 vFade;', 'fadeNoise < vFade.x || fadeNoise >= vFade.y', 'vCut < -0.5']) assert.ok(fragment.includes(part), part);
+  assert.ok(!vertex.includes('attribute float aCut;'));
+  const plain = sourcesOf({ world: 'both' });
+  assert.ok(plain.vertex.includes('attribute float aCut;') && !plain.vertex.includes('aFade') && !plain.fragment.includes('vFade'));
+});
+
+test('a thin fading thing gives up its light instead of its width', () => {
+  const { vertex } = sourcesOf({ fade: 'detail', slim: true });
+  assert.ok(vertex.indexOf('transformed *= slimGrow') < vertex.indexOf('vSlim *= 1.0 - fadeFrom'));
+});
+
+test('a plant shapes its cut before the holes are punched, its sun after the light and its tone at the very end', () => {
+  const { fragment } = sourcesOf({ probes: true, cutout: 'float cutHere = 1.0;', lit: 'float litHere = probeCast;', shown: 'float shownHere = 1.0;' }), at = (text: string): number => {
+    const found = fragment.indexOf(text);
+    assert.ok(found > 0, text);
+    return found;
+  };
+  assert.ok(at('float cutHere') < at('#include <alphatest_fragment>'));
+  assert.ok(at('#include <lights_fragment_maps>') < at('probeCast = 0.0') && at('probeCast = 0.0') < at('float litHere'));
+  assert.ok(at('float litHere') < at('float shownHere') && at('float shownHere') < at('#include <opaque_fragment>'));
+  const plain = sourcesOf({ probes: true }).fragment;
+  for (const chunk of ['#include <alphatest_fragment>', '#include <opaque_fragment>']) assert.equal(plain.split(chunk).length, 2, chunk);
+});

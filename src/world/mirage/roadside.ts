@@ -5,8 +5,10 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps, tiledTexture } from '../surfaces.ts';
 import type { MirageAssets } from './assets.ts';
 import { BARRIER } from './barrier.ts';
-import { apart, createStepper, unseen, type Facing } from './facing.ts';
+import { fadedDepth } from './crossfade.ts';
+import type { Facing } from './facing.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
+import { createHerds, createSpots, measure, patchesOf } from './herd.ts';
 import { LAND } from './ground-plan.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { crestLift, footing, planLoose, planPosts, planStones, ROADSIDE, type RoadsideSpot } from './roadside-plan.ts';
@@ -23,7 +25,7 @@ export const ROADSIDE_LOOK = {
   wing: { station: 104.4, lateral: 16.1, wide: 6.9, low: -0.7, thick: 0.62, coping: [0.09, 0.2], over: 0.05, bedded: 0.02 },
   steel: [0.44, 0.45, 0.45],
   signBack: [0.3, 0.31, 0.31],
-  loose: { reach: 95, restep: 6, room: 2, kinds: 3, tint: [1.08, 0.98, 0.86], sunk: 0.34 },
+  loose: { reach: 95, step: 3, cell: 32, kinds: 3, tint: [1.08, 0.98, 0.86], sunk: 0.34 },
 } as const;
 
 type Tint = readonly [number, number, number];
@@ -146,29 +148,16 @@ diffuseColor.rgb *= mix(0.3, 1.0, smoothstep(0.008, 0.012 + slabBlur, slabJoint)
 
   const sheet = assets.rocks.sheets.get('round'), names = assets.dress.note.rocks.filter((name) => name.startsWith('round')).slice(0, loose.kinds), strewn = planLoose().map((spot, i) => {
     const tile = tileAt(track, { station: spot.station, lateral: spot.lateral, y: spot.y, size: [1, 1, 1], turn: spot.turn, lean: spot.lean, pitch: spot.seed * Math.PI * 2 });
-    return { x: tile.x, z: tile.z, kind: i % Math.max(1, names.length), matrix: matrixOf(tile, spot.size, new THREE.Matrix4()) };
+    return { kind: i % Math.max(1, names.length), matrix: matrixOf(tile, spot.size, new THREE.Matrix4()) };
   });
-  const gravel = finish(new THREE.MeshStandardMaterial({ ...(sheet ? { map: sheet.map, normalMap: sheet.normalMap } : {}), color: shade(loose.tint), roughness: 0.96 }), shared, 'roadside-gravel', { ...day, fragment: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 0.98, 0.86), 0.6);' });
-  const heaps = names.flatMap((name, kind) => {
-    const shape = assets.rocks.kit.get(`${name}-far`)?.[0]?.geometry;
-    if (!shape) return [];
-    const mesh = add(new THREE.InstancedMesh(pebble(shape), gravel, strewn.filter((spot) => spot.kind === kind).length), true);
-    mesh.frustumCulled = false;
-    mesh.count = 0;
-    return [{ mesh, kind }];
+  const gravel = finish(new THREE.MeshStandardMaterial({ ...(sheet ? { map: sheet.map, normalMap: sheet.normalMap } : {}), color: shade(loose.tint), roughness: 0.96 }), shared, 'roadside-gravel', { ...day, fade: 'detail', fragment: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 0.98, 0.86), 0.6);' });
+  const spots = createSpots(strewn.length, (row, into) => { into.copy(strewn[row]?.matrix ?? new THREE.Matrix4()); }), herds = createHerds(shared), depth = fadedDepth(gravel, shared, { fade: 'detail', world: 'day' });
+  names.forEach((name, kind) => {
+    const shape = assets.rocks.kit.get(`${name}-far`)?.[0]?.geometry, rows = strewn.flatMap((spot, row) => (spot.kind === kind ? [row] : []));
+    if (!shape || rows.length === 0) return;
+    const geometry = pebble(shape);
+    measure(spots, rows, [geometry]);
+    for (const mesh of herds.add({ name: 'roadside', spots, patches: patchesOf(spots, rows, loose.cell), parts: [{ geometry, material: gravel, depth }], step: loose.step, outer: -loose.reach, casts: true })) add(mesh, true);
   });
-  const stepped = createStepper(loose.restep);
-  return {
-    group,
-    update(at) {
-      if (!stepped(at)) return;
-      for (const { mesh, kind } of heaps) {
-        let used = 0;
-        for (const spot of strewn) if (spot.kind === kind && apart(at, spot.x, spot.z) < loose.reach && !unseen(at, spot.x, spot.z, loose.room)) mesh.setMatrixAt(used++, spot.matrix);
-        mesh.count = used;
-        mesh.visible = used > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-      }
-    },
-  };
+  return { group, update: herds.update };
 }

@@ -42,6 +42,22 @@ test('no light shines through the bodywork onto the parts below it, and the rest
   assert.match(coatFragment(fragmentShader, BARE), /#include <lights_fragment_begin>/);
 });
 
+test('a finish may hand its own notes to the pixels and have the last word on the colour', () => {
+  const dressing = { ...BARE, finish: 'gl_FragColor.a = 0.5;', vertex: { declare: 'varying vec2 vNote;', body: 'vNote = uv;' } };
+  assert.match(coatFragment(fragmentShader, dressing), /#include <opaque_fragment>\ngl_FragColor\.a = 0\.5;/);
+  const vertex = coatVertex(vertexShader, dressing.vertex);
+  assert.ok(vertex.indexOf('varying vec2 vNote;') < vertex.indexOf('void main()') && vertex.indexOf('vNote = uv;') > vertex.indexOf('vRest = aRest;'));
+  assert.doesNotMatch(coatVertex(vertexShader), /vNote/);
+  assert.match(coatFragment(fragmentShader, BARE), /#include <opaque_fragment>\n(?!gl_FragColor)/);
+});
+
+test('the glow of the tail lamps sits where the lamps of that car are', () => {
+  const { uCarLampFrom, uCarLampTo } = createCoatUniforms({ from: [0, 0.7, -2.3], to: [0.7, 0.8, -2.2] });
+  assert.deepEqual([uCarLampFrom.value.toArray(), uCarLampTo.value.toArray()], [[0, 0.7, -2.3], [0.7, 0.8, -2.2]]);
+  assert.deepEqual(createCoatUniforms().uCarLampFrom.value.toArray(), [...COAT.lamp.from]);
+  assert.match(coatFragment(fragmentShader, BARE), /uniform vec3 uCarLampFrom;\nuniform vec3 uCarLampTo;/);
+});
+
 test('a lamp takes no spill from itself', () => {
   assert.doesNotMatch(coatFragment(fragmentShader, { ...BARE, spill: false }), /diffuseColor\.rgb \* lampSpill/);
 });

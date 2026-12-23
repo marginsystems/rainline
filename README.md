@@ -16,7 +16,13 @@ An open source racing game where the world rebuilds itself around you while you 
 
 ## Mirage Coast
 
-The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials and mirrors.
+The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials, mirrors and wipers.
+
+It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
+
+- **Three supercars to beat.** The green Ostro, the white Ponente and the red Libeccio are fictional cars made for this game. [Credits](ASSETS.md) name the free models that two of them started from.
+- **Contact is exact.** Cars meet at the outline of their bodies, measured from the models. Hit a rival on the rear corner and it spins out; dents, dead lamps and smoke stay until you restart.
+- **The jump needs speed.** Leave the ramp at 110 mph or more, as the light board says, or you fall short and start the approach again.
 
 | | |
 |---|---|
@@ -168,7 +174,7 @@ npx wrangler deploy
 | `src/camera/` | The chase camera and the lobby orbit. |
 | `src/audio/` | Sound manifest, engine layering, music. |
 | `src/hud/` | The lobby, the pause screen, settings and the in-game HUD. |
-| `blender/` | `strada.py`, which generates the car model (`npm run car`). |
+| `blender/` | `strada.py`, which generates the car model (`npm run car`), with `tail.py` and `bay.py`, which rebuild its rear end and its engine bay. |
 | `public/` | Models, textures, the sky, sounds. `public/local/` (git-ignored) holds the private assets when present. |
 | `src/portal/` | Portal builds and the Playgama Bridge: which build adds what, `game_ready`, interstitials and pauses. |
 | `tools/` | `parcels.ts`, run by every build: it packs the models and data files Mirage Coast loads, in the built folder only. `small-pictures.ts`, also run by every build: it writes half-size copies of the big pictures to `small/` for phones. `portal-check.ts`, run by `npm run build:portal` and `npm run build:playgama`. |
@@ -193,7 +199,7 @@ node tools/coast/grown.ts "$work/flora/out"
 blender -b --factory-startup --python-exit-code 1 -P blender/coast_houses.py -- "$work/houses" masonry parts atlas near far export
 node tools/coast/houses.ts "$work/houses" public/mirage/houses
 blender -b --factory-startup --python-exit-code 1 -P blender/coast_rock.py -- "$scans" "$work/rocks"
-node tools/coast/kit.ts "$work/rocks/rocks.glb" public/mirage/rocks/rocks.bin
+node tools/coast/rock-levels.ts "$scans" public/mirage/rocks/rocks.bin
 node tools/coast/plants.ts "$scans"
 node tools/coast/poles.ts "$scans"
 node tools/coast/dress-up.ts "$work"
@@ -212,11 +218,21 @@ blender -b --factory-startup --python-exit-code 1 -P blender/mirage.py -- "$work
 
 `public/mirage/first/` holds the view the menu opens on. The page shows it while the world loads, and the live game fades in over it. Capture it again when that view changes: open `/?mute=1` at 2560 × 1080 and at 1200 × 1600, hide `#hud` and save the first frame. The game keeps its view height on every window, so the stills line up with it on wide windows up to 21:9 and on upright ones up to 3:4; other shapes show them slightly larger.
 
-The cockpit is `blender -b --factory-startup --python-exit-code 1 -P blender/cockpit.py -- preview.png public/models/cockpit.glb`.
+The cabin starts as CAD solids. Blender adds the leather, seams, gloves and folds, bakes how much of the sky each point sees through each window, and renders check pictures into `out/views`:
+
+```sh
+python cad/cockpit.py out/cad
+python blender/cockpit_cloth.py out/cloth out/scan
+python blender/cockpit_pack.py out
+blender -b --factory-startup --python-exit-code 1 -P blender/cockpit.py -- out sky.hdr
+python blender/cockpit_pack.py out
+```
+
+`packModel` in `tools/parcels.ts` turns `out/cockpit-plain.glb` into `public/models/cockpit.glb`, which is stored packed. The five pictures in `out/cabin` go to `public/cabin`. See [cabin credits](credits/cabin.md).
 
 ## Rebuilding the Strada
 
-Run `npm run car` with Blender on macOS, Python 3, curl and uv installed. The build downloads and verifies the [licensed shell and wheels by SDC PERFORMANCE](credits/widebody.md) and uses our own finishes. CadQuery builds the 111-solid V10 first. Run `uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py /tmp/strada` to keep the STEP assembly and engine mesh. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and two exhaust anchors on the inboard tips of the four outlets. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
+Run `npm run car` with Blender on macOS, Python 3, curl and uv installed. The build downloads and verifies the [licensed shell and wheels by SDC PERFORMANCE](credits/widebody.md) and uses our own finishes. CadQuery builds the 111-solid V10 first; the last step replaces it with the engine bay in `blender/bay_parts.py`. Run `uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py /tmp/strada` to keep the STEP assembly and engine mesh. The mesh uses the Coastline supercar wheelbase of 2.65 m, 340 mm front and 362 mm rear rolling radii, and two exhaust anchors on the inboard tips of the four outlets. The surface pass supplies 1024² color, normal and packed roughness maps. This moving asset is excluded from the static lighting bake. See [driving credits](credits/coastline.md).
 
 
 For a muted inspection, open `/?mute=1&diagnostics=1`. The console reports the resolution, live sample count and framebuffer completeness of the scene and mirror when first bound and after a size change.

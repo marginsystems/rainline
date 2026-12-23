@@ -78,7 +78,7 @@ function dressed(part: GlbPart, name: string, leafy: boolean, shape: ReturnType<
   return { ...part, name, material: leafy ? 'leaf' : 'wood', normal, colour };
 }
 
-function trimmed(part: GlbPart, index: Uint32Array, position = part.position): GlbPart {
+export function trimmed(part: GlbPart, index: Uint32Array, position = part.position): GlbPart {
   const [order, unique] = MeshoptSimplifier.compactMesh(index), pull = (values: Float32Array, wide: number): Float32Array => {
     const out = new Float32Array(unique * wide);
     for (let i = 0; i < order.length; i++) {

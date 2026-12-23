@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, IDLE_INPUT, moveAlongTrack } from './car.ts';
+import { Fixtures } from './coastline/fixtures.ts';
 import { createCircuitDrive } from './coastline/race.ts';
-import { MIRAGE_COAST, SPAN, STATION, WIDTH } from './mirage/course.ts';
-import { guideAlongRails, launch, railOffset, rescueAt } from './relief.ts';
+import { VEHICLE_PHYS } from './coastline/spec.ts';
+import { JUMP, MIRAGE_COAST, SPAN, STATION, WIDTH } from './mirage/course.ts';
+import { deckStruck, guideAlongRails, launch, railOffset, rescueAt } from './relief.ts';
 import { buildTrack, sampleAt } from './track.ts';
 
 const track = buildTrack(MIRAGE_COAST), relief = track.relief;
@@ -28,49 +30,104 @@ test('a rail pushes the car back inside and takes away only the outward speed', 
   assert.equal(guideAlongRails(track, relief, index, at.x, at.z, vx, vz, 0.95), null);
 });
 
-test('a slow and a fast launch are both aimed at the same landing spot', () => {
+test('the jump helps a little: less weight than on the road, never a glide', () => {
   assert.ok(relief);
-  const slow = launch(relief, STATION.rampTo, 34, 2.9, 8, 9.81), fast = launch(relief, STATION.rampTo, 70, 2.9, 14, 9.81);
-  assert.ok(slow && fast);
-  assert.ok(fast.climb <= 8 && fast.gravityScale > slow.gravityScale);
-  assert.equal(launch(relief, 900, 50, 0, 3, 9.81), null);
+  for (const speed of [30, 45, 55, 65, 78]) {
+    const flight = launch(relief, STATION.rampTo, speed, 2.9, speed * 0.153, VEHICLE_PHYS.earthGravity);
+    assert.ok(flight && flight.climb <= JUMP.climb && flight.gravityScale >= 1 && flight.gravityScale < VEHICLE_PHYS.gravityScale, String(speed));
+  }
+  assert.equal(launch(relief, 900, 50, 0, 3, VEHICLE_PHYS.earthGravity), null);
 });
 
-test('only a car that fell through the open deck is rescued', () => {
+test('only a nose that meets the edge of the deck too low is stopped by it', () => {
+  assert.ok(relief);
+  const edge = STATION.spanFrom;
+  assert.equal(deckStruck(relief, edge - 0.3, edge + 0.2, SPAN.height - JUMP.step + 0.01), null);
+  assert.equal(deckStruck(relief, edge + 0.2, edge + 0.7, SPAN.height - 2), null);
+  assert.ok(deckStruck(relief, edge - 0.3, edge + 0.2, SPAN.height - 2));
+});
+
+test('only a car in the water under the open deck is rescued', () => {
   assert.ok(relief);
   assert.equal(rescueAt(relief, 1600, 4.3, 4.3), null);
-  assert.ok(rescueAt(relief, 1440, -3, -60));
-  assert.equal(rescueAt(relief, 300, -3, 0), null);
+  assert.equal(rescueAt(relief, 1440, -3, -60), null);
+  assert.ok(rescueAt(relief, 1440, -6.6, -60));
+  assert.equal(rescueAt(relief, 300, -7, 0), null);
 });
 
-test('every entry speed clears the open deck and rolls down to the shore without damage', async () => {
-  for (const [speed, boost, lateral] of [[32, false, 0], [44, false, 3], [56, false, -3], [70, true, 2]] as const) {
-    const car = createCar(track), drive = await createCircuitDrive(track);
-    try {
-      moveAlongTrack(car, track, STATION.funnelFrom);
-      const at = sampleAt(track, car.trackIndex);
-      car.x += at.nx * lateral;
-      car.z += at.nz * lateral;
-      car.vx = Math.sin(car.yaw) * speed;
-      car.vz = Math.cos(car.yaw) * speed;
-      car.speed = car.forwardSpeed = speed;
-      drive.reset(car);
-      const landings: number[] = [];
-      let airborne = false, left = 0;
-      for (let i = 0; i < 120 * 20 && car.progress < STATION.shoreFrom + 80; i++) {
-        drive.step(car, { ...IDLE_INPUT, throttle: 1, boost }, track, DT, 0);
-        assert.ok(!drive.ride.rescued, 'missed the jump at ' + speed);
-        if (!airborne && !drive.ride.grounded) left = car.progress;
-        if (airborne && drive.ride.grounded && car.progress - left > 30) landings.push(car.progress);
-        airborne = !drive.ride.grounded;
-      }
-      assert.equal(landings.length, 1, 'landings at ' + speed + ': ' + landings.join());
-      const [bridge = 0] = landings;
-      assert.ok(bridge > STATION.spanFrom + 20 && bridge < STATION.spanTo - 60, 'bridge ' + bridge);
-      assert.equal(car.damage, 0);
-    } finally {
-      drive.dispose();
+class Held extends Fixtures {
+  override step(): boolean { return true; }
+}
+
+test('two short dips under the open deck do not add up to one long one', async () => {
+  const car = createCar(track), drive = await createCircuitDrive(track), hold = new Held([]);
+  const dip = (y: number, seconds: number): void => {
+    hold.lift = { y, climb: 0 };
+    for (let i = 0; i < seconds / DT; i++) drive.step(car, IDLE_INPUT, track, DT, 0, hold);
+  };
+  try {
+    moveAlongTrack(car, track, STATION.rampTo + 20);
+    drive.reset(car);
+    dip(-7, 0.4);
+    assert.ok(drive.ride.sunk > 0.3 && !drive.ride.grounded, `${drive.ride.sunk}`);
+    dip(-3, 0.1);
+    assert.equal(drive.ride.sunk, 0);
+    dip(-7, 0.4);
+    assert.ok(drive.ride.sunk > 0.3 && car.progress > STATION.rampTo, `${drive.ride.sunk} at ${car.progress}`);
+    dip(-7, 0.3);
+    assert.ok(car.progress < STATION.rampTo, `${car.progress}`);
+  } finally {
+    drive.dispose();
+  }
+});
+
+async function leap(speed: number, lateral = 0, boost = false) {
+  const car = createCar(track), drive = await createCircuitDrive(track);
+  try {
+    moveAlongTrack(car, track, STATION.rampFrom - 4);
+    const at = sampleAt(track, car.trackIndex);
+    car.x += at.nx * lateral;
+    car.z += at.nz * lateral;
+    car.vx = Math.sin(car.yaw) * speed;
+    car.vz = Math.cos(car.yaw) * speed;
+    car.speed = car.forwardSpeed = speed;
+    drive.reset(car);
+    let seconds = 0, lip = 0, landed = 0, furthest = 0, sunk = 0, hit = 0, damage = 0;
+    for (let i = 0; i < 120 * 12 && !landed && !drive.ride.rescued; i++) {
+      drive.step(car, { ...IDLE_INPUT, throttle: 1, boost }, track, DT, 0);
+      if (drive.ride.rescued) break;
+      if (drive.ride.flight) {
+        lip ||= car.speed;
+        seconds += DT;
+        furthest = Math.max(furthest, car.progress);
+        hit = Math.max(hit, car.impact);
+        damage = car.damage;
+        sunk = Math.max(sunk, drive.ride.sunk);
+      } else if (lip) landed = car.progress;
     }
+    return { car, drive, lip, seconds, landed, furthest, sunk, hit, damage };
+  } finally {
+    drive.dispose();
+  }
+}
+
+test('a car that is fast enough clears the open deck, lands soon and stays whole', async () => {
+  for (const [speed, lateral, boost] of [[JUMP.clears - 2.4, 0, false], [54, 3, false], [60, -3, false], [70, 2, true]] as const) {
+    const { car, lip, seconds, landed } = await leap(speed, lateral, boost), told = `${lip.toFixed(1)} m/s lands at ${landed.toFixed(0)} after ${seconds.toFixed(2)} s`;
+    assert.ok(lip >= JUMP.clears && landed >= STATION.spanFrom - 2 && landed < STATION.rampTo + JUMP.metres + 2, told);
+    assert.ok(seconds > 0.9 && seconds < 1.4, told);
+    assert.equal(car.damage, 0);
+  }
+});
+
+test('a car that is too slow meets the edge of the deck, falls into the sea and starts again whole, fast enough and on the same lap', async () => {
+  for (const speed of [20, 34, 42]) {
+    const { car, lip, landed, furthest, sunk, hit, damage } = await leap(speed), told = `${lip.toFixed(1)} m/s`;
+    assert.ok(lip < JUMP.clears && landed === 0 && furthest < STATION.spanFrom, told);
+    assert.ok(sunk > 0.4, told);
+    if (lip > 38) assert.ok(hit > 30 && damage > 0.3, told);
+    assert.equal(car.damage, 0);
+    assert.ok(car.progress < STATION.rampFrom && car.speed > 40 && Math.abs(car.distance - (car.progress - track.length)) < 1e-6, told);
   }
 });
 

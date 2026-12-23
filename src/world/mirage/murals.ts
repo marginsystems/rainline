@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { seededRandom } from '../random.ts';
+import { paintRocket } from './festa-art.ts';
 import { paintedTexture } from './signs.ts';
 
 export interface Mural {
@@ -8,15 +9,15 @@ export interface Mural {
   readonly ground: string;
   readonly ink: string;
   readonly accent: string;
-  readonly emblem: 'sun' | 'waves' | 'lemon' | 'cup' | 'stripes';
+  readonly emblem: 'sun' | 'waves' | 'lemon' | 'stripes' | 'rocket';
 }
 
 export const MURALS: readonly Mural[] = [
   { text: 'LIDO AZZURRO', metres: 21, ground: '#d8cbb0', ink: '#24606a', accent: '#b8543c', emblem: 'waves' },
-  { text: 'CAFFÈ ORIZZONTE', metres: 27, ground: '#1f4a39', ink: '#e6d6a8', accent: '#c25a3c', emblem: 'cup' },
+  { text: 'STASERA SI PARTE', metres: 27, ground: '#1f4a39', ink: '#e6d6a8', accent: '#c25a3c', emblem: 'rocket' },
   { text: 'OLIO SERENA', metres: 20, ground: '#d9c79c', ink: '#5a6b2c', accent: '#a8482f', emblem: 'lemon' },
   { text: 'GRAN PREMIO DEL GOLFO', metres: 31, ground: '#a84a34', ink: '#f0e2c2', accent: '#e0a948', emblem: 'stripes' },
-  { text: 'BAR TRAMONTO', metres: 21, ground: '#d6bd94', ink: '#8c3b2b', accent: '#d98a3c', emblem: 'sun' },
+  { text: 'VIVA AURORA', metres: 21, ground: '#d6bd94', ink: '#8c3b2b', accent: '#d98a3c', emblem: 'sun' },
 ];
 
 const SHEET = { width: 2048, row: 256, wear: 520, seed: 12 } as const;
@@ -42,14 +43,8 @@ function emblem(context: CanvasRenderingContext2D, mural: Mural, x: number, y: n
       for (let i = 0; i <= 24; i++) context.lineTo(x - size * 0.55 + i / 24 * size * 1.1, y + row * size * 0.28 + Math.sin(i / 24 * Math.PI * 4) * size * 0.09);
       context.stroke();
     }
-  } else if (mural.emblem === 'cup') {
-    context.fillRect(x - size * 0.4, y - size * 0.12, size * 0.62, size * 0.42);
-    context.beginPath();
-    context.arc(x + size * 0.26, y + size * 0.08, size * 0.15, 0, Math.PI * 2);
-    context.stroke();
-    context.beginPath();
-    for (let i = 0; i <= 12; i++) context.lineTo(x - size * 0.1 + Math.sin(i / 12 * Math.PI * 2) * size * 0.07, y - size * 0.2 - i / 12 * size * 0.32);
-    context.stroke();
+  } else if (mural.emblem === 'rocket') {
+    paintRocket(context, { x, y, tall: size * 1.24, turn: 0.42, body: mural.accent, window: mural.ground, flame: mural.ink });
   } else if (mural.emblem === 'lemon') {
     context.beginPath();
     context.ellipse(x, y, size * 0.46, size * 0.32, -0.5, 0, Math.PI * 2);

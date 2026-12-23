@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "unit": "metre",
+  "up": "+y",
+  "ahead": "+z",
+  "site": { "x": 82, "ground": 39.7, "z": -113 },
+  "parts": {
+    "station": { "parent": null, "pivot": [0, 0, 0] },
+    "turret": { "parent": "station", "pivot": [0, 19.75, 0], "axis": [0, 1, 0], "limits": [-3.1416, 3.1416] },
+    "dish": { "parent": "turret", "pivot": [0, 11, 0], "axis": [1, 0, 0], "lowest": 0.384, "highest": 1.536 }
+  },
+  "terrace": { "radius": 19.5, "lobe": [-39.5, -6, -24, -4], "corner": 2.5, "down": 13, "wall": 1.05, "thick": 0.36, "fence": 2.15 },
+  "shaft": { "profile": [[9.3, 0], [9.3, 0.9], [8.7, 1.25], [7.75, 5.4], [6.95, 10], [6.55, 13.6], [6.75, 15.9], [7.55, 17.8], [8.4, 18.6], [8.4, 19]], "windows": [[2.3, 4.1, 14], [7.2, 8.9, 14]], "slots": [[11.6, 14.4, 7]] },
+  "gallery": { "radius": 9.9, "low": 19, "high": 19.32, "brackets": 14 },
+  "rail": { "radius": 7.2, "wide": 0.5, "low": 19.32, "high": 19.75 },
+  "ring": { "inner": 6.2, "outer": 8, "low": 0.8, "high": 1.8 },
+  "arms": { "x": 6.3, "front": 4.7, "rear": -5.5, "foot": 1.8, "leg": [0.8, 0.95], "tie": 6.2 },
+  "bearing": { "radius": 1.15, "wide": 1.7 },
+  "cabin": { "size": [7, 3.5, 4.2], "centre": [0, 3.75, -9.9] },
+  "drive": { "below": 0.96, "pinion": 0.42 },
+  "reflector": { "radius": 27, "focus": 21.6, "vertex": 6.6, "skin": 0.14, "panels": [[2.3, 4.9, 24], [4.9, 9.2, 24], [9.2, 13.6, 48], [13.6, 18.1, 48], [18.1, 22.6, 48], [22.6, 27, 48]] },
+  "truss": { "ribs": 24, "rings": [4.2, 8.4, 12.8, 17.4, 22, 26.3], "deep": [3.9, 0.75], "chord": 0.3, "web": 0.2, "ring": 0.24 },
+  "hub": { "inner": 3.7, "outer": 4.5, "low": 2.5, "high": 6.3 },
+  "yoke": { "x": 4.7, "thick": 0.6, "axle": 0.55 },
+  "ballast": { "inner": 1.9, "outer": 3.6, "near": 5.9, "far": 8.2, "half": 2.5 },
+  "sector": { "radius": 7.2, "deep": 0.65, "half": 0.72, "thick": 0.6, "teeth": 40 },
+  "feed": { "foot": 17.4, "crown": 26.2, "ring": 2.7, "deep": [1.25, 0.8], "chord": 0.2, "lace": 0.11, "bays": 9, "mirror": 3, "cone": [2.2, 1.45, 8.2] },
+  "house": { "centre": [-26.6, -14.2], "size": [18.6, 7.3, 9.4], "roof": 0.45 },
+  "soffit": [[-31, -9.85], [-26.5, -9.85], [-22, -9.85], [-31, -18.2], [-22, -18.2]],
+  "radomes": [[-11.6, -18.9, 3.7, 1.1], [-31.9, -14.2, 2.4, 8.35]],
+  "clear": { "dish and turret": 0.3, "dish and station": 0.5, "turret and station": 0.02 }
+}

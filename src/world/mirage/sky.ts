@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { lerp, smoothstep } from '../../../sim/math.ts';
 import type { WorldMoment } from '../../../sim/mirage/world.ts';
 import { loadVisibleSkyPhoto, SKY_PHOTO } from '../../render/sky-photo.ts';
-import { skyEnvironment } from '../../render/sky-environment.ts';
+import { skyEnvironment, skyMix, snapShare } from '../../render/sky-environment.ts';
 import { createShadowLight, type Sky } from '../../render/sky.ts';
 import type { GradeLook } from '../../render/world-grade.ts';
 import { DAY_SKY, daySkyGlsl, visibleSun } from './day-sky.ts';
-import { SHARD_GLSL, SHARDS, type MirageUniforms } from './finish.ts';
+import { BLAZE_SKY, SHARD_GLSL, SHARDS, type MirageUniforms } from './finish.ts';
 import { LOOKS, lookAt } from './looks.ts';
 
 interface ActLight {
@@ -34,9 +34,9 @@ export const MIRAGE_SKY = {
   indoorEnvironment: 0.05,
   shelteredExposure: 0.86,
   shelteredFog: [0.03, 0.022, 0.016],
-  switchDip: 0.34,
   switchPace: 3.2,
   nightTurn: 0.5,
+  skyStep: 1 / 48,
   moonBlend: [0.3, 0.7],
   shelteredFogShare: 0.82,
   dayTint: [1.34, 1.3, 1.26],
@@ -68,6 +68,19 @@ export const NIGHT_SKY = {
 
 const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint), PROBE_DAY = new THREE.Color().setRGB(...MIRAGE_SKY.probeDay);
 
+export const handOver = (night: number): number => 1 - smoothstep(0, 1, Math.max(0, 1 - Math.abs(night - MIRAGE_SKY.nightTurn) * MIRAGE_SKY.switchPace));
+
+export interface SkyPair {
+  readonly from: 'day' | 'dusk';
+  readonly to: 'dusk' | 'night';
+  readonly share: number;
+}
+
+export function skiesAt(night: number, dusk: number): SkyPair {
+  const share = smoothstep(0, 1, snapShare(night > 0 ? night : dusk, MIRAGE_SKY.skyStep));
+  return night > 0 ? { from: dusk > MIRAGE_SKY.nightTurn ? 'dusk' : 'day', to: 'night', share } : { from: 'day', to: 'dusk', share };
+}
+
 const triple = (value: readonly number[], gain = 1): string => `vec3(${value.map((n) => (n * gain).toFixed(3)).join(', ')})`;
 const turnTo = (sunAt: number, [x, , z]: readonly [number, number, number]): number => sunAt - Math.atan2(z, x) / (Math.PI * 2) - 0.5;
 export const skyTurn = { day: turnTo(SKY_SHOT.day.sunAt, DAY.sun), dusk: turnTo(SKY_SHOT.dusk.sunAt, DUSK.sun) } as const;
@@ -78,9 +91,10 @@ void main(){
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-const FRAGMENT = `uniform sampler2D tClear; uniform sampler2D tDay; uniform sampler2D tDusk; uniform float uPhotos; uniform float uDusk; uniform vec3 uDaySun; uniform vec3 uDuskSun; uniform float uTime; uniform float uProbe;
+const FRAGMENT = `uniform sampler2D tClear; uniform sampler2D tDay; uniform sampler2D tDusk; uniform float uPhotos; uniform float uDusk; uniform vec3 uDaySun; uniform vec3 uDuskSun; uniform float uTime; uniform float uProbe; uniform vec3 uBlaze; uniform vec3 uBlazeAt;
 varying vec3 vDirection;
 ${SHARD_GLSL}
+${BLAZE_SKY}
 vec3 skyDecode(vec3 rgb){ return (exp2(rgb * ${SKY_PHOTO.encodeStops.toFixed(1)}) - 1.0) / ${SKY_PHOTO.encodeGain.toFixed(1)}; }
 vec3 skyPhoto(sampler2D image, vec3 dir, float turn){
   vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5 + turn, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
@@ -117,7 +131,7 @@ vec3 nightLook(vec3 dir){
   vec3 photo = skyPhoto(tClear, dir, 0.3);
   float cloud = smoothstep(0.5, 0.84, photo.r / max(photo.b, 0.001)) * uPhotos;
   colour = mix(colour, ${triple(NIGHT_SKY.cloud)} + ${triple(NIGHT_SKY.cloudGlow)} * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
-  return colour;
+  return colour + blazeSky(dir, cloud);
 }
 void main(){
   vec3 dir = normalize(vDirection);
@@ -147,7 +161,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   const blank = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1);
   blank.needsUpdate = true;
   const uniforms = {
-    uTurn: shared.uTurn,
+    uTurn: shared.uTurn, uBlaze: shared.uBlaze, uBlazeAt: shared.uBlazeAt,
     tClear: { value: blank as THREE.Texture }, tDay: { value: blank as THREE.Texture }, tDusk: { value: blank as THREE.Texture }, tView: { value: blank as THREE.Texture }, uViewSun: { value: visibleSun(DAY.sun) }, uPhotos: { value: 0 }, uDusk: { value: 0 }, uTime: shared.uTime, uProbe: { value: 0 },
     uDaySun: { value: new THREE.Vector3(...DAY.sun).normalize() }, uDuskSun: { value: new THREE.Vector3(...DUSK.sun).normalize() },
   };
@@ -171,6 +185,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     return skyEnvironment(renderer, skyOnly, MIRAGE_SKY.environmentSigma, 1, 400);
   };
   let environments = { day: bake(0, 0), dusk: bake(0, 1), night: bake(1, 0) };
+  const mixed = skyMix(renderer, environments.day);
   let disposed = false;
   const photos: THREE.Texture[] = [];
   void Promise.all([loadVisibleSkyPhoto(SKY_PHOTO.clear), loadVisibleSkyPhoto(SKY_SHOT.day.file), loadVisibleSkyPhoto(SKY_SHOT.dusk.file), loadVisibleSkyPhoto(DAY_SKY.file)]).then(([clear, day, dusk, view]) => {
@@ -216,8 +231,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     shared.uDayTint.value.setRGB(...MIRAGE_SKY.duskTint).lerp(DAY_TINT, 1 - dusk);
     shared.uProbeTint.value.setRGB(...MIRAGE_SKY.probeDusk).lerp(PROBE_DAY, 1 - dusk);
     uniforms.uDusk.value = dusk;
-    const dip = 1 - (1 - MIRAGE_SKY.switchDip) * Math.max(0, 1 - Math.abs(night - MIRAGE_SKY.nightTurn) * MIRAGE_SKY.switchPace);
-    const open = blend((act) => act.environment) * dip, scale = lerp(1, MIRAGE_SKY.shelteredEnvironment, shelter);
+    const open = blend((act) => act.environment), scale = lerp(1, MIRAGE_SKY.shelteredEnvironment, shelter);
     shared.uOutdoor.value = 1 / scale;
     shared.uIndoor.value = MIRAGE_SKY.indoorEnvironment / scale;
     shared.uShade.value = shelter;
@@ -225,8 +239,9 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     const [dayColour, duskColour, nightColour] = colours, [dayFog, duskFog, nightFog] = fogs, [dayWay, duskWay, nightWay] = directions;
     if (!dayColour || !duskColour || !nightColour || !dayFog || !duskFog || !nightFog || !dayWay || !duskWay || !nightWay) return;
     sun.light.color.copy(dayColour).lerp(duskColour, dusk).lerp(nightColour, smoothstep(...MIRAGE_SKY.moonBlend, night));
-    sun.light.intensity = blend((act) => act.sunIntensity) * dip;
+    sun.light.intensity = blend((act) => act.sunIntensity) * handOver(night);
     sun.direction.copy(dayWay).lerp(duskWay, dusk);
+    shared.uDayWay.value.copy(sun.direction).normalize();
     if (night > MIRAGE_SKY.nightTurn) sun.direction.copy(nightWay);
     sun.direction.normalize();
     glintWay.copy(seenSun).lerp(duskWay, dusk).normalize();
@@ -235,7 +250,9 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     shared.uSunWay.value.copy(sun.direction);
     fog.density = blend((act) => act.fogDensity);
     if (!active) return;
-    scene.environment = night > MIRAGE_SKY.nightTurn ? environments.night : dusk > MIRAGE_SKY.nightTurn ? environments.dusk : environments.day;
+    const { from, to, share } = skiesAt(night, dusk);
+    mixed.show(environments[from], environments[to], share);
+    scene.environment = mixed.texture;
     scene.environmentIntensity = open * scale;
   }
 
@@ -283,6 +300,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
       environments.day.dispose();
       environments.dusk.dispose();
       environments.night.dispose();
+      mixed.dispose();
       for (const photo of photos) photo.dispose();
       blank.dispose();
       geometry.dispose();

@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { hurt } from '../../sim/mirage/rival-harm.ts';
+import type { RoadHit } from '../../sim/mirage/road-contacts.ts';
+import { createRivals } from '../../sim/mirage/rivals.ts';
+import { buildTrack } from '../../sim/track.ts';
+import { createRivalFx, RIVAL_FX, wheelSlides, type RivalPools } from './rival-fx.ts';
+import { createRivalVoices } from './rival-voices.ts';
+
+const track = buildTrack(MIRAGE_COAST), FRAME = 1 / 60, HIT: RoadHit = { rival: null, other: null, vehicle: null, player: false, rail: true, x: 0, z: 0, ground: 3, nx: 1, nz: 0, vx: 0, vz: 40, force: 8, sliding: 30 };
+
+interface Counted {
+  readonly pool: RivalPools['smoke'];
+  readonly heights: number[];
+  readonly floors: (number | undefined)[];
+}
+
+function counted(): Counted {
+  const heights: number[] = [], floors: (number | undefined)[] = [];
+  return { heights, floors, pool: { spawn: ({ y, floor }) => { heights.push(y); floors.push(floor); }, update: () => undefined, clear: () => undefined } };
+}
+
+function stage() {
+  const field = createRivals(track), smoke = counted(), sparks = counted(), voices = createRivalVoices(), marked = new Set<number>(), lifted = new Set<number>();
+  const skids = { mark: (wheel: number) => { marked.add(wheel); }, lift: (wheel: number) => { lifted.add(wheel); } };
+  field.reset(300, 45);
+  return { field, smoke, sparks, voices, marked, lifted, skids, fx: createRivalFx({ smoke: smoke.pool, sparks: sparks.pool }, voices) };
+}
+
+test('rivals that drive leave no smoke and no marks, and only their engines sound', () => {
+  const { field, smoke, sparks, voices, marked, lifted, skids, fx } = stage();
+  for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME });
+  assert.deepEqual([smoke.heights.length, sparks.heights.length, marked.size, lifted.size], [0, 0, 0, 12]);
+  assert.ok(voices.skids.every(({ loud }) => loud === 0) && voices.engines.every(({ loud }) => loud > 0.05));
+  fx.update(field.rivals, { track, skids, dt: 0 });
+  assert.ok(voices.engines.every(({ loud }) => loud === 0));
+});
+
+test('a rival that spins smokes, paints black marks with its own wheels and squeals, until the game is paused', () => {
+  const { field, smoke, voices, marked, skids, fx } = stage(), [rival] = field.rivals, rider = { distance: 260, lateral: 4, speed: 45 };
+  assert.ok(rival);
+  field.letLoose(rival, 1.4, true);
+  rival.body.turn += 2.6;
+  let loudest = 0, loud = 0, jump = 0;
+  for (let i = 0; i < 60; i++) {
+    field.step(rider, null, FRAME / 2);
+    field.step(rider, null, FRAME / 2);
+    fx.update(field.rivals, { track, skids, dt: FRAME });
+    const now = voices.skids[0]?.loud ?? 0;
+    jump = Math.max(jump, Math.abs(now - loud));
+    loud = now;
+    loudest = Math.max(loudest, now);
+  }
+  assert.ok(smoke.heights.length > 25, `${smoke.heights.length}`);
+  assert.deepEqual([...marked].sort((a, b) => a - b), [4, 5, 6, 7]);
+  assert.ok(loudest > 0.5 && jump < 0.4, `${loudest} ${jump}`);
+  assert.ok(wheelSlides(rival).some(({ slide }) => slide > 3));
+  const wide = wheelSlides(rival, [[-1.2, 1.4], [1.2, 1.4], [-1.2, -1.4], [1.2, -1.4]]), [left, right] = wide;
+  assert.ok(wide.length === 4 && left && right && Math.abs(Math.hypot(left.x - right.x, left.z - right.z) - 2.4) < 1e-9);
+  assert.ok((voices.skids[1]?.loud ?? 1) === 0);
+  fx.update(field.rivals, { track, skids, dt: 0 });
+  assert.equal(voices.skids[0]?.loud, 0);
+});
+
+test('a hit throws sparks at the point of contact by its force, and is heard once', () => {
+  const { sparks, voices, fx } = stage();
+  fx.hit({ ...HIT, force: 2 });
+  const few = sparks.heights.length;
+  assert.equal(voices.light.takes, 1);
+  fx.hit({ ...HIT, force: 12 });
+  assert.equal(voices.heavy.takes, 0);
+  assert.ok(few > 3 && sparks.heights.length - few > few * 2, `${few} ${sparks.heights.length}`);
+  assert.ok(sparks.heights.every((y) => y > HIT.ground && y < HIT.ground + 1));
+  assert.ok(sparks.floors.every((floor) => floor === HIT.ground));
+});
+
+test('a hit by the player leaves the sound to the player, a weak scrape only drops a few sparks', () => {
+  const { sparks, voices, fx } = stage();
+  fx.hit({ ...HIT, player: true });
+  assert.ok([voices.light, voices.medium, voices.heavy].every(({ takes }) => takes === 0));
+  const before = sparks.heights.length;
+  for (let i = 0; i < 5; i++) fx.hit({ ...HIT, force: 0.1 });
+  assert.equal(sparks.heights.length - before, 2);
+});
+
+test('a badly damaged rival steams, and a hanging bumper drags sparks behind it', () => {
+  const { field, smoke, sparks, skids, fx } = stage(), [rival] = field.rivals;
+  assert.ok(rival);
+  for (let i = 0; i < 4; i++) hurt(rival.harm, rival.body.hull, { x: 0.75, z: -1.9, nx: -0.5, nz: 0.85, force: 12, sliding: 0 });
+  field.step({ distance: 260, lateral: 4, speed: 45 }, null, FRAME);
+  for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME });
+  assert.ok(smoke.heights.length > 5 && smoke.heights.length <= RIVAL_FX.steam.rate + 1, `${smoke.heights.length}`);
+  assert.ok(sparks.heights.length > 10, `${sparks.heights.length}`);
+});
+
+test('sparks of a rival on the bridge and of one on the road keep the floor they fell on', () => {
+  const { field, sparks, skids, fx } = stage(), [low, high] = field.rivals;
+  assert.ok(low && high);
+  for (const { harm, body } of [low, high]) for (let i = 0; i < 4; i++) hurt(harm, body.hull, { x: 0.75, z: -1.9, nx: -0.5, nz: 0.85, force: 12, sliding: 0 });
+  field.step({ distance: 260, lateral: 4, speed: 45 }, null, FRAME);
+  low.height = 2;
+  high.height = 30;
+  for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME });
+  fx.hit(HIT);
+  assert.deepEqual([...new Set(sparks.floors)].sort((a, b) => (a ?? 0) - (b ?? 0)), [2, HIT.ground, 30]);
+  sparks.heights.forEach((y, i) => assert.ok(y > (sparks.floors[i] ?? Infinity) && y < (sparks.floors[i] ?? 0) + 1));
+});

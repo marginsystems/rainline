@@ -5,6 +5,7 @@ import { WAVES, worldAt } from '../../../sim/mirage/world.ts';
 import { lerp, mod } from '../../../sim/math.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import type { Stage } from '../../render/stage.ts';
+import { RIVAL_VOICES } from '../rival-voices.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
 import { mirageAssets } from './assets.ts';
 import { loadLight } from './baked.ts';
@@ -56,7 +57,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
     info, track, sky, group,
     road: ground.road,
     overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing, distant, ...landmarks.overlays],
-    voices: landmarks.voices,
+    voices: [...landmarks.voices, ...RIVAL_VOICES.all],
     rainColour: MIRAGE.rainColour,
     get rainAmount() { return MIRAGE.rainAmount * night; },
     rainDensity: MIRAGE.rainDensity,

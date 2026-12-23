@@ -19,6 +19,14 @@ test('the undertray keeps the weave but takes no red light from the lamps above 
   assert.ok(!coatFragment(fragmentShader, UNDERTRAY).includes(spill));
 });
 
+test('the threads tilt the light in the car\'s own space, so the weave shines the same whichever way the car points', () => {
+  for (const finish of [CARBON, UNDERTRAY]) {
+    const source = coatFragment(fragmentShader, finish);
+    assert.match(finish.surface, /normal = normalize\(normal \+ normalMatrix \* \(weaveOver/);
+    assert.ok(!finish.surface.includes('viewMatrix') && source.split('uniform mat3 normalMatrix;').length === 2, finish.key);
+  }
+});
+
 test('the weave is gone before it is finer than a pixel', () => {
   assert.ok(WEAVE.fadeFrom < WEAVE.fadeTo && WEAVE.fadeTo < 1);
 });

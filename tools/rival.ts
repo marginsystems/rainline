@@ -1,24 +1,28 @@
 import { readFileSync } from 'node:fs';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import { RIVAL_PACK, type RivalNote, type RivalPiece } from '../src/world/rival-pack.ts';
+import { RIVAL_PACK, type RivalNote, type RivalPiece, type RivalShape } from '../src/world/rival-pack.ts';
 import { readGlb, type GlbPart } from './coast/kit.ts';
 import { writePack, type PartSource } from './coast/pack.ts';
 
-const RIVAL = {
-  from: 'public/models/strada.glb',
-  to: `public/${RIVAL_PACK.file}`,
+const PACKING = {
   error: 0.0022,
-  errors: { Paint: 0.0007, Glass: 0.0009, Rim: 0.0032, Titanium: 0.006, Ceramic: 0.006, Brass: 0.006, Mesh: 0.004, TipMetal: 0.003, Tyre: 0.0016 },
   steady: { normal: 9 * 0.45, shade: 9 * 0.45, uv: 9 * 0.02 },
   steadyPaint: { normal: 9 * 1.6, shade: 9 * 1.3, uv: 9 * 0.02 },
   least: 0.02,
-  hubs: { front: [-0.896, 0.34, 1.325], rear: [-0.929, 0.362, -1.325] },
-  front: ['BrakeRotor', 'Forging.001', 'Forging.005', 'Forging.009', 'Rim', 'Trim', 'Tyre'],
-  rear: ['BrakeRotor.001', 'Forging', 'Forging.004', 'Forging.008', 'Rim.001', 'Trim.001', 'Tyre.001'],
-  otherWheels: /^(Caliper|BrakeRotor|Forging|Rim|Trim|Tyre)(\.\d+)?$/,
-  merged: { Trim: 'Rim', BrakeRotor: 'Rim', Titanium: 'Rim' } as Readonly<Record<string, string>>,
   attributeStride: 6,
 } as const;
+
+export interface RivalSource {
+  readonly from: string;
+  readonly to: string;
+  readonly hubs: RivalNote['hubs'];
+  readonly shape?: RivalShape;
+  readonly finishes?: RivalNote['finishes'];
+  readonly errors: Readonly<Record<string, number>>;
+  readonly merged: Readonly<Record<string, string>>;
+  readonly whole?: readonly string[];
+  partOf(name: string): RivalPiece['part'] | null;
+}
 
 interface Shaded {
   readonly part: GlbPart;
@@ -62,27 +66,29 @@ function join(list: readonly Shaded[]): Shaded {
 }
 
 function thin({ part, shade }: Shaded, error: number, { normal, shade: dark, uv }: { readonly normal: number; readonly shade: number; readonly uv: number }): Uint32Array {
-  const count = part.position.length / 3, stride = RIVAL.attributeStride, notes = new Float32Array(count * stride);
+  if (error <= 0) return part.index;
+  const count = part.position.length / 3, stride = PACKING.attributeStride, notes = new Float32Array(count * stride);
   for (let i = 0; i < count; i++) notes.set([part.normal[i * 3] ?? 0, part.normal[i * 3 + 1] ?? 0, part.normal[i * 3 + 2] ?? 0, part.uv[i * 2] ?? 0, part.uv[i * 2 + 1] ?? 0, shade?.[i] ?? 1], i * stride);
   const scale = MeshoptSimplifier.getScale(part.position, 3);
-  const [index] = MeshoptSimplifier.simplifyWithAttributes(part.index, part.position, 3, notes, stride, [normal, normal, normal, uv, uv, dark].map((weight) => weight * error / scale), null, Math.ceil(part.index.length * RIVAL.least / 3) * 3, error / scale, ['Prune']);
+  const [index] = MeshoptSimplifier.simplifyWithAttributes(part.index, part.position, 3, notes, stride, [normal, normal, normal, uv, uv, dark].map((weight) => weight * error / scale), null, Math.ceil(part.index.length * PACKING.least / 3) * 3, error / scale, ['Prune']);
   return index;
 }
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
-const found = readGlb(RIVAL.from, true), shade = shades(RIVAL.from), groups = new Map<string, { piece: RivalPiece; list: Shaded[] }>();
+const id = process.argv[2] ?? 'strada', { SOURCE } = await import(`./rivals/${id}.ts`) as { readonly SOURCE: RivalSource }, from = process.argv[3] ?? SOURCE.from;
+const found = readGlb(from, true), shade = shades(from), groups = new Map<string, { piece: RivalPiece; list: Shaded[] }>();
 found.forEach((part, i) => {
-  const wheel = (RIVAL.front as readonly string[]).includes(part.name) ? 'front' : (RIVAL.rear as readonly string[]).includes(part.name) ? 'rear' : null;
-  if (!wheel && RIVAL.otherWheels.test(part.name)) return;
-  const place = wheel ?? 'body', material = wheel ? RIVAL.merged[part.material] ?? part.material : part.material, name = `${place}-${material}`;
+  const place = SOURCE.partOf(part.name);
+  if (!place) return;
+  const material = place === 'body' ? part.material : SOURCE.merged[part.material] ?? part.material, name = `${place}-${material}`;
   const group = groups.get(name) ?? { piece: { name, part: place, material }, list: [] };
   group.list.push({ part, shade: shade[i] ?? null });
   groups.set(name, group);
 });
-const parts: PartSource[] = [], pieces: RivalPiece[] = [], errors: Readonly<Record<string, number>> = RIVAL.errors;
+const parts: PartSource[] = [], pieces: RivalPiece[] = [], { errors } = SOURCE;
 let before = 0, after = 0;
 for (const { piece, list } of groups.values()) {
-  const joined = join(list), index = thin(joined, errors[piece.material] ?? RIVAL.error, piece.material === 'Paint' ? RIVAL.steadyPaint : RIVAL.steady), [order, unique] = MeshoptEncoder.reorderMesh(index, true, true), { position, normal, uv } = joined.part;
+  const joined = join(list), index = SOURCE.whole?.includes(piece.material) ? joined.part.index : thin(joined, errors[piece.material] ?? PACKING.error, piece.material === 'Paint' ? PACKING.steadyPaint : PACKING.steady), [order, unique] = MeshoptEncoder.reorderMesh(index, true, true), { position, normal, uv } = joined.part;
   const place = new Int16Array(unique * 4), way = new Int8Array(unique * 4), at = new Float32Array(unique * 2);
   order.forEach((to, from) => {
     if (to === 0xffffffff) return;
@@ -102,5 +108,5 @@ for (const { piece, list } of groups.values()) {
   after += index.length / 3;
   console.log(piece.name, joined.part.index.length / 3, '->', index.length / 3);
 }
-const note: RivalNote = { pieces, hubs: RIVAL.hubs };
-console.log(before, '->', after, `${((await writePack(RIVAL.to, note, parts)) / 1048576).toFixed(2)} MB`);
+const note: RivalNote = { pieces, hubs: SOURCE.hubs, ...(SOURCE.shape ? { shape: SOURCE.shape } : {}), ...(SOURCE.finishes ? { finishes: SOURCE.finishes } : {}) };
+console.log(before, '->', after, `${((await writePack(SOURCE.to, note, parts)) / 1048576).toFixed(2)} MB`);

@@ -20,9 +20,18 @@ export interface CoatUniforms {
   readonly uCarNight: THREE.IUniform<number>;
   readonly uCarBrake: THREE.IUniform<number>;
   readonly uCarTravel: THREE.IUniform<number>;
+  readonly uCarLampFrom: THREE.IUniform<THREE.Vector3>;
+  readonly uCarLampTo: THREE.IUniform<THREE.Vector3>;
 }
 
-export const createCoatUniforms = (): CoatUniforms => ({ uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 } });
+export interface LampLine {
+  readonly from: readonly [number, number, number];
+  readonly to: readonly [number, number, number];
+}
+
+export const createCoatUniforms = ({ from, to }: LampLine = COAT.lamp): CoatUniforms => ({
+  uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
+});
 
 const SUN = 'getDirectionalLightInfo( directionalLight, directLight );';
 const LAMPS = ['getPointLightInfo( pointLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight );'] as const;
@@ -52,10 +61,12 @@ varying float vShade;
 uniform float uCarNight;
 uniform float uCarBrake;
 uniform float uCarTravel;
+uniform vec3 uCarLampFrom;
+uniform vec3 uCarLampTo;
 vec3 lampSpill(vec3 p, vec3 way){
   vec3 here = vec3(abs(p.x), p.yz), facing = vec3(way.x * sign(p.x), way.yz);
-  vec3 from = ${vec3(COAT.lamp.from)}, along = ${vec3(COAT.lamp.to)} - from;
-  vec3 gap = from + along * clamp(dot(here - from, along) / dot(along, along), 0.0, 1.0) - here;
+  vec3 along = uCarLampTo - uCarLampFrom;
+  vec3 gap = uCarLampFrom + along * clamp(dot(here - uCarLampFrom, along) / dot(along, along), 0.0, 1.0) - here;
   float reach = dot(gap, gap);
   float share = max(dot(facing, gap) / sqrt(reach + 0.0001) * 0.8 + 0.2, 0.0);
   return ${vec3(COAT.lamp.colour)} * ${glsl(COAT.lamp.strength)} * share / (reach + ${glsl(COAT.lamp.soft)}) * (1.0 + uCarBrake * ${glsl(COAT.brakeGain)}) * mix(${glsl(COAT.dayShare)}, 1.0, uCarNight);
@@ -111,11 +122,11 @@ bodyRoad *= sunlitRoad(vRest, bodyMirror);
 #endif`;
 }
 
-export function coatVertex(source: string): string {
-  return swap(swap(source, '#include <common>', `#include <common>\n${VERTEX_DECLARE}`), '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
+export function coatVertex(source: string, vertex: Dressing['vertex'] = { declare: '', body: '' }): string {
+  return swap(swap(source, '#include <common>', `#include <common>\n${VERTEX_DECLARE}\n${vertex.declare}`), '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}\n${vertex.body}`);
 }
 
-export function coatFragment(source: string, { declare, surface, spill, tucked }: Dressing): string {
+export function coatFragment(source: string, { declare, surface, spill, tucked, finish }: Dressing): string {
   let next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}\n${declare}`);
   next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${surface}${spill ? '\ntotalEmissiveRadiance += diffuseColor.rgb * lampSpill(vRest, normalize(vRestNormal)) * vShade;' : ''}`);
   next = swap(next, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
@@ -123,6 +134,7 @@ material.specularF90 *= ${glsl(COAT.baseGraze)};
 #ifdef USE_CLEARCOAT
   material.clearcoatF90 = ${glsl(COAT.graze)};
 #endif`);
+  if (finish) next = swap(next, '#include <opaque_fragment>', `#include <opaque_fragment>\n${finish}`);
   if (tucked) next = swap(next, '#include <lights_fragment_begin>', tuckedLights(THREE.ShaderChunk.lights_fragment_begin, tucked));
   return swap(next, '#include <lights_fragment_maps>', coatLights(THREE.ShaderChunk.lights_fragment_maps, tucked));
 }
@@ -134,6 +146,8 @@ export interface Dressing {
   readonly uniforms: Readonly<Record<string, THREE.IUniform>>;
   readonly spill: boolean;
   readonly tucked?: 'behind' | 'under';
+  readonly finish?: string;
+  readonly vertex?: { readonly declare: string; readonly body: string };
 }
 
 export const BARE: Dressing = { key: 'bare', declare: '', surface: '', uniforms: {}, spill: true };
@@ -143,7 +157,7 @@ export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms,
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
     Object.assign(shader.uniforms, shared, dressing.uniforms);
-    shader.vertexShader = coatVertex(shader.vertexShader);
+    shader.vertexShader = coatVertex(shader.vertexShader, dressing.vertex);
     shader.fragmentShader = coatFragment(shader.fragmentShader, dressing);
   };
   material.customProgramCacheKey = () => `${key()}|coat-${dressing.key}`;

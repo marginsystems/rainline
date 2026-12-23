@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mod } from '../math.ts';
 import { buildTrack } from '../track.ts';
-import type { Vehicle } from '../traffic.ts';
+import { createVehicle, type Vehicle } from '../traffic.ts';
 import { COURSE_METRES, MIRAGE_COAST } from './course.ts';
 import { createRoadTraffic, isClosed, ROAD_TRAFFIC, skipClosed } from './road-traffic.ts';
 
@@ -67,4 +67,16 @@ test('cars behind a stopped player stop short instead of driving through', () =>
   }
   assert.ok(followers > 0);
   assert.ok(closest > 3, `${closest}`);
+});
+
+test('traffic stops for a car that stands across its lane, and drives on when it is gone', () => {
+  const road = createRoadTraffic(track, () => 0.4), traffic = road.fill(-2000), follower = createVehicle('car', 200, -ROAD_TRAFFIC.lane, 24), oncoming = createVehicle('car', 420, ROAD_TRAFFIC.lane, 24, -1);
+  traffic.vehicles.splice(0, traffic.vehicles.length, follower, oncoming);
+  traffic.hazards = [{ distance: 300, lateral: -3.5, halfWidth: 2.3, halfLength: 1.2 }];
+  for (let i = 0; i < 14 / STEP; i++) road.step(traffic, 100, 2, STEP);
+  assert.ok(follower.distance > 285 && follower.distance < 296 && follower.pace < 0.2, `${follower.distance} ${follower.pace}`);
+  assert.ok(oncoming.distance < 200, `${oncoming.distance}`);
+  traffic.hazards = [];
+  for (let i = 0; i < 4 / STEP; i++) road.step(traffic, 100, 2, STEP);
+  assert.ok(follower.distance > 320 && follower.pace > 12, `${follower.distance} ${follower.pace}`);
 });

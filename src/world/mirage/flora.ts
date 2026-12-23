@@ -1,14 +1,19 @@
 import * as THREE from 'three';
+import { clamp } from '../../../sim/math.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DETAIL } from '../../render/vehicle-probe.ts';
+import { CROSSFADE, fadedDepth } from './crossfade.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
-import { createStepper, unseen, type Facing } from './facing.ts';
+import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
-import { loadKit, type Kit } from './kit.ts';
+import { LEAF_CUT, LEVEL_GLSL, LEVEL_NAMES, levelCuts, levelHues, shapeLevels } from './flora-levels.ts';
+import { glslNumber } from './glsl.ts';
+import { createHerds, createSpots, measure, patchesOf, type HerdPart, type Patches } from './herd.ts';
+import { loadKit, type Kit, type KitMesh } from './kit.ts';
 import { plainTexture } from './land.ts';
 
-export type FloraLevel = 'near' | 'mid' | 'far' | 'speck';
+export type FloraLevel = (typeof LEVEL_NAMES)[number];
 
 interface Growth {
   readonly shared?: string;
@@ -16,39 +21,55 @@ interface Growth {
   readonly folder: string;
   readonly sheets: readonly string[];
   readonly reach: readonly [number, number, number, number];
+  readonly shade: number;
   readonly tint: readonly [number, number, number];
   readonly glow: number;
   readonly sway: number;
-  readonly crown?: number;
+  readonly alone: number;
+  readonly light: keyof typeof LEAF_LIGHT;
+  readonly crown?: Crown;
+  readonly trunk?: Pair;
 }
 
+type Pair = readonly [number, number];
+
+interface Crown {
+  readonly base: number;
+  readonly away: Pair;
+  readonly sink: Pair;
+  readonly thick: Pair;
+}
+
+export const LEAF_LIGHT = {
+  green: { sun: [0.72, 0.9, 1.05], cap: [0.08, 0.2] },
+  bright: { sun: [1, 1, 1], cap: [1, 2] },
+  wood: { sun: [0.86, 0.94, 1], cap: [0.08, 0.2] },
+} as const;
+
 export const FLORA = {
-  levels: ['near', 'mid', 'far', 'speck'],
-  restep: 5,
-  cell: 48,
+  levels: LEVEL_NAMES,
+  restep: [1.5, 3, 6, 16],
+  cells: [24, 24, 96, 96],
   cutFrom: 654,
   cutTo: 1332,
-  alpha: 0.42,
-  shadows: 2,
-  mirrored: { from: 3, tallest: 1000 },
-  fade: 0.12,
+  alpha: LEAF_CUT,
+  mirrored: 1000,
+  trunk: { pixels: [1.4, 1], limb: [0.7, 1.3], limbRadius: 0.04, gather: [0.1, 0.22] },
   sizes: [0.7, 1.6],
-  behind: 120,
-  crowns: { away: [150, 560], sink: [0.12, 0.93], thick: [0.3, 0.75] },
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], tint: [1.28, 1.36, 0.74], glow: 0.34, sway: 0.05, crown: 6.6 },
-    cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05 },
-    olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04 },
-    vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], tint: [0.66, 0.7, 0.42], glow: 0.42, sway: 0.03 },
-    bougain: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [24, 64, 170, 460], tint: [0.88, 0.8, 0.86], glow: 0.4, sway: 0.03 },
-    agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], tint: [0.7, 0.76, 0.6], glow: 0.16, sway: 0 },
-    grass: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [8, 24, 70, 210], tint: [0.84, 0.8, 1.42], glow: 0.35, sway: 0.09 },
-    scrub: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [14, 42, 120, 460], tint: [0.86, 0.9, 0.68], glow: 0.4, sway: 0.03 },
-    lucida: { folder: 'scans', sheets: ['leaf'], reach: [11, 40, 110, 420], tint: [0.7, 0.74, 0.54], glow: 0.4, sway: 0.03 },
-    burchell: { folder: 'scans', sheets: ['leaf'], reach: [11, 42, 115, 450], tint: [0.76, 0.76, 0.56], glow: 0.38, sway: 0.035 },
-    rooibos: { folder: 'scans', sheets: ['leaf'], reach: [7, 22, 60, 150], tint: [1.5, 1.4, 0.86], glow: 0.5, sway: 0.02 },
-    didelta: { folder: 'scans', sheets: ['leaf'], reach: [10, 34, 100, 360], tint: [0.62, 0.64, 0.5], glow: 0.26, sway: 0.03 },
-    straw: { folder: 'scans', sheets: ['leaf'], reach: [5, 19, 58, 130], tint: [1.3, 1.1, 0.74], glow: 0.7, sway: 0.05 },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], shade: 640, tint: [1.28, 1.36, 0.74], glow: 0.34, sway: 0.05, alone: 0.5, light: 'green', crown: { base: 6.6, away: [150, 500], sink: [0.12, 0.35], thick: [0.3, 0.35] }, trunk: [0.15, 5] },
+    cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], shade: 560, tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05, alone: 0.55, light: 'green' },
+    olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], shade: 420, tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04, alone: 0.5, light: 'green', trunk: [0.15, 1.2] },
+    vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], shade: 34, tint: [0.66, 0.7, 0.42], glow: 0.42, sway: 0.03, alone: 0.72, light: 'green' },
+    bougain: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [24, 64, 170, 460], shade: 64, tint: [0.88, 0.8, 0.86], glow: 0.4, sway: 0.03, alone: 0.55, light: 'bright' },
+    agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], shade: 36, tint: [0.7, 0.76, 0.6], glow: 0.16, sway: 0, alone: 0.7, light: 'green' },
+    grass: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [8, 24, 70, 210], shade: 24, tint: [0.84, 0.8, 1.42], glow: 0.35, sway: 0.09, alone: 0.92, light: 'bright' },
+    scrub: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [14, 42, 120, 460], shade: 75, tint: [0.76, 0.86, 0.7], glow: 0.4, sway: 0.03, alone: 0.5, light: 'green' },
+    lucida: { folder: 'scans', sheets: ['leaf'], reach: [11, 40, 110, 420], shade: 72, tint: [0.7, 0.74, 0.54], glow: 0.4, sway: 0.03, alone: 0.84, light: 'green' },
+    burchell: { folder: 'scans', sheets: ['leaf'], reach: [11, 42, 115, 450], shade: 75, tint: [0.76, 0.76, 0.56], glow: 0.38, sway: 0.035, alone: 0.87, light: 'green' },
+    rooibos: { folder: 'scans', sheets: ['leaf'], reach: [7, 22, 60, 150], shade: 22, tint: [1.5, 1.4, 0.86], glow: 0.5, sway: 0.02, alone: 0.96, light: 'bright' },
+    didelta: { folder: 'scans', sheets: ['leaf'], reach: [10, 34, 100, 360], shade: 60, tint: [0.62, 0.64, 0.5], glow: 0.26, sway: 0.03, alone: 0.77, light: 'green' },
+    straw: { folder: 'scans', sheets: ['leaf'], reach: [5, 19, 58, 130], shade: 19, tint: [1.3, 1.1, 0.74], glow: 0.7, sway: 0.05, alone: 0.96, light: 'bright' },
   },
 } as const satisfies { readonly species: Readonly<Record<string, Growth>> } & Record<string, unknown>;
 
@@ -68,7 +89,7 @@ export async function loadFlora(): Promise<FloraAssets> {
     const growth: Growth = FLORA.species[name];
     return `mirage/${growth.folder}/${growth.kit ?? name}`;
   };
-  const kits = await Promise.all(names.map(async (name) => [name, await loadKit(`${source(name)}.bin`)] as const));
+  const kits = await Promise.all(names.map(async (name) => [name, shapeLevels(name, await loadKit(`${source(name)}.bin`))] as const));
   const opened = new Map<string, Promise<Sheet>>(), open = (at: string): Promise<Sheet> => {
     const made = opened.get(at) ?? Promise.all([plainTexture(`${at}-colour.webp`, true, true), plainTexture(`${at}-normal.webp`, false, true)]).then(([map, normalMap]) => ({ map, normalMap }));
     opened.set(at, made);
@@ -81,38 +102,53 @@ export async function loadFlora(): Promise<FloraAssets> {
   return { kits: new Map(kits), sheets: new Map(sheets) };
 }
 
-const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
-
-const SWAY = `attribute vec2 aGrow;
+const SWAY = `attribute float aGrow;
 attribute vec4 color;
-varying vec3 vLeaf;
-uniform float uSway; uniform float uTime; uniform float uCrown;`;
+varying vec4 vLeaf; varying float vAlone;
+uniform float uSway; uniform float uTime;`;
 
-const { away, sink, thick } = FLORA.crowns, CROWN = `#ifdef USE_INSTANCING
-if (uCrown > 0.0) {
-  float crownFar = smoothstep(${away.map(float).join(', ')}, distance(cameraPosition.xz, instanceMatrix[3].xz));
-  float crownSink = mix(${sink.map(float).join(', ')}, crownFar), crownOver = transformed.y - uCrown;
-  transformed.y = crownOver > 0.0 ? uCrown * (1.0 - crownSink) + crownOver * (1.0 + mix(${thick.map(float).join(', ')}, crownFar)) : transformed.y * (1.0 - crownSink);
-}
-#endif`;
+const CROWN_PARS = 'uniform vec3 uCrown; uniform vec4 uCrownShape;', CROWN = `float crownFar = smoothstep(uCrown.y, uCrown.z, distance(uWatch.xy, instanceMatrix[3].xz)), crownSink = mix(uCrownShape.x, uCrownShape.y, crownFar), crownOver = transformed.y - uCrown.x;
+transformed.y = crownOver > 0.0 ? uCrown.x * (1.0 - crownSink) + crownOver * (1.0 + mix(uCrownShape.z, uCrownShape.w, crownFar)) : transformed.y * (1.0 - crownSink);`;
+
+const crownUniforms = ({ base, away, sink, thick }: Crown): Readonly<Record<string, THREE.IUniform>> => ({ uCrown: { value: new THREE.Vector3(base, ...away) }, uCrownShape: { value: new THREE.Vector4(...sink, ...thick) } });
+
+const steps = ([from, to]: Pair, value: string): string => `smoothstep(${glslNumber(from)}, ${glslNumber(to)}, ${value})`, TRUNK_PARS = 'uniform vec2 uTrunk; uniform float uTall;', TRUNK = `float trunkAway = max(-(modelViewMatrix * instanceMatrix * vec4(transformed, 1.0)).z, 0.0), trunkPixel = trunkAway / max(projectionMatrix[1][1] * uTall * length(instanceMatrix[0].xyz), 0.001);
+float limb = ${steps(FLORA.trunk.limb, 'position.y / uTrunk.y')};
+transformed.xz *= 1.0 - limb * ${steps(FLORA.trunk.gather, 'trunkPixel')};
+transformed += objectNormal * max(mix(${FLORA.trunk.pixels.map(glslNumber).join(', ')}, limb) * trunkPixel - mix(uTrunk.x, ${glslNumber(FLORA.trunk.limbRadius)}, limb), 0.0);`;
+
+const NO_TRUNK: Pair = [0, 1];
+
+const LEAF_LIT = 'reflectedLight.directDiffuse *= mix(uLeafSun * mix(uLeafLight.x, 1.0, probeCast * vAlone), vec3(1.0), uTurn);', LEAF_SHOWN = `float leafPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), leafOver = max(leafPeak - uLeafLight.y, 0.0), leafRoom = uLeafLight.z - uLeafLight.y;
+outgoingLight *= mix((leafPeak - leafOver + leafRoom * (1.0 - exp(-leafOver / leafRoom))) / max(leafPeak, 0.0001), 1.0, uTurn);`;
 
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
-  const growth: Growth = FLORA.species[name], { tint, glow, sway, crown } = growth, leafy = sheet === 'leaf';
+  const growth: Growth = FLORA.species[name], { tint, glow, sway, alone, crown, trunk } = growth, leafy = sheet === 'leaf', { sun, cap } = LEAF_LIGHT[leafy ? growth.light : 'wood'], thickens = !leafy && trunk !== undefined;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `flora-${sheet}-${name}`, {
     probes: true,
     leafy: true,
     world: 'both',
     lean: true,
-    uniforms: { uSway: { value: sway }, uCrown: { value: crown ?? 0 }, uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow } },
+    fade: 'detail',
+    lit: LEAF_LIT,
+    shown: LEAF_SHOWN,
+    ...(leafy ? { cutout: LEVEL_GLSL.cut('vLeaf.w') } : {}),
+    uniforms: {
+      ...(crown ? crownUniforms(crown) : {}), uTrunk: { value: new THREE.Vector2(...(trunk ?? NO_TRUNK)) }, uLevelCut: levelCuts(name), uLevelHue: levelHues(name), uSway: { value: sway },
+      uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow }, uLeafSun: { value: new THREE.Vector3(...sun) }, uLeafLight: { value: new THREE.Vector3(leafy ? alone : 1, ...cap) },
+    },
     vertex: {
-      declare: SWAY,
-      body: `${CROWN}
-vLeaf = vec3(aGrow.x, color.r, color.b);
-float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow.x * 6.0;
+      declare: `${SWAY}\n${crown ? CROWN_PARS : ''}\n${thickens ? TRUNK_PARS : ''}`,
+      body: `${crown ? CROWN : ''}
+${thickens ? TRUNK : ''}
+vLeaf = vec4(aGrow, color.r, color.b, color.a);
+vAlone = (aFade.z < 0.0 ? 0.0 : aFade.z == 0.0 ? 1.0 : 1.0 - fadeShare(aFade.z, distance(uWatch.xy, instanceMatrix[3].xz) / uWatch.z));
+float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,
     },
-    declare: 'varying vec3 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow;',
-    fragment: `diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vLeaf.x) * (0.4 + 0.6 * vLeaf.y);
+    declare: `varying vec4 vLeaf; varying float vAlone; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec3 uLeafLight;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+    fragment: `${leafy ? LEVEL_GLSL.hue : ''}
+diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vLeaf.x) * (0.4 + 0.6 * vLeaf.y);
 #if NUM_DIR_LIGHTS > 0
   float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * vLeaf.z * vLeaf.y;
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.12, 0.5) * directionalLights[0].color * leafBack * uPlantGlow * 0.31831;
@@ -125,103 +161,57 @@ export interface FloraView {
   update(at: Facing): void;
 }
 
-interface Bed {
-  readonly mesh: THREE.InstancedMesh;
-  readonly cut: THREE.InstancedBufferAttribute;
-  readonly grow: THREE.InstancedBufferAttribute;
-}
-
 export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUniforms): FloraView {
   const group = new THREE.Group(), wide = Object.keys(PLANT_ROW).length, { plants, note } = dress, count = plants.length / wide;
   const read = (row: number, field: keyof typeof PLANT_ROW): number => plants[row * wide + PLANT_ROW[field]] ?? 0;
-  const matrices = new Float32Array(count * 16), matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), tall = new THREE.Vector3(), euler = new THREE.Euler();
-  const cells = new Map<string, { readonly x: number; readonly z: number; readonly rows: Map<number, number[]> }>();
+  const place = new THREE.Vector3(), turn = new THREE.Quaternion(), tall = new THREE.Vector3(), euler = new THREE.Euler();
+  const spots = createSpots(count, (row, into) => {
+    const scale = read(row, 'scale');
+    into.compose(place.set(read(row, 'x'), read(row, 'y'), read(row, 'z')), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale, scale * (0.88 + 0.24 * read(row, 'seed')), scale));
+  });
+  const grow = new Float32Array(count), byPiece = note.plants.map((): number[] => []);
   for (let row = 0; row < count; row++) {
-    const x = read(row, 'x'), z = read(row, 'z'), scale = read(row, 'scale'), piece = read(row, 'piece');
-    matrix.compose(place.set(x, read(row, 'y'), z), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale, scale * (0.88 + 0.24 * read(row, 'seed')), scale));
-    matrix.toArray(matrices, row * 16);
-    const cx = Math.floor(x / FLORA.cell), cz = Math.floor(z / FLORA.cell), key = `${cx},${cz}`, cell = cells.get(key) ?? { x: (cx + 0.5) * FLORA.cell, z: (cz + 0.5) * FLORA.cell, rows: new Map<number, number[]>() };
-    cells.set(key, cell);
-    cell.rows.set(piece, [...cell.rows.get(piece) ?? [], row]);
+    const station = read(row, 'station');
+    spots.size[row] = clamp(read(row, 'scale'), ...FLORA.sizes);
+    spots.cut[row] = station > FLORA.cutFrom && station < FLORA.cutTo ? 1 : 0;
+    grow[row] = read(row, 'seed');
+    byPiece[read(row, 'piece')]?.push(row);
   }
-  const materials = new Map<string, THREE.MeshStandardMaterial>();
-  const beds = note.plants.map((full, piece) => {
-    const [name = '', variant = ''] = full.split('-'), rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece);
-    if (!isSpecies(name)) return { reach: [0, 0, 0, 0] as const, levels: [] as Bed[][] };
-    const kit = assets.kits.get(name), growth: Growth = FLORA.species[name], { reach } = growth;
-    const levels = FLORA.levels.map((level, step): Bed[] => {
-      const outer = reach[step] ?? 0, most = rows.length === 0 ? 0 : crowd(rows, read, outer);
-      return (kit?.get(`${growth.kit ?? name}-${variant}-${level}`) ?? []).flatMap(({ material: sheet, geometry }) => {
+  const materials = new Map<string, Omit<HerdPart, 'geometry'>>(), herds = createHerds(shared);
+  note.plants.forEach((full, piece) => {
+    const [name = '', variant = ''] = full.split('-'), rows = byPiece[piece] ?? [];
+    if (!isSpecies(name) || rows.length === 0) return;
+    const growth: Growth = FLORA.species[name], { reach, shade, crown } = growth, kit = assets.kits.get(name), shapes = (level: FloraLevel): readonly KitMesh[] => kit?.get(`${growth.kit ?? name}-${variant}-${level}`) ?? [];
+    measure(spots, rows, shapes('near').map(({ geometry }) => geometry));
+    const patches = new Map(FLORA.cells.map((cell): [number, Patches] => [cell, patchesOf(spots, rows, cell)]));
+    FLORA.levels.forEach((level, step) => {
+      const parts = shapes(level).flatMap(({ material: sheet, geometry }): HerdPart[] => {
         const maps = assets.sheets.get(`${name}-${sheet}`), key = `${name}-${sheet}`;
-        if (!maps || most === 0) return [];
-        const material = materials.get(key) ?? plantMaterial(name, sheet, maps, shared);
-        materials.set(key, material);
-        const cut = new THREE.InstancedBufferAttribute(new Float32Array(most), 1), grow = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2), mesh = new THREE.InstancedMesh(geometry, material, most);
-        geometry.setAttribute('aCut', cut);
-        geometry.setAttribute('aGrow', grow);
-        mesh.name = 'flora';
+        if (!maps) return [];
+        const known = materials.get(key);
+        if (known) return [{ geometry, ...known }];
+        const material = plantMaterial(name, sheet, maps, shared), leafy = sheet === 'leaf', depth = fadedDepth(material, shared, {
+          fade: 'detail', world: 'both',
+          declare: `${crown ? CROWN_PARS : ''}${leafy ? 'attribute vec4 color;\nvarying float vLevel;' : ''}`,
+          body: `${crown ? CROWN : ''}${leafy ? '\nvLevel = color.a;' : ''}`,
+          ...(leafy ? { pars: `varying float vLevel;\n${LEVEL_GLSL.cutPars}`, cutout: LEVEL_GLSL.cut('vLevel') } : {}),
+          uniforms: { ...(crown ? crownUniforms(crown) : {}), uLevelCut: levelCuts(name) },
+        });
+        materials.set(key, { material, depth });
+        return [{ geometry, material, depth }];
+      });
+      const ground = patches.get(FLORA.cells[step] ?? 0);
+      if (!ground || parts.length === 0) return;
+      const inner = reach[step - 1] ?? 0, outer = reach[step] ?? 0, last = step === FLORA.levels.length - 1, mirrored = last && outer > FLORA.mirrored;
+      for (const mesh of herds.add({ name: 'flora', spots, patches: ground, parts, kept: [{ name: 'aGrow', wide: 1, from: grow }], step: FLORA.restep[step] ?? 0, inner, outer: last ? -outer * CROSSFADE.leaving : outer, shade: shade < outer ? shade : 0, casts: inner < shade, mirrored })) {
         mesh.renderOrder = DRAW_ORDER.plants;
         mesh.userData[DETAIL] = true;
-        mesh.count = 0;
-        mesh.frustumCulled = false;
-        mesh.castShadow = step < FLORA.shadows;
         mesh.receiveShadow = true;
         mesh.layers.set(UNREFLECTED_LAYER);
-        if (step >= FLORA.mirrored.from && outer > FLORA.mirrored.tallest) mesh.layers.enable(WATER_LAYER);
+        if (mirrored) mesh.layers.enable(WATER_LAYER);
         group.add(mesh);
-        return [{ mesh, cut, grow }];
-      });
-    });
-    return { reach, levels };
-  });
-  const stepped = createStepper(FLORA.restep), corner = FLORA.cell * Math.SQRT1_2;
-  return {
-    group,
-    update(at) {
-      if (!stepped(at)) return;
-      const { x, z } = at;
-      const used = beds.map(({ levels }) => levels.map(() => 0));
-      for (const cell of cells.values()) {
-        const near = Math.hypot(cell.x - x, cell.z - z) - corner, hidden = unseen(at, cell.x, cell.z, corner);
-        for (const [piece, rows] of cell.rows) {
-          const bed = beds[piece], counts = used[piece];
-          if (!bed || !counts || near > (hidden ? Math.min(FLORA.behind, bed.reach[3]) : bed.reach[3] * FLORA.sizes[1])) continue;
-          for (const row of rows) {
-            const away = Math.hypot((plants[row * wide + PLANT_ROW.x] ?? 0) - x, (plants[row * wide + PLANT_ROW.z] ?? 0) - z), size = Math.min(FLORA.sizes[1], Math.max(FLORA.sizes[0], plants[row * wide + PLANT_ROW.scale] ?? 1)), seen = bed.reach.findIndex((reach, step) => (step < 3 ? away / at.detail : away) < reach * size), level = hidden && seen >= 0 ? Math.min(3, seen + 1) : seen, slot = counts[level];
-            if (slot === undefined) continue;
-            for (const { mesh, cut, grow } of bed.levels[level] ?? []) {
-              if (slot >= mesh.instanceMatrix.count) continue;
-              mesh.instanceMatrix.array.set(matrices.subarray(row * 16, row * 16 + 16), slot * 16);
-              const outer = bed.reach[3] * size, shrink = Math.min(1, (outer - away) / (outer * FLORA.fade)), station = plants[row * wide + PLANT_ROW.station] ?? 0;
-              if (shrink < 1) for (let k = 0; k < 11; k++) mesh.instanceMatrix.array[slot * 16 + k] = (mesh.instanceMatrix.array[slot * 16 + k] ?? 0) * shrink;
-              cut.setX(slot, station > FLORA.cutFrom && station < FLORA.cutTo ? 1 : 0);
-              grow.setXY(slot, plants[row * wide + PLANT_ROW.seed] ?? 0, plants[row * wide + PLANT_ROW.y] ?? 0);
-            }
-            counts[level] = slot + 1;
-          }
-        }
       }
-      beds.forEach(({ levels }, piece) => levels.forEach((level, step) => {
-        const total = used[piece]?.[step] ?? 0;
-        for (const { mesh, cut, grow } of level) {
-          mesh.count = Math.min(total, mesh.instanceMatrix.count);
-          for (const attribute of [mesh.instanceMatrix, cut, grow]) {
-            attribute.clearUpdateRanges();
-            attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
-            attribute.needsUpdate = mesh.count > 0;
-          }
-          mesh.visible = mesh.count > 0;
-        }
-      }));
-    },
-  };
-}
-
-function crowd(rows: readonly number[], read: (row: number, field: 'x' | 'z') => number, reach: number): number {
-  const wide = Math.max(8, reach * 1.6), counts = new Map<string, number>();
-  for (const row of rows) {
-    const cx = Math.floor(read(row, 'x') / wide), cz = Math.floor(read(row, 'z') / wide);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) counts.set(`${cx + i},${cz + j}`, (counts.get(`${cx + i},${cz + j}`) ?? 0) + 1);
-  }
-  return Math.min(rows.length, Math.max(1, ...counts.values()));
+    });
+  });
+  return { group, update: herds.update };
 }

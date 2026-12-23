@@ -38,7 +38,7 @@ export const ROADSIDE = {
   },
   signs: [
     { station: 1902, side: -1, kind: 'fast' }, { station: 1984, side: -1, kind: 'bend' }, { station: 2086, side: 1, kind: 'rocks' }, { station: 2142, side: -1, kind: 'view' },
-    { station: 2238, side: -1, kind: 'slow' }, { station: 2322, side: -1, kind: 'bend' }, { station: 2404, side: 1, kind: 'rocks' }, { station: 2484, side: -1, kind: 'town' },
+    { station: 2206, side: -1, kind: 'slow' }, { station: 2322, side: -1, kind: 'bend' }, { station: 2404, side: 1, kind: 'rocks' }, { station: 2484, side: -1, kind: 'town' },
     { station: 2556, side: -1, kind: 'slow' }, { station: LAP + 44, side: -1, kind: 'narrow' }, { station: LAP + 98, side: -1, kind: 'fast' }, { station: LAP + 214, side: -1, kind: 'tunnel' }, { station: LAP + 300, side: -1, kind: 'slow' },
   ] as readonly SignSpot[],
   sign: { lateral: [-13.12, 12.98], size: 0.98, y: 2.05, turn: 0.1, pole: [0.032, 3.4], behind: 0.045 },

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { deckHeight, MIRAGE_COAST, SPAN, STATION } from '../../../sim/mirage/course.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { BRIDGE, bridgePlace, bridgeRail, cableHeight, planBridge, planHangers } from './bridge-plan.ts';
+import { LAND } from './ground-plan.ts';
 import { Steelwork } from './steelwork.ts';
 
 const track = buildTrack(MIRAGE_COAST), HEADROOM = 7.5;
@@ -18,7 +19,7 @@ test('the bridge stands on the road it carries', () => {
 
 test('no steel or concrete reaches into the space the car drives and jumps through', () => {
   const plan = planBridge(track), corner = new THREE.Vector3();
-  for (const work of [plan.steel, plan.under, plan.concrete, plan.foundations]) {
+  for (const work of [plan.steel, plan.under, plan.concrete, plan.foundations, plan.footings]) {
     const position = work.geometry(new THREE.Matrix4()).getAttribute('position');
     for (let i = 0; i < position.count; i++) {
       corner.fromBufferAttribute(position, i);
@@ -27,6 +28,14 @@ test('no steel or concrete reaches into the space the car drives and jumps throu
       assert.ok(rise < (corner.z < STATION.spanFrom ? 0.95 : 0.12) || rise > HEADROOM, `${corner.x.toFixed(1)} ${rise.toFixed(2)} ${corner.z.toFixed(1)}`);
     }
   }
+});
+
+test('the cable blocks stand in the sea on wide feet', () => {
+  const plan = planBridge(track), { anchor, anchors } = BRIDGE, boxOf = (work: Steelwork): THREE.Box3 => new THREE.Box3().setFromBufferAttribute(work.geometry(new THREE.Matrix4()).getAttribute('position') as THREE.BufferAttribute);
+  const feet = boxOf(plan.footings), sides = anchor.size[0] / 2 + anchor.lateral;
+  assert.ok(feet.min.y < LAND.seaLevel - 2 && cableHeight(anchors[0]) - anchor.tall < LAND.seaLevel - 2, 'both reach well below the water');
+  assert.ok(feet.max.y > LAND.seaLevel + 1 && feet.max.y < LAND.seaLevel + 2, 'the feet show above the waves');
+  assert.ok(feet.max.x > sides + 2 && feet.min.x < -sides - 2 && feet.min.z < anchors[0] - anchor.size[1] * 0.64 && feet.max.z > anchors[1] + anchor.size[1] * 0.64);
 });
 
 test('the main cables run over both towers and stay above the railing between them', () => {

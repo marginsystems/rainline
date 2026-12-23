@@ -2,12 +2,38 @@ import * as THREE from 'three';
 
 export const SKID = {
   segments: 3600,
-  width: 0.3,
+  width: 0.26,
   height: 0.004,
   minStep: 0.25,
   maxStep: 4,
   opacity: 0.62,
+  edge: 0.18,
+  ribs: 4,
+  ribDepth: 0.38,
+  patchesPerMetre: 6,
+  patchDepth: 0.42,
 } as const;
+
+const RUBBER = {
+  vertex: `attribute float aAcross;
+varying float vAcross;
+varying vec2 vRoad;`,
+  fragment: `varying float vAcross;
+varying vec2 vRoad;
+float rubberSpeck(vec2 cell) {
+  vec3 p = fract(vec3(cell.xyx) * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float rubberPatch(vec2 at) {
+  vec2 cell = floor(at), part = fract(at), soft = part * part * (3.0 - 2.0 * part);
+  return mix(mix(rubberSpeck(cell), rubberSpeck(cell + vec2(1.0, 0.0)), soft.x), mix(rubberSpeck(cell + vec2(0.0, 1.0)), rubberSpeck(cell + 1.0), soft.x), soft.y);
+}`,
+  shade: `float ribs = mix(0.5 + 0.5 * cos(vAcross * ${(SKID.ribs * Math.PI * 2).toFixed(4)}), 0.5, smoothstep(0.1, 0.35, fwidth(vAcross) * ${SKID.ribs.toFixed(1)}));
+diffuseColor.a *= smoothstep(0.0, ${SKID.edge}, vAcross) * (1.0 - smoothstep(${1 - SKID.edge}, 1.0, vAcross)) * (1.0 - ${SKID.ribDepth} * ribs) * (1.0 - ${SKID.patchDepth} * rubberPatch(vRoad * ${SKID.patchesPerMetre.toFixed(1)}));`,
+} as const;
+
+export const SKID_WHEELS = { player: 4, rivals: 12 } as const;
 
 interface Trail {
   x: number;
@@ -40,8 +66,13 @@ export class SkidMarks {
     for (let i = 0; i < SKID.segments; i++) indices.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3);
     geometry.setAttribute('position', this.positions);
     geometry.setAttribute('color', this.colours);
+    geometry.setAttribute('aAcross', new THREE.BufferAttribute(Float32Array.from({ length: SKID.segments * 4 }, (_, corner) => corner % 2), 1));
     geometry.setIndex(indices);
     this.material = new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    this.material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${RUBBER.vertex}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAcross = aAcross;\nvRoad = position.xz;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${RUBBER.fragment}`).replace('#include <color_fragment>', `#include <color_fragment>\n${RUBBER.shade}`);
+    };
     this.object = new THREE.Mesh(geometry, this.material);
     this.object.frustumCulled = false;
     for (let i = 0; i < wheels; i++) this.trails.push({ x: 0, y: SKID.height, z: 0, leftX: 0, leftZ: 0, rightX: 0, rightZ: 0, alpha: 0, drawing: false, started: false });

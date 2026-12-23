@@ -6,7 +6,8 @@ import { surfaceMaps } from '../surfaces.ts';
 import { givesLight, takesLight } from './baked.ts';
 import { BRIDGE, bridgePlace, planBridge, planHangers } from './bridge-plan.ts';
 import { buildCableLights } from './cable-lights.ts';
-import { finish, type MirageUniforms } from './finish.ts';
+import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
+import { LAND } from './ground-plan.ts';
 import type { Steelwork } from './steelwork.ts';
 import { tileAt } from './place.ts';
 import { createTileField, type Tile } from './tiles.ts';
@@ -15,6 +16,7 @@ export const BRIDGE_LOOK = {
   steel: [0.6, 0.62, 0.63],
   concrete: [0.72, 0.71, 0.69],
   formwork: { lift: 1.22, bay: 2.44, half: 0.008, even: [0.235, 0.228, 0.215], share: 0.38, shade: 0.42 },
+  footing: { name: 'bridge-footings', weed: [0.36, 0.39, 0.3], wet: [0.3, 1.05], ragged: 0.9 },
   rope: 0xa3a7a8,
   roughness: 0.62,
   metalness: 0.12,
@@ -80,13 +82,21 @@ export function buildBridge(track: Track, shared: MirageUniforms): BridgeView {
   const paint = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / BRIDGE_LOOK.scan), color: new THREE.Color().setRGB(...BRIDGE_LOOK.steel), roughness: BRIDGE_LOOK.roughness, metalness: BRIDGE_LOOK.metalness, normalScale: new THREE.Vector2(0.18, 0.18) }), shared, 'bridge-steel', {
     baked: true, vertex: { declare: 'attribute vec3 aPlate;\nvarying vec3 vPlate;', body: 'vPlate = aPlate;' }, ...steelShader(),
   });
-  const stone = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / BRIDGE_LOOK.scan), color: new THREE.Color().setRGB(...BRIDGE_LOOK.concrete), roughness: 1 }), shared, 'bridge-stone', {
-    baked: true, vertex: { declare: 'attribute vec3 aPlate;\nvarying vec3 vPlate;', body: 'vPlate = aPlate;' }, declare: 'varying vec3 vPlate;',
-    fragment: `vec2 formAt = vec2(abs(fract(vPlate.x / ${formwork.lift} + 0.5) - 0.5) * ${formwork.lift}, abs(fract(vPlate.y / ${formwork.bay} + 0.5) - 0.5) * ${formwork.bay});
+  const poured = `vec2 formAt = vec2(abs(fract(vPlate.x / ${formwork.lift} + 0.5) - 0.5) * ${formwork.lift}, abs(fract(vPlate.y / ${formwork.bay} + 0.5) - 0.5) * ${formwork.bay});
 float formSoft = max(fwidth(vPlate.x), fwidth(vPlate.y)) * 1.5, formLine = 1.0 - smoothstep(${formwork.half}, ${formwork.half} + max(formSoft, 0.012), min(formAt.x, formAt.y));
 float formBroad = texture2D(map, vMapUv * 0.13 + 0.4).g;
-diffuseColor.rgb = mix(diffuse * ${vec3(formwork.even)}, diffuseColor.rgb, ${formwork.share}) * (0.82 + 0.5 * formBroad) * (1.0 - ${formwork.shade} * formLine * (1.0 - smoothstep(0.02, 0.2, formSoft)));`,
+diffuseColor.rgb = mix(diffuse * ${vec3(formwork.even)}, diffuseColor.rgb, ${formwork.share}) * (0.82 + 0.5 * formBroad) * (1.0 - ${formwork.shade} * formLine * (1.0 - smoothstep(0.02, 0.2, formSoft)));`;
+  const concrete = (name: string, options: FinishOptions): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / BRIDGE_LOOK.scan), color: new THREE.Color().setRGB(...BRIDGE_LOOK.concrete), roughness: 1 }), shared, name, {
+    vertex: { declare: 'attribute vec3 aPlate;\nvarying vec3 vPlate;', body: 'vPlate = aPlate;' }, declare: 'varying vec3 vPlate;', fragment: poured, ...options,
   });
+  const stone = concrete('bridge-stone', { baked: true }), { footing } = BRIDGE_LOOK, footings = new THREE.Mesh(plan.footings.geometry(place), concrete(footing.name, {
+    probes: true,
+    fragment: `${poured}
+float tide = vMirage.y - (${LAND.seaLevel.toFixed(2)}) + (formBroad - 0.5) * ${footing.ragged};
+diffuseColor.rgb *= mix(${vec3(footing.weed)}, vec3(1.0), smoothstep(${footing.wet[0]}, ${footing.wet[1]}, tide));`,
+  }));
+  footings.name = footing.name;
+  show(footings, true);
   const solids: readonly (readonly [string, Steelwork, THREE.Material, boolean])[] = [['bridge-steel', plan.steel, paint, false], ['bridge-under', plan.under, paint, true], ['bridge-curb', plan.concrete, stone, false], ['bridge-piers', plan.foundations, stone, true]];
   for (const [key, work, material, below] of solids) show(takesLight(new THREE.Mesh(work.geometry(place), material), { key }), below);
 

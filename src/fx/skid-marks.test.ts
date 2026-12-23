@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { SKID, SkidMarks } from './skid-marks.ts';
 
 test('skid starts with full tyre width perpendicular to travel and skips teleport jumps', () => {
@@ -19,4 +19,14 @@ test('skid starts with full tyre width perpendicular to travel and skips telepor
   skids.mark(0, 0, 26, 0.8);
   assert.ok(positions.version > beforeJump);
   assert.ok(Math.abs((positions.array[14] ?? 0) - 25) < 1e-5, `expected new segment anchored at 25, got ${positions.array[14]}`);
+});
+
+test('a tyre mark fades towards its edges and has ribs and patches', () => {
+  const { object } = new SkidMarks(1), across = object.geometry.getAttribute('aAcross'), { material } = object;
+  assert.ok(material instanceof THREE.MeshBasicMaterial);
+  assert.deepEqual([0, 1, 2, 3].map((corner) => across.getX(corner)), [0, 1, 0, 1]);
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.basic, shader = { vertexShader, fragmentShader, uniforms: {} };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  assert.ok(shader.vertexShader.includes('vAcross = aAcross;'));
+  assert.ok(shader.fragmentShader.indexOf('rubberPatch(vRoad') > shader.fragmentShader.indexOf('#include <color_fragment>'));
 });

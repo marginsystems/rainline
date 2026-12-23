@@ -24,6 +24,7 @@ export const GROUND = {
   bridge: { spread: [-8.8, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, 8.8], edge: 8.3, lanes: [-4.15, 0, 4.15], short: 0.02 },
   paintColour: 0xd6d2c6,
   paintRoughness: 0.62,
+  paintAtNight: 0.42,
   plateColumns: 10,
   plateMetres: 3.4,
   plateLift: 0.024,
@@ -107,7 +108,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
     const place = stripe.getAttribute('uv');
     for (let i = 0; i < place.count; i++) place.setX(i, i % 2);
   }
-  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness), shared, 'paint', tunnel, GROUND.dayGain.paint)), { key: 'paint' });
+  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: '', body: `diffuseColor.rgb *= mix(1.0, ${GROUND.paintAtNight}, uTurn);` })), { key: 'paint' });
   lines.receiveShadow = true;
   lines.layers.set(UNREFLECTED_LAYER);
   group.add(lines);

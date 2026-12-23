@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MIRAGE_COAST, roadLift } from '../sim/mirage/course.ts';
 import { buildTrack } from '../sim/track.ts';
 import { PlanarReflection } from '../src/render/reflection.ts';
@@ -33,7 +34,7 @@ const SURFACE: Readonly<Record<string, string>> = {
   headwall: 'stone', 'front-plates': 'concrete', 'bridge-curb': 'concrete', 'bridge-piers': 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
 };
 const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014] } as const;
-const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'];
+const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'], UNBAKED = ['flora', 'paint', 'bridge-footings'];
 const BESIDE = { flank: [16, 50], out: [-24, 16] } as const;
 const SOUP = { reach: 900, flat: 1e-7, brightest: 0.9, sea: [0.03, 0.06, 0.07] } as const;
 
@@ -50,6 +51,7 @@ const bytesOf = (path: string): ArrayBuffer => {
 };
 globalThis.fetch = async (path) => new Response(bytesOf(String(path)));
 Reflect.set(THREE.ImageLoader.prototype, 'loadAsync', async () => element());
+Reflect.set(GLTFLoader.prototype, 'parseAsync', async () => ({ scene: new THREE.Group() }));
 await prepareMirage();
 
 const FAR_OFF = 1e6;
@@ -77,7 +79,7 @@ const settle = (station: number, dark: boolean): void => {
   shared.uTurn.value = dark ? 1 : 0;
   ground.update(station, 0);
   tunnel.update(dark ? STATE.tunnel : station);
-  coast.update(station, !dark, { x: FAR_OFF, z: FAR_OFF, yaw: 0, detail: 1 });
+  coast.update(dark ? STATE.tunnel : station, !dark, { x: FAR_OFF, z: FAR_OFF, yaw: 0, detail: 1 });
   city.update(station, dark);
   bridge.update(dark ? 1 : 0, 0, 1080);
   harbour.update(2400);
@@ -139,8 +141,8 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || !shown(object)) return;
     const key = keys.get(object) ?? object.name, giver = giverOf(object), material = Array.isArray(object.material) ? object.material[0] : object.material;
-    if (key === 'flora' || key === 'paint' || !(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial)) return;
-    const geometry: THREE.BufferGeometry = object.geometry, position = geometry.getAttribute('position'), index = geometry.getIndex(), colours = key === 'town' ? undefined : geometry.getAttribute('color'), tags = geometry.getAttribute('aTag'), uv = geometry.getAttribute('uv'), cut = geometry.getAttribute('aCut');
+    if (UNBAKED.includes(key) || !(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial)) return;
+    const geometry: THREE.BufferGeometry = object.geometry, position = geometry.getAttribute('position'), index = geometry.getIndex(), colours = key === 'town' ? undefined : geometry.getAttribute('color'), tags = geometry.getAttribute('aTag'), uv = geometry.getAttribute('uv'), cut = geometry.getAttribute('aCut'), fade = geometry.getAttribute('aFade');
     const map = MAPS[SURFACE[key] ?? ''] ?? [1, 1, 1], shines = material instanceof THREE.MeshBasicMaterial, copies = object instanceof THREE.InstancedMesh ? object.count : 1, corners = index ? index.count : position.count;
     for (let copy = 0; copy < copies; copy++) {
       matrix.copy(object.matrixWorld);
@@ -154,7 +156,7 @@ function gather(): { readonly soup: Soup; readonly lamps: Lamp[] } {
       }
       for (let i = 0; i < corners; i += 3) {
         const first = index ? index.getX(i) : i;
-        if (shared.uTurn.value > 0 && cut && cut.getX(first) > 0.5) continue;
+        if (shared.uTurn.value > 0 && (cut ? cut.getX(first) : fade ? fade.getW(first) : 0) > 0.5) continue;
         for (let k = 0; k < 3; k++) soup.corners.push(...p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(matrix).toArray());
         const paint = colours ? [colours.getX(first), colours.getY(first), colours.getZ(first)] : [1, 1, 1], colour = [tint.r * map[0], tint.g * map[1], tint.b * map[2]].map((value, k) => Math.min(SOUP.brightest, value * (paint[k] ?? 1)));
         soup.paint.push(...(shines ? [0, 0, 0] : colour));

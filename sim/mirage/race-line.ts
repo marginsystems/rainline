@@ -13,7 +13,7 @@ export const RACE_LINE = {
   cornering: 17.5,
   braking: 13,
   top: 56,
-  rampSpeed: [47, 54],
+  rampSpeed: [52, 57],
   rampFrom: STATION.rampFrom - 60,
 } as const;
 

@@ -239,7 +239,7 @@ landLean = texture2DGradEXT(tLandNormal, landAt, landX, landY).rg * 2.0 - 1.0;
 vec3 landUp = normalize(vec3(landLean.x, sqrt(max(1.0 - dot(landLean, landLean), 0.02)), landLean.y));
 vec3 landMask = texture2DGradEXT(tLandMask, landAt, landX, landY).rgb;
 Ground land = groundAt(vMirage, landUp, landMask, landMetres);
-if (uTurn < 1.0) clothe(land.colour, land.up, vMirage, landUp, landMask, uSunWay, landMetres, landPrint);
+if (uTurn < 1.0) clothe(land.colour, land.up, vMirage, landUp, landMask, uDayWay, landMetres, landPrint);
 diffuseColor.rgb = land.colour;
 normal = normalize((viewMatrix * vec4(land.up, 0.0)).xyz);
 nonPerturbedNormal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);`,

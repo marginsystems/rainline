@@ -124,6 +124,8 @@ const VIEW_LABELS: Record<ChaseView, string> = { chase: 'Chase', far: 'Far Chase
 
 export const chaseViewLabel = (view: ChaseView): string => VIEW_LABELS[view];
 
+export const viewAsked = (search: string): ChaseView | undefined => VIEWS.find((view) => view === new URLSearchParams(search).get(CHASE.viewParameter));
+
 export class ChaseCamera {
   private yaw = 0;
   private distance: number = CHASE.distance;
@@ -182,7 +184,7 @@ export class ChaseCamera {
   get pace(): number { return this.moments.pace; }
 
   film(search: string): void {
-    const wanted = VIEWS.find((view) => view === new URLSearchParams(search).get(CHASE.viewParameter));
+    const wanted = viewAsked(search);
     if (!wanted || this.picked) return;
     this.picked = true;
     this.view = wanted;

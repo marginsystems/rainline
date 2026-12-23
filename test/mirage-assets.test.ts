@@ -10,6 +10,7 @@ import type { KitNote } from '../src/world/mirage/kit.ts';
 import type { LandNote } from '../src/world/mirage/land.ts';
 import { openPack, type Pack } from '../src/world/mirage/pack.ts';
 import { PROBES, probeBytes } from '../src/world/mirage/probes.ts';
+import { openEdges } from '../tools/coast/rock-levels.ts';
 
 const KITS = ['flora', 'scans', 'rocks', 'houses', 'poles'], LEVELS = ['near', 'mid', 'far', 'speck'], ROAD_HALF = 10.4, STEP = 1.5, MOUTH_CLEAR = 52, HILL_FOOT = 90, BESIDE = { behind: 20, lateral: -18 }, TALLEST_FACE = 120;
 
@@ -35,6 +36,14 @@ test('every rock, plant, house and pole names a real piece and stands at a real 
       assert.ok(names[row[0] ?? -1], `${name} has no piece ${row[0]}`);
       assert.ok(row.every(Number.isFinite), name);
     }
+  }
+});
+
+test('no version of a rock has cracks that let the sky through', () => {
+  const pack = open<KitNote>('mirage/rocks/rocks.bin');
+  for (const [i, { name }] of pack.note.pieces.entries()) {
+    const packed = pack.part(`${i}p`), index = Uint32Array.from(pack.part(`${i}i`)), position = Float32Array.from({ length: packed.length / 4 * 3 }, (_, at) => packed[Math.floor(at / 3) * 4 + at % 3] ?? 0);
+    assert.ok(openEdges({ index, position }) < index.length / 3 * 0.15, `${name}: ${openEdges({ index, position })} open edges on ${index.length / 3} triangles`);
   }
 });
 

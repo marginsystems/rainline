@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STATION, WIDTH } from '../../../sim/mirage/course.ts';
-import { nightPhase } from '../../../sim/mirage/world.ts';
+import { lateLamps, nightPhase } from '../../../sim/mirage/world.ts';
 import { railOffset } from '../../../sim/relief.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER, type PlanarReflection } from '../../render/reflection.ts';
+import { UNITS } from '../../units.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { CITY_PLAN, planCity } from './city.ts';
@@ -19,6 +20,7 @@ import { planRetaining, RETAINING, retainingMaterial } from './retaining.ts';
 import { buildShopfronts, streetSigns } from './shopfront.ts';
 import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
 import { buildStreetTrees } from './street-trees.ts';
+import { jumpBoardMaterial } from './jump-board.ts';
 import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { vergeHeight } from './ground-plan.ts';
@@ -118,8 +120,9 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   NIGHT.gantries.forEach((station, i) => {
     frames.push(spot(station + 0.5, 0, 8.7, [31, 0.3, 0.3]), spot(station + 0.5, 0, 6.5, [31, 0.2, 0.2]), spot(station + 0.5, 15.4, 4.4, [0.36, 9.2, 0.36]), spot(station + 0.5, -15.2, 4.4, [0.36, 9.2, 0.36]));
     for (let k = -7; k <= 7; k++) frames.push(spot(station + 0.5, k * 2.05, 7.6, [0.1, 2.4, 0.1], 0, k % 2 === 0 ? 0.7 : -0.7));
-    const sign = ROAD_SIGNS[i % ROAD_SIGNS.length];
-    if (sign) field([spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1])], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }));
+    const sign = ROAD_SIGNS[i], tells = station === NIGHT.gantries.at(-1);
+    if (tells) field([spot(station + 0.2, 0, 7.5, [8.4, 2.8, 0.16])], jumpBoardMaterial(UNITS), box(), true);
+    else if (sign) field([spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1])], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }));
   });
   field(frames, steel);
 
@@ -160,7 +163,13 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   show(partField(furniture.round, nearMetal, roundShape(), 'part-metal'), false);
   show(partField(furniture.cones, partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true }, true), coneShape(), 'plaster'));
   show(takesLight(new THREE.Mesh(retaining.stone.geometry(), retainingMaterial(shared)), { key: 'bank' }));
-  const lanterns = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glow(RETAINING.lamp.colour), retaining.lamps.length);
+  const late: { readonly mesh: THREE.InstancedMesh; readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [];
+  const warming = (geometry: THREE.BufferGeometry, colour: Triple, count: number): THREE.InstancedMesh => {
+    const material = glow(colour), mesh = new THREE.InstancedMesh(geometry, material, count);
+    late.push({ mesh, material, full: material.color.clone() });
+    return mesh;
+  };
+  const lanterns = warming(new THREE.BoxGeometry(1, 1, 1), RETAINING.lamp.colour, retaining.lamps.length);
   retaining.lamps.forEach((lamp, i) => lanterns.setMatrixAt(i, partMatrix(lamp)));
   givesLight(lanterns, { candela: RETAINING.lamp.candela, colour: NIGHT.streetLight });
   show(lanterns);
@@ -168,7 +177,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   const cars = buildParkedCars(track, shared), trees = buildStreetTrees(track, mirageAssets().flora, shared);
   group.add(cars.group, trees.group);
   glowing.push(cars.group, trees.group);
-  const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), glow([2.4, 0.12, 0.06]), plan.beacons.length), matrix = new THREE.Matrix4();
+  const beacons = warming(new THREE.SphereGeometry(0.42, 8, 6), [2.4, 0.12, 0.06], plan.beacons.length), matrix = new THREE.Matrix4();
   plan.beacons.forEach((at, i) => beacons.setMatrixAt(i, matrix.makeTranslation(...at)));
   beacons.frustumCulled = false;
   group.add(beacons);
@@ -179,7 +188,11 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     update(station, visible) {
       group.visible = visible;
       if (!visible) return;
-      beacons.visible = lanterns.visible = shared.uTurn.value >= 1;
+      const lit = lateLamps(station);
+      for (const { mesh, material, full } of late) {
+        mesh.visible = lit > 0;
+        material.color.copy(full).multiplyScalar(lit);
+      }
       cars.update(station);
       trees.update(station);
       for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay));

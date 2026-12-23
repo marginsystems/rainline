@@ -13,6 +13,8 @@ export interface Jump {
   readonly height: number;
   readonly climb: number;
   readonly gravityScale: readonly [number, number];
+  readonly step: number;
+  readonly bounce: number;
 }
 
 export interface Flight {
@@ -26,6 +28,8 @@ export interface Rescue {
   readonly station: number;
   readonly speed: number;
   readonly below: number;
+  readonly seconds: number;
+  readonly sinking: number;
 }
 
 export interface Relief {
@@ -65,6 +69,10 @@ export function launch(relief: Relief, station: number, speed: number, bodyY: nu
   return { climb: up, gravityScale: clamp(wanted / gravity, ...jump.gravityScale) };
 }
 
+export function deckStruck(relief: Relief, before: number, nose: number, bodyY: number): Jump | null {
+  return relief.jumps.find(({ to, height, step }) => before < to && nose >= to && bodyY < height - step) ?? null;
+}
+
 export function guideAlongRails(track: Track, relief: Relief, index: number, x: number, z: number, vx: number, vz: number, halfWidth: number): Guided | null {
   const sample = sampleAt(track, index);
   const offset = railOffset(track, relief, sample.s);
@@ -79,6 +87,8 @@ export function guideAlongRails(track: Track, relief: Relief, index: number, x: 
     yaw: Math.atan2(sample.tx, sample.tz), closing: Math.max(0, outward),
   };
 }
+
+export const overGap = (relief: Relief, station: number): boolean => relief.rescues.some(({ from, to }) => station >= from && station < to);
 
 export function rescueAt(relief: Relief, station: number, bodyY: number, surface: number): Rescue | null {
   const rescue = relief.rescues.find((entry) => station >= entry.from && station < entry.to);

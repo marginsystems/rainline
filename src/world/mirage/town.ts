@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DETAIL } from '../../render/vehicle-probe.ts';
+import { fadedDepth } from './crossfade.ts';
 import { HOUSE_ROW, type Dress } from './dress.ts';
-import { apart, createStepper, unseen, type Facing } from './facing.ts';
+import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { createHerds, createSpots, HERD, measure, patchesOf, shellOf } from './herd.ts';
 import { loadKit, type Kit } from './kit.ts';
 import { plainTexture } from './land.ts';
 
 export const TOWN = {
   folder: 'mirage/houses',
-  levels: ['near', 'far'],
-  until: 150,
-  room: 11,
-  restep: 9,
+  levels: [{ name: 'near', from: 0, until: 150 }, { name: 'far', from: 150, until: 0 }],
+  step: 3,
+  cell: 512,
+  shares: ['whole', 'fading'],
   gain: 0.9,
   faded: 0.24,
   open: 0.55,
@@ -24,7 +26,7 @@ export const TOWN = {
   lit: { share: 0.46, warm: [1, 0.6, 0.27], pale: [1, 0.8, 0.56], bright: 1.7, wash: [0.05, 0.034, 0.02] },
 } as const;
 
-type Level = (typeof TOWN.levels)[number];
+type Level = (typeof TOWN.levels)[number]['name'];
 
 export interface TownAssets {
   readonly kit: Kit;
@@ -68,7 +70,7 @@ if (townDay > 0.0) {
   diffuseColor.rgb *= mix(vec3(1.0), ${triple(TOWN.plaster.roof)}, townFit * townRuddy * townDay);
 }`;
 
-function material(level: Level, assets: TownAssets, shared: MirageUniforms): THREE.MeshStandardMaterial {
+function material(level: Level, fading: boolean, assets: TownAssets, shared: MirageUniforms): THREE.MeshStandardMaterial {
   const near = level === 'near', { glass, lit } = TOWN;
   const skin = near
     ? new THREE.MeshStandardMaterial({ ...assets.near, roughnessMap: assets.near.aoMap, metalnessMap: assets.near.aoMap, roughness: 1, metalness: 1 })
@@ -76,6 +78,7 @@ function material(level: Level, assets: TownAssets, shared: MirageUniforms): THR
   return finish(skin, shared, `town-${level}`, {
     probes: true,
     open: TOWN.open,
+    ...(fading ? { fade: 'detail', world: 'both' } as const : {}),
     uniforms: { tTownMask: { value: assets.mask } },
     vertex: { declare: 'attribute vec4 aPaint;\nattribute vec4 color;\nvarying vec4 vPaint;\nvarying vec4 vTone;', body: 'vPaint = aPaint;\nvTone = color;' },
     declare: `varying vec4 vPaint;\nvarying vec4 vTone;\nuniform sampler2D tTownMask;\n${WEATHER_PARS}`,
@@ -101,54 +104,38 @@ export function loneHouses(houses: Float32Array): boolean[] {
 
 export function buildTown(assets: TownAssets, dress: Dress, shared: MirageUniforms): TownView {
   const group = new THREE.Group(), wide = Object.keys(HOUSE_ROW).length, { houses, note } = dress, count = houses.length / wide, read = (row: number, field: keyof typeof HOUSE_ROW): number => houses[row * wide + HOUSE_ROW[field]] ?? 0;
-  const up = new THREE.Vector3(0, 1, 0), paint = new THREE.Color(), tints = new Float32Array(count * 4), matrices = Array.from({ length: count }, (_, row) => {
+  const up = new THREE.Vector3(0, 1, 0), paint = new THREE.Color(), tints = new Float32Array(count * 4), byPiece = note.houses.map((): number[] => []), lone = loneHouses(houses);
+  const spots = createSpots(count, (row, into) => { into.makeRotationAxis(up, read(row, 'yaw')).setPosition(read(row, 'x'), read(row, 'y'), read(row, 'z')); });
+  for (let row = 0; row < count; row++) {
     paint.set(note.paints[read(row, 'paint')] ?? '#ffffff').multiplyScalar(TOWN.fade[0] + (TOWN.fade[1] - TOWN.fade[0]) * read(row, 'seed'));
     tints.set([paint.r, paint.g, paint.b, read(row, 'seed')], row * 4);
-    return new THREE.Matrix4().makeRotationAxis(up, read(row, 'yaw')).setPosition(read(row, 'x'), read(row, 'y'), read(row, 'z'));
-  });
-  const lone = loneHouses(houses);
-  const skins = { near: material('near', assets, shared), far: material('far', assets, shared) };
-  const fields = note.houses.map((name, piece) => {
-    const rows = Array.from({ length: count }, (_, row) => row).filter((row) => read(row, 'piece') === piece);
-    const meshes = TOWN.levels.map((level) => {
-      const geometry = assets.kit.get(`${name}-${level}`)?.[0]?.geometry;
-      if (!geometry || rows.length === 0) return null;
+    spots.cut[row] = lone[row] ? -1 : 0;
+    byPiece[read(row, 'piece')]?.push(row);
+  }
+  const skins = new Map(TOWN.levels.map(({ name }) => {
+    const fading = material(name, true, assets, shared);
+    return [name, { whole: { material: material(name, false, assets, shared) }, fading: { material: fading, depth: fadedDepth(fading, shared, { fade: 'detail', world: 'both' }) } }] as const;
+  })), herds = createHerds(shared);
+  note.houses.forEach((name, piece) => {
+    const rows = byPiece[piece] ?? [], near = assets.kit.get(`${name}-near`)?.[0]?.geometry;
+    if (rows.length === 0) return;
+    if (near) measure(spots, rows, [near]);
+    const patches = patchesOf(spots, rows, TOWN.cell);
+    for (const { name: level, from, until } of TOWN.levels) {
+      const geometry = assets.kit.get(`${name}-${level}`)?.[0]?.geometry, skin = skins.get(level);
+      if (!geometry || !skin) continue;
       if (!geometry.getAttribute('color')) geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(geometry.getAttribute('position').count * 4).fill(255), 4, true));
-      const tint = new THREE.InstancedBufferAttribute(new Float32Array(rows.length * 4), 4), mesh = new THREE.InstancedMesh(geometry, skins[level], rows.length);
-      geometry.setAttribute('aPaint', tint);
-      mesh.name = 'town';
-      mesh.userData[DETAIL] = level === 'near';
-      mesh.count = 0;
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      mesh.layers.set(UNREFLECTED_LAYER);
-      if (level === 'far') mesh.layers.enable(WATER_LAYER);
-      group.add(mesh);
-      return { mesh, tint };
-    });
-    return { rows, meshes };
-  });
-  const stepped = createStepper(TOWN.restep);
-  return {
-    group,
-    update(at) {
-      if (!stepped(at)) return;
-      for (const { rows, meshes } of fields) {
-        const used = [0, 0];
-        for (const row of rows) {
-          const x = read(row, 'x'), z = read(row, 'z'), level = !unseen(at, x, z, TOWN.room) && apart(at, x, z) < TOWN.until ? 0 : 1, field = meshes[level], matrix = matrices[row], slot = used[level] ?? 0;
-          if (!field || !matrix || lone[row] && shared.uTurn.value < 1) continue;
-          field.mesh.setMatrixAt(slot, matrix);
-          field.tint.array.set(tints.subarray(row * 4, row * 4 + 4), slot * 4);
-          used[level] = slot + 1;
-        }
-        meshes.forEach((field, level) => {
-          if (!field) return;
-          field.mesh.count = used[level] ?? 0;
-          field.mesh.visible = field.mesh.count > 0;
-          field.mesh.instanceMatrix.needsUpdate = field.tint.needsUpdate = true;
-        });
+      for (const share of TOWN.shares) for (const mesh of herds.add({
+        name: 'town', spots, patches, parts: [{ geometry: shellOf(geometry), ...skin[share] }], kept: [{ name: 'aPaint', wide: 4, from: tints }],
+        step: TOWN.step, inner: from, outer: until, casts: true, mirrored: level === 'far' && share === 'fading', share, phase: (piece * HERD.spread) % 1,
+      })) {
+        mesh.userData[DETAIL] = level === 'near';
+        mesh.receiveShadow = true;
+        mesh.layers.set(UNREFLECTED_LAYER);
+        if (level === 'far') mesh.layers.enable(WATER_LAYER);
+        group.add(mesh);
       }
-    },
-  };
+    }
+  });
+  return { group, update: herds.update };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { capturePace, chooseLane, LAP, threatOn, WEAVE, withHands, type Other } from './lap-driver.ts';
+import { captureHunts, capturePace, chooseLane, HUNT, LAP, preyOf, threatOn, WEAVE, withHands, type Other } from './lap-driver.ts';
 
 const car = { distance: 100, speed: 50, lateral: WEAVE.home };
 const van: Other = { distance: 160, lateral: WEAVE.home, speed: 20, halfWidth: 1, halfLength: 2.6 };
@@ -18,6 +18,14 @@ test('a car that pulls away or sits behind is no threat, and an oncoming one cou
   const far = { ...van, distance: 280 };
   assert.equal(threatOn(car, WEAVE.home, [far]), null);
   assert.ok(threatOn(car, WEAVE.home, [{ ...far, speed: -20 }]));
+});
+
+test('a hunting driver goes for the nearest car ahead or beside it, never one that comes the other way', () => {
+  const beside = { ...van, distance: 98, speed: 48 }, near = { ...van, distance: 130, speed: 45 }, oncoming = { ...van, distance: 110, speed: -20 };
+  assert.equal(preyOf(car, [van, near, oncoming]), near);
+  assert.equal(preyOf(car, [near, beside]), beside);
+  assert.equal(preyOf(car, [{ ...van, distance: 100 + HUNT.ahead + 1 }, { ...van, distance: 100 - HUNT.behind - 1 }]), null);
+  assert.ok(captureHunts('?capture=lap&hunt=1') && !captureHunts('?capture=lap'));
 });
 
 test('a filmed lap goes at its own pace unless the page asks', () => {
