@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { POINT_SCALE } from '../../render/point-size.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { FRONTAGE, type Blade, type ShopFront, type StreetPlan } from './frontage.ts';
 import type { Part } from './parts.ts';
@@ -86,9 +87,10 @@ function sheetGeometry(quads: Quads): THREE.BufferGeometry {
   return geometry;
 }
 
-const signMaterial = (shared: MirageUniforms, map: THREE.Texture, key: string, near: boolean): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), shared, key, {
-  world: 'night', near, vertex: { declare: 'attribute float aGlow;\nvarying float vSignGlow;', body: 'vSignGlow = aGlow;' }, declare: 'varying float vSignGlow;',
-  fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.light.join(', ')}) * (vSignGlow + 0.06);`,
+export const signMaterial = (shared: MirageUniforms, map: THREE.Texture, key: string, near: boolean): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), shared, key, {
+  world: 'night', near, vertex: { declare: 'attribute float aGlow;\nvarying float vSignGlow;', body: 'vSignGlow = aGlow;' }, declare: 'uniform float uPointScale;\nvarying float vSignGlow;', uniforms: { uPointScale: POINT_SCALE },
+  fragment: `diffuseColor.rgb = texture2D(map, vMapUv, log2(uPointScale)).rgb;
+totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.light.join(', ')}) * (vSignGlow + 0.06);`,
 });
 
 const facingOf = (corners: readonly Triple[]): Triple => {

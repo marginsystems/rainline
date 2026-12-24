@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TAR_SEAL, TAR_SNAKES } from './road-material.ts';
+import * as THREE from 'three';
+import { PlanarReflection } from '../render/reflection.ts';
+import { createRoadSurface, TAR_SEAL, TAR_SNAKES } from './road-material.ts';
 
 const SEAL_LINES = ['float tarSnake', 'float tarCrack', 'float tarSeal', 'diffuseColor.rgb = mix('];
 
@@ -25,4 +27,11 @@ test('tar snakes stay thin, dark and patchy', () => {
   for (const channel of TAR_SNAKES.colour) assert.ok(channel < 0.05);
   assert.ok(TAR_SNAKES.roughness > 0 && TAR_SNAKES.roughness < 1);
   assert.ok(TAR_SNAKES.crackKeep > 0 && TAR_SNAKES.crackKeep < 1);
+});
+
+test('the road counts its blur from the size its mirror was drawn at', () => {
+  const mirror = new PlanarReflection(), { material } = createRoadSurface(mirror, 3.5, 7), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  assert.equal(shader.uniforms.uMirrorLevel, mirror.level);
+  assert.match(shader.fragmentShader, /float surfaceMip = mix\(3\.1, puddleMip, puddle\) \+ uMirrorLevel;/);
 });

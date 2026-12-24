@@ -38,7 +38,7 @@ export const STREET = {
   canvas: [[0.62, 0.55, 0.43], [0.36, 0.12, 0.09], [0.16, 0.22, 0.18]],
 } as const;
 
-const MIRROR_PARS = `uniform sampler2D tStreetMirror; uniform mat4 uStreetMirror; uniform float uStreetGain;
+const MIRROR_PARS = `uniform sampler2D tStreetMirror; uniform mat4 uStreetMirror; uniform float uStreetGain, uStreetLevel;
 varying vec2 vGround;
 float groundHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float groundNoise(vec2 p){
@@ -54,7 +54,7 @@ export function streetMaterial(shared: MirageUniforms, kind: GroundKind, mirror?
   const basin = kind === 'asphalt' ? 'smoothstep(1.2, 2.45, vGround.x) * 0.3' : kind === 'kerb' ? '-0.2' : '0.12 - smoothstep(0.0, 1.4, vGround.x) * 0.16';
   return finish(new THREE.MeshStandardMaterial({ ...maps, color: new THREE.Color().setRGB(...tint), roughness: 0.72, side: THREE.DoubleSide, polygonOffset: kind === 'asphalt', polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, `street-${kind}`, {
     world: 'night', near: true, baked: true,
-    uniforms: { tStreetMirror: { value: mirror?.target.texture ?? null }, uStreetMirror: { value: mirror?.textureMatrix ?? new THREE.Matrix4() }, uStreetGain: mirror?.strength ?? { value: 0 } },
+    uniforms: { tStreetMirror: { value: mirror?.target.texture ?? null }, uStreetMirror: { value: mirror?.textureMatrix ?? new THREE.Matrix4() }, uStreetGain: mirror?.strength ?? { value: 0 }, uStreetLevel: mirror?.level ?? { value: 0 } },
     vertex: { declare: 'varying vec2 vGround;', body: 'vGround = uv;' }, declare: MIRROR_PARS,
     fragment: `float groundStep = length(fwidth(vGround)), pools = groundNoise(vGround * vec2(0.8, 0.34)) * 0.62 + groundNoise(vGround * vec2(2.3, 1.1) + 7.0) * 0.28 + ${basin};
 float puddle = smoothstep(0.55, 0.6 + min(groundStep, 0.2), pools), stain = groundNoise(vGround * vec2(1.4, 0.6) + 31.0) * groundNoise(vGround * 0.31 + 3.0);
@@ -67,7 +67,7 @@ if (uStreetGain > 0.0) {
   vec3 streetEye = normalize(cameraPosition - vMirage);
   float streetFlat = 1.0 - clamp(streetEye.y, 0.0, 1.0), streetShare = 0.03 + 0.97 * streetFlat * streetFlat * streetFlat * streetFlat * streetFlat;
   vec2 streetUv = streetAt.xy / max(streetAt.w, 0.0001) + (normal.xy - nonPerturbedNormal.xy) * 0.03;
-  vec3 streetSeen = min(textureLod(tStreetMirror, streetUv, mix(4.2, 1.0, puddle)).rgb, vec3(4.0));
+  vec3 streetSeen = min(textureLod(tStreetMirror, streetUv, mix(4.2, 1.0, puddle) + uStreetLevel).rgb, vec3(4.0));
   if (streetAt.w > 0.0 && all(greaterThan(streetUv, vec2(0.0))) && all(lessThan(streetUv, vec2(1.0)))) totalEmissiveRadiance += streetSeen * streetShare * mix(0.22, 0.9, puddle) * uStreetGain;
 }
 ${kind === 'slab' ? `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.spill)} * exp(-abs(vGround.x - ${glslNumber(FRONTAGE.lateral - 15.8)}) * 0.62) * (0.35 + 0.65 * groundNoise(vec2(3.0, vGround.y * 0.19))) * (1.0 - uBaked);` : ''}

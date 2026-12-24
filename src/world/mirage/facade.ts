@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { POINT_SCALE } from '../../render/point-size.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { meanGlow, STYLE_NAMES, STYLES, styleList } from './facade-styles.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
@@ -41,6 +42,7 @@ const VERTEX = {
 const { shopGlass, mirror, shutter } = FACADE;
 
 const DECLARE = `uniform sampler2D tBrick;
+uniform float uPointScale;
 varying vec4 vTag;
 varying vec2 vFacade;
 varying vec3 vFace;
@@ -89,7 +91,7 @@ if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
   vec3 way = vec3(-dot(ray, along), ray.y, max(-dot(ray, face), 0.02));
   vec2 size = shop ? vec2(${glslNumber(FACADE.shopBay)}, ${glslNumber(FACADE.shopHeight)}) : vec2(BAY[style], STOREY[style]);
   vec2 grid = vFacade / size, cell = floor(grid), inside = fract(grid), at = inside * size;
-  vec2 soft = max(fwidth(vFacade) * 0.75, vec2(0.0004));
+  vec2 soft = max(fwidth(vFacade) * 0.75 * uPointScale, vec2(0.0004));
   float footprint = max(soft.x, soft.y) * 1.4, crisp = 1.0 - smoothstep(0.3, 0.95, max(soft.x / size.x, soft.y / size.y) * 1.33);
   vec2 low = shop ? vec2(${glslNumber(shopGlass.edge)}, ${glslNumber(shopGlass.riser)}) : vec2(JAMB[style], SILL[style]) * size;
   vec2 high = shop ? vec2(size.x - ${glslNumber(shopGlass.edge)}, ${glslNumber(shopGlass.head)}) : vec2(1.0 - JAMB[style], HEAD[style]) * size;
@@ -184,6 +186,6 @@ if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
 export function facadeMaterial(shared: MirageUniforms, key: string, options: FinishOptions): THREE.MeshStandardMaterial {
   const maps = surfaceMaps('concrete', 1 / 4);
   return finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), color: new THREE.Color().setScalar(FACADE.paint), vertexColors: true, roughness: 0.86 }), shared, key, {
-    ...options, uniforms: { ...options.uniforms, tRooms: { value: roomSheet() }, tBrick: { value: tiledTexture(surfaceUrl('brick', 'diff'), true, 1, 1) } }, declare: DECLARE, fragment: FRAGMENT, vertex: VERTEX,
+    ...options, uniforms: { ...options.uniforms, uPointScale: POINT_SCALE, tRooms: { value: roomSheet() }, tBrick: { value: tiledTexture(surfaceUrl('brick', 'diff'), true, 1, 1) } }, declare: DECLARE, fragment: FRAGMENT, vertex: VERTEX,
   });
 }

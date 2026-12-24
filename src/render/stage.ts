@@ -18,7 +18,7 @@ import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeiling
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
-import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
+import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, roadDrawn, UNREFLECTED_LAYER, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
 import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
@@ -263,7 +263,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     composer.setSize(width, height);
     if (!morphologicalAA(tier)) morphology?.setSize(1, 1);
     if (!tierShutter(tier)) motion.setSize(1, 1);
-    reflection.setSize(width * pixelRatio * Math.max(reflectionScale(tier), 0.05), height * pixelRatio * Math.max(reflectionScale(tier), 0.05));
+    const mirrorScale = Math.max(reflectionScale(tier), 0.05);
+    reflection.setSize(width * pixelRatio * mirrorScale, height * pixelRatio * mirrorScale, roadDrawn(mirrorScale));
     rearView.setWidth(rearViewWidth(tier));
     waterReflection.setSize(width * pixelRatio * waterScale(tier), height * pixelRatio * waterScale(tier));
     setLensUniform(LENS_ASPECT, width / height);

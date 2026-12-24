@@ -7,16 +7,19 @@ export const WATER_LAYER = 2;
 export const MIRROR_LAYER = 5;
 export const REFLECTION_MSAA_SAMPLES = 4;
 export const WATER_DRAWN = 0.5;
+export const ROAD_SCREEN_SHARE = 0.5;
+export const roadDrawn = (scale: number): number => Math.min(1, ROAD_SCREEN_SHARE / scale);
 export const COLOR_ONLY_RESOLVE: Pick<THREE.RenderTargetOptions, 'resolveDepthBuffer' | 'resolveStencilBuffer'> = { resolveDepthBuffer: false, resolveStencilBuffer: false };
 
 export class PlanarReflection {
   readonly target: THREE.WebGLRenderTarget;
   readonly textureMatrix = new THREE.Matrix4();
   readonly strength: THREE.IUniform<number> = { value: 1 };
+  readonly level: THREE.IUniform<number> = { value: 0 };
   height = 0;
   enabled = true;
   private readonly clipped: boolean;
-  private readonly drawn: number;
+  private drawn: number;
   private readonly clip = new THREE.Vector4();
   private readonly corner = new THREE.Vector4();
   private readonly plane = new THREE.Plane();
@@ -28,12 +31,15 @@ export class PlanarReflection {
   constructor(samples = REFLECTION_MSAA_SAMPLES, layers: readonly number[] = [REFLECTED_LAYER], clipped = false, drawn = 1) {
     this.clipped = clipped;
     this.drawn = drawn;
+    this.level.value = Math.log2(drawn);
     this.target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples });
     this.mirrored.layers.disableAll();
     for (const layer of layers) this.mirrored.layers.enable(layer);
   }
 
-  setSize(width: number, height: number): void {
+  setSize(width: number, height: number, drawn = this.drawn): void {
+    this.drawn = drawn;
+    this.level.value = Math.log2(drawn);
     this.target.setSize(Math.max(2, Math.floor(width * this.drawn)), Math.max(2, Math.floor(height * this.drawn)));
   }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { POINT_SCALE } from './point-size.ts';
-import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
+import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, roadDrawn, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
 
 test('the multisampled reflection resolves only its colour, because nothing reads its depth', () => {
   const reflection = new PlanarReflection();
@@ -21,4 +21,14 @@ test('the sea mirror draws half of each side, and its points shrink with it only
   camera.updateMatrixWorld();
   for (const mirror of [sea, road]) Reflect.apply(mirror.update, mirror, [renderer, new THREE.Scene(), camera]);
   assert.deepEqual([...scales, POINT_SCALE.value], [WATER_DRAWN, 1, 1]);
+});
+
+test('the road mirror draws no more than half of each side of the screen, and says which blur level its picture starts at', () => {
+  const road = new PlanarReflection(), sizeAt = (scale: number): number[] => {
+    road.setSize(2880 * scale, 1720 * scale, roadDrawn(scale));
+    return [road.target.width, road.target.height, road.level.value];
+  };
+  assert.deepEqual(sizeAt(1), [1440, 860, -1]);
+  assert.deepEqual(sizeAt(0.5), [1440, 860, 0]);
+  assert.deepEqual(sizeAt(0.25), [720, 430, 0]);
 });

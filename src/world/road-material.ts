@@ -88,6 +88,7 @@ uniform sampler2D tReflection;
 uniform float uWetness;
 uniform float uStandingWater;
 uniform float uMirror;
+uniform float uMirrorLevel;
 uniform float uMirrorGain;
 uniform float uTarSeal;
 uniform float uLaneWidth;
@@ -159,7 +160,7 @@ const roadReflection = (retained: boolean): string => `if (uMirror > 0.0) {
   vec2 roadTexels = fwidth(roadUv) * vec2(textureSize(tReflection, 0));
   float footprintMip = log2(max(1.0, length(roadTexels)));
   float puddleMip = mix(${ROAD.puddleMip.join(', ')}, distanceFilter);
-  float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle);
+  float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle) + uMirrorLevel;
   vec3 roadSample = textureLod(tReflection, roadUv, max(surfaceMip, footprintMip)).rgb;
   vec3 roadMirror = ${finiteRgb('roadSample')};
   if (vReflectionCoord.w > 0.0) {
@@ -202,6 +203,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.uniforms['uTarSeal'] = tarSeal;
     shader.uniforms['uStandingWater'] = retained;
     shader.uniforms['uMirror'] = reflection.strength;
+    shader.uniforms['uMirrorLevel'] = reflection.level;
     shader.uniforms['uMirrorGain'] = { value: mirrorGain };
     shader.uniforms['uLaneWidth'] = { value: laneWidth };
     shader.uniforms['uRoadEdge'] = { value: edge };
