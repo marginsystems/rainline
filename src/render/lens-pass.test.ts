@@ -4,7 +4,7 @@ import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityH
 import { TAIL_LAMP } from '../world/car-rear.ts';
 import { SHUTTER } from './camera-shutter.ts';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { speedLines } from './quality/speed-lines.ts';
 import { RENDER } from './stage.ts';
 
@@ -155,4 +155,11 @@ test('the blur takes every sample without a branch and asks for the picture size
   assert.equal(SHUTTER.velocitySamples % 2, 0);
   assert.ok(loop.startsWith(`for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){`));
   assert.equal(loop.split('sum += blurTap(').length - 1, 2);
+});
+
+test('the glow of a light fades out before the light leaves the picture', () => {
+  const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
+  assert.ok(guarded.indexOf('float v = ') < guarded.indexOf(BLOOM_EDGE_FADE) && guarded.indexOf(BLOOM_EDGE_FADE) < guarded.indexOf('gl_FragColor'));
+  const [across, up] = BLOOM_EDGE, perFrame = 0.034;
+  assert.ok(across / perFrame > 3 && up / perFrame > 3 && across < 0.2 && up < 0.25);
 });

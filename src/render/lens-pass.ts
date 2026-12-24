@@ -89,6 +89,8 @@ export const BLOOM_FINITE_GUARD = `texel = vec4( ${finiteRgb('texel')}, ${finite
 export const BLOOM_LUMA_READ = 'float v = luminance( texel.xyz );';
 export const BLOOM_HUE_SHARE = 0.62;
 const BLOOM_HUE = `float v = max( luminance( texel.xyz ), ${BLOOM_HUE_SHARE} * ( max( texel.r, max( texel.g, texel.b ) ) - min( texel.r, min( texel.g, texel.b ) ) ) );`;
+export const BLOOM_EDGE = [0.12, 0.18] as const;
+export const BLOOM_EDGE_FADE = `vec2 inset = smoothstep( vec2( 0.0 ), vec2( ${BLOOM_EDGE.join(', ')} ), min( vUv, 1.0 - vUv ) ); texel.rgb *= inset.x * inset.y;`;
 
 export const BLOOM_CEILING = 'uBloomCeiling';
 export const BLOOM_CEILING_LEAST = 0.01;
@@ -99,7 +101,7 @@ export function guardedHighPass(fragmentShader: string): string {
   if (fragmentShader.includes(BLOOM_FINITE_GUARD)) return fragmentShader;
   if (!fragmentShader.includes(BLOOM_TEXEL_READ)) throw new Error('the bloom high pass no longer reads tDiffuse into texel');
   if (!fragmentShader.includes(BLOOM_LUMA_READ)) throw new Error('the bloom high pass no longer weighs texel by its luminance');
-  return `uniform float ${BLOOM_CEILING};\n${fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}\n${BLOOM_LIMIT}`).replace(BLOOM_LUMA_READ, BLOOM_HUE)}`;
+  return `uniform float ${BLOOM_CEILING};\n${fragmentShader.replace(BLOOM_TEXEL_READ, `${BLOOM_TEXEL_READ}\n${BLOOM_FINITE_GUARD}\n${BLOOM_LIMIT}`).replace(BLOOM_LUMA_READ, `${BLOOM_HUE}\n${BLOOM_EDGE_FADE}`)}`;
 }
 
 export function createLensShader(heat = new ExhaustHeat(), motion = new PixelMotionPass(), air = new CoastalAir()): LensShader {
