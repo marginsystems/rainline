@@ -77,6 +77,10 @@ On a phone or tablet, buttons appear while you drive: steer on the left; gas, br
 
 Settings open from the lobby and from the pause screen: speed units (mph or km/h), camera, rain, volume, radio, graphics, a frame rate readout and the full list of controls. Speeds are in mph until you change them, on the HUD and on the cockpit dial, and distances follow. Units, volume, graphics and the frame rate readout are remembered.
 
+## Remix it
+
+Point your AI agent at this repository and tell it what you want, for example "remix this game, but make the rival cars cats". [REMIX.md](REMIX.md) tells it how the game is built, where the fun values are and how to swap the cars, with a complete worked example. [Remixes of Rainline](https://openwebarcade.com/games/rainline/remix) are published on Open Web Arcade as their own games.
+
 ## How to drift
 
 - **Handbrake turn:** turn in, tap Space for about a quarter second, then release it. Keep the throttle down and let the angle build. Let go of the steering to straighten, or briefly countersteer to catch the tail sooner.
