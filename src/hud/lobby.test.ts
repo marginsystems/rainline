@@ -28,3 +28,13 @@ test('one course needs no picker', () => {
     assert.equal(fake(lobby.picker.element).hidden, true);
   });
 });
+
+test('the lobby says who built the game and links to them, after the start button', () => {
+  withFakeDom(() => {
+    const lobby = createLobby({ tracks: [{ id: 'city', name: 'Midnight Loop' }], current: 'city', tagline: '', courseOf: () => null });
+    const lines = fake(lobby.element).children, credit = lines.find((line) => line.getAttribute('id') === 'maker');
+    assert.equal(credit?.textContent, 'Built by Mergestorm');
+    assert.equal(credit?.getAttribute('href'), 'https://mergestorm.ai/?utm_source=rainline&utm_medium=game&utm_campaign=built-by');
+    assert.ok(credit && lines.indexOf(credit) > lines.findIndex((line) => line.classes.has('menu-actions')), 'Tab reaches Race and Settings first');
+  });
+});

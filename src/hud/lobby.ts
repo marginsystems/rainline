@@ -1,6 +1,7 @@
 import type { CourseShape } from './course-map.ts';
 import { drawControls, LOBBY_HINTS } from './controls-list.ts';
 import { make, makeButton } from './dom.ts';
+import { createMakerCredit } from './maker-credit.ts';
 import { createPaintPicker, type PaintPicker } from './paint-picker.ts';
 import { createRunPicker, startText, type Run, type RunPicker } from './run-picker.ts';
 import { createStartButton } from './start-button.ts';
@@ -40,7 +41,7 @@ export function createLobby({ tracks, current, tagline, courseOf }: LobbyOptions
   const settings = makeButton({ className: 'secondary', label: 'Settings', icon: 'settings', text: 'Settings' }, () => { for (const handler of settingsHandlers) handler(); });
   const actions = make('div', 'menu-actions');
   actions.append(start.element, settings);
-  element.append(make('h1', 'title', 'RAINLINE'), line.element, picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS));
+  element.append(make('h1', 'title', 'RAINLINE'), line.element, picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS), createMakerCredit());
   return {
     element, picker, paints, runs,
     setRun(next) {

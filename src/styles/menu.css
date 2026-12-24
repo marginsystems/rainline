@@ -94,6 +94,19 @@
 .menu .keys { margin-top: 16px; }
 .keys li { display: inline-flex; align-items: center; gap: 6px; }
 
+.lobby .maker {
+  justify-self: start;
+  margin: 12px 0 0 -6px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  color: var(--dim);
+  font-size: 14px;
+  text-decoration: none;
+  transition: color var(--fade), background-color var(--fade);
+}
+.maker b { color: var(--ink); font-weight: inherit; }
+.lobby .maker:focus-visible { background: var(--fill-on); color: var(--ink); }
+
 .hud[data-loading='world'] :is(.tracks, .paints) { opacity: 0.45; pointer-events: none; }
 
 .menu.pause { width: 268px; }
@@ -122,6 +135,7 @@
 @media (hover: hover) {
   .track-card:not(.active) .track-option:hover { background: var(--fill-hover); color: var(--ink); }
   .paint-swatch:hover .paint-chip { transform: scale(1.04); }
+  .lobby a.maker:hover { color: var(--ink); }
 }
 
 @media (max-width: 760px), (pointer: coarse) {
@@ -146,6 +160,7 @@
   .tagline, .menu-detail { margin-top: 8px; }
   .tracks { margin-top: 12px; }
   .paints, .menu-actions { margin-top: 10px; }
+  .lobby { bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 
 @media (max-height: 340px) {
@@ -154,4 +169,8 @@
   .paints, .runs, .menu-actions { margin-top: 8px; }
   .paint-tray { grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 5px; margin-top: 0; }
   .paint-swatch { height: 28px; }
+}
+
+@media (max-height: 250px) {
+  .maker { display: none; }
 }
