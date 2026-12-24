@@ -15,7 +15,7 @@ npm run build                # the full site, in dist/
 
 In a remix, delete `test/remix.test.ts` first: it guards this guide in the original and fails once you change what the guide describes. Of [AGENTS.md](AGENTS.md), keep the rules about code, tests, looks and assets; its rules about pull requests, and about asking before you start a server or a browser, are for work on the original.
 
-**A remix can be hosted on the arcade, with the build below.** The arcade takes one zip of at most 95 MB, and `dist/` and `dist-portal/` are about 200 MB, mostly files of courses the game no longer offers. `npm run build:portal` also stops at its own 200 MB check. So make the file `tools/remix-pack.ts`. It copies only what Mirage Coast loads and puts the half-size phone pictures in place of the big ones (a little softer on a large screen). The folder `small/` stays as well, because phones ask for the pictures there (`rightSize` in `src/render/small-pictures.ts`):
+**A remix can be hosted on the arcade, with the build below.** The arcade takes one zip of at most 150 MB, and `dist/` and `dist-portal/` are about 200 MB, mostly files of courses the game no longer offers. `npm run build:portal` also stops at its own 200 MB check. So make the file `tools/remix-pack.ts`. It copies only what Mirage Coast loads and puts the half-size phone pictures in place of the big ones (a little softer on a large screen). The folder `small/` stays as well, because phones ask for the pictures there (`rightSize` in `src/render/small-pictures.ts`):
 
 ```ts
 import { cpSync, existsSync, rmSync } from 'node:fs';
@@ -38,7 +38,7 @@ for (const kept of ['LICENSE', 'ASSETS.md', 'credits', 'licenses']) cpSync(kept,
 npx tsc -p tsconfig.json && npx vite build --mode portal && node tools/remix-pack.ts
 ```
 
-The finished game is in `dist/remix/`, about 92 MB zipped. `npm run build` empties `dist/`, so pack last. Put your own files in `public/remix/`; they are always copied. For more room take songs out of `RADIO_STATIONS` in `src/audio/radio.ts` and their files, 5 MB each, out of `public/audio/radio/`.
+The finished game is in `dist/remix/`, about 91 MB zipped, so about 59 MB are left for your own files. `npm run build` empties `dist/`, so pack last. Put your own files in `public/remix/`; they are always copied. For more room take songs out of `RADIO_STATIONS` in `src/audio/radio.ts` and their files, 5 MB each, out of `public/audio/radio/`.
 
 To publish, open `https://openwebarcade.com/games/rainline/remix.md`.
 
@@ -270,7 +270,7 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 ## Keep it working
 
 - **Paths stay relative** (`models/x.glb`, never `/models/x.glb`). No requests to other servers, no camera, no multiplayer server: the game needs none of them. Highscores and accounts belong to the original's own site and stay quiet in a remix.
-- **No storage** on the arcade: use `readStorage` and `writeStorage` in `src/page.ts`, which fail quietly.
+- **Saves work** on the arcade: it keeps `localStorage` for each game and player. Use `readStorage` and `writeStorage` in `src/page.ts`, which fail quietly where it is missing.
 - **Tests hold the house rules** (`test/rules.test.ts`): no comments in code, no `any`, no `!` after a value, at most 800 lines a file. 
 - **Phones** get touch buttons, and load pictures from `small/`, which the build makes. Look at 844 x 390 too.
 - **Looks unused, is needed**: `public/models/rival-*.bin` (the hidden cars), `src/portal/`, `src/world/open-world/` and the other courses (tests and shared code use them), and `?capture=` in the address, used below.
