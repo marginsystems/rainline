@@ -6,6 +6,7 @@ import { buildAqueduct } from './aqueduct.ts';
 import { buildCountdown } from './countdown.ts';
 import { buildLaunchSigns } from './festa-signs.ts';
 import type { MirageUniforms } from './finish.ts';
+import { buildFleet } from './fleet.ts';
 import { buildHelicopter } from './helicopter.ts';
 import { launchDay } from './launch-site.ts';
 import { buildPort } from './port.ts';
@@ -53,6 +54,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildHelicopter,
   buildTrackingStation,
   buildPort,
+  buildFleet,
 ];
 
 export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {

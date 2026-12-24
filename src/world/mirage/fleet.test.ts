@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { buildTrack } from '../../../sim/track.ts';
+import { readModel } from '../../render/models.ts';
+import { boatMatrix, FLEET, floats, litMasts, masthead, planFleet } from './fleet.ts';
+import { coarseLocator, LAND } from './ground-plan.ts';
+import { HARBOUR, harbourPlace } from './harbour.ts';
+import type { LandNote } from './land.ts';
+import { shapeOf } from './landmark-skin.ts';
+import { openPack } from './pack.ts';
+import { portMatrix } from './port.ts';
+import { depthAt } from './water.ts';
+
+await MeshoptDecoder.ready;
+
+const QUAY = { from: -250, to: 190, sea: 80 } as const, BOAT = { triangles: 1150, long: [10, 12], wide: [3.6, 4.4], mast: 5, draught: -0.4, sideways: 0.2, stern: [1.4, 5.4], clear: 0.9, near: 1.6, deep: 1 } as const;
+const RIDE = { seconds: 20, step: 0.1, slack: 0.02, swing: [0.2, 0.45] } as const;
+const bytes = (path: string): ArrayBuffer => new Uint8Array(readFileSync(path)).buffer;
+const shore = new Uint8Array(openPack<LandNote>(bytes('public/mirage/coast/land.bin'), MeshoptDecoder).part('shore'));
+const { scene } = await readModel(bytes('public/mirage/landmarks/fishing-boat.glb'), ''), shape = shapeOf({ root: scene, pictures: {} }, FLEET.part);
+const track = buildTrack(MIRAGE_COAST), fleet = planFleet(track, shore), locate = coarseLocator(track);
+
+test('every planned boat finds open water, clear of the road, the port and the others', () => {
+  const port = portMatrix().invert(), place = new THREE.Vector3(), anchored = fleet.filter(({ moored }) => !moored);
+  assert.equal(anchored.length, FLEET.waters.reduce((sum, { boats }) => sum + boats, 0));
+  anchored.forEach(({ x, z }, i) => {
+    assert.ok(floats(shore, x, z), `boat ${i} is aground`);
+    assert.ok(Math.abs(locate(x, z).lateral) >= FLEET.road, `boat ${i} is on the road`);
+    for (const other of fleet) assert.ok(other === anchored[i] || Math.hypot(other.x - x, other.z - z) >= FLEET.apart, `boat ${i} touches another`);
+    place.set(x, 0, z).applyMatrix4(port);
+    assert.ok(place.x < QUAY.from || place.x > QUAY.to || place.z > QUAY.sea, `boat ${i} lies at the quay of the port`);
+  });
+});
+
+test('the boats at the harbour wall lie with their stern to it, side by side', () => {
+  const wall = harbourPlace(track), [ox, oz] = wall.place(0, 0), [ix, iz] = wall.place(0, 1), corner = new THREE.Vector3(), moored = fleet.filter((boat) => boat.moored), front = HARBOUR.quay.back - HARBOUR.quay.deep / 2;
+  const behind = (x: number, z: number): number => (x - ox) * (ix - ox) + (z - oz) * (iz - oz);
+  assert.ok(moored.length > 15, String(moored.length));
+  moored.forEach((boat, i) => {
+    for (const side of [-1, 1]) {
+      corner.set(side * BOAT.stern[0], 0, -BOAT.stern[1]).applyMatrix4(boatMatrix(boat));
+      assert.ok(behind(corner.x, corner.z) < front - BOAT.clear && behind(corner.x, corner.z) > front - BOAT.near, `boat ${i} ${behind(corner.x, corner.z)}`);
+    }
+    assert.ok(depthAt(shore, boat.x, boat.z) > BOAT.deep, `boat ${i} is aground`);
+    const next = moored[i + 1];
+    if (next) assert.ok(Math.hypot(next.x - boat.x, next.z - boat.z) > (boat.size + next.size) / 2 * BOAT.wide[1], `boat ${i} touches its neighbour`);
+  });
+});
+
+test('the boat is light, sits in the water and faces outward', () => {
+  const position = shape.getAttribute('position'), index = shape.getIndex(), box = new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute), size = box.getSize(new THREE.Vector3());
+  assert.ok(index && index.count / 3 <= BOAT.triangles, String((index?.count ?? 0) / 3));
+  assert.ok(size.z > BOAT.long[0] && size.z < BOAT.long[1] && size.x > BOAT.wide[0] && size.x < BOAT.wide[1], size.toArray().join(' '));
+  assert.ok(box.min.y < BOAT.draught && box.max.y > BOAT.mast);
+  const triangle = new THREE.Triangle(), face = new THREE.Vector3(), middle = new THREE.Vector3();
+  let hull = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    triangle.setFromAttributeAndIndices(position, index.getX(i), index.getX(i + 1), index.getX(i + 2));
+    triangle.getMidpoint(middle);
+    if (middle.y > 0) continue;
+    hull++;
+    const lengthwise = Math.abs(triangle.getNormal(face).x) < BOAT.sideways;
+    assert.ok((lengthwise ? face.z * middle.z : face.x * middle.x) > 0, `the hull is inside out at ${middle.toArray().join(' ')}`);
+  }
+  assert.ok(hull > 10, String(hull));
+});
+
+test('a lamp rides at the head of the mast of every boat that carries one', () => {
+  const masts = litMasts(fleet), carriers = fleet.filter(({ lamp }) => lamp), rest = new THREE.Vector3(), foot = new THREE.Vector3(), head = new THREE.Vector3(), heave = FLEET.sway.heave[0];
+  assert.equal(masts.length, carriers.length);
+  assert.ok(masts.length > fleet.length / 2 && masts.length < fleet.length);
+  carriers.forEach((boat, i) => {
+    const mast = masts[i], matrix = boatMatrix(boat), long = rest.set(...FLEET.lamp.at).length() * boat.size;
+    assert.ok(mast);
+    rest.applyMatrix4(matrix);
+    foot.set(0, 0, 0).applyMatrix4(matrix);
+    let widest = 0;
+    for (let seconds = 0; seconds < RIDE.seconds; seconds += RIDE.step) {
+      masthead(mast, seconds, head);
+      widest = Math.max(widest, Math.hypot(head.x - rest.x, head.z - rest.z));
+      assert.ok(Math.abs(head.distanceTo(foot) - long) < heave * boat.size + RIDE.slack, `boat ${i} loses its lamp`);
+      assert.ok(head.y > LAND.seaLevel + BOAT.mast * FLEET.scale[0]);
+    }
+    assert.ok(widest > RIDE.swing[0] && widest < RIDE.swing[1], `boat ${i} swings its lamp by ${widest}`);
+  });
+});

@@ -17,6 +17,7 @@ export interface MirageAssets {
   readonly town: TownAssets;
   readonly poles: PoleAssets;
   readonly station: LandmarkModel;
+  readonly boat: LandmarkModel;
   readonly helicopter: THREE.Object3D;
 }
 
@@ -24,8 +25,8 @@ let pending: Promise<MirageAssets> | null = null;
 let ready: MirageAssets | null = null;
 
 export async function prepareMirage(): Promise<MirageAssets> {
-  pending ??= Promise.all([loadLand(), loadRocks(), loadDress(), loadFlora(), loadTown(), loadPoles(), loadLandmark('tracking-station', ['base', 'surface']), loadHelicopter()]).then(([land, rocks, dress, flora, town, poles, station, helicopter]) => {
-    ready = { land, rocks, dress: clearedForStation(dress), flora, town, poles, station, helicopter };
+  pending ??= Promise.all([loadLand(), loadRocks(), loadDress(), loadFlora(), loadTown(), loadPoles(), loadLandmark('tracking-station', ['base', 'surface']), loadLandmark('fishing-boat', []), loadHelicopter()]).then(([land, rocks, dress, flora, town, poles, station, boat, helicopter]) => {
+    ready = { land, rocks, dress: clearedForStation(dress), flora, town, poles, station, boat, helicopter };
     return ready;
   }).catch((error: unknown) => {
     pending = null;

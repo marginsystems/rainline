@@ -16,7 +16,7 @@ An open source racing game where the world rebuilds itself around you while you 
 
 ## Mirage Coast
 
-The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials, mirrors and wipers.
+The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun, its fishing fleet at anchor in the bay. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials, mirrors and wipers.
 
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 

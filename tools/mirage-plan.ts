@@ -12,7 +12,7 @@ import { buildCoast } from '../src/world/mirage/coast.ts';
 import { createMirageUniforms } from '../src/world/mirage/finish.ts';
 import { buildGround } from '../src/world/mirage/ground.ts';
 import { coarseLocator, harbourSite, inHeadland, insideHarbour, LAND, overWater } from '../src/world/mirage/ground-plan.ts';
-import { buildHarbour, planHarbour } from '../src/world/mirage/harbour.ts';
+import { buildHarbour, quaySolid } from '../src/world/mirage/harbour.ts';
 import { buildNight } from '../src/world/mirage/night.ts';
 import { mirageAssets, prepareMirage } from '../src/world/mirage/assets.ts';
 import { atMouth, mouths } from '../src/world/mirage/mouth.ts';
@@ -188,7 +188,7 @@ const probeFirst = spots.length / 6;
 function floorOver(): (x: number, z: number) => number {
   const cell = PROBES.half * 2 / PROBES.size, heights = new Float32Array(PROBES.size * PROBES.size).fill(LAND.seaLevel), land = mirageAssets().land.geometry, terraces = coast.group.children.find((object) => object instanceof THREE.Mesh && keys.get(object) === 'terraces');
   if (!(terraces instanceof THREE.Mesh)) throw new Error('The coast has no terraces');
-  for (const geometry of [land, terraces.geometry as THREE.BufferGeometry, planHarbour(track).quay.geometry(), ...mouthBanks(track, land), ...rocksBeside()]) raise(geometry, cell, heights);
+  for (const geometry of [land, terraces.geometry as THREE.BufferGeometry, quaySolid(track).geometry(), ...mouthBanks(track, land), ...rocksBeside()]) raise(geometry, cell, heights);
   return (x, z) => heights[Math.floor((z + PROBES.half) / cell) * PROBES.size + Math.floor((x + PROBES.half) / cell)] ?? LAND.seaLevel;
 }
 

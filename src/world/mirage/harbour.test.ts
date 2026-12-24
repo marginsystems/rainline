@@ -1,22 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as THREE from 'three';
-import { hullGeometry } from './harbour.ts';
+import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { buildTrack } from '../../../sim/track.ts';
+import { LAND } from './ground-plan.ts';
+import { HARBOUR, harbourPlace, quaySolid, quayTop } from './harbour.ts';
 
-test('a boat faces outward on every side, with its deck up', () => {
-  const hull = hullGeometry(), position = hull.getAttribute('position'), triangle = new THREE.Triangle(), face = new THREE.Vector3(), middle = new THREE.Vector3(), away = new THREE.Vector3();
-  let outward = 0, inward = 0, decks = 0;
-  for (let i = 0; i < position.count; i += 3) {
-    triangle.setFromAttributeAndIndices(position, i, i + 1, i + 2);
-    const area = triangle.getArea();
-    if (area < 1e-6) continue;
-    triangle.getNormal(face);
-    triangle.getMidpoint(middle);
-    if (Math.abs(face.y) > 0.9 && middle.y > 0.12 && middle.y < 0.21) decks += Math.sign(face.y) * area;
-    if (middle.y > 0.12 || Math.abs(middle.z) > 0.45) continue;
-    if (away.set(middle.x, 0, 0).dot(face) > 0) outward++;
-    else inward++;
-  }
-  assert.ok(outward > 20 && inward === 0, `${outward} ${inward}`);
-  assert.ok(decks > 0, String(decks));
+const track = buildTrack(MIRAGE_COAST), { place } = harbourPlace(track), [ox, oz] = place(0, 0), [ix, iz] = place(0, 1), position = quaySolid(track).geometry().getAttribute('position');
+const corners = Array.from({ length: position.count }, (_, i) => ({ back: (position.getX(i) - ox) * (ix - ox) + (position.getZ(i) - oz) * (iz - oz), y: position.getY(i) }));
+
+test('the harbour wall rises from the sea bed at its front', () => {
+  const front = HARBOUR.quay.back - HARBOUR.quay.deep / 2, wall = corners.filter(({ back }) => Math.abs(back - front) < 0.01);
+  assert.ok(wall.length >= 4, String(wall.length));
+  assert.ok(Math.min(...wall.map(({ y }) => y)) < LAND.seaLevel - 3);
+  assert.ok(Math.abs(Math.max(...wall.map(({ y }) => y)) - quayTop(0)) < 1e-4);
+});
+
+test('every terrace of the old town stands higher than the one before it', () => {
+  const tops = HARBOUR.rows.map((_, level) => quayTop(level));
+  assert.ok(tops.every((top, level) => level === 0 || top > (tops[level - 1] ?? 0) + 3), tops.join(' '));
 });

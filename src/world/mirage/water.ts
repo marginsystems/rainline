@@ -110,6 +110,11 @@ export function plannedShore(track: Track, real: Uint8Array): Uint8Array<ArrayBu
   return pixels;
 }
 
+export function depthAt(shore: Uint8Array, x: number, z: number): number {
+  const size = WATER.shoreTexture, cell = (value: number): number => clamp(Math.floor((value / (WATER.shoreHalf * 2) + 0.5) * size), 0, size - 1);
+  return (shore[cell(z) * size + cell(x)] ?? 0) / 255 * WATER.shoreDepth;
+}
+
 export function shoreMaps(planned: Uint8Array, real: Uint8Array): Uint8Array<ArrayBuffer> {
   if (planned.length !== real.length) throw new Error('The two shore maps have different sizes');
   const both = new Uint8Array(planned.length * 2);

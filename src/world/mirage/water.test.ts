@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
-import { bedDepth, drawnLevel, plannedShore, shoreMaps, WATER } from './water.ts';
+import { bedDepth, depthAt, drawnLevel, plannedShore, shoreMaps, WATER } from './water.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
   const depth = (lateral: number): number => bedDepth({ station: 1200, lateral }, 0, 0);
@@ -14,6 +14,14 @@ test('the sea bed falls away from the quay without a step', () => {
 test('the planned and the real shore travel side by side in one map', () => {
   assert.deepEqual([...shoreMaps(Uint8Array.of(1, 2, 3), Uint8Array.of(7, 8, 9))], [1, 7, 2, 8, 3, 9]);
   assert.throws(() => shoreMaps(new Uint8Array(4), new Uint8Array(9)));
+});
+
+test('the shore map gives the depth of the water in metres at any place', () => {
+  const size = WATER.shoreTexture, shore = new Uint8Array(size * size), cell = WATER.shoreHalf * 2 / size;
+  shore[3 * size + 5] = 255;
+  assert.equal(depthAt(shore, 5.5 * cell - WATER.shoreHalf, 3.5 * cell - WATER.shoreHalf), WATER.shoreDepth);
+  assert.equal(depthAt(shore, 6.5 * cell - WATER.shoreHalf, 3.5 * cell - WATER.shoreHalf), 0);
+  assert.equal(depthAt(shore, -WATER.shoreHalf * 4, WATER.shoreHalf * 4), 0);
 });
 
 test('the night sea follows the real coast on the land side and keeps the planned quay on the sea side', () => {
