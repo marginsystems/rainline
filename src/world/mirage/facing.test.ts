@@ -41,9 +41,21 @@ test('the chase and the cabin camera lie inside the wide view, a look back and t
 
 test('lists with different phases are not sorted in the same frame', () => {
   const early = createStepper(4, 0.5), late = createStepper(4);
-  assert.deepEqual([0, 1.9, 2.1, 3.9, 4.1, 6, 6.2, 8.2].map((z) => early({ ...north, z })), [true, false, true, false, false, false, true, false]);
-  assert.deepEqual([0, 1.9, 2.1, 3.9, 4.1, 6, 6.2, 8.2].map((z) => late({ ...north, z })), [true, false, false, false, true, false, false, true]);
-  assert.equal(late({ ...north, z: 8.2 }, true), true);
+  assert.deepEqual([0, 1.9, 2.1, 3.9, 4.1, 6, 6.2, 8.3].map((z) => early({ ...north, z })), [true, false, true, false, false, false, true, false]);
+  assert.deepEqual([0, 1.9, 2.1, 3.9, 4.1, 6, 6.2, 8.3].map((z) => late({ ...north, z })), [true, false, false, false, true, false, false, true]);
+  assert.equal(late({ ...north, z: 8.3 }, true), true);
+});
+
+test('after a jump the lists are sorted in different frames again', () => {
+  const lists = [createStepper(4, 0.5), createStepper(4)], walk = (from: number): boolean[][] => [0, 1, 2.1, 3, 4.1].map((z) => lists.map((stepped) => stepped({ ...north, z: from + z })));
+  for (const from of [0, 4.1 + 4 + FACING.jump + 0.1, 500]) assert.deepEqual(walk(from), [[true, true], [false, false], [true, false], [false, false], [false, true]]);
+});
+
+test('a phase moves the sorting of a list and adds none, also when each frame covers metres', () => {
+  for (const metres of [1.7, 6, 24]) for (const frame of [0.8, 4, FACING.jump]) {
+    const [early, late] = [createStepper(metres, 0.5), createStepper(metres)].map((stepped) => Array.from({ length: 600 }, (_, i) => stepped({ ...north, z: i * frame })).filter(Boolean).length);
+    assert.ok(Math.abs((early ?? 0) - (late ?? 0)) <= 1, `${metres} m list, ${frame} m a frame: ${early} and ${late}`);
+  }
 });
 
 test('detail is chosen again only after a move or a turn', () => {

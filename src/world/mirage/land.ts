@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { STATION } from '../../../sim/mirage/course.ts';
+import { frameAlong, type Track } from '../../../sim/track.ts';
 import { fetchParcel } from '../../render/parcel.ts';
 import { fillTexture } from '../../render/pictures.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { HILLSIDE_GLSL } from './hillside.ts';
+import { bored, HORIZON, Horizon, reliefOf, type Gap, type Spot } from './horizon.ts';
 import { openPack } from './pack.ts';
 import { growScrub, SCRUB_SHEET } from './scrub-sheet.ts';
 
@@ -217,6 +220,20 @@ export interface TunnelMouth {
   readonly tx: number;
   readonly tz: number;
   readonly lift: number;
+}
+
+export function horizonOf(track: Track, land: THREE.BufferGeometry, mouth: TunnelMouth): Horizon {
+  const { road, mouth: { before, side: beside, rise } } = LAND_LOOK, opened: Gap = (x, y, z, side) => {
+    const outX = x - mouth.x, outZ = z - mouth.z, ahead = -outX * mouth.tx - outZ * mouth.tz, left = outX * mouth.tz - outZ * mouth.tx;
+    return side > road[0] && side < road[1] || ahead > before[0] && ahead < before[1] && left > beside[0] && left < beside[1] && y > mouth.lift + rise;
+  };
+  const bore: Spot[] = [];
+  for (let station: number = STATION.tunnelFrom; station <= STATION.tunnelTo; station += HORIZON.probe) for (let across: number = road[0]; across <= road[1]; across += HORIZON.probe) {
+    const { x, z, nx, nz } = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
+    bore.push({ x: x + nx * across, z: z + nz * across });
+  }
+  const day = reliefOf(land, opened);
+  return new Horizon({ day, night: bored(reliefOf(land, (x, y, z, side, cut) => cut > 0 || opened(x, y, z, side, cut)), bore), tunnel: bored(day, bore) });
 }
 
 export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: TunnelMouth): THREE.Mesh {

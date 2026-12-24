@@ -7,6 +7,7 @@ import { ROCK_ROW, type Dress } from './dress.ts';
 import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { createHerds, createSpots, measure, patchesOf, shellOf, type HerdPlan } from './herd.ts';
+import type { Horizon } from './horizon.ts';
 import { loadKit, type Kit } from './kit.ts';
 import { GROUND_PARS, plainTexture, type LandAssets } from './land.ts';
 
@@ -46,7 +47,7 @@ export interface RockView {
 
 const triple = (value: readonly number[]): string => `vec3(${value.map((n) => n.toFixed(3)).join(', ')})`;
 
-export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, shared: MirageUniforms): RockView {
+export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, shared: MirageUniforms, horizon: Horizon | null = null): RockView {
   const group = new THREE.Group(), wide = Object.keys(ROCK_ROW).length, { rocks, note } = dress, count = rocks.length / wide, read = (row: number, field: keyof typeof ROCK_ROW): number => rocks[row * wide + ROCK_ROW[field]] ?? 0;
   const place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler();
   const spots = createSpots(count, (row, into) => {
@@ -73,12 +74,12 @@ float dustUp = vMirage.y - vStand.x + groundLuma(texture2D(tGrass, (vMirage.xz +
 diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / 3.0).rgb * ${triple(ROCKS.dust.tint)}, (1.0 - smoothstep(0.0, ${ROCKS.dust.metres}, dustUp)) * ${ROCKS.dust.share});
 ${DAY_FILL_GLSL}`,
   })] as const));
-  const depths = new Map([...materials].map(([name, material]) => [name, fadedDepth(material, shared, { fade: 'detail', world: 'both' })] as const)), herds = createHerds(shared);
+  const depths = new Map([...materials].map(([name, material]) => [name, fadedDepth(material, shared, { fade: 'detail', world: 'both' })] as const)), herds = createHerds(shared, 'detail', horizon);
   note.rocks.forEach((name, piece) => {
     const rows = byPiece[piece] ?? [], set = name.split('-')[0] ?? '', material = isSet(set) ? materials.get(set) : undefined, depth = isSet(set) ? depths.get(set) : undefined;
     if (!material || rows.length === 0) return;
-    const shape = (level: string): THREE.BufferGeometry | undefined => assets.kit.get(`${name}-${level}`)?.[0]?.geometry, near = shape('near'), far = shape('far');
-    if (near) measure(spots, rows, [near]);
+    const shape = (level: string): THREE.BufferGeometry | undefined => assets.kit.get(`${name}-${level}`)?.[0]?.geometry, far = shape('far');
+    measure(spots, rows, ROCKS.levels.flatMap(({ name: level }) => shape(level) ?? []));
     const common = { name: 'rocks', spots, patches: patchesOf(spots, rows), kept: [{ name: 'aStand', wide: 2, from: stand }] }, show = (plan: HerdPlan, layer: number): THREE.InstancedMesh[] => herds.add(plan).map((mesh) => {
       mesh.receiveShadow = true;
       mesh.userData[DETAIL] = true;

@@ -4,6 +4,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { fadeEnd, fadeHolds, fadesApart, fadeWhole, watch, type FadeMeasure } from './crossfade.ts';
 import { beside, coneOf, createStepper, faces, sweeps, type Cone, type Facing } from './facing.ts';
 import type { MirageUniforms } from './finish.ts';
+import { HORIZON, sawFrom, strayed, type Eye, type Horizon } from './horizon.ts';
 import { MIRAGE_SKY } from './sky.ts';
 
 export const HERD = {
@@ -17,6 +18,8 @@ export const HERD = {
   middleCell: 4096,
   ranges: 8,
   castless: -1,
+  taller: 1.1,
+  shadowPieces: 4,
 } as const;
 
 const GROUP = { both: 0, shown: 1, reaching: 2, boxed: 3, rest: 4 } as const;
@@ -36,6 +39,7 @@ export interface Patch {
   readonly x: number;
   readonly z: number;
   readonly reach: number;
+  readonly top: number;
   readonly rows: Int32Array;
 }
 
@@ -117,10 +121,10 @@ function binned({ matrices }: Spots, rows: Iterable<number>, cell: number): Map<
 }
 
 export function patchesOf(spots: Spots, rows: readonly number[], cell = Infinity): Patches {
-  const { matrices } = spots, middle = (values: readonly number[]): number => (values.reduce((low, value) => Math.min(low, value), Infinity) + values.reduce((high, value) => Math.max(high, value), -Infinity)) / 2;
+  const { matrices, tall } = spots, middle = (values: readonly number[]): number => (values.reduce((low, value) => Math.min(low, value), Infinity) + values.reduce((high, value) => Math.max(high, value), -Infinity)) / 2;
   const cells = new Map([...binned(spots, rows, cell)].map(([key, held]): [number, Patch] => {
     const xs = held.map((row) => matrices[row * 16 + 12] ?? 0), zs = held.map((row) => matrices[row * 16 + 14] ?? 0), x = middle(xs), z = middle(zs);
-    return [key, { x, z, reach: xs.reduce((far, value, i) => Math.max(far, Math.hypot(value - x, (zs[i] ?? 0) - z)), 0), rows: Int32Array.from(held) }];
+    return [key, { x, z, reach: xs.reduce((far, value, i) => Math.max(far, Math.hypot(value - x, (zs[i] ?? 0) - z)), 0), top: held.reduce((top, row) => Math.max(top, (matrices[row * 16 + 13] ?? 0) + (tall[row] ?? 0) * HERD.taller), -Infinity), rows: Int32Array.from(held) }];
   }));
   return { cell, cells, list: [...cells.values()] };
 }
@@ -157,14 +161,21 @@ export function lookFrom(at: Facing, sun: THREE.Vector3, half: number): Look {
   return { at, cone, half: half + HERD.boxSlack, boxX: at.x + cone.aheadX * lead, boxZ: at.z + cone.aheadZ * lead, rightX, rightZ, upX: y * rightZ, upY: flat, upZ: -y * rightX, throwX: -x / low, throwZ: -z / low };
 }
 
-export function groupOf(look: Look, x: number, y: number, z: number, room: number, tall: number, casts: boolean): Group {
-  const shown = beside(look.cone, x, z) <= room;
+function shadowHidden(horizon: Horizon, x: number, top: number, z: number, room: number, throwX: number, throwZ: number, drop: number): boolean {
+  const pieces = HERD.shadowPieces, wide = room + Math.hypot(throwX, throwZ) / pieces / 2;
+  for (let i = 0; i < pieces; i++) if (!horizon.hides(x + throwX * (i + 0.5) / pieces, top - drop * i / pieces, z + throwZ * (i + 0.5) / pieces, wide)) return false;
+  return true;
+}
+
+export function groupOf(look: Look, x: number, y: number, z: number, room: number, tall: number, casts: boolean, horizon: Horizon | null = null): Group {
+  const top = y + tall * HERD.taller, shown = beside(look.cone, x, z) <= room && !horizon?.hides(x, top, z, room);
   if (!casts) return shown ? GROUP.shown : GROUP.rest;
   const px = x - look.boxX, pz = z - look.boxZ, across = Math.abs(px * look.rightX + pz * look.rightZ), up = px * look.upX + y * look.upY + pz * look.upZ, edge = look.half + room;
   if (across > edge || up > edge || up + tall * look.upY < -edge) return shown ? GROUP.shown : GROUP.rest;
   if (shown) return GROUP.both;
   const drop = tall * HERD.shadowLength + (tall > HERD.high ? Math.max(0, y) : 0);
-  return sweeps(look.cone, x, z, look.throwX * drop, look.throwZ * drop, room) ? GROUP.reaching : GROUP.boxed;
+  const throwX = look.throwX * drop, throwZ = look.throwZ * drop;
+  return sweeps(look.cone, x, z, throwX, throwZ, room) && !(horizon && shadowHidden(horizon, x, top, z, room, throwX, throwZ, drop)) ? GROUP.reaching : GROUP.boxed;
 }
 
 export function shellOf(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -190,8 +201,8 @@ export function alongTrack(track: Track, station: number, { uWatch: { value } }:
   return { x: value.x, z: value.y, yaw: Math.atan2(tx, tz), detail: 1 };
 }
 
-export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'uSunWay' | 'uTurn'>, fade: FadeMeasure = 'detail'): Herds {
-  const herds: { readonly stepped: (at: Facing, now: boolean) => boolean; readonly fill: (look: Look) => void; readonly split: boolean }[] = [], picks = SHOWN_FIRST.map(() => new Int32Array(0));
+export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'uSunWay' | 'uTurn'>, fade: FadeMeasure = 'detail', skyline: Horizon | null = null): Herds {
+  const herds: { readonly stepped: (at: Facing, now: boolean) => boolean; readonly fill: (look: Look, from: Eye | null) => void; readonly renews: (eye: Eye | undefined, begins: boolean) => boolean }[] = [], picks = SHOWN_FIRST.map(() => new Int32Array(0));
   let half: number = MIRAGE_SKY.shadowWide.halfExtent, measured = half, wideUntil = -1, turning = false;
   return {
     add({ name, spots, patches, parts, kept = [], step, inner = 0, outer = 0, shade = 0, casts = false, mirrored = false, share, phase = (herds.length * HERD.spread) % 1 }) {
@@ -200,7 +211,9 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
       const most = Math.max(1, mostWithin(spots, rows, outer === 0 ? Infinity : fadeEnd(outer * biggest) + step)), held = new Int32Array(most).fill(-1), used = SHOWN_FIRST.map(() => 0);
       picks.forEach((pick, group) => { if (pick.length < rows.length) picks[group] = new Int32Array(rows.length); });
       const places = instanced(most, 16), fades = instanced(most, 4), copies = kept.map((one) => ({ ...one, into: instanced(most, one.wide) })), counts = { shown: 0, cast: 0, wide: 0, all: 0 };
-      let cone = coneOf({ x: 0, z: 0, yaw: 0, detail: 1 });
+      const horizon = step < HORIZON.step ? null : skyline;
+      let cone = coneOf({ x: 0, z: 0, yaw: 0, detail: 1 }), seenFrom: Eye | null = null;
+      const sure = (camera: THREE.Camera): boolean => seenFrom === null || sawFrom(seenFrom, camera);
       const meshes = parts.map(({ geometry, material, depth }) => {
         const mesh = new THREE.InstancedMesh(geometry, material, 0);
         mesh.instanceMatrix = places;
@@ -216,11 +229,11 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
         mesh.onBeforeRender = (_renderer, _scene, camera) => {
           const ahead = faces(cone, camera);
           if (!ahead && camera.layers.isEnabled(UNREFLECTED_LAYER)) wideUntil = shared.uTime.value + HERD.wideSeconds;
-          mesh.count = ahead ? counts.shown : counts.all;
+          mesh.count = ahead && sure(camera) ? counts.shown : counts.all;
         };
         mesh.onBeforeShadow = (_renderer, _object, camera, shadowCamera) => {
           if (shadowCamera instanceof THREE.OrthographicCamera) measured = shadowCamera.right;
-          mesh.count = wideUntil < shared.uTime.value && faces(cone, camera) ? counts.cast : counts.wide;
+          mesh.count = wideUntil < shared.uTime.value && faces(cone, camera) && sure(camera) ? counts.cast : counts.wide;
         };
         mesh.onAfterRender = mesh.onAfterShadow = () => { mesh.count = counts.all; };
         return mesh;
@@ -236,32 +249,33 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
         if (pick) pick[slot] = row;
         used[group] = slot + 1;
       };
-      const visit = (look: Look, patch: Patch): void => {
+      const visit = (look: Look, patch: Patch, sight: Horizon | null): void => {
         const { at: { x, z, detail }, cone: way } = look, scale = outer < 0 ? 1 : detail, gap = Math.hypot(patch.x - x, patch.z - z), low = gap - patch.reach, high = gap + patch.reach, begins = mirrored || inner === 0 ? -Infinity : inner * detail;
         if (outer !== 0 && low > fadeEnd(outer * biggest) * scale + step || high < begins * smallest - step) return;
         const side = beside(way, patch.x, patch.z), casting = casts && (shade === 0 || low - step < fadeEnd(shade * biggest) * detail) && Math.abs((patch.x - look.boxX) * look.rightX + (patch.z - look.boxZ) * look.rightZ) - patch.reach <= look.half + roomiest;
         const settled = share === undefined && !casting && low > begins * biggest - step && (outer === 0 || high < fadeEnd(outer * smallest) * scale + step);
-        if (settled && (side + patch.reach <= 0 || side - patch.reach > roomiest)) {
-          for (let i = 0; i < patch.rows.length; i++) put(side < 0 ? GROUP.shown : GROUP.rest, patch.rows[i] ?? 0);
+        const gone = side - patch.reach > roomiest || sight?.hides(patch.x, patch.top, patch.z, patch.reach + roomiest) === true, together = casting ? null : gone ? GROUP.rest : side + patch.reach <= 0 && !sight ? GROUP.shown : null;
+        if (settled && together !== null) {
+          for (let i = 0; i < patch.rows.length; i++) put(together, patch.rows[i] ?? 0);
           return;
         }
         for (let i = 0; i < patch.rows.length; i++) {
           const row = patch.rows[i] ?? 0, px = matrices[row * 16 + 12] ?? 0, pz = matrices[row * 16 + 14] ?? 0, dx = px - x, dz = pz - z, away = Math.sqrt(dx * dx + dz * dz), large = size[row] ?? 1;
           const whole = share !== undefined && stays(cut[row] ?? 0, shared.uTurn.value) && fadeWhole(inner * large, outer * large, away, detail, step);
           if (share === 'whole' ? !whole : whole || !fadeHolds(mirrored ? 0 : inner * large, outer * large, away, detail, step)) continue;
-          put(groupOf(look, px, matrices[row * 16 + 13] ?? 0, pz, room[row] ?? 0, tall[row] ?? 0, casting && (shade === 0 || away - step < fadeEnd(shade * large) * detail)), row);
+          put(together ?? groupOf(look, px, matrices[row * 16 + 13] ?? 0, pz, room[row] ?? 0, tall[row] ?? 0, casting && (shade === 0 || away - step < fadeEnd(shade * large) * detail), sight), row);
         }
       };
-      const fill = (look: Look): void => {
-        const { cell, cells, list } = patches, { x, z, detail } = look.at, reach = outer === 0 ? Infinity : fadeEnd(outer * biggest) * (outer < 0 ? 1 : detail) + step, wide = Math.ceil(reach / cell);
+      const fill = (look: Look, from: Eye | null): void => {
+        const { cell, cells, list } = patches, { x, z, detail } = look.at, reach = outer === 0 ? Infinity : fadeEnd(outer * biggest) * (outer < 0 ? 1 : detail) + step, wide = Math.ceil(reach / cell), sight = from && horizon;
         used.fill(0);
         if ((wide * 2 + 1) ** 2 < list.length) {
           const across = Math.floor(x / cell), along = Math.floor(z / cell);
           for (let i = -wide; i <= wide; i++) for (let j = -wide; j <= wide; j++) {
             const patch = cells.get(cellOf(across + i, along + j));
-            if (patch) visit(look, patch);
+            if (patch) visit(look, patch, sight);
           }
-        } else for (const patch of list) visit(look, patch);
+        } else for (const patch of list) visit(look, patch, sight);
         const [both = 0, shown = 0, reaching = 0, boxed = 0] = used, shownFirst = shown <= reaching + boxed;
         let slot = 0, first = most, final = -1;
         for (const group of shownFirst ? SHOWN_FIRST : CAST_FIRST) for (let i = 0, many = used[group] ?? 0; i < many && slot < most; i++, slot++) {
@@ -274,6 +288,7 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
         }
         if (final >= first) for (const attribute of [places, fades, ...copies.map(({ into }) => into)]) touch(attribute, first, final);
         cone = look.cone;
+        seenFrom = sight && from;
         counts.all = slot;
         counts.shown = Math.min(slot, both + shown + (shownFirst ? 0 : reaching + boxed));
         counts.cast = Math.min(slot, both + reaching + (shownFirst ? shown : 0));
@@ -283,15 +298,18 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
           mesh.visible = slot > 0;
         }
       };
-      herds.push({ stepped: createStepper(step, phase), fill, split: share !== undefined });
+      herds.push({ stepped: createStepper(horizon ? HORIZON.step : step, phase), fill, renews: (eye, begins) => begins && (horizon !== null || share !== undefined) || eye !== undefined && seenFrom !== null && strayed(seenFrom, eye) });
       return meshes;
     },
     update(at) {
       const seen = fade === 'detail' ? watch(shared, at) : { ...at, detail: 1 }, resized = measured !== half, turns = shared.uTurn.value > 0 && shared.uTurn.value < 1, begins = turns && !turning;
-      let look: Look | null = null;
+      let look: Look | null = null, from: Eye | null = null;
       half = measured;
       turning = turns;
-      for (const { stepped, fill, split } of herds) if (stepped(seen, resized || begins && split)) fill(look ??= lookFrom(seen, shared.uSunWay.value, half));
+      for (const { stepped, fill, renews } of herds) if (stepped(seen, resized || renews(at.eye, begins))) {
+        if (skyline && at.eye) from ??= skyline.look(at.eye, at.yaw, shared.uTurn.value > 0);
+        fill(look ??= lookFrom(seen, shared.uSunWay.value, half), from);
+      }
     },
   };
 }

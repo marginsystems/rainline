@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
+import type { Eye } from './horizon.ts';
 
-export const FACING = { half: 1.2, behind: 12, turn: 0.14 } as const;
+export const FACING = { half: 1.2, behind: 12, turn: 0.14, jump: 12 } as const;
 
 const ACROSS = Math.cos(FACING.half), ALONG = Math.sin(FACING.half);
 
@@ -9,6 +10,7 @@ export interface Facing {
   readonly z: number;
   readonly yaw: number;
   readonly detail: number;
+  readonly eye?: Eye;
 }
 
 export interface Cone {
@@ -44,9 +46,9 @@ export function faces(cone: Cone, camera: THREE.Camera): boolean {
 export function createStepper(metres: number, phase = 0): (at: Facing, now?: boolean) => boolean {
   let last: Facing | null = null, share = 1;
   return (at, now = false) => {
-    const turned = last ? Math.abs(Math.atan2(Math.sin(at.yaw - last.yaw), Math.cos(at.yaw - last.yaw))) : Infinity;
-    if (last && !now && last.detail === at.detail && turned < FACING.turn * share && (last.x - at.x) ** 2 + (last.z - at.z) ** 2 < (metres * share) ** 2) return false;
-    share = last ? 1 : 1 - phase;
+    const turned = last ? Math.abs(Math.atan2(Math.sin(at.yaw - last.yaw), Math.cos(at.yaw - last.yaw))) : Infinity, moved = last ? Math.hypot(last.x - at.x, last.z - at.z) : Infinity;
+    if (last && !now && last.detail === at.detail && turned < FACING.turn * share && moved < metres * share) return false;
+    share = now || moved > metres * share + FACING.jump ? 1 - phase : 1;
     last = { x: at.x, z: at.z, yaw: at.yaw, detail: at.detail };
     return true;
   };

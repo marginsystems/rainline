@@ -34,6 +34,7 @@ export const MIRAGE = {
   detail: [0.3, 1],
   fullDetail: 112,
   cityFrom: WAVES.swap.trigger - 2,
+  leap: 12,
 } as const;
 
 export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
@@ -51,6 +52,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
   const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
   group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
   const light = loadLight(group, shared), probes = loadProbes(shared);
+  const last = new THREE.Vector3(NaN, 0, NaN);
   let night = 0;
 
   return {
@@ -79,7 +81,9 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       tunnel.update(station);
       stage.camera.getWorldDirection(ahead);
       sky.setView(ahead.x, ahead.z);
-      coast.update(station, night < 1, { x: view.x, z: view.z, yaw: Math.atan2(ahead.x, ahead.z), detail: lerp(...MIRAGE.detail, Math.min(1, view.treeDetailMetres / MIRAGE.fullDetail)) });
+      const { position } = stage.camera, follows = Math.hypot(view.x - last.x, view.z - last.z) < MIRAGE.leap, eye = { x: position.x + (follows ? view.x - last.x : 0), y: position.y, z: position.z + (follows ? view.z - last.z : 0) };
+      last.set(view.x, 0, view.z);
+      coast.update(station, night < 1, { x: view.x, z: view.z, eye, yaw: Math.atan2(ahead.x, ahead.z), detail: lerp(...MIRAGE.detail, Math.min(1, view.treeDetailMetres / MIRAGE.fullDetail)) });
       const lit = station > MIRAGE.cityFrom && station < WAVES.swap.until;
       city.update(station, lit);
       monorail.update(station);

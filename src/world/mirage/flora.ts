@@ -10,6 +10,7 @@ import { finish, type MirageUniforms } from './finish.ts';
 import { LEAF_CUT, LEVEL_GLSL, LEVEL_NAMES, levelCuts, levelHues, shapeLevels } from './flora-levels.ts';
 import { glslNumber } from './glsl.ts';
 import { createHerds, createSpots, measure, patchesOf, type HerdPart, type Patches } from './herd.ts';
+import type { Horizon } from './horizon.ts';
 import { loadKit, type Kit, type KitMesh } from './kit.ts';
 import { plainTexture } from './land.ts';
 
@@ -49,7 +50,7 @@ export const LEAF_LIGHT = {
 export const FLORA = {
   levels: LEVEL_NAMES,
   restep: [1.5, 3, 6, 16],
-  cells: [24, 24, 96, 96],
+  cells: [24, 24, 192, 192],
   cutFrom: 654,
   cutTo: 1332,
   alpha: LEAF_CUT,
@@ -162,7 +163,7 @@ export interface FloraView {
   update(at: Facing): void;
 }
 
-export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUniforms): FloraView {
+export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUniforms, horizon: Horizon | null = null): FloraView {
   const group = new THREE.Group(), wide = Object.keys(PLANT_ROW).length, { plants, note } = dress, count = plants.length / wide;
   const read = (row: number, field: keyof typeof PLANT_ROW): number => plants[row * wide + PLANT_ROW[field]] ?? 0;
   const place = new THREE.Vector3(), turn = new THREE.Quaternion(), tall = new THREE.Vector3(), euler = new THREE.Euler();
@@ -178,12 +179,12 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
     grow[row] = read(row, 'seed');
     byPiece[read(row, 'piece')]?.push(row);
   }
-  const materials = new Map<string, Omit<HerdPart, 'geometry'>>(), herds = createHerds(shared);
+  const materials = new Map<string, Omit<HerdPart, 'geometry'>>(), herds = createHerds(shared, 'detail', horizon);
   note.plants.forEach((full, piece) => {
     const [name = '', variant = ''] = full.split('-'), rows = byPiece[piece] ?? [];
     if (!isSpecies(name) || rows.length === 0) return;
     const growth: Growth = FLORA.species[name], { reach, shade, crown } = growth, kit = assets.kits.get(name), shapes = (level: FloraLevel): readonly KitMesh[] => kit?.get(`${growth.kit ?? name}-${variant}-${level}`) ?? [];
-    measure(spots, rows, shapes('near').map(({ geometry }) => geometry));
+    measure(spots, rows, FLORA.levels.flatMap(shapes).map(({ geometry }) => geometry));
     const patches = new Map(FLORA.cells.map((cell): [number, Patches] => [cell, patchesOf(spots, rows, cell)]));
     FLORA.levels.forEach((level, step) => {
       const parts = shapes(level).flatMap(({ material: sheet, geometry }): HerdPart[] => {

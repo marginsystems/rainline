@@ -5,6 +5,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { CROSSFADE, fadeOf } from './crossfade.ts';
 import { beside, coneOf, type Facing } from './facing.ts';
 import { createMirageUniforms } from './finish.ts';
+import { HORIZON, Horizon, type Relief } from './horizon.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { alongTrack, createHerds, createSpots, measure, mostWithin, patchesOf, shellOf, stays, type Spots } from './herd.ts';
@@ -18,8 +19,8 @@ function field(): { readonly spots: Spots; readonly rows: readonly number[] } {
   return { spots, rows };
 }
 
-function world() {
-  const shared = createMirageUniforms(), { spots, rows } = field(), herds = createHerds(shared), patches = patchesOf(spots, rows, 24);
+function world(horizon: Horizon | null = null) {
+  const shared = createMirageUniforms(), { spots, rows } = field(), herds = createHerds(shared, 'detail', horizon), patches = patchesOf(spots, rows, 24);
   shared.uSunWay.value.set(0.55, 0.4, 0.73).normalize();
   const levels = STEPS.map((step, level) => {
     const outer = EDGES[level + 1] ?? 0, last = level === STEPS.length - 1, inner = EDGES[level] ?? 0;
@@ -115,6 +116,29 @@ test('looking back draws the plants behind and their shadows too', () => {
   assert.ok(behind(covers(built, ahead, 'shade')) > shadeAhead, 'a mirror looks back in this moment');
   built.shared.uTime.value = 5;
   assert.equal(behind(covers(built, ahead, 'shade')), shadeAhead);
+});
+
+function ridge(along: number, high: number): Relief {
+  const wide = 120, start = -wide * HORIZON.cell / 2, row = Math.floor((along - start) / HORIZON.cell);
+  return { sure: Float32Array.from({ length: wide * wide }, (_, at) => (Math.floor(at / wide) === row ? high : -Infinity)), wide, deep: wide, x: start, z: start };
+}
+
+test('plants behind a hill are left out until a camera could see over it, and their shadows stay where they reach the view', () => {
+  const hill = ridge(60, 40), built = world(new Horizon({ day: hill, night: hill, tunnel: hill })), at = { x: 0, z: 0, yaw: 0, detail: 1, eye: { x: 0, y: 2.4, z: -7 } }, camera = cameraAt(at);
+  const between = (sums: ReadonlyMap<string, number>, from: number, to: number): number => [...sums.keys()].map((key) => key.split(',').map(Number)).filter(([x = 0, z = 0]) => Math.abs(x) < 60 && z > from && z < to).length;
+  built.herds.update(at);
+  assert.equal(between(covers(built, camera, 'view'), 70, 190), 0);
+  assert.ok(between(covers(built, camera, 'view'), 20, 60) > 10);
+  assert.ok(between(covers(built, camera, 'shade'), 62, 70) > 0);
+  assert.equal(between(covers(built, camera, 'shade'), 90, 140), 0);
+  built.herds.update({ ...at, eye: { ...at.eye, y: 80 } });
+  camera.position.y = 80;
+  camera.updateMatrixWorld(true);
+  assert.ok(between(covers(built, camera, 'view'), 70, 190) > 40);
+  camera.position.y = 90;
+  camera.updateMatrixWorld(true);
+  built.herds.update(at);
+  assert.ok(between(covers(built, camera, 'view'), 70, 190) > 40);
 });
 
 test('the room kept for a list is enough anywhere on the ground', () => {
