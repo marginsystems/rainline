@@ -16,8 +16,8 @@ export const FLAME = {
   core: [15, 10.4, 5.4],
   knot: [9, 7.4, 5.2],
   knotEvery: 7.4,
-  halo: { metres: 215, colour: [1, 0.56, 0.23], pale: [0.72, 0.62, 0.42], paleFrom: [0.12, 0.6], gain: 0.6, day: 0.16, tight: 40, wide: 0.075 },
-  splash: { metres: 74, tall: 0.34, colour: [1, 0.6, 0.26], gain: 3.4 },
+  halo: { metres: 215, colour: [1, 0.56, 0.23], pale: [0.72, 0.62, 0.42], paleFrom: [0.12, 0.6], gain: 0.36, day: 0.16, tight: 40, wide: 0.075 },
+  splash: { metres: 74, tall: 0.34, colour: [1, 0.6, 0.26], gain: 1.2 },
   far: 1380,
 } as const;
 

@@ -37,15 +37,25 @@ test('the printed dots are as fine as on a real windscreen and fade out within a
   assert.ok(solid <= 0.01 && dots - solid > 0.015 && dots - solid < 0.025, `${dots - solid} m of dots`);
 });
 
-test('dots, wipers and drops on the glass count as part of the car, the clear glass does not', () => {
+test('dots smaller than about seven pixels melt into an even shade instead of a dotted edge', () => {
+  const { blend: [whole, melted], pitch } = GLASS.band, away = 0.9, cells = (high: number): number => 2 * away * Math.tan(Math.PI / 6) / high / pitch;
+  assert.ok(whole > 0 && whole < melted && melted < 0.16);
+  for (const high of [1080, 1620, 2160]) assert.ok(cells(high) > melted, `${cells(high)} dots in a pixel`);
+  assert.ok(cells(2160) < cells(1080) && 1 / whole > 7);
+  for (const side of [false, true]) assert.ok(glassFragment(panes, side).includes(`smoothstep(${whole}, ${melted}, print)`));
+});
+
+test('the black edge, the wipers and the drops count as part of the car, the dots and the clear glass do not', () => {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), print = new Windscreen(panes, blankUniforms()).fit(mesh, false), { material } = print;
   assert.ok(mesh.children.includes(print) && print.geometry === mesh.geometry);
   assert.ok(material.depthWrite && material.depthTest && !material.colorWrite && material.transparent);
   assert.ok(mesh.material instanceof THREE.ShaderMaterial);
   for (const name of ['uGlassRain', 'uGlassWind', 'uWiper']) assert.equal(material.uniforms[name], mesh.material.uniforms[name]);
+  const dots = `vec2 grid = at / ${GLASS.band.pitch};`;
   for (const side of [false, true]) {
     const text = printFragment(side);
     assert.doesNotMatch(text, /NaN|undefined|pointLights/);
+    assert.ok(!text.includes(dots) && glassFragment(panes, side).includes(dots));
     assert.ok(text.includes(`if (solid < ${GLASS.solid}) discard;`) && text.includes('max(black, blade)') && text.includes('waterAt(at, wiped, since)'));
   }
 });

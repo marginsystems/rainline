@@ -35,6 +35,7 @@ export const MIRAGE_SKY = {
   indoorEnvironment: 0.05,
   shelteredExposure: 0.86,
   turnLift: 0.42,
+  fogTurn: [0.06, 0.8],
   shelteredFog: [0.03, 0.022, 0.016],
   switchPace: 3.2,
   nightTurn: 0.5,
@@ -259,7 +260,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     sun.direction.normalize();
     glintWay.copy(seenSun).lerp(duskWay, dusk).normalize();
     if (night > MIRAGE_SKY.nightTurn) glintWay.copy(nightWay);
-    fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, night).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
+    fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, lerp(night, smoothstep(...MIRAGE_SKY.fogTurn, night), dusk)).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
     shared.uSunWay.value.copy(sun.direction);
     fog.density = blend((act) => act.fogDensity);
     if (!active) return;

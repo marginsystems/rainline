@@ -19,6 +19,12 @@ test('the fire is white, yellow and orange, never blue or purple', () => {
   for (const [red, green, blue] of [FLAME.edge, FLAME.core, FLAME.knot, FLAME.halo.colour, FLAME.halo.pale, FLAME.splash.colour]) assert.ok(red > green && green > blue);
 });
 
+test('the glow round the flame and the fire on the platform stay far weaker than the flame, so the picture keeps its detail', () => {
+  const { halo, splash, core } = FLAME;
+  assert.ok(halo.gain < 0.5 && splash.gain < core[0] / 8);
+  assert.ok(halo.gain * halo.wide < 0.04);
+});
+
 test('a cold engine draws nothing', () => {
   const flame = buildFlame(createMirageUniforms(), 17, 0);
   flame.show({ thrust: 0, full: 1, clock: 0, gap: 2 });

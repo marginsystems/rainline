@@ -11,7 +11,7 @@ const portion = (size: number): number => LAYERS.reduce((sum, layer) => sum + pe
 
 test('most of the water is fine specks and only a few drops are large', () => {
   assert.ok(portion(FINE) > 0.8, `${portion(FINE)} are finer than four millimetres across`);
-  assert.ok(1 - portion(COARSE) < 0.06, `${1 - portion(COARSE)} are coarse`);
+  assert.ok(1 - portion(COARSE) < 0.08, `${1 - portion(COARSE)} are coarse`);
   assert.ok(run.size[0] > speck.size[1] && run.size[1] > drop.size[1] && run.size[1] / speck.size[0] > 5);
 });
 

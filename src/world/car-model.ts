@@ -20,7 +20,7 @@ import { leanAboutTheDoors } from './car-lean.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
-import { CARBON, CLEAR, HOUSING, LENS, PLASTIC, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
+import { CARBON, CLEAR, HOUSING, LENS, PLASTIC, roadLit, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
 import { closeGaps, stradaPaint } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { deeper, worn } from './car-wear.ts';
@@ -28,11 +28,12 @@ import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.
 import { createExhaustEmbers } from './exhaust-embers.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
-import { FOOT_SHADOW, footMaterial, footShadow } from './rival-shadow.ts';
+import { FOOT_SHADOW, footMaterial, footShadow, layFoot } from './rival-shadow.ts';
 import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
-import { rubber, SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
+import { shapeWheels } from './wheel-parts.ts';
+import { rotor, rubber, SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
 
 export interface CarPaint {
   readonly id: string;
@@ -97,6 +98,7 @@ export const CAR_LOOK = {
   glassRoughnessFloor: 0.08,
   coatRoughnessFloor: 0.24,
   sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.14 },
+  sunGlint: 3,
   headlampIntensity: 46,
   headlampReach: 90,
   headlampDecay: 1,
@@ -140,11 +142,11 @@ export const CAR_LOOK = {
   tailSplashOffRoadShare: 0.52,
   brakeGlowHeight: 0.46,
   brakeGlowBehind: 3.9,
-  nitroGlowIntensity: 0.72,
+  nitroGlowIntensity: 0.36,
   nitroGlowByDay: 0.4,
-  nitroGlowReach: 7,
-  nitroGlowColour: 0xffb27c,
-  nitroGlowPosition: [0, 0.41, -2.5],
+  nitroGlowReach: 5,
+  nitroGlowColour: 0xff9a58,
+  nitroGlowPosition: [0, 0.34, -2.32],
   nitroSquat: { pitch: 0.011, kick: 0.007, drop: 0.008, deepest: -0.082 },
   fireWind: { slowest: 9, share: 0.6 },
   tipGlow: { colour: [1, 0.13, 0.012], gain: 0.34 },
@@ -217,6 +219,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     return wheel ? [[node, wheel]] : [];
   })), spunFinishes = new Map([...spun.values()].flatMap(({ finishes }) => [...finishes]));
   closeGaps(gltf.scene);
+  shapeWheels(gltf.scene);
   const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(undefined, CAR_LOOK.gloss), paintShop = createPaintShop(marks);
   const root = new THREE.Group();
   const chassis = new THREE.Group();
@@ -280,14 +283,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
   const { carbon, dusty, metal } = CAR_LOOK, rain: THREE.IUniform<number> = { value: 0 }, bay = createBayUniforms(), dressings: Readonly<Record<string, Dressing>> = {
     Bay: bayDressing(bay), BayGlass: paneDressing(bay), Paint: worn(metallic(stradaPaint(paintShop.dressing), metal), rain, dusty.paint), Accent: deeper(CARBON, carbon.wing), Taillight: LENS, BrakeLens: LENS, Undertray: deeper(UNDERTRAY, carbon.undertray),
-    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR, Tyre: rubber(BARE),
+    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR, Tyre: rubber(BARE), BrakeRotor: rotor(BARE),
     Bumper: worn(PLASTIC, rain, dusty.blacks), Graphite: worn(BARE, rain, dusty.blacks), TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
   };
   for (const material of coated) {
-    const dressing = dressings[material.name] ?? BARE;
+    const dressing = roadLit(material.name, dressings[material.name] ?? BARE);
     coat(material, coatUniforms, spunFinishes.get(material)?.(dressing) ?? dressing);
   }
-  const setGlintCeiling = softenGlints(materials);
+  const softenSun = softenGlints(materials);
   for (const material of named('Headlight')) {
     material.emissive.setRGB(1, 0.96, 0.88);
     material.emissiveIntensity = CAR_LOOK.headlightEmissive;
@@ -458,7 +461,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         foot.setDay(clamp(day, 0, 1));
       }
     },
-    setGlintCeiling,
+    setGlintCeiling(ceiling) {
+      softenSun(ceiling, lerp(CAR_LOOK.sunGlint, 1, coatUniforms.uCarNight.value));
+    },
     setHatchOpen(open) {
       hatch?.setOpen(open);
     },
@@ -515,7 +520,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
       loads.step({ longAccel: car.longAccel, latAccel: car.latAccel, sideways: lateral, push: boost.push, grounded: ride?.grounded ?? true, height: root.position.y + (ride?.bodyY ?? 0), landing: ride?.landingSpeed ?? 0 }, dt);
       stepSuspension(suspension, car, dt, ride && { ...ride, landingSpeed: loads.landed });
-      contactShadow.position.y = CAR_LOOK.shadowHeight + (ride?.bodyY === undefined ? 0 : Math.min(...ride.offsets));
+      layFoot(contactShadow, wheelPoints, ride?.bodyY === undefined ? [] : ride.offsets, CAR_LOOK.shadowHeight);
+      foot.setDown(poolLevel);
       const { nitroSquat } = CAR_LOOK, nitroDrop = nitroSquat.drop * boost.push * poolLevel;
       const squat = suspension.pitch.x + shiftSquat - (nitroSquat.pitch * boost.push + nitroSquat.kick * boost.flash) * poolLevel;
       chassis.rotation.set(Math.max(squat, Math.min(suspension.pitch.x, nitroSquat.deepest)), 0, suspension.roll.x);

@@ -4,7 +4,7 @@ import { glsl, pair, swap } from './glsl.ts';
 import { SHADOW_ASIDE } from './light.ts';
 import { isKind, LOOK_DECLARE } from './trim.ts';
 
-export const BONNET = { coat: 1, coatRough: 0.045, paintRough: 0.3, lid: { ahead: -1.3, facing: 0.6, top: -0.226, tall: 0.062, lean: [0.14, 0.62], shade: [0.62, 0.16] }, sky: { warm: [1, 0.9, 0.74], cool: [0.62, 0.84, 1], from: [0.5, 0.9] }, under: 0.2, land: { level: 0.15, uneven: [0.022, 0.012], turns: [9, 23], left: 0.3, soft: 0.01, broad: 0.13 }, glare: 0.2, spark: 0.3 } as const;
+export const BONNET = { coat: 1, coatRough: 0.045, paintRough: 0.3, lid: { ahead: -1.3, facing: 0.6, top: -0.226, tall: 0.062, lean: [0.14, 0.62], shade: [0.62, 0.16] }, sky: { warm: [1, 0.9, 0.74], cool: [0.62, 0.84, 1], from: [0.5, 0.9] }, under: 0.2, land: { level: 0.15, uneven: [0.022, 0.012], turns: [9, 23], left: 0.3, soft: 0.01, broad: 0.13 }, glare: 0.2, spark: 0.3, star: 14 } as const;
 
 export interface BonnetPaint {
   readonly colour: number;
@@ -54,6 +54,8 @@ reflectedLight.directDiffuse *= lidShade;
 if (vFinish.z > 0.5) {
   reflectedLight.directSpecular *= lidShade / (1.0 + reflectedLight.directSpecular.r / ${glsl(BONNET.spark)});
   clearcoatSpecularDirect *= lidShade / (1.0 + clearcoatSpecularDirect.r / ${glsl(BONNET.spark)});
+} else {
+  clearcoatSpecularDirect /= 1.0 + clearcoatSpecularDirect.r / ${glsl(BONNET.star)};
 }`;
 
 export function bonnetVertex(source: string): string {

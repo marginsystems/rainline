@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nightShare } from '../../../sim/mirage/world.ts';
-import { CLOD_VERTEX, CLOTH_FRAGMENT, CLOTH_VERTEX, DUST_SKIN, PUFF_FRAGMENT, PUFF_VERTEX, ROCK_FRAGMENT, SLAB_VERTEX } from './rise-dust-skin.ts';
+import { clamp } from '../../../sim/math.ts';
+import { hazeAt } from './finish.ts';
+import { CLOD_VERTEX, CLOTH_FRAGMENT, CLOTH_VERTEX, DUST_SKIN, dustLightAt, PUFF_FRAGMENT, PUFF_VERTEX, ROCK_FRAGMENT, SLAB_VERTEX } from './rise-dust-skin.ts';
 import { RISE } from './rise-plan.ts';
+import { DUSK, MIRAGE_SKY } from './sky.ts';
 
 const shaders = { PUFF_VERTEX, PUFF_FRAGMENT, CLOTH_VERTEX, CLOTH_FRAGMENT, CLOD_VERTEX, SLAB_VERTEX, ROCK_FRAGMENT }, pairs = [[PUFF_VERTEX, PUFF_FRAGMENT], [CLOTH_VERTEX, CLOTH_FRAGMENT], [CLOD_VERTEX, ROCK_FRAGMENT], [SLAB_VERTEX, ROCK_FRAGMENT]] as const;
 
@@ -22,38 +24,49 @@ test('what the corners send reaches the pixels', () => {
   }
 });
 
-test('dust is almost neutral by day, so it never looks yellow or brown, and cooler and darker at night', () => {
-  const { albedo, key, sky, road } = DUST_SKIN;
-  for (const [red, green, blue] of [albedo.high, key.day]) assert.ok(red >= green && green >= blue && red / blue < 1.16, `${red} ${green} ${blue}`);
-  for (const colour of [sky.day, sky.night, key.night]) assert.ok(colour[2] > colour[0]);
-  for (const light of [key, sky]) assert.ok(light.day[1] > light.night[1] * 6);
-  assert.ok(road.dark < 1 && road.cool[2] > road.cool[0]);
+test('the gold goes with the real sun, and what is left is a dim blue that never jumps', () => {
+  const steps = 200, luma = ([red, green, blue]: readonly [number, number, number]): number => red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  let last = dustLightAt(0);
+  for (let i = 1; i <= steps; i++) {
+    const now = dustLightAt(i / steps);
+    assert.ok(luma(now.key) <= luma(last.key) + 1e-9 && luma(now.air) <= luma(last.air) + 1e-9 && luma(now.lamp) >= luma(last.lamp) - 1e-9, String(i));
+    assert.ok(luma(last.key) - luma(now.key) < 0.03, `the sun goes out at ${i / steps}`);
+    last = now;
+  }
+  const early = dustLightAt(0.2), late = dustLightAt(MIRAGE_SKY.nightTurn), { sun, glow } = DUST_SKIN.hours;
+  assert.ok(early.key[0] > early.key[1] * 1.4 && early.key[1] > early.key[2] * 1.4, 'the last sun is gold');
+  assert.ok(luma(late.key) < luma(early.key) / 3 && Math.abs(late.key[0] / late.key[1] - glow[0] / glow[1]) < 1e-9, 'only the glow of the sky is left');
+  assert.ok(luma(dustLightAt(1).key) === 0 && last.air[2] > last.air[0] && last.lamp[0] > last.lamp[2] && luma(sun) > luma(glow) * 2);
 });
 
-test('in the last daylight the dust is pale earth, darker than plain day, and the thick air is of the same colour', () => {
-  const { albedo: { high }, early, key, sky } = DUST_SKIN, lit = [(early.key[0] + early.sky[0]) * high[0], (early.key[1] + early.sky[1]) * high[1], (early.key[2] + early.sky[2]) * high[2]] as const;
-  for (const [red, green, blue] of [lit, early.haze.colour]) assert.ok(green / red > 0.9 && green / red < 0.98 && blue / red > 0.8 && blue / red < 0.9, `${green / red} ${blue / red}`);
-  for (const part of [0, 1, 2] as const) assert.ok(early.key[part] < key.day[part] && early.sky[part] < sky.day[part] && early.haze.colour[part] < lit[part]);
+test('dust is dark earth at the ground, thins out upwards and glows only where it is thin and high', () => {
+  const { albedo, bulk, low, relief, shut, stands, tear } = DUST_SKIN, through = (toward: number, thick: number): number => Math.exp(-clamp(shut.middle - shut.lean * toward, 0, 1) * shut.side - thick * shut.back);
+  assert.ok(albedo.low[1] < albedo.high[1] * 0.7 && albedo.high[0] / albedo.high[2] < 1.16);
+  assert.ok(through(0.7, 0.1) > 0.65 && through(-0.6, 0.9) < 0.05, 'light from behind comes through thin dust only');
+  assert.ok(relief.least < 0.2 && bulk.least < 0.5 && low.key < 0.5 && low.key < low.sky);
+  assert.ok(tear.eats[0] < tear.eats[1] && tear.open > tear.whole && tear.most < 1, 'old dust is torn more, and nothing is divided by zero');
+  const left = (thin: 0 | 1, high: number): number => Math.exp(-Math.max(high - stands.from[thin], 0) / stands.fall[thin]);
+  assert.ok(left(0, 4) > 0.9 && left(0, 26) < 0.1 && left(1, 55) < 0.1 && left(1, 20) > left(0, 20) * 3);
 });
 
-test('far puffs join into soft masses with a crisp front only until the night begins', () => {
-  const { early: { haze, join, until }, bulk, fold } = DUST_SKIN;
-  assert.ok(until[0] > 0.4 && until[1] <= nightShare(796) && join.metres[1] < 200 && haze.thick > 2 && haze.most <= DUST_SKIN.haze.most);
-  assert.ok(join.fold[0] > fold.least && join.fold[0] < 1 && join.ball < 1 && join.shade < bulk.least && join.front > 0.5 && join.front < 1);
-  assert.ok(PUFF_VERTEX.includes('joined = earlyDust() * (1.0 - aShape.y * '));
-  for (const text of [PUFF_FRAGMENT, CLOTH_FRAGMENT, ROCK_FRAGMENT]) assert.ok(text.includes('mix(mix(day, early, earlyDust()), late, night)') && text.includes('float thick = earlyDust()'));
-});
-
-test('a cloud has a bright side and a shaded one and is darker at the ground', () => {
-  const { albedo, bulk, fold, key, low, sky } = DUST_SKIN;
-  assert.ok(bulk.least < 0.5 && fold.least < 0.5 && low.key < 1 && low.sky < 1 && albedo.low[1] < albedo.high[1]);
-  assert.ok((key.day[1] + sky.day[1]) / (sky.day[1] * sky.least) > 5);
+test('the dust stands in the same air as the towers behind it, and no program declares a name twice', () => {
+  for (const text of [PUFF_FRAGMENT, CLOTH_FRAGMENT, ROCK_FRAGMENT]) assert.ok(text.includes(hazeAt('vPlace.xyz')));
+  for (const [name, text] of Object.entries(shaders)) {
+    const declared = [...text.matchAll(/(?:uniform|attribute|varying) \w+ (\w+);/g)].map(([, found]) => found);
+    assert.equal(new Set(declared).size, declared.length, name);
+  }
 });
 
 test('the shader moves the dust exactly as the plan does', () => {
   assert.ok(PUFF_VERTEX.includes(`size * ${RISE.sit})`) && PUFF_VERTEX.includes('vec3(0.05, 0.0, 3.1) * aMove.z * age'));
   assert.ok(PUFF_VERTEX.includes('ground = aFrom.y - aMove.w * gone') && PUFF_VERTEX.includes('aWay.y * gone + aMove.y * age'));
   assert.ok(CLOD_VERTEX.includes(`${RISE.clods.falls / 2}.0 * age * age`));
+});
+
+test('the dust is lit from where the evening sun stands', () => {
+  const [x, , z] = RISE.light, [sunX, sunY, sunZ] = DUSK.sun;
+  assert.ok(Math.abs(Math.atan2(z, x) - Math.atan2(sunZ, sunX)) < 0.02 && RISE.light[1] > sunY);
+  for (const text of [PUFF_VERTEX, ROCK_FRAGMENT]) assert.ok(text.includes('normalize(uDayWay + '));
 });
 
 test('every puff is framed tightly, so no empty pixels are drawn', () => {

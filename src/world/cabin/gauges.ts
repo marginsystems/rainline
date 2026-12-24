@@ -20,11 +20,11 @@ export const GAUGES = {
   kmhPerMetre: 3.6,
   onCourse: 40,
   digits: 3,
-  face: { day: 0.05, night: 0.17, colour: [0.94, 0.94, 1.22], rough: 0.72 },
+  face: { day: 0.05, night: 0.13, colour: [0.94, 0.94, 1.22], rough: 0.72 },
   paper: { tone: [0.62, 0.54, 0.44], down: 0.13, edge: [0.62, 1.08], dark: 0.3 },
   glass: { dome: 0.46, soft: 0.1, least: 0.07, bent: 4, most: 0.16 },
-  screen: { day: 0.72, night: 0.36, rough: 0.16 },
-  figures: { day: 0.76, night: 0.5, colour: [1, 0.93, 0.8] },
+  screen: { day: 0.42, night: 0.3, rough: 0.16, veil: { least: 0.012, most: 0.04, across: [0.62, -0.78], edge: [-0.4, 0.5] } },
+  figures: { day: 0.48, night: 0.42, colour: [1, 0.93, 0.8] },
   needle: { day: 0.12, night: 0.5 },
   speed: { at: [0, 0.02], size: [0.215, 0.35] },
   gear: { at: [0, -0.325], size: [0.105, 0.17] },
@@ -89,7 +89,11 @@ const DIAL = `
 const [SCREEN_WIDE, SCREEN_TALL] = COURSE_SCREEN.size;
 const GEAR_SIZE = [COURSE_SCREEN.gear.tall * (SCREEN_TALL / SCREEN_WIDE) * (GLYPHS.cell[0] / GLYPHS.cell[1]), COURSE_SCREEN.gear.tall] as const;
 
-const SCREEN = `
+const { veil } = GAUGES.screen;
+
+export const SCREEN = `
+  vec3 veilWay = reflect(-cabinWay(normalize(vViewPosition)), cabinWay(normal));
+  totalEmissiveRadiance += (cabinOutside(veilWay) + uCabinSky[ 2 ]) * mix(${pair([veil.least, veil.most])}, smoothstep(${pair(veil.edge)}, dot(faceAt, ${vector(veil.across)})));
   vec2 size = ${vector(GEAR_SIZE)}, scale = vec2(${glsl(1 / GLYPHS.digits)}, ${glsl(digitShare)}), square = vec2(${glsl(SCREEN_WIDE / SCREEN_TALL)}, 1.0);
   vec2 gearAt = (faceAt - ${vector(COURSE_SCREEN.gear.at)}) / size + 0.5;
   float shown = glyph(gearAt + vec2(0.0, uGear.z * 0.35), uGear.x, faceAcross / size * scale, faceDown / size * scale) * (1.0 - uGear.z) + glyph(gearAt - vec2(0.0, (1.0 - uGear.z) * 0.35), uGear.y, faceAcross / size * scale, faceDown / size * scale) * uGear.z;

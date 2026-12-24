@@ -205,3 +205,59 @@ test('a car behind the camera takes no slot, and the ones in view keep their own
   const [fromClip] = shutter.moverFromClip;
   assert.ok(fromClip && clip.set(1, 0.8, -12).project(camera).applyMatrix4(fromClip).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-6);
 });
+
+test('the tail of the player car blurs while it swings round under the camera, its nose stays sharp, and so does the car on a straight, in a bend and in the seat', () => {
+  const swung = (turn: number, back: number, follow = 0, orbit = 0): { readonly share: number; readonly tail: number; readonly nose: number; readonly inside: boolean } => {
+    const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), vehicle = new THREE.Matrix4(), dt = 1 / 60;
+    for (let frame = 0; frame < 40; frame++) {
+      const along = -frame * 50 * dt, look = frame * dt * (turn * follow + orbit);
+      camera.position.set(Math.sin(look) * back, 2, along + Math.cos(look) * back);
+      camera.rotation.set(0, look, 0);
+      camera.updateMatrixWorld();
+      vehicle.makeRotationY(Math.PI + frame * dt * turn).setPosition(0, 0, along);
+      shutter.update(camera, vehicle, dt, 50, true);
+    }
+    const trail = (z: number): number => {
+      const clip = new THREE.Vector3(0, 0.7, z).applyMatrix4(vehicle).project(camera);
+      return Math.abs((clip.clone().applyMatrix4(shutter.swingPreviousClip).x - clip.x) * 0.5 - shutter.swingPivot.x);
+    };
+    const { x, y, z, w } = shutter.swingBounds, seat = new THREE.Vector3(0, 0.9, 0).applyMatrix4(vehicle).project(camera), u = seat.x * 0.5 + 0.5, v = seat.y * 0.5 + 0.5;
+    return { share: shutter.swinging, tail: trail(-2.2), nose: trail(SHUTTER.swing.pivot[2]), inside: u > x && u < z && v > y && v < w };
+  };
+  const slide = swung(1.4, 5.5);
+  assert.ok(slide.share > 0.9 && slide.inside, `${slide.share}`);
+  assert.ok(slide.tail > slide.nose * 20 && slide.tail > 0.002, `the tail travels ${slide.tail}, the nose ${slide.nose}`);
+  assert.deepEqual([swung(0, 5.5), swung(0.1, 5.5), swung(0.8, 5.5, 1), swung(0, 5.5, 0, 1.2), swung(1.4, 0.4)].map(({ share }) => Number(share.toFixed(3))), [0, 0, 0, 0, 0]);
+  const { turning, most, nearest } = SHUTTER.swing;
+  assert.ok(turning[0] > 0.1 && turning[1] < 1.2 && most < 0.06 && nearest > 2);
+});
+
+test('the blur of the player car grows over several frames and starts again after a cut', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), vehicle = new THREE.Matrix4(), shares: number[] = [];
+  const step = (frame: number, aside = 0): void => {
+    camera.position.set(aside, 2, 5.5 - frame * 0.8);
+    camera.updateMatrixWorld();
+    shutter.update(camera, vehicle.makeRotationY(frame * 0.03).setPosition(aside, 0, -frame * 0.8), 1 / 60, 48, true);
+    shares.push(shutter.swinging);
+  };
+  for (let frame = 0; frame < 30; frame++) step(frame);
+  for (let i = 1; i < shares.length; i++) assert.ok((shares[i] ?? 0) - (shares[i - 1] ?? 0) < 0.2, `frame ${i}`);
+  assert.ok((shares.at(-1) ?? 0) > 0.9);
+  step(30, SHUTTER.cutTravel * 2);
+  assert.equal(shares.at(-1), 0);
+});
+
+test('the way to the sun is told in the space of each car, and fades with the sun', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), sun = new THREE.Vector3(1, 0.5, 0).normalize();
+  const vehicle = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0, -6), key = {}, rival: Mover = { key, matrix: new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(3, 0, -9), half: [1, 0.6, 2.3], centreY: 0.6 };
+  camera.updateMatrixWorld();
+  shutter.shine(sun, 1);
+  shutter.update(camera, vehicle, 1 / 60, 40, true);
+  assert.equal(shutter.follow(camera, [rival]), 1);
+  assert.ok(Math.abs(shutter.sunward.z - sun.x) < 1e-6 && Math.abs(shutter.sunward.y - sun.y) < 1e-6 && shutter.sunward.w === 1);
+  assert.ok(Math.abs((shutter.moverSunward[0]?.z ?? 0) + sun.x) < 1e-6);
+  shutter.shine(sun, 0.1);
+  assert.ok(shutter.sunward.w > 0 && shutter.sunward.w < 1);
+  shutter.shine(undefined, 0);
+  assert.equal(shutter.sunward.w, 0);
+});

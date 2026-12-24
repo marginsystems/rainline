@@ -3,7 +3,7 @@ import { clamp, damp, smoothstep } from '../../sim/math.ts';
 
 export const CABIN = {
   seat: [0.34, 1.075, -0.12],
-  eye: [0.31, 1.055, -0.03],
+  eye: [0.31, 1.08, -0.075],
   beside: [2.5, 1.3, -0.5],
   doorway: [1.25, 1.12, 0.02],
   lookAhead: 24,

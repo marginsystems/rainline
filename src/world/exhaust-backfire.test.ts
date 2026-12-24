@@ -73,7 +73,7 @@ test('a lift-off burst is over in about a tenth of a second and lights the bumpe
     if (backfire.started.includes(1 - lead)) lagged++;
   }
   assert.equal(lagged, 1);
-  assert.ok(Math.max(...reaches) > 0.85 && (reaches[0] ?? 1) < 0.4);
+  assert.ok(Math.max(...reaches) > 0.6 && Math.max(...reaches) < 0.8 && (reaches[0] ?? 1) < 0.3);
   assert.ok(levels.every((level, index) => index === 0 || level < (levels[index - 1] ?? 0)));
   assert.equal(lights.indexOf(Math.max(...lights)), 0);
   assert.equal(spill.intensity, 0);
@@ -216,11 +216,21 @@ test('fire writes depth inside the box the motion blur keeps sharp, and faint pi
   assert.ok(material.fragmentShader.includes(`smoothstep(${FIRE.faint}, ${FIRE.clear}, seen)`));
 });
 
-test('the blue is a thin pale skin at the pipe, never brighter than the fire', () => {
-  const { sheath, coreHot } = FLAME, [red, green, blue] = sheath.colour;
+test('only the first hand of the fire is white with a cold tint, and the skin round it stays pale', () => {
+  const { sheath, coreBlue, coreHot, coreWarm, blueTo } = FLAME, [red, green, blue] = sheath.colour;
   assert.ok(sheath.length <= 0.05 && sheath.width < 0.01);
-  assert.ok(red > blue * 0.4 && green > blue * 0.6 && blue < coreHot[2] / 10);
-  assert.ok(coreHot[0] > coreHot[2] && coreHot[1] > coreHot[2]);
+  assert.ok(red > blue * 0.4 && green > blue * 0.6 && blue < coreBlue[2] / 10);
+  assert.ok(coreBlue[0] > coreBlue[2] * 0.6 && coreBlue[1] > coreBlue[2] * 0.7 && coreBlue[2] > coreBlue[0]);
+  assert.ok(blueTo[1] * JET.length[1] < 0.2);
+  for (const [r, g, b] of [coreHot, coreWarm]) assert.ok(r > g && g > b * 2);
+});
+
+test('the tongue behind the core is a short, thin, see-through flame that ends in nothing', () => {
+  const thick = FLAME.wide * 2, tail = thick * FLAME.gain[1];
+  assert.ok(JET.length[1] < 1 && Math.max(...VOLLEYS.map(({ length }) => length)) < 0.7);
+  assert.ok(tail < 0.4 && thick * FLAME.gain[0] < 0.6, `${tail}`);
+  assert.ok(Math.exp(-FLAME.soak * thick) > 0.75);
+  assert.ok(FLAME.cut[1] > 0.8 && FLAME.cut[0] < 0);
 });
 
 test('a car without outlets keeps running with no fire', () => {

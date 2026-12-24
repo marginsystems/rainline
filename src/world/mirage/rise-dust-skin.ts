@@ -1,62 +1,67 @@
+import { smoothstep } from '../../../sim/math.ts';
+import { hazeAt } from './finish.ts';
 import { glslNumber as number, glslVector as vector } from './glsl.ts';
 import { RISE, TAKES } from './rise-plan.ts';
+import { handOver, MIRAGE_SKY } from './sky.ts';
+import type { Triple } from './solid.ts';
 import { TURN_GLSL, TURNING } from './turning.ts';
 
 export const DUST_SKIN = {
-  sheet: { cells: 4, inside: 0.985, blur: 2.6, rim: [0.95, 0.42] },
-  boxes: [[-0.66, -0.52, 0.95, 0.97], [-0.95, -0.84, 0.72, 0.74], [-0.7, -0.99, 0.57, 0.64], [-0.91, -0.91, 0.86, 0.91], [-0.92, -0.59, 0.68, 0.76], [-0.91, -0.95, 0.86, 0.97], [-0.99, -0.62, 0.78, 0.65], [-0.94, -0.61, 0.64, 0.82], [-0.57, -0.79, 0.78, 0.45], [-0.77, -0.72, 0.78, 0.95], [-0.95, -0.84, 0.87, 0.63], [-0.68, -0.85, 0.96, 0.75], [-0.78, -0.92, 0.92, 0.53], [-0.96, -0.75, 0.78, 0.83], [-0.71, -0.99, 0.65, 0.62], [-0.95, -0.83, 0.8, 0.82]],
+  sheet: { cells: 4, inside: 0.985, rim: [0.97, 0.72] },
+  boxes: [[-0.72, -0.83, 0.87, 0.85], [-0.93, -0.85, 0.83, 0.6], [-0.86, -0.74, 0.95, 0.89], [-0.74, -0.6, 0.84, 0.87], [-0.66, -0.9, 0.83, 0.84], [-0.77, -0.9, 0.58, 0.79], [-0.73, -0.92, 0.9, 0.69], [-0.9, -0.74, 0.87, 0.47], [-0.87, -0.72, 0.8, 0.85], [-0.91, -0.9, 0.8, 0.72], [-0.91, -0.91, 0.61, 0.83], [-0.85, -0.53, 0.86, 0.58], [-0.91, -0.66, 0.89, 0.8], [-0.9, -0.81, 0.65, 0.88], [-0.86, -0.72, 0.91, 0.78], [-0.76, -0.4, 0.87, 0.75]],
   turn: 0.045,
-  open: [0.24, 0.6],
-  close: 0.56,
+  open: [0.18, 0.5],
+  close: 0.28,
   near: [14, 40],
   pull: 0.3,
   least: 0.5,
-  floor: 0.2,
+  floor: 0.06,
   cut: 0.004,
-  firm: [0.06, 0.72],
-  wear: { least: 0.24, pace: 0.86, before: 0.3, after: 0.24, folds: 0.55 },
-  bulk: { over: [-0.75, 0.7], per: 0.034, least: 0.3 },
-  fold: { over: [0.06, 0.6], least: 0.2 },
-  back: { least: 0.08, most: 0.92, thick: 3 },
-  albedo: { low: [0.56, 0.525, 0.48], high: [0.74, 0.71, 0.665], over: [1, 26] },
-  key: { day: [0.36, 0.347, 0.327], night: [0.05, 0.056, 0.066] },
-  sky: { day: [0.15, 0.164, 0.186], night: [0.0135, 0.018, 0.026], least: 0.34 },
-  under: { day: [0.05, 0.047, 0.043], night: [0.022, 0.0188, 0.0145] },
-  through: { day: [0.12, 0.111, 0.099], night: [0.006, 0.007, 0.009] },
-  low: { over: [2, 30], key: 0.6, sky: 0.72 },
-  road: { metres: [40, 190], dark: 0.68, cool: [0.88, 0.96, 1.08] },
-  haze: { clear: 60, most: 0.5 },
-  early: {
-    until: [0.44, 0.62], key: [0.352, 0.342, 0.314], sky: [0.11, 0.1145, 0.116], through: [0.094, 0.0895, 0.08],
-    haze: { thick: 2.6, most: 0.5, colour: [0.222, 0.213, 0.192], own: 0.75 },
-    join: { metres: [50, 170], front: 0.62, soft: 0.42, ball: 0.4, fold: [0.46, 0.42], open: [0.48, 0.35], shade: 0.1, over: [-0.5, 1] },
-  },
+  lumps: { metres: 22, grows: 18, step: [0.37, 3.1], warp: 0.07, lift: 1.25 },
+  tear: { eats: [0.5, 0.78], open: 1.3, whole: 1.15, most: 0.95 },
+  firm: [0.02, 0.46],
+  stands: { from: [6, 10], fall: [8.5, 19.5] },
+  lift: 0.18,
+  bulk: { over: [-0.8, 0.6], per: 0.03, least: 0.28 },
+  shut: { middle: 0.62, lean: 0.8, side: 2.4, back: 2.1 },
+  relief: { slope: 2.2, least: 0.12, crease: [0.35, 1.3], calm: [0.75, 0.55] },
+  scatter: { curve: 5, more: 1.5, gain: 1.9 },
+  albedo: { low: [0.45, 0.4, 0.345], high: [0.74, 0.7, 0.65], over: [1, 20] },
+  hours: { sun: [0.86, 0.54, 0.29], glow: [0.36, 0.255, 0.185], glowGone: [0.36, 0.8], day: [0.105, 0.11, 0.124], night: [0.034, 0.04, 0.05], lamps: [0.075, 0.056, 0.037], lampsOver: [0.36, 0.9] },
+  lamp: { fall: 13, over: [0.4, 1.5] },
+  sky: { least: 0.38, lean: 0.35, crease: 0.5 },
+  low: { over: [0.5, 9], key: 0.42, sky: 0.72 },
   cloth: {
-    strand: [0.5, 0.034], finer: [2.7, 2.4], share: 0.4, cover: [0.26, 0.64], frayed: [0.5, 1, 0.8], ends: [0.3, 1], uneven: 0.8, loose: 7, thins: 1.05, wider: 0.35, outward: 0.07, sill: [0, 5], key: [0.4, 0.85], sky: 0.85, melts: [0.3, 0.7],
+    strand: [0.5, 0.034], finer: [2.7, 2.4], share: 0.4, cover: [0.3, 0.74], frayed: [0.5, 1, 0.8], ends: [0.3, 1], uneven: 0.8, loose: 7, thins: 1.35, wider: 0.35, outward: 0.07, sill: [0, 5], key: [0.62, 0.16], sky: 0.8, high: 60, melts: [0.3, 0.7],
   },
   earth: { soil: [0.17, 0.142, 0.115], stone: [0.42, 0.405, 0.385], stones: 0.42, broken: 0.35, grain: 1.7 },
 } as const;
 
 const span = ([from, to]: readonly [number, number]): string => `${number(from)}, ${number(to)}`;
-const WAY = Math.hypot(...RISE.light), LIGHT = RISE.light.map((part) => Number((part / WAY).toFixed(6)));
-const { albedo, back, bulk, cloth, early, earth, fold, haze, key, low, road, sheet, sky, through, under, wear } = DUST_SKIN;
+const { albedo, bulk, cloth, earth, hours, lamp: LAMP, low, lumps, relief, scatter, sheet, shut, sky, stands, tear } = DUST_SKIN;
 
-const EARLY = `float earlyDust(){ return 1.0 - smoothstep(${span(early.until)}, uTurn); }`;
+export interface DustLight {
+  readonly key: Triple;
+  readonly air: Triple;
+  readonly lamp: Triple;
+}
 
-const DUST_LIGHT = `uniform vec3 fogColor; uniform float fogDensity;
+export function dustLightAt(night: number): DustLight {
+  const sun = night < MIRAGE_SKY.nightTurn ? handOver(night) : 0, glow = 1 - smoothstep(...hours.glowGone, night), day = (1 - night) ** 2, lamp = smoothstep(...hours.lampsOver, night);
+  const each = (light: (part: 0 | 1 | 2) => number): Triple => [light(0), light(1), light(2)];
+  return { key: each((part) => hours.sun[part] * sun + hours.glow[part] * glow), air: each((part) => hours.day[part] * day + hours.night[part] * (1 - day)), lamp: each((part) => hours.lamps[part] * lamp) };
+}
+
+const DUST_LIGHT = `uniform vec3 fogColor; uniform float fogDensity; uniform float uShade; uniform vec3 uDayWay; uniform vec3 uKey; uniform vec3 uAir; uniform vec3 uLamp;
 ${TURN_GLSL}
-${EARLY}
-vec3 dustGlow(vec3 day, vec3 early, vec3 late, float night){ return mix(mix(day, early, earlyDust()), late, night); }
-vec3 dustLight(float key, float open, float below, float night, float high, float metres){
-  float low = 1.0 - smoothstep(${span(low.over)}, high), dim = night * low * (1.0 - smoothstep(${span(road.metres)}, metres));
-  vec3 lit = dustGlow(${vector(key.day)}, ${vector(early.key)}, ${vector(key.night)}, night) * key * mix(1.0, ${number(low.key)}, low) + dustGlow(${vector(sky.day)}, ${vector(early.sky)}, ${vector(sky.night)}, night) * mix(${number(sky.least)}, 1.0, open) * mix(1.0, ${number(low.sky)}, low);
-  return (lit + mix(${vector(under.day)}, ${vector(under.night)}, night) * below * low) * mix(vec3(1.0), ${vector(road.cool)} * ${number(road.dark)}, dim);
+vec3 dustLight(float key, float open, float high){
+  float low = 1.0 - smoothstep(${span(low.over)}, high);
+  return uKey * key * mix(1.0, ${number(low.key)}, low) + uAir * mix(${number(sky.least)}, 1.0, open) * mix(1.0, ${number(low.sky)}, low) + uLamp * mix(${span(LAMP.over)}, open) * exp(-max(high, 0.0) / ${number(LAMP.fall)});
 }
 vec3 dustColour(float high){ return mix(${vector(albedo.low)}, ${vector(albedo.high)}, smoothstep(${span(albedo.over)}, high)); }
-vec3 dustAir(vec3 colour, float metres){
-  float thick = earlyDust(), air = max(metres - ${number(haze.clear)}, 0.0) * fogDensity * mix(1.0, ${number(early.haze.thick)}, thick);
-  return mix(colour, mix(fogColor, ${vector(early.haze.colour)}, thick * ${number(early.haze.own)}), min(1.0 - exp(-air * air), mix(${number(haze.most)}, ${number(early.haze.most)}, thick)));
-}`;
+`;
+
+const AIR = hazeAt('vPlace.xyz');
 
 const { rise, farMetres } = TURNING;
 const LIFT_AT = `float liftAt(float turned, float away){
@@ -65,19 +70,20 @@ const LIFT_AT = `float liftAt(float turned, float away){
 }`;
 
 const GONE = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
+const DUST_WAY = `vec3 dustWay(){ return normalize(uDayWay + vec3(0.0, ${number(DUST_SKIN.lift)}, 0.0)); }`;
 
-const PUFF_VARYINGS = 'varying vec4 vAt; varying vec4 vPuff; varying vec4 vKeyWay; varying vec4 vOver; varying vec4 vPlace;';
+const PUFF_VARYINGS = 'varying vec4 vAt; varying vec4 vPuff; varying vec4 vKeyWay; varying vec4 vOver; varying vec4 vPlace; varying vec2 vLump;';
 
 export const PUFF_VERTEX = `attribute vec4 aFrom; attribute vec4 aWay; attribute vec4 aMove; attribute vec4 aSize; attribute vec4 aLook; attribute vec2 aShape;
-uniform float uClock; uniform float uTurn;
-${EARLY}
+uniform float uClock; uniform vec3 uDayWay;
+${DUST_WAY}
 ${PUFF_VARYINGS}
 const vec4 puffBox[${DUST_SKIN.boxes.length}] = vec4[${DUST_SKIN.boxes.length}](${DUST_SKIN.boxes.map(vector).join(', ')});
 void main(){
   float age = uClock - aFrom.w, life = aWay.w;
   if (age <= 0.0 || age >= life) {
     ${GONE}
-    vAt = vPuff = vec4(0.0); vKeyWay = vOver = vec4(0.0, 0.0, 1.0, 0.0); vPlace = vec4(0.0);
+    vAt = vPuff = vec4(0.0); vKeyWay = vOver = vec4(0.0, 0.0, 1.0, 0.0); vPlace = vec4(0.0); vLump = vec2(0.0);
     return;
   }
   float gone = 1.0 - exp(-aMove.x * age), share = age / life, size = mix(aSize.x, aSize.y, 1.0 - exp(-aSize.z * age)), ground = aFrom.y - aMove.w * gone;
@@ -86,41 +92,40 @@ void main(){
   vec4 box = puffBox[int(cell)];
   vec2 turned = mix(box.xy, box.zw, position.xy * 0.5 + 0.5), corner = vec2(c * turned.x - s * turned.y, s * turned.x + c * turned.y);
   mat3 seen = mat3(viewMatrix);
-  vec3 offset = (vec3(seen[0].x, seen[1].x, seen[2].x) * corner.x * aShape.x + vec3(seen[0].y, seen[1].y, seen[2].y) * corner.y) * size * 0.5, light = ${vector(LIGHT)}, way = seen * light;
-  float metres = distance(place, cameraPosition), joined = earlyDust() * (1.0 - aShape.y * ${number(early.join.front)}) * smoothstep(${span(early.join.metres)}, metres);
-  vPlace = vec4(place + offset, joined);
+  vec3 offset = (vec3(seen[0].x, seen[1].x, seen[2].x) * corner.x * aShape.x + vec3(seen[0].y, seen[1].y, seen[2].y) * corner.y) * size * 0.5, light = dustWay(), way = seen * light;
+  float metres = distance(place, cameraPosition), toward = max(dot(normalize(place + offset - cameraPosition), light), 0.0);
+  vPlace = vec4(place + offset, 1.0 + ${number(scatter.more)} * pow(max(toward, 0.0), ${number(scatter.curve)}));
   vec4 ahead = viewMatrix * vec4(vPlace.xyz, 1.0);
   gl_Position = projectionMatrix * ahead;
   float nearer = min(ahead.z + size * ${number(DUST_SKIN.pull)}, ${number(-DUST_SKIN.least)});
   gl_Position.z = (projectionMatrix[2].z * nearer + projectionMatrix[3].z) / -nearer * gl_Position.w;
   vAt = vec4((vec2(mod(cell, ${number(sheet.cells)}), floor(cell / ${number(sheet.cells)})) + 0.5 + vec2(turned.x, -turned.y) * ${number(0.5 * sheet.inside)}) / ${number(sheet.cells)}, turned);
-  vPuff = vec4(share, aSize.w * smoothstep(0.0, mix(${DUST_SKIN.open.map(number).join(', ')}, aLook.z), age) * (1.0 - smoothstep(${number(DUST_SKIN.close)}, 1.0, share)) * smoothstep(${span(DUST_SKIN.near)}, metres), mix(aLook.z, 1.0, joined * ${number(early.join.soft)}), vPlace.y - ground);
-  vKeyWay = vec4(c * way.x + s * way.y, c * way.y - s * way.x, way.z, aLook.w + dot(offset, light) * ${number(bulk.per)} * mix(1.0, ${number(early.join.ball)}, joined));
+  vLump = vec2(turned.x, -turned.y) * sqrt(size * ${number(lumps.grows)}) * ${number(Number((0.5 / lumps.metres).toFixed(5)))} + vec2(cell * ${number(lumps.step[0])}, fract(aLook.x) * ${number(lumps.step[1])});
+  vPuff = vec4(share, aSize.w * smoothstep(0.0, mix(${DUST_SKIN.open.map(number).join(', ')}, aLook.z), age) * (1.0 - smoothstep(${number(DUST_SKIN.close)}, 1.0, share)) * smoothstep(${span(DUST_SKIN.near)}, metres), aLook.z, vPlace.y - ground);
+  vKeyWay = vec4(c * way.x + s * way.y, c * way.y - s * way.x, way.z, aLook.w + dot(offset, light) * ${number(bulk.per)});
   vOver = vec4(c * seen[1].x + s * seen[1].y, c * seen[1].y - s * seen[1].x, seen[1].z, size * ${number(DUST_SKIN.floor)});
 }`;
 
-export const PUFF_FRAGMENT = `uniform sampler2D tLight; uniform sampler2D tShade;
+export const PUFF_FRAGMENT = `uniform sampler2D tLight; uniform sampler2D tLumps;
 ${PUFF_VARYINGS}
 ${DUST_LIGHT}
-float sixWay(vec3 way, vec3 near, vec3 far){
-  vec3 up = max(way, vec3(0.0)), down = max(-way, vec3(0.0));
-  return dot(up * up, near) + dot(down * down, far);
-}
 void main(){
-  float thin = vPuff.z;
-  vec4 near = texture2D(tLight, vAt.xy, thin * ${number(sheet.blur)});
-  vec2 side = texture2D(tShade, vAt.xy, thin * ${number(sheet.blur)}).rg;
-  near.a *= 1.0 - smoothstep(mix(${span(sheet.rim)}, thin), 1.0, length(vAt.zw));
-  float worn = ${number(wear.least)} + vPuff.x * ${number(wear.pace)};
-  float cover = near.a * smoothstep(worn - ${number(wear.before)}, worn + ${number(wear.after)}, mix(near.a, near.b, ${number(wear.folds)}));
-  float alpha = mix(smoothstep(${span(DUST_SKIN.firm)}, cover), cover, thin) * vPuff.y * smoothstep(0.0, vOver.w, vPuff.w);
+  float thin = vPuff.z, across = length(vKeyWay.xy);
+  vec4 soft = texture2D(tLight, vAt.xy);
+  vec3 lump = texture2D(tLumps, vLump + (soft.rg - 0.5) * ${number(lumps.warp)}).rgb;
+  float rough = min(lump.r * ${number(lumps.lift)}, 1.0), dense = soft.a * (1.0 - smoothstep(mix(${span(sheet.rim)}, thin), 1.0, length(vAt.zw)));
+  float eaten = min(mix(${span(tear.eats)}, vPuff.x) * (${number(tear.open)} - ${number(tear.whole)} * rough) * (1.0 - dense), ${number(tear.most)}), body = clamp((dense - eaten) / (1.0 - eaten), 0.0, 1.0);
+  float alpha = mix(smoothstep(${span(DUST_SKIN.firm)}, body), body, thin) * vPuff.y * smoothstep(0.0, vOver.w, vPuff.w) * exp(-max(vPuff.w - mix(${span(stands.from)}, thin), 0.0) / mix(${span(stands.fall)}, thin));
   if (alpha < ${number(DUST_SKIN.cut)}) discard;
-  vec3 far = vec3(side, ${number(back.least)} + ${number(back.most)} * exp(-near.a * ${number(back.thick)}));
-  float fold = mix(mix(${number(fold.least)}, 1.0, smoothstep(${span(fold.over)}, sixWay(vKeyWay.xyz, near.rgb, far))), ${number(early.join.fold[0])}, vPlace.w * ${number(early.join.fold[1])}), open = mix(sixWay(vOver.xyz, near.rgb, far), ${number(early.join.open[0])}, vPlace.w * ${number(early.join.open[1])}), below = sixWay(-vOver.xyz, near.rgb, far);
-  vec3 toPlace = vPlace.xyz - cameraPosition;
-  float metres = length(toPlace), night = nightAt(toPlace / metres);
-  vec3 colour = dustLight(fold * mix(mix(${number(bulk.least)}, ${number(early.join.shade)}, vPlace.w), 1.0, smoothstep(mix(${number(bulk.over[0])}, ${number(early.join.over[0])}, vPlace.w), mix(${number(bulk.over[1])}, ${number(early.join.over[1])}, vPlace.w), vKeyWay.w)), open, below, night, vPuff.w, metres) + dustGlow(${vector(through.day)}, ${vector(early.through)}, ${vector(through.night)}, night) * far.z * open;
-  gl_FragColor = vec4(dustAir(colour * dustColour(vPuff.w), metres) * alpha, alpha);
+  vec2 slope = lump.gb * 2.0 - 1.0;
+  float live = (1.0 - ${number(relief.calm[0])} * thin) * (1.0 - ${number(relief.calm[1])} * vPuff.x);
+  float behind = clamp(${number(shut.middle)} - ${number(shut.lean)} * dot(vAt.zw, vKeyWay.xy) / max(across, 0.05), 0.0, 1.0) * dense;
+  float through = exp(-behind * ${number(shut.side)} * across - body * ${number(shut.back)} * max(-vKeyWay.z, 0.0)) * mix(1.0, mix(${span(relief.crease)}, rough), live) * max(1.0 + dot(slope, vKeyWay.xy) * ${number(relief.slope)} * live, ${number(relief.least)});
+  through *= mix(${number(bulk.least)}, 1.0, smoothstep(${span(bulk.over)}, vKeyWay.w)) * vPlace.w * ${number(scatter.gain)};
+  float open = clamp(0.5 + dot(vAt.zw + slope, vOver.xy) * ${number(sky.lean)}, 0.0, 1.0) * mix(${number(sky.crease)}, 1.0, rough);
+  gl_FragColor = vec4(dustLight(through, open, vPuff.w) * dustColour(vPuff.w), alpha);
+  ${AIR}
+  gl_FragColor.rgb *= alpha;
 }`;
 
 const NOISE = `float dustNoise(vec2 p){
@@ -161,9 +166,9 @@ void main(){
   alpha *= (1.0 - smoothstep(${span(cloth.ends)}, (vCloth.z - vFlow.x) / max(vFlow.y - vFlow.x, 0.1) + (strands - 0.5) * ${number(cloth.uneven)})) * smoothstep(0.0, ${number(cloth.loose)}, vCloth.z - vFlow.x + max(${number(cloth.loose)} - vFlow.x, 0.0));
   alpha *= smoothstep(0.0, vPlace.w, vCloth.z);
   if (alpha < ${number(DUST_SKIN.cut)}) discard;
-  vec3 toPlace = vPlace.xyz - cameraPosition;
-  float metres = length(toPlace), night = nightAt(toPlace / metres);
-  gl_FragColor = vec4(dustAir(dustLight(mix(${span(cloth.key)}, body), ${number(cloth.sky)}, 0.0, night, ${number(low.over[1])}, metres) * ${vector(albedo.high)}, metres) * alpha, alpha);
+  gl_FragColor = vec4(dustLight(mix(${span(cloth.key)}, alpha), ${number(cloth.sky)}, ${number(cloth.high)}) * ${vector(albedo.high)}, alpha);
+  ${AIR}
+  gl_FragColor.rgb *= alpha;
 }`;
 
 const ROCK_VARYINGS = 'varying vec4 vFace; varying vec4 vPlace;';
@@ -211,10 +216,12 @@ void main(){
 
 export const ROCK_FRAGMENT = `${ROCK_VARYINGS}
 ${DUST_LIGHT}
+${DUST_WAY}
 ${NOISE}
 void main(){
-  vec3 face = normalize(vFace.xyz), toPlace = vPlace.xyz - cameraPosition;
-  float metres = length(toPlace), night = nightAt(toPlace / metres), grain = mix(dustNoise((vPlace.xz + vPlace.y) * ${number(earth.grain)}), 0.5, smoothstep(0.3, 0.8, fwidth(vPlace.y) * ${number(earth.grain)}));
+  vec3 face = normalize(vFace.xyz);
+  float grain = mix(dustNoise((vPlace.xz + vPlace.y) * ${number(earth.grain)}), 0.5, smoothstep(0.3, 0.8, fwidth(vPlace.y) * ${number(earth.grain)}));
   vec3 stuff = mix(${vector(earth.soil)}, ${vector(earth.stone)}, step(${number(1 - earth.stones)}, vFace.w)) * (1.0 + (grain - 0.5) * ${number(earth.broken)});
-  gl_FragColor = vec4(dustAir(stuff * dustLight(max(dot(face, ${vector(LIGHT)}), 0.0), 0.5 + 0.5 * face.y, 0.5 - 0.5 * face.y, night, vPlace.w, metres), metres), 1.0);
+  gl_FragColor = vec4(stuff * dustLight(max(dot(face, dustWay()), 0.0), 0.5 + 0.5 * face.y, vPlace.w), 1.0);
+  ${AIR}
 }`;

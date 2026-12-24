@@ -47,7 +47,7 @@ export const TOWER = {
 
 export interface Stand {
   readonly at: (across: number, forward: number) => readonly [number, number];
-  readonly part: (across: number, forward: number, y: number, size: Triple, colour: Triple, extra?: Partial<Pick<Part, 'glow' | 'near' | 'courses' | 'pitch' | 'lean' | 'yaw'>>) => Part;
+  readonly part: (across: number, forward: number, y: number, size: Triple, colour: Triple, extra?: Partial<Pick<Part, 'glow' | 'near' | 'courses' | 'louvre' | 'unit' | 'pitch' | 'lean' | 'yaw'>>) => Part;
 }
 
 export function standAt(x: number, z: number, yaw: number): Stand {
@@ -208,7 +208,7 @@ function roundTower(plan: CityPlan, site: Site, random: Random): number {
   raiseMass(plan.walls, { outline: ringOf(site.x, site.z, radius), low: site.base, high: top, seed, style: 'ribbon', colour, buried: site.buried });
   for (let floor = 1; floor <= site.storeys; floor++) {
     const y = site.base + floor * storey;
-    if (y > site.base + site.buried) plan.trim.prism(ringOf(site.x, site.z, radius + (floor === site.storeys ? 1.2 : 0.75)), y - 0.18, y + (floor === site.storeys ? 0.9 : 0.16), { colour });
+    if (y > site.base + site.buried) plan.trim.prism(ringOf(site.x, site.z, radius + (floor === site.storeys ? 1.2 : 0.75)), y - 0.18, y + (floor === site.storeys ? 0.9 : 0.16), { colour, tag: [0, 0, FACADE.plainTag, 0] });
   }
   plan.round.push(stand.part(0, 0, top + 3, [radius * 1.1, 5, radius * 1.1], TOWER.pale), stand.part(0, 0, top + 5.8, [radius * 1.35, 0.5, radius * 1.35], TOWER.steel));
   return top + 6;

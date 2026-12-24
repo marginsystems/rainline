@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { clamp } from '../../../sim/math.ts';
+import { roadLift } from '../../../sim/mirage/course.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DETAIL, PROBE } from '../../render/vehicle-probe.ts';
-import { DAY_FILL_GLSL } from './day-fill.ts';
 import { fadedDepth } from './crossfade.ts';
 import { ROCK_ROW, type Dress } from './dress.ts';
 import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { glslNumber as n, glslVector as v } from './glsl.ts';
 import { createHerds, createSpots, measure, patchesOf, shellOf, type HerdPlan } from './herd.ts';
 import type { Horizon } from './horizon.ts';
 import { loadKit, type Kit } from './kit.ts';
@@ -15,12 +17,29 @@ export const ROCKS = {
   folder: 'mirage/rocks',
   levels: [{ name: 'near', from: 0, until: 22, step: 1.5 }, { name: 'mid', from: 22, until: 75, step: 3 }, { name: 'far', from: 75, until: 0, step: 6 }],
   mirrored: { until: 70, step: 3 },
-  tints: { long: [1.01, 0.95, 0.9], round: [1.01, 0.94, 0.87], layer: [0.98, 0.92, 0.87], ledge: [0.95, 0.91, 0.86] },
-  warm: [1.03, 0.95, 0.85],
-  greyed: 0.72,
-  dust: { metres: 0.9, tint: [1.4, 1.24, 1.04], share: 0.7 },
+  tints: { long: [0.94, 0.94, 0.95], round: [0.92, 0.92, 0.95], layer: [0.76, 0.76, 0.84], ledge: [0.7, 0.71, 0.84] },
+  middle: { long: 0.1, round: 0.092, layer: 0.12, ledge: 0.135 },
+  stacked: { long: 0, round: 0.42, layer: 0.2, ledge: 0 },
+  crest: { long: 6.15, round: 9, layer: 9, ledge: 9 },
+  crestSunk: { share: 0.8, sway: 0.42, wave: 1.9 },
   cut: { from: 654, to: 1332 },
-  relief: 1.8,
+  relief: 2,
+} as const;
+
+export const SEAT = { beside: [12, 21], face: 13.1, lean: 0.62, from: -0.75, into: 0.55, most: 2.6, foot: -0.5, low: 1.5, loose: 0.45, turned: 0.8, middle: -2 } as const;
+
+export const ROCK_SKIN = {
+  greyed: 0.62,
+  grey: [1.04, 0.99, 0.94],
+  tone: { least: 0.72, most: 1.1 },
+  beds: { cool: [0.92, 1, 1.1], rust: [1.1, 0.97, 0.86], tall: 2.3, sway: [0.45, 1.1], spread: 19, share: 0.55, own: 0.75, less: 0.15 },
+  grain: { from: 0.35, to: 1.7, dark: 0.68, light: 1.24 },
+  crack: { from: 0.2, to: 0.66, bent: [0.1, 0.45], bentShare: 0.55, dark: 0.6, fill: 0.8 },
+  streak: { wide: 8, tall: 70, from: 0.08, to: 0.1, dark: 0.62, side: [0.35, 0.75] },
+  dust: { grassMetres: 5, soilMetres: 3, tint: [1.2, 1.3, 1.6], share: 0.7, metres: 0.9, rough: 1.6, less: 0.3 },
+  ledge: { from: 0.42, to: 0.86, rough: 2.4, middle: 0.122, share: 0.6 },
+  lichen: { from: 0.132, to: 0.17, tint: [0.21, 0.2, 0.135], share: 0.34 },
+  fill: { sky: [0.235, 0.246, 0.264], ground: [0.16, 0.127, 0.094], foot: 0.42, footMetres: 1.15 },
 } as const;
 
 type RockSet = keyof typeof ROCKS.tints;
@@ -40,12 +59,83 @@ export async function loadRocks(): Promise<RockAssets> {
   return { kit, sheets: new Map(sheets) };
 }
 
+export type Standing = 'wall' | 'loose' | 'leaning' | 'free';
+
+export interface Seated {
+  readonly back: number;
+  readonly down: number;
+}
+
+const STILL: Seated = { back: 0, down: 0 };
+
+export function standingOf(set: string, lateral: number, foot: number, scale: number): Standing {
+  const { beside, from, low, loose } = SEAT;
+  if (lateral < beside[0] || lateral > beside[1]) return 'free';
+  if (set === 'long' && foot < from + 0.01) return 'wall';
+  return foot < low && scale < loose ? 'loose' : 'leaning';
+}
+
+export function seatOf(standing: Standing, lateral: number, foot: number): Seated {
+  const { face, lean, from, into, most, low } = SEAT;
+  if (standing !== 'leaning') return STILL;
+  const down = foot < low ? Math.max(0, foot - SEAT.foot) : 0;
+  return { back: clamp(face + lean * (foot - down - from) + into - lateral, 0, most), down };
+}
+
+const wrapped = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+export function facedToRoad(yaw: number, wall: number): number {
+  const off = wrapped(yaw - wall);
+  return clamp(off, -SEAT.turned, SEAT.turned) - off;
+}
+
+export const SEAT_GLSL = {
+  declare: 'attribute vec4 aStand;\nattribute float aSpin;\nuniform float uStoneLean;\nuniform float uStoneCrest;',
+  body: `mat2 stoneSpin = mat2(cos(aSpin), -sin(aSpin), sin(aSpin), cos(aSpin));
+transformed.yz -= vec2(aStand.z + ${n(ROCKS.crestSunk.share)} * max(position.y - uStoneCrest - ${n(ROCKS.crestSunk.sway)} * sin(position.x * ${n(ROCKS.crestSunk.wave)}), 0.0), aStand.w + uStoneLean * position.y);
+transformed.xz = stoneSpin * (transformed.xz - vec2(0.0, ${n(SEAT.middle)})) + vec2(0.0, ${n(SEAT.middle)});`,
+} as const;
+
+const { beds, crack, dust, fill, grain, ledge, lichen, streak, tone } = ROCK_SKIN;
+
+export const ROCK_VERTEX = {
+  declare: `${SEAT_GLSL.declare}\nvarying vec4 vStand;`,
+  body: `${SEAT_GLSL.body}
+#ifdef USE_INSTANCING
+  mat3 stoneTurn = mat3(instanceMatrix);
+  vec3 stoneSize = vec3(dot(stoneTurn[0], stoneTurn[0]), dot(stoneTurn[1], stoneTurn[1]), dot(stoneTurn[2], stoneTurn[2]));
+  vec2 stoneFlat = stoneSpin * objectNormal.xz;
+  transformedNormal = normalMatrix * (stoneTurn * (vec3(stoneFlat.x, objectNormal.y + uStoneLean * objectNormal.z, stoneFlat.y) / stoneSize));
+  vNormal = normalize(transformedNormal);
+  vMirage = (modelMatrix * (instanceMatrix * vec4(transformed, 1.0))).xyz;
+  vStand = vec4(aStand.xy, position.xy * sqrt(stoneSize.xy));
+#endif`,
+} as const;
+
+export const ROCK_FRAGMENT = `float stoneRaw = groundLuma(diffuseColor.rgb), stoneShare = stoneRaw / max(uStoneTint.w, 0.001), stoneOdd = vStand.y;
+vec3 stoneFace = inverseTransformDirection(normal, viewMatrix), stoneForm = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
+float stoneMottle = groundLuma(texture2D(tGrass, (vMirage.xz + vMirage.y) / ${n(dust.grassMetres)}).rgb);
+float stoneOld = texture2D(tSoil, vec2(vStand.z / ${n(streak.wide)} + stoneOdd * 7.0, vStand.w / ${n(streak.tall)})).g;
+float stoneBent = 1.0 - dot(normal, nonPerturbedNormal);
+float stoneGap = max(1.0 - smoothstep(${n(crack.from)}, ${n(crack.to)}, stoneShare), smoothstep(${n(crack.bent[0])}, ${n(crack.bent[1])}, stoneBent) * ${n(crack.bentShare)});
+float stoneBed = 0.5 + 0.5 * sin(vStand.w * ${n(beds.tall)} + sin(vStand.z * ${n(beds.sway[0])}) * ${n(beds.sway[1])} + stoneOdd * ${n(beds.spread)});
+vec3 stoneHue = mix(${v(beds.cool)}, ${v(beds.rust)}, clamp(stoneBed * ${n(beds.share)} + fract(stoneOdd * 7.3) * ${n(beds.own)} - ${n(beds.less)}, 0.0, 1.0));
+diffuseColor.rgb = mix(diffuseColor.rgb, stoneRaw * ${v(ROCK_SKIN.grey)}, ${n(ROCK_SKIN.greyed)}) * uStoneTint.rgb * stoneHue;
+diffuseColor.rgb *= mix(${n(tone.least)}, ${n(tone.most)}, stoneOdd) * mix(${n(grain.dark)}, ${n(grain.light)}, smoothstep(${n(grain.from)}, ${n(grain.to)}, stoneShare));
+float stoneSide = 1.0 - smoothstep(${n(streak.side[0])}, ${n(streak.side[1])}, stoneForm.y);
+diffuseColor.rgb *= mix(1.0, ${n(streak.dark)}, (1.0 - smoothstep(${n(streak.from)}, ${n(streak.to)}, stoneOld)) * stoneSide);
+diffuseColor.rgb = mix(diffuseColor.rgb, ${v(lichen.tint)}, smoothstep(${n(lichen.from)}, ${n(lichen.to)}, stoneMottle) * (1.0 - stoneGap) * ${n(lichen.share)});
+float stoneHigh = vMirage.y - vStand.x, stoneDust = 1.0 - smoothstep(0.0, ${n(dust.metres)}, stoneHigh + stoneMottle * ${n(dust.rough)} - ${n(dust.less)});
+stoneDust = max(stoneDust * ${n(dust.share)}, smoothstep(${n(ledge.from)}, ${n(ledge.to)}, mix(stoneForm.y, stoneFace.y, 0.5) + (stoneMottle - ${n(ledge.middle)}) * ${n(ledge.rough)}) * ${n(ledge.share)});
+diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / ${n(dust.soilMetres)}).rgb * ${v(dust.tint)}, stoneDust);
+diffuseColor.rgb *= 1.0 - ${n(crack.dark)} * stoneGap;
+float stoneSeen = mix(${n(fill.foot)}, 1.0, smoothstep(0.0, ${n(fill.footMetres)}, stoneHigh + stoneMottle)) * (1.0 - ${n(crack.fill)} * stoneGap);
+totalEmissiveRadiance += diffuseColor.rgb * mix(${v(fill.ground)}, ${v(fill.sky)}, 0.5 + 0.5 * stoneFace.y) * stoneSeen * (1.0 - uTurn) * (1.0 - uDusk);`;
+
 export interface RockView {
   readonly group: THREE.Group;
   update(at: Facing): void;
 }
-
-const triple = (value: readonly number[]): string => `vec3(${value.map((n) => n.toFixed(3)).join(', ')})`;
 
 export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, shared: MirageUniforms, horizon: Horizon | null = null): RockView {
   const group = new THREE.Group(), wide = Object.keys(ROCK_ROW).length, { rocks, note } = dress, count = rocks.length / wide, read = (row: number, field: keyof typeof ROCK_ROW): number => rocks[row * wide + ROCK_ROW[field]] ?? 0;
@@ -54,33 +144,34 @@ export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, s
     const scale = read(row, 'scale');
     into.compose(place.set(read(row, 'x'), read(row, 'y'), read(row, 'z')), turn.setFromEuler(euler.set(read(row, 'pitch'), read(row, 'yaw'), 0, 'YXZ')), size.set(scale, scale * read(row, 'tall'), scale));
   });
-  const stand = new Float32Array(count * 2), byPiece = note.rocks.map((): number[] => []);
-  for (let row = 0; row < count; row++) {
-    const station = read(row, 'station');
+  const stand = new Float32Array(count * 4), spin = new Float32Array(count), moved = new Float32Array(count), byPiece = note.rocks.map((): number[] => []), walls: [station: number, yaw: number][] = [];
+  const setOf = (row: number): string => (note.rocks[read(row, 'piece')] ?? '').split('-')[0] ?? '', standings = Array.from({ length: count }, (_, row) => standingOf(setOf(row), read(row, 'wide'), read(row, 'y') - roadLift(read(row, 'station')), read(row, 'scale')));
+  standings.forEach((standing, row) => { if (standing === 'wall') walls.push([read(row, 'station'), read(row, 'yaw')]); });
+  standings.forEach((standing, row) => {
+    const station = read(row, 'station'), scale = Math.max(read(row, 'scale'), 0.01), foot = read(row, 'y'), lift = roadLift(station), { back, down } = seatOf(standing, read(row, 'wide'), foot - lift);
     spots.cut[row] = station > ROCKS.cut.from && station < ROCKS.cut.to ? 1 : 0;
-    stand.set([read(row, 'y') + 0.75, read(row, 'seed')], row * 2);
+    stand.set([standing === 'free' || foot - lift > SEAT.low ? foot - SEAT.from : lift, read(row, 'seed'), down / Math.max(scale * read(row, 'tall'), 0.01), back / scale], row * 4);
+    if (standing === 'loose' && walls.length > 0) spin[row] = facedToRoad(read(row, 'yaw'), walls.reduce((near, wall) => Math.abs(wall[0] - station) < Math.abs(near[0] - station) ? wall : near)[1]);
+    moved[row] = back + down + Math.abs(Math.sin((spin[row] ?? 0) / 2)) * scale * -SEAT.middle * 2;
     byPiece[read(row, 'piece')]?.push(row);
-  }
+  });
   const materials = new Map([...assets.sheets].map(([name, maps]) => [name, finish(new THREE.MeshStandardMaterial({ ...maps, roughness: 0.94, normalScale: new THREE.Vector2(ROCKS.relief, ROCKS.relief) }), shared, `rock-${name}`, {
     probes: true,
     world: 'both',
     fade: 'detail',
-    uniforms: { ...land.ground, uStoneTint: { value: new THREE.Vector3(...ROCKS.tints[name]) } },
-    vertex: { declare: 'attribute vec2 aStand;\nvarying vec2 vStand;', body: 'vStand = aStand;' },
-    declare: `varying vec2 vStand; uniform vec3 uStoneTint;\n${GROUND_PARS}`,
-    fragment: `float stoneLight = groundLuma(diffuseColor.rgb);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(stoneLight) * ${triple(ROCKS.warm)}, ${ROCKS.greyed}) * uStoneTint * (0.88 + 0.24 * vStand.y);
-float dustUp = vMirage.y - vStand.x + groundLuma(texture2D(tGrass, (vMirage.xz + vMirage.y) / 5.0).rgb) * 1.6 - 0.3;
-diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSoil, vMirage.xz / 3.0).rgb * ${triple(ROCKS.dust.tint)}, (1.0 - smoothstep(0.0, ${ROCKS.dust.metres}, dustUp)) * ${ROCKS.dust.share});
-${DAY_FILL_GLSL}`,
+    uniforms: { ...land.ground, uStoneTint: { value: new THREE.Vector4(...ROCKS.tints[name], ROCKS.middle[name]) }, uStoneLean: { value: ROCKS.stacked[name] }, uStoneCrest: { value: ROCKS.crest[name] } },
+    vertex: ROCK_VERTEX,
+    declare: `varying vec4 vStand; uniform vec4 uStoneTint;\n${GROUND_PARS}`,
+    fragment: ROCK_FRAGMENT,
   })] as const));
-  const depths = new Map([...materials].map(([name, material]) => [name, fadedDepth(material, shared, { fade: 'detail', world: 'both' })] as const)), herds = createHerds(shared, 'detail', horizon);
+  const depths = new Map([...materials].map(([name, material]) => [name, fadedDepth(material, shared, { fade: 'detail', world: 'both', ...SEAT_GLSL, uniforms: { uStoneLean: { value: ROCKS.stacked[name] }, uStoneCrest: { value: ROCKS.crest[name] } } })] as const)), herds = createHerds(shared, 'detail', horizon);
   note.rocks.forEach((name, piece) => {
     const rows = byPiece[piece] ?? [], set = name.split('-')[0] ?? '', material = isSet(set) ? materials.get(set) : undefined, depth = isSet(set) ? depths.get(set) : undefined;
     if (!material || rows.length === 0) return;
     const shape = (level: string): THREE.BufferGeometry | undefined => assets.kit.get(`${name}-${level}`)?.[0]?.geometry, far = shape('far');
     measure(spots, rows, ROCKS.levels.flatMap(({ name: level }) => shape(level) ?? []));
-    const common = { name: 'rocks', spots, patches: patchesOf(spots, rows), kept: [{ name: 'aStand', wide: 2, from: stand }] }, show = (plan: HerdPlan, layer: number): THREE.InstancedMesh[] => herds.add(plan).map((mesh) => {
+    for (const row of rows) spots.room[row] = (spots.room[row] ?? 0) + (moved[row] ?? 0) + (spots.tall[row] ?? 0) * (isSet(set) ? ROCKS.stacked[set] : 0);
+    const common = { name: 'rocks', spots, patches: patchesOf(spots, rows), kept: [{ name: 'aStand', wide: 4, from: stand }, { name: 'aSpin', wide: 1, from: spin }] }, show = (plan: HerdPlan, layer: number): THREE.InstancedMesh[] => herds.add(plan).map((mesh) => {
       mesh.receiveShadow = true;
       mesh.userData[DETAIL] = true;
       mesh.layers.set(layer);

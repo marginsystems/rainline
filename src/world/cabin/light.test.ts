@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { skipUnlitDirectLights } from '../../render/direct-lights.ts';
 import { STATION } from '../../../sim/mirage/course.ts';
+import { CAR_LAMPS, lampNear } from '../mirage/lamps.ts';
 import { cabinDeclare, cabinFragment, CABIN_LIGHT, CabinLight, cabinLights, cabinVertex, passing, streetLamps } from './light.ts';
 import { paneThrough } from './openings.ts';
+import { glassSky } from './windscreen.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const panes = [
@@ -54,7 +56,7 @@ test('a street lamp reaches the front edge of the dash whole and the depth of th
   const { depth: { least, from }, calm } = CABIN_LIGHT, declare = cabinDeclare(panes, wheel), text = cabinFragment(standard.fragmentShader, { panes, declare, chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
   assert.ok(least > 0.2 && least < 1 && from[0] < from[1] && from[1] <= 1);
   assert.ok(text.includes(`cabinDepth = mix(${least}, 1.0, smoothstep(`) && declare.includes(' * cabinDepth; }') && declare.split('cabinDepth').length === 3);
-  assert.ok(calm.share > 0 && calm.share < 1 && calm.colour[0] > calm.colour[1] && calm.colour[1] > calm.colour[2]);
+  assert.ok(calm.share > 0 && calm.share < 1 && calm.day[0] > calm.day[1] && calm.day[1] > calm.day[2] && calm.night[0] < calm.night[1] && calm.night[1] < calm.night[2]);
   assert.ok(text.indexOf('cabinFill = mix(cabinFill, ') < text.indexOf('cabinFill += uCabinGauge * cabinGlow('));
 });
 
@@ -84,15 +86,53 @@ test('a street lamp lights the seats through the window it stands at, and only w
   assert.ok(light.uniforms.uCabinSky.value.every((sky) => sky.length() === 0));
 });
 
-test('at night the lit street puts a little warm light into every window, by day none', () => {
+test('at night the sky puts a cool light into the windscreen and the street a warm one into the doors, by day neither does', () => {
   const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel);
   car.add(holder);
   light.setNight(1);
   light.follow(holder, car);
-  for (const { x, y, z } of light.uniforms.uCabinSky.value) assert.ok(x > y && y > z && z > 0 && x < 0.15, `${x} ${y} ${z}`);
+  const [front, ...sides] = light.uniforms.uCabinSky.value;
+  assert.ok(front && front.x > 0 && front.x < front.y && front.y < front.z && front.z < 0.25, `${front?.toArray()}`);
+  for (const { x, y, z } of sides) assert.ok(x > y && y > z && z > 0 && x < 0.15, `${x} ${y} ${z}`);
   light.setNight(0);
   light.follow(holder, car);
   assert.ok(light.uniforms.uCabinSky.value.every((sky) => sky.length() === 0));
+});
+
+test('the cool light of the sky stays outside the tunnel and comes back without a step', () => {
+  const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel), { tunnel, front } = CABIN_LIGHT.street, middle = (STATION.tunnelFrom + STATION.tunnelTo) / 2;
+  car.add(holder);
+  light.setNight(1);
+  light.follow(holder, car, middle);
+  const inside = light.uniforms.uCabinSky.value[0]?.clone() ?? new THREE.Vector3();
+  assert.ok(inside.x > inside.y && inside.y > inside.z && Math.abs(inside.y / inside.x - tunnel[1] / tunnel[0]) < 1e-6);
+  light.follow(holder, car, 1000);
+  assert.ok((light.uniforms.uCabinSky.value[0]?.distanceTo(new THREE.Vector3(...front)) ?? 1) < 1e-9);
+  let last: THREE.Vector3 | null = null;
+  for (let station = STATION.tunnelTo - 60; station < STATION.tunnelTo + 80; station += 0.5) {
+    light.follow(holder, car, station);
+    const now = light.uniforms.uCabinSky.value[0]?.clone() ?? inside;
+    if (last) assert.ok(last.distanceTo(now) < 0.012, `${last.toArray()} to ${now.toArray()} at ${station}`);
+    last = now;
+  }
+});
+
+test('shade is warm by day and cool by night, and so is what the trim mirrors', () => {
+  const light = new CabinLight(panes, wheel), { uCabinCalm, uCabinChrome } = light.uniforms, { calm, chrome } = CABIN_LIGHT;
+  light.setNight(0);
+  assert.deepEqual([uCabinCalm.value.toArray(), uCabinChrome.value.toArray()], [[...calm.day], [...chrome.day]]);
+  light.setNight(1);
+  assert.deepEqual([uCabinCalm.value.toArray(), uCabinChrome.value.toArray()], [[...calm.night], [...chrome.night]]);
+  assert.ok(chrome.night[0] > 1 && chrome.night[0] < chrome.night[1] && chrome.day[1] < chrome.night[1]);
+  const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
+  assert.ok(text.includes('uCabinCalm * dot(cabinFill, ') && text.includes('radiance.r * uCabinChrome);'));
+});
+
+test('the hands take soft light from what they touch and sun from what lies behind them', () => {
+  const declare = cabinDeclare(panes, wheel), text = cabinFragment(standard.fragmentShader, { panes, declare, chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
+  assert.ok(declare.includes('cabinRim(vCabinPlace, local, ') && declare.includes(' * cabinPastHands(vCabinPlace, local, '));
+  assert.ok(text.indexOf('cabinFill *= cabinKept;') > text.indexOf('cabinFill = mix(cabinFill, ') && text.indexOf('cabinFill *= cabinKept;') < text.indexOf('cabinFill += uCabinGauge * cabinGlow('));
+  assert.ok(text.includes('cabinKept * cabinSeen(cabinBounce, '));
 });
 
 test('a street lamp comes into reach without a jump of the light', () => {
@@ -115,15 +155,17 @@ test('a street lamp comes into reach without a jump of the light', () => {
 
 test('daylight fills the cabin more than the night does and bounces into its deepest shade', () => {
   const light = new CabinLight(panes, wheel), { value } = light.uniforms.uCabinFill;
+  const bounced = (night: number, street: readonly number[]): number => glassSky({ night, dusk: 0, shelter: 0 }).reduce((sum, sky, i) => sum + (sky + (street[i] ?? 0)) * value.x * value.y, 0);
   light.setNight(0);
-  const [fill, bounce] = value.toArray();
+  const fill = value.x, day = bounced(0, []);
   light.setNight(1);
-  assert.ok(fill > value.x && value.x > 1 && bounce > value.y && value.y > 0);
+  const night = bounced(1, CABIN_LIGHT.street.front);
+  assert.ok(fill > value.x && value.x > 1 && night > 0 && day > night * 2, `${day} by day, ${night} by night`);
   const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
   assert.ok(text.includes('uniform vec2 uCabinFill;') && text.includes('cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y') && text.includes('PI * uCabinFill.x'));
 });
 
-test('the sun is strong in the cabin by day, a street lamp by night, and a lamp of the tunnel is held back', () => {
+test('the sun is strong in the cabin by day, a street lamp by night', () => {
   const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel), { value } = light.uniforms.uCabinGain, { gain } = CABIN_LIGHT;
   car.add(holder);
   light.setNight(0);
@@ -133,14 +175,19 @@ test('the sun is strong in the cabin by day, a street lamp by night, and a lamp 
   light.follow(holder, car, 926);
   assert.deepEqual(value.toArray(), [gain.sun.night, gain.lamp.night]);
   assert.ok(gain.sun.day > gain.sun.night && gain.lamp.night > gain.lamp.day);
-  let last = Number.NaN, least = Infinity;
-  for (let station = STATION.tunnelFrom - 40; station < STATION.tunnelTo + 60; station += 0.5) {
-    light.follow(holder, car, station);
-    if (Number.isFinite(last)) assert.ok(Math.abs(value.y - last) < gain.lamp.night * 0.04, `${last} to ${value.y} at ${station}`);
-    last = value.y;
-    least = Math.min(least, last);
+});
+
+test('the light of the street lamps glides through the cabin, also when the car drives right under them', () => {
+  const { gain: { tame } } = CABIN_LIGHT, eye = 1.1, frame = 0.7;
+  for (const lateral of [-4, 2, 7]) {
+    const lit = (station: number): number => ([0, 1] as const).reduce<number>((sum, which) => {
+      const lamp = lampNear(station, which), falls = lamp.power / Math.hypot(lamp.station - station, lamp.lateral - lateral, lamp.y - eye) ** CAR_LAMPS.decay;
+      return sum + falls / (1 + tame * falls);
+    }, 0);
+    const along = Array.from({ length: Math.ceil(52 / frame) }, (_, i) => lit(923 + i * frame)), high = Math.max(...along), low = Math.min(...along);
+    along.forEach((now, i) => assert.ok(i === 0 || Math.abs(now - (along[i - 1] ?? now)) < high * 0.05, `${along[i - 1]} to ${now} at ${923 + i * frame}, ${lateral} m from the middle`));
+    assert.ok(high / low < 1.6, `${low} to ${high}, ${lateral} m from the middle`);
   }
-  assert.ok(Math.abs(least - gain.lamp.night * gain.tunnel) < 1e-6 && Math.abs(last - gain.lamp.night) < 1e-6);
 });
 
 test('the light of the street rises and falls along the way without a step, and not at every window at once', () => {
@@ -153,6 +200,12 @@ test('the light of the street rises and falls along the way without a step, and 
     [low, high, unlike, last] = [Math.min(low, now), Math.max(high, now), Math.max(unlike, Math.abs(now - passing(station, 1))), now];
   }
   assert.ok(high - low > deep && unlike > deep / 2);
+});
+
+test('the dials light the wheel and the hands on it, not the panel under them', () => {
+  const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' }), { at, below: [dark, lit] } = CABIN_LIGHT.dial;
+  assert.ok(text.includes(` * smoothstep(${dark}, ${lit}, vCabinPlace.y) + uCabinGauge.x * `));
+  assert.ok(dark < lit && lit > at[1] && lit < -0.2 && dark > -0.6);
 });
 
 test('the dashboard, the dials and the screen light what faces them', () => {

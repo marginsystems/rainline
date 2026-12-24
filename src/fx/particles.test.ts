@@ -86,10 +86,26 @@ test('sparks on the bridge and sparks on the road below it each bounce off their
 test('spray in front of the car thins out over its body, the exhaust of the same pool stays', () => {
   const pool = new Particles({ capacity: 2, map: new THREE.Texture(), additive: false, gravity: 0, drag: 0, clearOfCar: { tile: 2, left: 0.18 } });
   const plain = new Particles({ capacity: 2, map: new THREE.Texture(), additive: false, gravity: 0, drag: 0 }), material = (from: Particles) => from.object.material as THREE.ShaderMaterial;
-  assert.ok(material(pool).vertexShader.includes('1.0 - step(0.5, abs(aShape.z - 2.0))'));
-  assert.ok(material(pool).fragmentShader.includes('if (vPlace.w > 0.5) gl_FragColor.a *= besideCar(vPlace.xyz);'));
+  assert.ok(material(pool).vertexShader.includes('1.0 - step(0.5, abs(tile - 2.0))'));
+  assert.ok(material(pool).fragmentShader.includes('if (vPlace.w > 0.5) gl_FragColor.a *= besideCar(vPlace.xyz, vAlong);'));
   assert.ok(!material(plain).fragmentShader.includes('besideCar') && !material(plain).vertexShader.includes('vPlace'));
-  const car = new THREE.Matrix4().makeRotationY(0.7).setPosition(4, 1, -9), held = material(pool).uniforms['uCar']?.value as THREE.Matrix4;
+  const car = new THREE.Matrix4().makeRotationY(0.7).setPosition(4, 1, -9), held = material(pool).uniforms['uCars']?.value as readonly THREE.Matrix4[];
   pool.update(1 / 60, car);
-  assert.ok(new THREE.Vector3(4, 1, -9).applyMatrix4(held).length() < 1e-9);
+  assert.ok(held.length === 1 && held[0] && new THREE.Vector3(4, 1, -9).applyMatrix4(held[0]).length() < 1e-9);
+});
+
+test('spray of each rival is held against its own body and keeps its picture tile', () => {
+  const pool = new Particles({ capacity: 4, map: new THREE.Texture(), atlasColumns: 2, additive: false, gravity: 0, drag: 0, clearOfCar: { tile: 2, left: 0.04, cars: 3 } }), material = pool.object.material as THREE.ShaderMaterial, shapes = pool.object.geometry.getAttribute('aShape');
+  const puff = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, life: 1, startSize: 0.2, endSize: 0.4, colour: [1, 1, 1], alpha: 1, tile: 2 } as const, hull = { halfWidth: 1.1, front: 2.4, rear: -2, tall: 1.2 }, root = new THREE.Matrix4().makeRotationY(0.7).setPosition(40, 3, -20);
+  for (const car of [0, 1, 2]) pool.spawn({ ...puff, car });
+  pool.spawn({ ...puff, tile: 3 });
+  pool.update(1 / 60);
+  const packed = [0, 1, 2, 3].map((i) => shapes.getZ(i));
+  assert.deepEqual(packed.map((shape) => shape % PARTICLE.tiles), [2, 2, 2, 3]);
+  assert.deepEqual(packed.map((shape) => Math.floor(shape / PARTICLE.tiles)), [0, 1, 2, 0]);
+  pool.follow(1, root, hull);
+  pool.follow(3, root, hull);
+  const cars = material.uniforms['uCars']?.value as readonly THREE.Matrix4[], corner = new THREE.Vector3(hull.halfWidth, hull.tall, hull.front).applyMatrix4(root);
+  assert.ok(cars.length === 3 && cars[1] && corner.applyMatrix4(cars[1]).distanceTo(new THREE.Vector3(1, 1, 1)) < 1e-6);
+  assert.ok(material.vertexShader.includes('uniform mat4 uCars[3];'));
 });

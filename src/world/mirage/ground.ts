@@ -6,9 +6,10 @@ import { PLATE_WAVE, tilePhase } from '../../../sim/mirage/world.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
-import { createRoadSurface, ROAD, roadPaint, type RoadRider, type RoadSurface } from '../road-material.ts';
+import { createRoadSurface, ROAD, roadPaint, type RoadRider, type RoadSurface, streakAsphalt } from '../road-material.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { takesLight } from './baked.ts';
+import { DRAW_ORDER } from './draw-order.ts';
 import { finish, lampLit, roadGain, type MirageUniforms } from './finish.ts';
 import { glslVector } from './glsl.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
@@ -128,8 +129,9 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
     }
     stripe.setAttribute('aBolder', new THREE.Float32BufferAttribute(bolder, 3));
   }
-  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: PAINT_WEAR_PARS, body: `${PAINT_WEAR_BODY}\n${FIRE_ON_ROAD}`, vertex: BOLDER_BY_DAY }, GROUND.lampGain.paint)), { key: 'paint' });
+  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain, rush: road.rush }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: PAINT_WEAR_PARS, body: `${PAINT_WEAR_BODY}\n${FIRE_ON_ROAD}`, vertex: BOLDER_BY_DAY }, GROUND.lampGain.paint)), { key: 'paint' });
   lines.receiveShadow = true;
+  lines.renderOrder = DRAW_ORDER.roadPaint;
   lines.layers.set(UNREFLECTED_LAYER);
   group.add(lines);
 
@@ -143,6 +145,7 @@ float plateSoft = max(fwidth(platePlace.x), 0.004);
 float plateLine = 1.0 - smoothstep(${half} - plateSoft, ${half} + plateSoft, min(abs(abs(platePlace.x) - ${GROUND.lineLateral}), abs(platePlace.x) + step(${GROUND.dash[0]}, mod(platePlace.y - ${(from - track.length).toFixed(2)}, ${GROUND.dash[1].toFixed(1)}))));
 diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(GROUND.plateLine)}, plateLine * 0.9);`,
   });
+  streakAsphalt(top, road.rush);
   const plates = createTileField(planPlates(track), [top, new THREE.MeshStandardMaterial({ color: GROUND.plateUnder, roughness: 0.5, metalness: 0.3 }), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...GROUND.plateEdge) })], 'peel');
   plates.mesh.receiveShadow = true;
   plates.mesh.layers.set(UNREFLECTED_LAYER);

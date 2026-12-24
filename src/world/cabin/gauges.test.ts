@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RENDER } from '../../render/stage.ts';
 import { speedIn } from '../../units.ts';
-import { engineSpeed, GAUGES, GLASS, shiftLamp, speedDigits } from './gauges.ts';
+import { engineSpeed, GAUGES, GLASS, SCREEN, shiftLamp, speedDigits } from './gauges.ts';
 
 test('the speed is written with as many figures as it has', () => {
   assert.deepEqual(speedDigits(0), [0, 0, 0, 1]);
@@ -38,4 +38,12 @@ test('the glass over a dial gives back a little of what stands outside, never en
   assert.ok(paper.dark > 0.2 && Math.min(...paper.tone) > 0.4 && paper.tone[0] > paper.tone[2]);
   assert.ok(GLASS.includes('cabinPanes(vCabinPlace, glassWay, ') && GLASS.includes('glassOpen.x *= cabinDash(') && GLASS.includes(`max3(shine) / ${glass.most})`));
   assert.doesNotMatch(GLASS, /NaN|undefined|texture2D|texture\(/);
+});
+
+test('by day the screen is dimmer than the road outside, and its glass gives back a soft part of the sky', () => {
+  const { screen, figures } = GAUGES, { least, most, across, edge } = screen.veil;
+  assert.ok(screen.day < 0.6 && figures.day < 0.6 && screen.night > 0.15 && figures.night > 0.25);
+  assert.ok(least > 0 && least < most && most < 0.08 && edge[0] < edge[1] && Math.hypot(...across) < 1.2);
+  assert.ok(SCREEN.includes('cabinOutside(veilWay) + uCabinSky[ 2 ]') && SCREEN.includes(`mix(${least}, ${most}, smoothstep(`));
+  assert.doesNotMatch(SCREEN, /NaN|undefined/);
 });

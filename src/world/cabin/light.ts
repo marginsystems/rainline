@@ -3,27 +3,28 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { tunnelShelter } from '../../../sim/mirage/world.ts';
 import { glsl, pair, swap, vector } from './glsl.ts';
 import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
+import { restingPalms, TOUCH_GLSL } from './touch.ts';
 
 export const CABIN_LIGHT = {
-  fill: { night: 1.5, day: 2.5 },
-  bounce: { night: 0.26, day: 0.52 },
-  gain: { sun: { night: 1, day: 2.6 }, lamp: { night: 12, day: 2 }, tame: 0.6, tunnel: 0.24, pale: 0.35 },
-  street: [0.062, 0.048, 0.034],
+  fill: { night: 2.4, day: 2.6 },
+  bounce: { night: 0.52, day: 0.46 },
+  gain: { sun: { night: 1, day: 1.8 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
+  street: { front: [0.128, 0.184, 0.233], side: [0.072, 0.067, 0.063], tunnel: [0.062, 0.048, 0.034] },
   passing: { deep: 0.4, metres: [31, 13.7], apart: 9 },
-  spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.55, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.4, floor: -0.72, sill: -0.3 },
+  spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.55, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.55, floor: -0.72, sill: -0.3 },
   depth: { least: 0.4, from: [0.1, 0.9] },
-  calm: { share: 0.45, colour: [1.07, 1, 0.88] },
+  calm: { share: 0.45, day: [1.07, 1, 0.88], night: [0.97, 1, 1.05] },
   inner: { low: 0.16, high: 0.9, way: [-0.45, 0.55] },
-  chrome: [1.05, 1.14],
+  chrome: { day: [1.05, 1.14], night: [1.18, 1.42] },
   shaded: [0.012, 0.075],
   relief: [0.3, 0.7],
   nap: 0.5,
-  felt: { sun: 0.22, sky: 0.4 },
+  felt: { sun: 0.08, sky: 0.3 },
   glint: 0.55,
   aside: 2.8,
   unseen: 0.0002,
   glow: { soft: 0.03, wrap: 0.25 },
-  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.034 },
+  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.085, below: [-0.47, -0.29] },
   screen: { at: [0.355, -0.298, -0.745], face: [-0.106, 0.292, 0.95], colour: [0.42, 0.46, 0.5] },
   lamp: { share: 0.16, reach: 40, fade: 22, least: 1.5 },
 } as const;
@@ -35,6 +36,9 @@ export interface CabinUniforms {
   readonly uCabinGauge: THREE.IUniform<THREE.Vector3>;
   readonly uCabinFill: THREE.IUniform<THREE.Vector2>;
   readonly uCabinGain: THREE.IUniform<THREE.Vector2>;
+  readonly uCabinCalm: THREE.IUniform<THREE.Vector3>;
+  readonly uCabinChrome: THREE.IUniform<THREE.Vector2>;
+  readonly uCabinHands: THREE.IUniform<THREE.Vector3[]>;
 }
 
 export interface Extra {
@@ -97,9 +101,10 @@ export function cabinVertex(source: string, { hand = false, vertex }: Pick<Dress
 }
 
 export function cabinLights(chunk: string): string {
+  const { pale, tame } = CABIN_LIGHT.gain, paled = (share: number): string => `directLight.color = mix( directLight.color, vec3( dot( directLight.color, ${LUMA} ) ), ${glsl(share)} );`;
   const through = (share: string, gain: string): string => `{ float cabinOpen = ${share}; directLight.color *= cabinOpen * ${gain}; directLight.visible = cabinOpen > ${glsl(CABIN_LIGHT.unseen)}; }`;
-  let next = swap(chunk, SUN, `${SUN}\n\t\t${through('cabinSun( directLight.direction )', 'uCabinGain.x')}`);
-  next = swap(next, LAMP, `${LAMP}\n\t\tdirectLight.color = mix( directLight.color, vec3( dot( directLight.color, ${LUMA} ) ), ${glsl(CABIN_LIGHT.gain.pale)} );\n\t\tif ( directLight.visible ) ${through('cabinLamp( directLight.direction )', `( uCabinGain.y / ( 1.0 + ${glsl(CABIN_LIGHT.gain.tame)} * max3( directLight.color ) ) )`)}`);
+  let next = swap(chunk, SUN, `${SUN}\n\t\t${paled(pale.sun)}\n\t\t${through('cabinSun( directLight.direction )', 'uCabinGain.x')}`);
+  next = swap(next, LAMP, `${LAMP}\n\t\t${paled(pale.lamp)}\n\t\tif ( directLight.visible ) ${through('cabinLamp( directLight.direction )', `( uCabinGain.y / ( 1.0 + ${glsl(tame)} * max3( directLight.color ) ) )`)}`);
   return swap(next, BEAM, `${BEAM}\n\t\tdirectLight.color = vec3( 0.0 );\n\t\tdirectLight.visible = false;`);
 }
 
@@ -116,8 +121,10 @@ function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
 vec3 cabinNormal = cabinWay(geometryNormal), cabinFlat = cabinWay(nonPerturbedNormal), cabinFill = vec3(0.0);
 ${fills.join('\n')}
 cabinFill += (cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y + uCabinSky[0] * uCabinFill.y) * ((${glsl(spread.even)} + ${glsl(spread.lean)} * dot(cabinNormal, ${vector(spread.from)})) * mix(${glsl(spread.deep)}, 1.0, smoothstep(${glsl(spread.floor)}, ${glsl(spread.sill)}, vCabinPlace.y)) + ${glsl(spread.most)} * cabinGlow(cabinNormal, ${vector(spread.at)}, ${vector(spread.face)}));
-cabinFill = mix(cabinFill, ${vector(calm.colour)} * dot(cabinFill, ${LUMA}), ${glsl(calm.share)});
-if (uCabinGauge.x > 0.0) cabinFill += uCabinGauge * cabinGlow(cabinNormal, ${vector(dial.at)}, ${vector(dial.face)}) + uCabinGauge.x * ${vector(screen.colour)} * cabinGlow(cabinNormal, ${vector(screen.at)}, ${vector(screen.face)});
+cabinFill = mix(cabinFill, uCabinCalm * dot(cabinFill, ${LUMA}), ${glsl(calm.share)});
+float cabinKept = cabinBesideHands(vCabinPlace, cabinNormal);
+cabinFill *= cabinKept;
+if (uCabinGauge.x > 0.0) cabinFill += uCabinGauge * cabinGlow(cabinNormal, ${vector(dial.at)}, ${vector(dial.face)}) * smoothstep(${pair(dial.below)}, vCabinPlace.y) + uCabinGauge.x * ${vector(screen.colour)} * cabinGlow(cabinNormal, ${vector(screen.at)}, ${vector(screen.face)});
 #if defined( RE_IndirectDiffuse )
   irradiance *= min(dot(vCabinShare, vec3(1.0)), 1.0);
   iblIrradiance += cabinFill * (PI * uCabinFill.x)${nap ? ` * (1.0 + ${glsl(CABIN_LIGHT.nap)} * (${nap}) * pow(max(1.0 - max(dot(geometryNormal, geometryViewDir), 0.0), 0.0), 3.0))` : ''};
@@ -126,9 +133,9 @@ if (uCabinGauge.x > 0.0) cabinFill += uCabinGauge * cabinGlow(cabinNormal, ${vec
   vec3 cabinBounce = cabinWay(reflect(-geometryViewDir, geometryNormal));
   radiance += cabinFill * mix(${pair([inner.low, inner.high])}, smoothstep(${pair(inner.way)}, cabinBounce.y));
   #ifdef USE_ENVMAP
-    radiance = mix(radiance, getIBLRadiance(geometryViewDir, geometryNormal, material.roughness), cabinSeen(cabinBounce, ${glsl(shine)} + ${glsl(rough)} * material.roughness * material.roughness));
+    radiance = mix(radiance, getIBLRadiance(geometryViewDir, geometryNormal, material.roughness), cabinKept * cabinSeen(cabinBounce, ${glsl(shine)} + ${glsl(rough)} * material.roughness * material.roughness));
   #endif
-  radiance.gb = min(radiance.gb, radiance.r * ${vector(CABIN_LIGHT.chrome)});${nap ? `
+  radiance.gb = min(radiance.gb, radiance.r * uCabinChrome);${nap ? `
   radiance *= mix(1.0, ${glsl(felt.sky)}, ${nap});` : ''}
 #endif${nap ? `
 reflectedLight.directSpecular *= mix(1.0, ${glsl(felt.sun)}, ${nap});` : ''}
@@ -143,12 +150,14 @@ uniform vec3 uCabinSky[ 3 ];
 uniform vec3 uCabinGauge;
 uniform vec2 uCabinFill;
 uniform vec2 uCabinGain;
+uniform vec3 uCabinCalm;
+uniform vec2 uCabinChrome;
 varying vec3 vCabinPlace;
 varying vec3 vCabinShare;
 mat3 cabinFromView;
 vec3 cabinWanted;
 float cabinDepth;
-${openingsGlsl(panes, wheel)}
+${openingsGlsl(panes, wheel)}${TOUCH_GLSL}
 vec3 cabinWay(vec3 way){ return cabinFromView * way; }
 float cabinSeen(vec3 way, float soft){
   vec3 panes = cabinPanes(vCabinPlace, way, soft, cabinWanted);
@@ -158,7 +167,7 @@ float cabinSeen(vec3 way, float soft){
 float cabinSun(vec3 way){
   vec3 local = cabinWay(way);
   float seen = cabinSeen(local, ${glsl(sun)});
-  if (seen > 0.0) seen *= cabinRim(vCabinPlace, local, ${glsl(sun)});
+  if (seen > 0.0) seen *= cabinRim(vCabinPlace, local, ${glsl(sun)}) * cabinPastHands(vCabinPlace, local, ${glsl(sun)});
   return seen;
 }
 float cabinLamp(vec3 way){ return cabinSeen(cabinWay(way), ${glsl(lamp)}) * cabinDepth; }
@@ -207,6 +216,9 @@ export function blankUniforms(): CabinUniforms {
     uCabinGauge: { value: new THREE.Vector3() },
     uCabinFill: { value: new THREE.Vector2(CABIN_LIGHT.fill.night, CABIN_LIGHT.bounce.night) },
     uCabinGain: { value: new THREE.Vector2(CABIN_LIGHT.gain.sun.night, CABIN_LIGHT.gain.lamp.night) },
+    uCabinCalm: { value: new THREE.Vector3(...CABIN_LIGHT.calm.night) },
+    uCabinChrome: { value: new THREE.Vector2(...CABIN_LIGHT.chrome.night) },
+    uCabinHands: { value: restingPalms() },
   };
 }
 
@@ -216,12 +228,13 @@ export class CabinLight {
   private readonly declare: string;
   private readonly way = new THREE.Vector3();
   private readonly tint = new THREE.Color();
-  private readonly street = new THREE.Vector3();
+  private readonly street: readonly THREE.Vector3[];
+  private readonly tunnel = new THREE.Vector3();
   private lamps: readonly THREE.PointLight[] | null = null;
-  private lampGain: number = CABIN_LIGHT.gain.lamp.night;
 
   constructor(panes: readonly Pane[], wheel: Parameters<typeof openingsGlsl>[1]) {
     this.panes = panes;
+    this.street = panes.map(() => new THREE.Vector3());
     this.declare = cabinDeclare(panes, wheel);
   }
 
@@ -240,22 +253,23 @@ export class CabinLight {
   }
 
   setNight(night: number): void {
-    const { fill, bounce, gain: { sun, lamp }, street, dial: { colour, strength } } = CABIN_LIGHT;
+    const { fill, bounce, gain: { sun, lamp }, street, calm, chrome, dial: { colour, strength } } = CABIN_LIGHT, { uCabinCalm, uCabinChrome } = this.uniforms;
     this.uniforms.uCabinFill.value.set(lerp(fill.day, fill.night, night), lerp(bounce.day, bounce.night, night));
-    this.lampGain = lerp(lamp.day, lamp.night, night);
-    this.uniforms.uCabinGain.value.set(lerp(sun.day, sun.night, night), this.lampGain);
+    this.uniforms.uCabinGain.value.set(lerp(sun.day, sun.night, night), lerp(lamp.day, lamp.night, night));
     this.uniforms.uCabinGauge.value.set(...colour).multiplyScalar(strength * night);
-    this.street.set(...street).multiplyScalar(night);
+    this.panes.forEach(({ name }, i) => this.street[i]?.fromArray(name === 'front' ? street.front : street.side).multiplyScalar(night));
+    this.tunnel.set(...street.tunnel).multiplyScalar(night);
+    uCabinCalm.value.set(...calm.day).lerp(this.way.set(...calm.night), night);
+    uCabinChrome.value.set(lerp(chrome.day[0], chrome.night[0], night), lerp(chrome.day[1], chrome.night[1], night));
   }
 
   follow(holder: THREE.Object3D, car: THREE.Object3D, station: number | null = null): void {
-    const { uCabinFrom, uCabinTurn, uCabinSky, uCabinGain } = this.uniforms, { share, reach, fade, least } = CABIN_LIGHT.lamp;
+    const { uCabinFrom, uCabinTurn, uCabinSky } = this.uniforms, { share, reach, fade, least } = CABIN_LIGHT.lamp, shelter = station === null ? 0 : tunnelShelter(station);
     holder.updateWorldMatrix(true, false);
     uCabinFrom.value.copy(holder.matrixWorld).invert();
     uCabinTurn.value.setFromMatrix4(uCabinFrom.value);
     this.lamps ??= streetLamps(car);
-    uCabinGain.value.y = this.lampGain * lerp(1, CABIN_LIGHT.gain.tunnel, station === null ? 0 : tunnelShelter(station));
-    uCabinSky.value.forEach((sky, i) => sky.copy(this.street).multiplyScalar(station === null ? 1 : passing(station, i)));
+    uCabinSky.value.forEach((sky, i) => sky.lerpVectors(this.street[i] ?? this.tunnel, this.tunnel, shelter).multiplyScalar(station === null ? 1 : lerp(i === 0 ? 1 : passing(station, i), passing(station, i), shelter)));
     for (const lamp of this.lamps) {
       if (lamp.intensity <= 0) continue;
       const away = this.way.setFromMatrixPosition(lamp.matrixWorld).applyMatrix4(uCabinFrom.value).length();

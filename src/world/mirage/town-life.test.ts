@@ -36,3 +36,11 @@ test('a house far from every other is lone, a street is not', () => {
   });
   assert.deepEqual(loneHouses(houses), [false, false, false, false, true]);
 });
+
+test('washing is faded by day, never a row of pure colours', () => {
+  const { colours, day, keep } = TOWN_LIFE.laundry;
+  for (const colour of colours) {
+    const luma = colour[0] * 0.2126 + colour[1] * 0.7152 + colour[2] * 0.0722, seen = colour.map((part, i) => (luma + (part - luma) * keep) * (day[i] ?? 0));
+    assert.ok(Math.max(...seen) < 0.46 && Math.min(...seen) > Math.max(...seen) * 0.35, seen.join());
+  }
+});

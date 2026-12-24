@@ -10,7 +10,7 @@ test('a wiper goes up, comes back and rests', () => {
 });
 
 test('the glass is clear right behind the blade and wet again before it comes back', () => {
-  for (const phase of [0.1, 0.3, 0.5, 0.7]) assert.ok(sinceWiped(wiperShare(phase), phase + 0.002) < 0.01, `${phase}`);
+  for (const phase of [0.1, 0.35, 0.6, 0.9].map((part) => part * WIPERS.moving)) assert.ok(sinceWiped(wiperShare(phase), phase + 0.002) < 0.01, `${phase}`);
   assert.ok(sinceWiped(0.5, WIPERS.moving / 4 - 0.01) > 0.4);
   for (let phase = 0; phase < 1; phase += 0.01) for (const share of [0, 0.3, 1]) {
     const seconds = sinceWiped(share, phase);

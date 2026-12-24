@@ -2,6 +2,7 @@ import { mod } from '../../../sim/math.ts';
 import { COURSE_METRES, courseHeight, roadLift, STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { between, seededRandom } from '../random.ts';
 import { terraced, VERGE, vergeHeight } from './ground-plan.ts';
+import { screeLift } from './scree-plan.ts';
 
 export type SignKind = 'fast' | 'slow' | 'bend' | 'rocks' | 'town' | 'tunnel' | 'narrow' | 'view';
 
@@ -47,7 +48,7 @@ export const ROADSIDE = {
 export const crestLift = (station: number): number => courseHeight(mod(station, LAP), 0, 0) - roadLift(mod(station, LAP));
 
 export function footing(station: number, lateral: number): number {
-  const ground = lateral > 0 ? vergeHeight(Math.max(VERGE.from, lateral)) : 0.03;
+  const ground = lateral > 0 ? vergeHeight(Math.max(VERGE.from, lateral)) + screeLift(station, lateral) : 0.03;
   return Math.abs(lateral) < ROADSIDE.paved ? Math.max(ground, crestLift(station)) : ground;
 }
 

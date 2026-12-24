@@ -35,6 +35,7 @@ import { speedLines } from './quality/speed-lines.ts';
 import { coastalAirSteps } from './quality/coastal-air-steps.ts';
 import { exhaustHeat } from './quality/exhaust-heat.ts';
 import { shutter as tierShutter } from './quality/shutter.ts';
+import { recoverGraphics } from './graphics-recovery.ts';
 
 export function bloomThresholdFor(exposure: number): number {
   return (RENDER.bloomThreshold * RENDER.exposure) / Math.max(exposure, RENDER.minExposure);
@@ -52,6 +53,7 @@ export const RENDER = {
   aoScale: 0.5,
   aoSamples: 8,
   aoDenoiseSamples: 8,
+  aoBehindSmoke: [-0.5, 0],
   vignetteBase: 0.32,
   vignetteSpeedBoost: 0.10,
   nitroVignette: 0.03,
@@ -143,7 +145,7 @@ export class ShadedCopyPass extends Pass {
       fragmentShader: `uniform sampler2D tDiffuse, tShade; uniform float uShade; varying vec2 vUv;
 void main(){
   gl_FragColor = texture2D(tDiffuse, vUv);
-  if(uShade > 0.0) gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rgb, uShade);
+  if(uShade > 0.0) gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rgb, uShade * smoothstep(${RENDER.aoBehindSmoke.map((alpha) => alpha.toFixed(2)).join(', ')}, gl_FragColor.a));
 }`,
       depthTest: false,
       depthWrite: false,
@@ -197,6 +199,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   THREE.ShaderChunk.lights_fragment_begin = skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.shadowmap_pars_fragment = stableShadowReceivers(THREE.ShaderChunk.shadowmap_pars_fragment);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  recoverGraphics(canvas);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = RENDER.exposure;
   renderer.shadowMap.enabled = true;
@@ -336,8 +339,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     resetShutter() { shutter.reset(); },
     setLens(rush, boosting, forwardSpeed, vehicle, seconds, treads) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
+      shutter.shine(coastalSun?.direction, coastalSun?.strength ?? 0);
       const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier), treads), surge = heat.boost(boosting, seconds);
       setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
+      setLensUniform('uSwing', shutter.swinging);
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
       setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge));
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + RENDER.nitroAberration * surge);

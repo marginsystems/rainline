@@ -153,9 +153,9 @@ function upper(plan: CityPlan, street: StreetPlan, plot: Plot, storeys: number, 
     }
     if (shuttered) for (const side of [-1, 1]) {
       const tall = (head - sill) * storey, half = shutter[0] * (0.94 + 0.1 * random());
-      plan.stone.push(stand.part(across + side * (opening / 2 + half / 2 + 0.02), front + shutter[1], foot + (sill + head) / 2 * storey, [half, tall, shutter[1]], dark, near));
+      plan.stone.push(stand.part(across + side * (opening / 2 + half / 2 + 0.02), front + shutter[1], foot + (sill + head) / 2 * storey, [half, tall, shutter[1]], dark, { near: true, louvre: true }));
     }
-    if (!balconied && style !== 'deco' && random() < odds.cooler) plan.metal.push(stand.part(across + 0.1, front + 0.28, foot + sill * storey - 0.62, [0.84, 0.62, 0.36], palette.unit, near));
+    if (!balconied && style !== 'deco' && random() < odds.cooler) plan.metal.push(stand.part(across + 0.1, front + 0.28, foot + sill * storey - 0.62, [0.84, 0.62, 0.36], palette.unit, { near: true, unit: true }));
   }
   for (let floor = 0; floor < storeys; floor++) if (floor === 1 || style === 'deco') plan.stone.push(stand.part(0, front + 0.06, low + floor * storey - 0.02, [width, 0.2, 0.22], pale, near));
   if (style === 'deco') for (let k = 0; k <= bays; k += deco.every) plan.stone.push(stand.part(-width / 2 + Math.min(Math.max(k * wide, deco.inset), width - deco.inset), front + 0.18, (low + top) / 2 + deco.above, [0.6, top - low + deco.above * 2, 0.44], colour, near));

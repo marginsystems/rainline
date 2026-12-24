@@ -3,17 +3,20 @@ import type { HandUniforms } from './driver.ts';
 import { glsl, pair, vector } from './glsl.ts';
 import type { CabinLight, Dress, Extra } from './light.ts';
 import type { CabinPictures } from './pictures.ts';
-import { GLOVE_DECLARE, GLOVE_SURFACE, GLOVE_VERTEX, WEAR, WEAR_DECLARE, WEAR_SHINE, WEAR_SURFACE, wearVertex } from './wear.ts';
+import { GLOVE_DECLARE, GLOVE_HIDE, GLOVE_RELIEF, GLOVE_SURFACE, GLOVE_VERTEX, WEAR, WEAR_DECLARE, WEAR_SHINE, WEAR_SURFACE, wearVertex } from './wear.ts';
 
 export const TRIM = {
   cells: 8,
   widest: 32 / 2176,
+  soft: 2.6,
+  even: [[0, 1], [0.6, 0.4], [0.6, 0.3], [0.6, 0.35], [0.385, 0.42], [0.71, 0.5], [0, 1], [0, 1]],
+  cloth: 1.08,
   loose: 1.6,
   rough: [0.07, 1],
   kinds: { nap: 1, lamp: 2, needle: 3, paint: 4, sleeve: 5 },
   pile: [0.56, 0.49, 0.44],
   stitches: 6,
-  grain: 1.5,
+  grain: 0.5,
   leather: { cell: 1, colour: [0.138, 0.09, 0.058], chroma: [0.5, 0.8] },
   metal: 0.5,
   vinyl: 0.55,
@@ -67,17 +70,20 @@ uniform vec4 uCells[ ${TRIM.cells} ];
 uniform vec4 uLamps;
 uniform vec2 uGlow;
 varying vec4 vCell;
+varying vec2 vEven;
 varying vec3 vGlow;${wear.declare}`,
   shape: wear.shape,
   place: `
 vTone = _tint.rgb * _tint.rgb;
-vFinish = vec4(_look.rg, _tint.a * ${glsl(bump)}, ${isKind('nap')} || ${isKind('sleeve')} ? 1.0 : 0.0);
+vFinish = vec4(_look.rg, _tint.a * ${glsl(bump)}, ${isKind('nap')} ? 1.0 : ${isKind('sleeve')} ? ${glsl(TRIM.cloth)} : 0.0);
 vFinish.z *= 1.0 + ${glsl(TRIM.grain - 1)} * vFinish.w;
+if (${isKind('nap')}) vTone *= ${vector(TRIM.pile)};
 if (${isKind('sleeve')}) {
   vTone = ${vector(WEAR.sleeve.wool)};
   vFinish.z *= ${glsl(WEAR.sleeve.crumple)};
 }
 vCell = uCells[ ${code('b')} ];
+vEven = ${TRIM.even.map((shade, i) => `${code('b')} == ${i} ? ${vector(shade)} : `).join('')}${vector(TRIM.even[0])};
 if (${code('b')} == ${leather.cell}) vTone = mix(vTone, ${vector(leather.colour)}, smoothstep(${pair(leather.chroma)}, (vTone.r - vTone.b) / max(vTone.r, 0.001)));
 if (${code('b')} == 0 && ${code('a')} == 0) vTone *= mix(vec3(1.0), ${vector(enamel.fade)}, smoothstep(${pair(enamel.chroma)}, (vTone.r - vTone.b) / max(vTone.r, 0.001)));
 vGlow = vec3(0.0);
@@ -98,11 +104,12 @@ uniform sampler2D uSheet;
 varying vec3 vTone;
 varying vec4 vFinish;
 varying vec4 vCell;
+varying vec2 vEven;
 varying vec3 vGlow;${WEAR_DECLARE}`;
 
 const SWAPS = {
   '#include <color_fragment>': `
-vec2 sheetAcross = dFdx(vNormalMapUv) * vCell.zw, sheetDown = dFdy(vNormalMapUv) * vCell.zw;
+vec2 sheetAcross = dFdx(vNormalMapUv) * vCell.zw * ${glsl(TRIM.soft)}, sheetDown = dFdy(vNormalMapUv) * vCell.zw * ${glsl(TRIM.soft)};
 float sheetNear = min(${glsl(TRIM.widest)} / sqrt(max(max(dot(sheetAcross, sheetAcross), dot(sheetDown, sheetDown)), 0.0000000001)), 1.0);
 vec3 sheet = vec3(1.0), relief = vec3(0.0, 0.0, 1.0);
 if (vCell.z > 0.0) {
@@ -112,7 +119,7 @@ if (vCell.z > 0.0) {
 }
 float bump = vFinish.z * sheetNear, loose = max(1.0 - length(relief), 0.0) * bump * bump;
 relief.xy *= vec2(bump, -bump);
-diffuseColor = vec4(vTone * (sheet.r * sheet.r) * mix(vec3(1.0), ${vector(TRIM.pile)}, vFinish.w), diffuseColor.a * sheet.b);`,
+diffuseColor = vec4(vTone * mix(vEven.x, sheet.r * sheet.r, vEven.y), diffuseColor.a * sheet.b);`,
   '#include <roughnessmap_fragment>': `
 float roughnessFactor = vFinish.x * sheet.g;
 roughnessFactor *= roughnessFactor;
@@ -121,6 +128,8 @@ roughnessFactor = clamp(sqrt(sqrt(roughnessFactor * roughnessFactor + ${glsl(TRI
   '#include <normal_fragment_maps>': `normal = normalize(tbn * relief);${WEAR_SURFACE}`,
   '#include <lights_fragment_end>': `#include <lights_fragment_end>${WEAR_SHINE}`,
 } as const;
+
+const GLOVE_SWAPS = { '#include <map_fragment>': GLOVE_HIDE, '#include <normal_fragment_maps>': GLOVE_RELIEF } as const;
 
 export function trimDress({ cells, bump }: SheetMarks, sheet: THREE.Texture, { uLamps, uGlow }: LampUniforms): Dress {
   return { key: 'trim', nap: 'vFinish.w', vertex: vertex(bump), declare: DECLARE, swaps: SWAPS, surface: 'totalEmissiveRadiance += vGlow;', uniforms: { uCells: { value: cells }, uSheet: { value: sheet }, uLamps, uGlow } };
@@ -134,7 +143,7 @@ export function createCoats(light: Pick<CabinLight, 'coat'>, marks: SheetMarks, 
   const glove = (hand: HandUniforms): THREE.MeshStandardMaterial => {
     const material = new THREE.MeshStandardMaterial({ name: 'Glove', map: of['glove-colour'], normalMap: of['glove-normal'], roughnessMap: of['glove-orm'], aoMap: of['glove-orm'], metalness: 0, roughness: 1, fog: false });
     material.normalScale.set(WEAR.glove.relief, -WEAR.glove.relief);
-    light.coat(material, { key: 'glove', hand: true, vertex: GLOVE_VERTEX, declare: GLOVE_DECLARE, surface: GLOVE_SURFACE, uniforms: { ...hand } });
+    light.coat(material, { key: 'glove', hand: true, vertex: GLOVE_VERTEX, declare: GLOVE_DECLARE, swaps: GLOVE_SWAPS, surface: GLOVE_SURFACE, uniforms: { ...hand } });
     return material;
   };
   return { trim, stitch, right: glove(hands.right), left: glove(hands.left) };

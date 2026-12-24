@@ -12,9 +12,9 @@ export interface Beads {
 
 export const DROPS = {
   speck: { cell: [0.0095, 0.011], seed: 0, share: 0.58, size: [0.0008, 0.0021], longer: 0.5, pace: 0 },
-  drop: { cell: [0.0155, 0.034], seed: 31, share: 0.8, size: [0.0017, 0.0048], longer: 1.1, pace: 3 },
+  drop: { cell: [0.019, 0.041], seed: 31, share: 0.9, size: [0.0021, 0.006], longer: 1.1, pace: 3 },
   run: {
-    cell: 0.03, length: 0.52, seed: 3, share: 0.8, size: [0.003, 0.005], longer: 0.6, head: 0.93, sheer: 2.4,
+    cell: 0.03, length: 0.52, seed: 3, share: 0.8, size: [0.0034, 0.0064], longer: 0.6, head: 0.93, sheer: 2.4,
     tail: { calm: 0.03, windy: 0.22, slim: [0.42, 0.4], beads: 118, alone: [0.06, 0.3], gap: 1.2, whole: -0.3, gone: 0.9, swell: 1.6, solid: [0.55, 0.95] },
     sway: { wave: 34, wide: 0.003, steady: 0.35 },
   },
@@ -26,7 +26,7 @@ export const DROPS = {
   patch: { waves: [29, 17, 31, -13], deep: 0.6 },
   cap: { from: -0.12, to: 0.42, edge: 0.2 },
   rim: { start: 0.08, full: 0.7, inner: 0.35, gain: 0.8 },
-  cover: { middle: 0.12, cap: 0.82, rim: 0.35 },
+  cover: { middle: 0.12, cap: 0.88, rim: 0.4 },
   lens: { across: [0.75, 1.5], up: [0.75, 1.35], middle: 0.55, turn: 0.35, lift: 0.06, clear: 0.2 },
   shine: { glow: 0.03, sky: 0.7, street: [0.05, 0.028, 0.011] },
   street: {

@@ -6,7 +6,7 @@ export const COASTAL_AIR = {
   highSun: [0.24, 0.425],
   overcast: [0.52, 0.88],
   maxMetres: 58,
-  density: 0.0017,
+  density: 0.0012,
   samples: 8,
 } as const;
 

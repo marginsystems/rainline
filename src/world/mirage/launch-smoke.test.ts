@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createMirageUniforms } from './finish.ts';
 import { planGround, planVapour, PUFFS } from './launch-puffs.ts';
+import { LAUNCH_SITE } from './launch-site.ts';
 import { buildSmoke, createSmokeLight, puffGeometry, SMOKE } from './launch-smoke.ts';
+import { NIGHT } from './sky.ts';
 
 const light = createSmokeLight(new THREE.Texture(), new THREE.Texture(), new THREE.Vector3(0, 40, 0), -7);
 
@@ -64,6 +66,13 @@ test('steam beside the flame glows from all sides, further away the cloud has a 
   assert.ok(even[0] > even[1] * 2 && behind[0] < 0.5 && deep[0] < deep[1]);
   assert.ok(blue > green && green > red && SMOKE.nightTop > 0.5);
   assert.ok(vertexShader.includes('uLamps / (1.0 + uFire * '));
+});
+
+test('only the steam at the flame is too bright for the picture, the rest of the cloud keeps its folds', () => {
+  const { gain, reach, fades } = SMOKE.fire, shown = (metres: number): number => LAUNCH_SITE.fire.bright * gain * Math.exp(-metres / fades) / (1 + (metres / reach) ** 2) * NIGHT.exposure;
+  assert.ok(shown(0) > 4 && shown(70) < 1.6 && shown(140) < 0.4, `${shown(0)} ${shown(70)} ${shown(140)}`);
+  assert.ok(buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material.fragmentShader.includes(`uFire * ${gain} * exp(`));
+  assert.ok(SMOKE.moon < 1 && SMOKE.nightAir[2] < 0.05);
 });
 
 test('a tint colours the light on the puffs but not the glow of the fire, and without one the smoke stays as it is', () => {

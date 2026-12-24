@@ -8,6 +8,7 @@ import type { RoadHit } from '../../sim/mirage/road-contacts.ts';
 import { createRivals } from '../../sim/mirage/rivals.ts';
 import { tunnelShelter } from '../../sim/mirage/world.ts';
 import { buildTrack } from '../../sim/track.ts';
+import type { ParticleSpawn } from '../fx/particles.ts';
 import { TYRE_SMOKE, type TyrePuff } from '../fx/tyre-smoke.ts';
 import { SPRAY } from '../fx/water-spray.ts';
 import { createRivalFx, RIVAL_FX, wheelSlides, type RivalPools } from './rival-fx.ts';
@@ -40,6 +41,27 @@ test('rivals that drive leave no smoke and no marks, and only their engines soun
   assert.ok(voices.skids.every(({ loud }) => loud === 0) && voices.engines.every(({ loud }) => loud > 0.05));
   fx.update(field.rivals, { track, skids, dt: 0 });
   assert.ok(voices.engines.every(({ loud }) => loud === 0));
+});
+
+test('the spray of a rival names the car that threw it and follows its body', () => {
+  const field = createRivals(track), cars = new Set<number | undefined>(), followed: number[] = [], bodies = field.rivals.map(() => ({ matrix: new THREE.Matrix4() })), skids = { mark: () => undefined, lift: () => undefined };
+  const smoke = { spawn: ({ car }: ParticleSpawn) => { cars.add(car); }, update: () => undefined, clear: () => undefined, follow: (car: number, root: THREE.Matrix4) => { if (bodies[car]?.matrix === root) followed.push(car); } }, fx = createRivalFx({ smoke, sparks: counted().pool }, createRivalVoices());
+  field.reset(900, 50);
+  for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5, bodies });
+  assert.deepEqual([...cars].sort(), field.rivals.map(({ seat }) => seat));
+  assert.deepEqual([...new Set(followed)], [0, 1, 2]);
+});
+
+test('the splash of a rival that falls into the water names that rival, so it is kept off its own body', () => {
+  const field = createRivals(track), thrown: ParticleSpawn[] = [], skids = { mark: () => undefined, lift: () => undefined }, fx = createRivalFx({ smoke: { spawn: (puff: ParticleSpawn) => { thrown.push(puff); }, update: () => undefined, clear: () => undefined }, sparks: counted().pool }, createRivalVoices()), rules = RIVAL_FX.splash;
+  field.reset(300, 45);
+  for (const rival of field.rivals) {
+    thrown.length = 0;
+    rival.height = rules.level - 1;
+    fx.update(field.rivals, { track, skids, dt: FRAME });
+    const splash = thrown.filter(({ y }) => y === rules.level);
+    assert.deepEqual([splash.length, new Set(splash.map(({ car }) => car))], [rules.count, new Set([rival.seat])]);
+  }
 });
 
 test('rivals on the soaked night road throw water up behind their own rear wheels, in the tunnel and on a dry road none', () => {

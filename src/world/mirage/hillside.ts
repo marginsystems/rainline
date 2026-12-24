@@ -14,10 +14,10 @@ export const HILLSIDE = {
   calm: { from: [0.35, 1.8], share: 0.85, tone: 0.5 },
   grain: { metres: 5.3, base: 0.72, gain: 1.6 },
   drift: { metres: 211, from: 0.06, to: 0.3, share: 0.3 },
-  leaves: { dark: [0.019, 0.027, 0.0095], light: [0.052, 0.064, 0.02], sage: [0.098, 0.105, 0.056], rust: [0.1, 0.066, 0.028], middle: [0.052, 0.06, 0.026] },
+  leaves: { dark: [0.022, 0.025, 0.0155], light: [0.058, 0.061, 0.035], sage: [0.099, 0.102, 0.072], rust: [0.1, 0.071, 0.04], middle: [0.055, 0.057, 0.036] },
   kinds: { sage: [0.66, 0.74], rust: [0.93, 0.97], thicket: 0.6, rustShare: 0.8 },
-  wood: { dark: [0.013, 0.02, 0.0085], light: [0.036, 0.046, 0.017] },
-  straw: { tint: [1.2, 1.05, 0.62], gain: 0.98, share: 0.84, onRock: 0.8 },
+  wood: { dark: [0.0155, 0.0195, 0.0115], light: [0.039, 0.044, 0.025] },
+  straw: { tint: [1.15, 1.03, 0.74], gain: 0.98, share: 0.84, onRock: 0.8 },
 } as const;
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));

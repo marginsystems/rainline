@@ -5,6 +5,9 @@ import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
 
+const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
+
 export const LAMPS = {
   spacing: 10,
   height: 5.4,
@@ -23,11 +26,13 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45 } as const;
+export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [1.72, 1.3, 0.88], high: [0.74, 0.9, 1.12] } } as const;
+
+export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
 export const FRONT_AWAY = -1e6;
 
-export const BLAZE = { reach: 350, sky: { wide: 0.006, wideCurve: 4, pale: [0.55, 0.95, 1.1], air: 0.023, airCurve: 13, cloud: 0.078, cloudCurve: 19, veil: [1, 0.9, 0.58], veilCurve: 4, full: 3 } } as const;
+export const BLAZE = { reach: 350, sky: { wide: 0.003, wideCurve: 4, pale: [0.55, 0.95, 1.1], air: 0.014, airCurve: 16, cloud: 0.018, cloudCurve: 19, veil: [1, 0.9, 0.58], veilCurve: 4, full: 3 } } as const;
 
 export interface MirageUniforms {
   readonly uTurn: THREE.IUniform<number>;
@@ -61,12 +66,10 @@ export function createMirageUniforms(): MirageUniforms {
   };
 }
 
-const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
-const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
-
 export const BAKE = {
   dayRange: 1.6,
   nightRange: 2.4,
+  sunGone: [0.42, 0.56],
   held: { from: 0.55, reach: 0.55, soft: 0.55, tint: [1, 0.86, 0.68], tinted: [1.2, 2.3] },
   vertex: 'attribute vec4 aBakeDay;\nattribute vec4 aBakeNight;\nvarying vec4 vBakeDay;\nvarying vec4 vBakeNight;',
   fragment: 'varying vec4 vBakeDay;\nvarying vec4 vBakeNight;\nuniform float uBaked; uniform float uDusk; uniform vec3 uDayTint;',
@@ -74,9 +77,9 @@ export const BAKE = {
 vec3 bakedDay = vBakeDay.rgb * vBakeDay.rgb * ${BAKE.dayRange.toFixed(2)} * uDayTint, bakedNight = vBakeNight.rgb * vBakeNight.rgb * ${BAKE.nightRange.toFixed(2)};
 float bakedPeak = max(bakedNight.r, max(bakedNight.g, bakedNight.b));
 if (bakedPeak > ${glsl(BAKE.held.from)}) bakedNight *= mix(vec3(1.0), ${vec3(BAKE.held.tint)}, smoothstep(${BAKE.held.tinted.map(glsl).join(', ')}, bakedPeak)) * (${glsl(BAKE.held.from)} + ${glsl(BAKE.held.reach)} * (1.0 - exp((${glsl(BAKE.held.from)} - bakedPeak) / ${glsl(BAKE.held.soft)}))) / bakedPeak;
-vec3 bakedLight = mix(bakedDay, bakedNight * ${lamps}, ${turned});
+vec3 bakedLight = mix(bakedDay, bakedNight * ${lamps}, mix(${turned}, ${turned} * (2.0 - ${turned}), uDusk));
 float bakedShare = ${share};
-float bakedSun = mix(1.0, mix(mix(vBakeDay.a, vBakeNight.a, uDusk), 1.0, ${turned}), bakedShare);
+float bakedSun = mix(1.0, mix(mix(vBakeDay.a, vBakeNight.a, uDusk), 1.0, mix(${turned}, smoothstep(${BAKE.sunGone.map(glsl).join(', ')}, ${turned}), uDusk)), bakedShare);
 reflectedLight.directDiffuse *= bakedSun;
 reflectedLight.directSpecular *= bakedSun;
 #if defined( RE_IndirectDiffuse )
@@ -148,12 +151,17 @@ vec3 blazeVeil(vec3 dir){
   return mix(vec3(1.0), ${vec3(BLAZE.sky.veil)}, pow(max(toward, 0.0), ${glsl(BLAZE.sky.veilCurve)}) * min(uBlaze.r / ${glsl(BLAZE.sky.full)}, 1.0));
 }`;
 
-const HAZE = `#ifdef USE_FOG
-  vec3 airWay = vMirage - cameraPosition;
+export const lowAir = (high: string): string => `exp(-max(${high}, 0.0) / ${glsl(THIN_AIR.city.fall)})`;
+export const cityThick = (low: string): string => `${glsl(THIN_AIR.city.near)} * mix(${glsl(THIN_AIR.city.thin)}, 1.0, ${low})`;
+
+export const hazeAt = (place: string): string => `vec3 airWay = ${place} - cameraPosition;
   float airMetres = max(length(airWay) - ${glsl(THIN_AIR.clearMetres)}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);
-  float airDepth = fogDensity * airMetres, airDay = (1.0 - uTurn) * (1.0 - uShade);
-  vec3 airTint = mix(vec3(1.0), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), airDay);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-airDepth * (airDepth + ${glsl(THIN_AIR.near)} * airDay)));
+  float airDepth = fogDensity * airMetres, airDay = (1.0 - uTurn) * (1.0 - uShade), airCity = ${cityAir('cameraPosition.xz', 'uTurn')}, airLow = ${lowAir(`${place}.y`)};
+  vec3 airTint = mix(mix(vec3(1.0), mix(${vec3(THIN_AIR.city.high)}, ${vec3(THIN_AIR.city.low)}, airLow), airCity), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), airDay);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-airDepth * (airDepth + ${glsl(THIN_AIR.near)} * airDay + ${cityThick('airLow')} * airCity)));`;
+
+const HAZE = `#ifdef USE_FOG
+  ${hazeAt('vMirage')}
 #endif`;
 
 type Gain = readonly [number, number, number];

@@ -1,18 +1,19 @@
 import { glsl, pair, vector } from './glsl.ts';
+import { RIM } from './rim.ts';
 
 export const WEAR = {
   marks: { suede: 1, leather: 2, sleeve: 3, stitch: 4, metal: 5, vinyl: 6 },
   broad: 5.9,
   middle: { turns: [15, 6.5], warp: 0.13 },
   fine: { turns: [41, 18], warp: 0.12, gone: [0.16, 0.4] },
-  suede: { slope: [0.042, 0.011, 0.017], tone: [0.08, 0.035, 0.05] },
-  leather: { slope: [0.04, 0.02, 0.036], tone: [0.1, 0.06], crease: { wide: 0.16, from: [0.1, 1.1], dark: 0.36, slope: 0.14 }, shine: 0.16, sunlit: 0.1 },
-  vinyl: { turns: 165, warp: 0.4, gone: [0.2, 0.44], slope: [0.05, 0.02, 0.085], tone: [0.14, 0.1, 0.08], rough: 0.08 },
-  metal: { slope: 0.05, rough: [0.05, 0.03], shine: { least: 0.16, from: [-0.35, 1.05], middle: 0.3 } },
-  dust: { up: [0.62, 0.97], deep: [-0.86, -1.42], least: 0.22, patch: [0.66, 0.2, 0.08], colour: [0.32, 0.285, 0.235], most: 0.15 },
-  dash: { behind: -0.79, above: -0.31, across: [0.262, 0.546, 1.04], along: -0.853, valley: { sharp: 150, slope: 0.62 }, pucker: { turns: 62, reach: 40, slope: 0.2, gone: [0.14, 0.36] }, dirt: 0.4, brow: { at: -0.803, sharp: 95, lift: 0.7, patch: [0.55, 0.22, 0.3] } },
+  suede: { slope: [0.008, 0.003, 0.004], tone: [0.025, 0.012, 0.014] },
+  leather: { slope: [0.018, 0.008, 0.012], tone: [0.04, 0.02], crease: { wide: 0.3, from: [0.1, 1.1], dark: 0.07, slope: 0.035 }, shine: 0.12, sunlit: 0.1 },
+  vinyl: { turns: 165, warp: 0.4, gone: [0.2, 0.44], slope: [0.02, 0.008, 0.034], tone: [0.05, 0.04, 0.03], rough: 0.05 },
+  metal: { slope: 0.05, tone: [0.7, 0.2, 0.1], rough: [0.05, 0.03], shine: { least: 0.16, from: [-0.35, 1.05], middle: 0.3 } },
+  dust: { up: [0.62, 0.97], deep: [-0.86, -1.42], least: 0.22, patch: [0.72, 0.14, 0.05], colour: [0.32, 0.295, 0.26], most: 0.05 },
+  dash: { behind: -0.79, above: -0.31, across: [0.262, 0.546, 1.04], along: -0.853, valley: { sharp: 150, slope: 0.4 }, pucker: { turns: 62, reach: 40, slope: 0.035, gone: [0.14, 0.36] }, dirt: 0.25, brow: { at: -0.803, sharp: 60, lift: 0.28, patch: [0.7, 0.14, 0.1] } },
   lid: { from: [0.5, -0.35, -0.7], middle: [0.86, -0.474], half: [0.25, 0.086], round: 0.024, gap: 0.0019, dark: 0.82, lip: { reach: 0.0075, slope: 0.9 }, pad: { reach: 0.05, slope: 0.42 } },
-  stitch: { least: 0.24, broad: 0.26, middle: 0.2, faded: [0.27, 0.085, 0.06], share: 0.65 },
+  stitch: { least: 0.3, broad: 0.2, middle: 0.14, faded: [0.2, 0.066, 0.048], share: 0.9, shine: 0.15, thin: 0.8 },
   sleeve: {
     axis: [0, -0.4906, 0.8714],
     side: [0, 0.8714, 0.4906],
@@ -20,19 +21,22 @@ export const WEAR = {
     wheel: [0, 0.4067, 0.9135],
     follow: [0.02, 0.46],
     loose: 0.85,
-    broad: { turns: [4, 5.5], warp: 0.16 },
-    fold: { round: 3.4, along: 19, lean: [9, 5], turned: 15, ease: 0.14, middle: 0.62, taut: [0.3, -0.55, 0.75] },
-    high: { cuff: [0.034, 0.06], wrist: [0.1, 0.17], elbow: [0.2, 0.3], metres: [0.0036, 0.0016, 0.004] },
-    small: { round: 11, along: 34, warp: 0.2, slope: 0.1 },
-    wool: [0.057, 0.077, 0.096],
-    crumple: 0.32,
-    valley: { from: [-0.42, 0.06], dark: 0.6 },
-    fluff: 0.16,
-    fuzz: { lift: 0.7, sharp: 3, even: 0.7, broken: 0.5 },
-    knit: { columns: 64, rows: 255, vee: 0.6, loose: 0.07, gone: [0.2, 0.44], tone: [0.08, 0.24], slope: [0.26, 0.09] },
-    rib: { count: 46, from: [0.07, 0.084], gone: [0.2, 0.44], tone: 0.32, slope: 0.6 },
+    broad: { turns: [5, 4.2], warp: 0.34 },
+    fold: { round: 6.2, along: 9.5, lean: [7, -4], turned: 9, ease: 0.42, middle: 0.78, taut: [0.12, -0.35, 0.95] },
+    high: { cuff: [0.034, 0.06], wrist: [0.1, 0.17], elbow: [0.2, 0.3], metres: [0.0028, 0.0022, 0.005] },
+    small: { round: 17, along: 22, warp: 0.5, slope: 0.05 },
+    wool: [0.037, 0.042, 0.05],
+    crumple: 0.2,
+    valley: { from: [-0.3, 0.1], dark: 0.82 },
+    fluff: 0.05,
+    fuzz: { lift: 0.85, sharp: 1.8, even: 0.85, broken: 0.2 },
+    knit: { columns: 132, rows: 430, vee: 0.6, loose: 0.12, gone: [0.2, 0.44], tone: [0.05, 0.12], slope: [0.12, 0.05] },
+    rib: { count: 104, from: [0.07, 0.084], gone: [0.2, 0.44], tone: 0.09, slope: 0.18 },
+    yarn: { turns: 270, warp: 0.6, gone: [0.2, 0.44], tone: 0.07 },
   },
-  glove: { broad: 13, middle: { turns: [41, 19], warp: 0.14 }, crack: { turns: [118, 67], warp: 0.2, wide: 0.3, slope: 0.34, dark: 0.3, gone: [0.14, 0.34] }, hollow: [0.42, 0.95], tint: [0.56, 0.56, 0.555], grime: [0.36, 0.28, 0.2], patch: [0.2, 0.26, 0.2], shine: [0.74, 1.08], relief: 1.5 },
+  glove: { broad: 13, middle: { turns: [41, 19], warp: 0.14 }, crack: { turns: [118, 67], warp: 0.2, wide: 0.3, slope: 0.1, dark: 0.08, gone: [0.14, 0.34] }, hollow: [0.42, 0.95], tint: [0.42, 0.42, 0.415], grime: [0.62, 0.55, 0.47], patch: [0.2, 0.2, 0.12], shine: [1, 1.15], relief: 0.85, soft: 1.1, hide: { luma: 0.36, hue: [0.2, 0.36, 0.66, 0.82], green: [0.66, 0.8], least: 0.04, lift: 0.45 },
+    press: { tube: 0.017, wide: 0.006, dark: 0.62, open: [0.2, 0.75] },
+    cuff: { wrist: [0.154, 0.0422, 0.0921], along: [0.1553, -0.8269, 0.5405], from: [0.03, 0.054], round: [0.045, 0.058], dark: 0.55 } },
 } as const;
 
 export type Mark = keyof typeof WEAR.marks;
@@ -154,12 +158,13 @@ const SLEEVE = `
   float ribbed = 1.0 - smoothstep(${pair(sleeve.rib.from)}, vWear.z), ribKept = ribbed * (1.0 - smoothstep(${pair(sleeve.rib.gone)}, wide * ${glsl(sleeve.rib.count)}));
   float knitKept = (1.0 - ribbed) * (1.0 - smoothstep(${pair(sleeve.knit.gone)}, max(wearStep * ${glsl(sleeve.knit.rows)}, wide * ${glsl(sleeve.knit.columns)}))) * (0.8 + 0.3 * wearFine.w);
   float column = turn * ${glsl(sleeve.knit.columns)} + wearMiddle.w * ${glsl(sleeve.knit.loose)}, lane = abs(fract(column) - 0.5) * 2.0;
+  vec4 yarn = wearWave(vWear.xyz * ${glsl(sleeve.yarn.turns)} + wearFine.xyz * ${glsl(sleeve.yarn.warp)}) * (1.0 - smoothstep(${pair(sleeve.yarn.gone)}, wearStep * ${glsl(sleeve.yarn.turns)}));
   float rib = turn * ${glsl(sleeve.rib.count * Math.PI * 2)}, row = (vWear.z * ${glsl(sleeve.knit.rows)} + lane * ${glsl(sleeve.knit.vee)}) * ${glsl(Math.PI * 2)};
   climb.xy += vec2(-vWear.y, vWear.x) * ((cos(rib) * ribKept * ${glsl(sleeve.rib.slope)} + sin(column * ${glsl(Math.PI * 2)}) * knitKept * ${glsl(sleeve.knit.slope[0])}) / reach);
   climb.z -= sin(row) * knitKept * ${glsl(sleeve.knit.slope[1])};
   climb.xy = vec2(climb.x * vTwist.x + climb.y * vTwist.y, climb.y * vTwist.x - climb.x * vTwist.y);
   wearSlope = vec3(climb.x, 0.0, 0.0) + ${vector(sleeve.side)} * climb.y + ${vector(sleeve.axis)} * climb.z;
-  wearTone = mix(${glsl(sleeve.valley.dark)}, 1.0, smoothstep(${pair(sleeve.valley.from)}, cloth.w)) * (1.0 + ${glsl(sleeve.fluff)} * (wearFine.w + wearMiddle.w * 0.5)) * (1.0 + sin(rib) * ribKept * ${glsl(sleeve.rib.tone)} + (cos(row) * ${glsl(sleeve.knit.tone[0])} - lane * lane * lane * ${glsl(sleeve.knit.tone[1])}) * knitKept);
+  wearTone = mix(${glsl(sleeve.valley.dark)}, 1.0, smoothstep(${pair(sleeve.valley.from)}, cloth.w)) * (1.0 + ${glsl(sleeve.fluff)} * (wearFine.w + wearMiddle.w * 0.5) + ${glsl(sleeve.yarn.tone)} * yarn.w) * (1.0 + sin(rib) * ribKept * ${glsl(sleeve.rib.tone)} + (cos(row) * ${glsl(sleeve.knit.tone[0])} - lane * lane * lane * ${glsl(sleeve.knit.tone[1])}) * knitKept);
   wearTone *= 1.0 + ${glsl(sleeve.fuzz.lift)} * pow(max(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 0.0), ${glsl(sleeve.fuzz.sharp)}) * (${glsl(sleeve.fuzz.even)} + ${glsl(sleeve.fuzz.broken)} * wearFine.w);`;
 
 const LID = `
@@ -184,10 +189,13 @@ const SUEDE = `
 
 const STITCH = `
   wearTone = clamp(${glsl(1 - stitch.least)} + ${glsl(stitch.broad)} * wearMiddle.w + ${glsl(stitch.middle)} * wearFine.w, ${glsl(stitch.least)}, 1.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(stitch.faded)} * dot(diffuseColor.rgb, vec3(0.6)), ${glsl(stitch.share)});`;
+  wearShine *= ${glsl(stitch.shine)};
+  roughnessFactor = 1.0;
+  diffuseColor = vec4(mix(diffuseColor.rgb, ${vector(stitch.faded)} * dot(diffuseColor.rgb, vec3(0.6)), ${glsl(stitch.share)}), diffuseColor.a * ${glsl(stitch.thin)});`;
 
 const METAL = `
   wearSlope = wearBroad.xyz * ${glsl(metal.slope)};
+  wearTone = ${glsl(metal.tone[0])} + ${glsl(metal.tone[1])} * wearBroad.w + ${glsl(metal.tone[2])} * wearMiddle.w;
   wearShine = mix(${glsl(metal.shine.least)}, 1.0, smoothstep(${pair(metal.shine.from)}, wearBroad.w + ${glsl(metal.shine.middle)} * wearMiddle.w));
   roughnessFactor = clamp(roughnessFactor + ${glsl(metal.rough[0])} * wearBroad.w + ${glsl(metal.rough[1])} * wearFine.w, 0.07, 1.0);`;
 
@@ -227,7 +235,20 @@ vWear = position;`,
 
 export const GLOVE_DECLARE = `
 uniform mat3 normalMatrix;
+uniform float uOpen;
 varying vec3 vWear;${WAVE_GLSL}`;
+
+const { hide, press, cuff } = glove;
+
+export const GLOVE_HIDE = `
+vec4 wearHide = texture2D(map, vMapUv, ${glsl(glove.soft)});
+float wearHue = (wearHide.r - wearHide.b) / max(wearHide.r, 0.001);
+float wearBeige = smoothstep(${pair(hide.hue.slice(0, 2))}, wearHue) * (1.0 - smoothstep(${pair(hide.hue.slice(2))}, wearHue)) * smoothstep(${pair(hide.green)}, wearHide.g / max(wearHide.r, 0.001));
+diffuseColor.rgb *= wearHide.rgb * mix(1.0, pow(max(dot(wearHide.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${glsl(hide.luma)}, ${glsl(hide.least)}), ${glsl(-hide.lift)}), wearBeige);`;
+
+export const GLOVE_RELIEF = `
+vec3 wearRelief = texture2D(normalMap, vNormalMapUv, ${glsl(glove.soft)}).xyz * 2.0 - 1.0;
+normal = normalize(tbn * vec3(wearRelief.xy * normalScale, wearRelief.z));`;
 
 export const GLOVE_SURFACE = `
 vec4 wearBroad = wearWave(vWear * ${glsl(glove.broad)});
@@ -238,6 +259,11 @@ float wearLine = (1.0 - smoothstep(0.0, ${glsl(crack.wide)}, abs(wearCrack.w))) 
 float wearHollow = 1.0 - smoothstep(${pair(glove.hollow)}, texelRoughness.r);
 float wearGrime = clamp(${glsl(glove.patch[0])} + ${glsl(glove.patch[1])} * wearBroad.w + ${glsl(glove.patch[2])} * wearMiddle.w, 0.0, 1.0);
 diffuseColor.rgb *= ${vector(glove.tint)} * mix(vec3(1.0), ${vector(glove.grime)}, max(wearHollow, wearGrime)) * (1.0 - ${glsl(crack.dark)} * wearLine);
+float wearGap = max(length(vec2(length(vWear.xy) - ${glsl(RIM.radius)}, vWear.z)) - ${glsl(press.tube)}, 0.0);
+vec3 wearBack = vec3(abs(vWear.x), vWear.yz) - ${vector(cuff.wrist)};
+float wearUp = dot(wearBack, ${vector(cuff.along)});
+float wearCuff = smoothstep(${pair(cuff.from)}, wearUp) * (1.0 - smoothstep(${pair(cuff.round.map((metres) => metres ** 2))}, dot(wearBack, wearBack) - wearUp * wearUp));
+diffuseColor.rgb *= (1.0 - ${glsl(press.dark)} * exp(-wearGap * ${glsl(1 / press.wide)}) * (1.0 - smoothstep(${pair(press.open)}, uOpen))) * (1.0 - ${glsl(cuff.dark)} * wearCuff);
 roughnessFactor = clamp(roughnessFactor * mix(${pair(glove.shine)}, max(wearHollow, wearLine)), 0.2, 1.0);
 vec3 wearSlope = normalMatrix * ((wearCrack.yzx * ${glsl(crack.turns[0] / Math.hypot(...crack.turns))} + wearCrack.zxy * ${glsl(crack.turns[1] / Math.hypot(...crack.turns))}) * (wearLine * sign(wearCrack.w) * ${glsl(crack.slope)}));
 normal = normalize(normal - wearSlope + normal * dot(normal, wearSlope));`;

@@ -50,3 +50,13 @@ test('the scene is copied once with its shade already on it, and plain on the ti
   assert.equal(pass.needsSwap, false);
   assert.deepEqual(drawn, [[true, true, true, 0.9], [true, true, true, 0]]);
 });
+
+test('the shade of the road is not laid over the smoke in front of it, and nothing but smoke escapes that shade', () => {
+  const ao = { enabled: true, blendIntensity: 0.9, pdRenderTarget: new THREE.WebGLRenderTarget(2, 2) }, pass = new ShadedCopyPass(new THREE.Texture(), ao), [clear, solid] = RENDER.aoBehindSmoke, target = new THREE.WebGLRenderTarget(4, 4);
+  let shader = '';
+  const renderer = { setRenderTarget: () => undefined, render: ({ material }: { readonly material: THREE.ShaderMaterial }) => { shader = material.fragmentShader; } };
+  pass.render(renderer as unknown as THREE.WebGLRenderer, target, target);
+  assert.ok(shader.includes(`uShade * smoothstep(${clear.toFixed(2)}, ${solid.toFixed(2)}, gl_FragColor.a)`));
+  assert.equal(solid, 0);
+  assert.ok(clear < -0.2 && clear > -1);
+});

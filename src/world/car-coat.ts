@@ -3,7 +3,11 @@ import { sendUvOnce } from '../render/lean-vertices.ts';
 
 export const COAT = {
   mirror: 0.09,
-  day: { face: 1.1 },
+  day: { face: 1.1, paint: { face: 1.68, graze: 1.67 }, most: 0.2 },
+  mirrored: { pivot: 0.31, power: 1.1, least: 0.18, most: 2.6, brightest: 1.3, zenith: { rise: [0.2, 0.8], share: 0.5 }, metal: 0.32, pale: 0.89, warm: [0.2, 0.8] },
+  calm: { dull: 0.13, clear: [0.18, 0.5] },
+  bounce: { gain: 0.35, floor: 11, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
+  cast: { half: [0.95, 2.1], tall: 1.05, soft: 0.35, slope: 0.06, lowest: 0.2, level: 0.05, dark: 0.3 },
   baseGraze: { open: 0.8, lacquered: 0.08 },
   gloss: { face: 0.04, graze: 0.62, blaze: 0, spill: 1 },
   blaze: [1.4, 3],
@@ -21,7 +25,7 @@ export const COAT = {
   tucked: { ahead: [-0.1, 0.2], flat: [0.8, 0.97], raised: [0.4, 0.7], open: [0, 0.35] },
 } as const;
 
-const { street, shops, wet } = COAT;
+const { street, shops, wet, mirrored, cast, bounce } = COAT;
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const list = (values: readonly number[]): string => values.map(glsl).join(', ');
 const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
@@ -87,6 +91,8 @@ float coatDull = 0.0;
 float coatClear = 0.0;
 float coatHue = 0.0;
 float coatLift = 0.0;
+float coatWorld = 0.0;
+float coatBounce = 0.0;
 vec3 placeLift(vec3 light){
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722)) / ${glsl(COAT.lift.below)};
   return 1.0 + ${vec3(COAT.lift.tint)} * coatLift * uCarNight / (1.0 + bright * bright);
@@ -130,6 +136,18 @@ float tuckedLight(vec3 way, float under){
 float sunlitRoad(vec3 p, vec3 way){
   vec2 beyond = abs(p.xz + way.xz * (max(p.y, 0.0) / max(-way.y, ${glsl(COAT.road.slope)}))) - vec2(${COAT.road.shadow.map(glsl).join(', ')});
   return clamp(0.5 - way.y * ${glsl(COAT.road.spread)}, 0.0, 1.0) * smoothstep(${COAT.road.edge.map(glsl).join(', ')}, max(beyond.x, beyond.y));
+}
+float dayCast(vec3 p, vec3 way, vec3 sun){
+  vec3 world = normalize((vec4(sun, 0.0) * viewMatrix).xyz), side = normalize(vec3(vAhead.z + 0.00001, 0.0, -vAhead.x));
+  vec2 fall = vec2(dot(world, side), dot(world, vAhead)) * (-${glsl(cast.tall)} / max(world.y, ${glsl(cast.lowest)})), hit = p.xz + way.xz * (max(p.y, 0.0) / max(-way.y, ${glsl(cast.slope)}));
+  vec2 beyond = abs(hit - fall * clamp(dot(hit, fall) / max(dot(fall, fall), 0.0001), 0.0, 1.0)) - vec2(${list(cast.half)});
+  return mix(${glsl(cast.dark)}, 1.0, mix(smoothstep(-${glsl(cast.soft)}, ${glsl(cast.soft)}, max(beyond.x, beyond.y)), 1.0, smoothstep(-${glsl(cast.level)}, ${glsl(cast.level)}, way.y)));
+}
+float dayCalm(float up){ return coatWorld * ${glsl(COAT.calm.dull)} * (1.0 - smoothstep(${list(COAT.calm.clear)}, abs(up))); }
+float dayMirror(vec3 light, vec3 way, float lit){
+  float bright = max(dot(light, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
+  float gain = min(clamp(pow(max(bright / ${glsl(mirrored.pivot)}, 0.0), ${glsl(mirrored.power)}), ${glsl(mirrored.least)}, ${glsl(mirrored.most)}), max(${glsl(mirrored.brightest)} / bright, 1.0));
+  return mix(1.0, gain * lit * mix(1.0, ${glsl(mirrored.zenith.share)}, smoothstep(${list(mirrored.zenith.rise)}, way.y)), coatWorld);
 }`;
 
 function swap(source: string, target: string, next: string): string {
@@ -144,13 +162,17 @@ export function tuckedLights(chunk: string, tucked: 'behind' | 'under'): string 
 
 export function coatLights(chunk: string, tucked?: Dressing['tucked']): string {
   const sky = tucked === 'under' ? ` * (1.0 - tuckedFloor(${COAT.tucked.flat.map(glsl).join(', ')}))` : '';
-  return `${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull )`)}
+  return `${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull + dayCalm( reflect( - normalize( vRestView ), normalize( vRestNormal ) ).y ) )`)}
 float bodyFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
 float bodySheen = clamp(pow(max(bodyFacing + coatShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + coatShade, 0.0, 1.0);
 vec3 bodyWay = normalize(vRestNormal), bodyMirror = reflect(-normalize(vRestView), bodyWay);
-vec3 bodyLamps = vec3(0.0), bodyGlow = vec3(0.0), bodyRoad = vec3(0.0), bodyWet = vec3(0.0);
+vec3 bodyLamps = vec3(0.0), bodyGlow = vec3(0.0), bodyRoad = vec3(0.0), bodyLeast = vec3(0.0), bodyWet = vec3(0.0);
 #if NUM_DIR_LIGHTS > 0
   bodyRoad = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share)} * (1.0 - uCarNight) * smoothstep(${COAT.road.cave.map(glsl).join(', ')}, coatShade) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
+  bodyLeast = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share * bounce.floor)} * coatBounce * mix(${glsl(bounce.cave)}, 1.0, smoothstep(${list(COAT.road.cave)}, coatShade)) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722)) * clamp(dot(viewMatrix[1].xyz, directionalLights[0].direction) / ${glsl(bounce.high)}, 0.0, 1.0);
+  #if defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )
+    if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, dayCast(vRest, bodyMirror, directionalLights[0].direction));
+  #endif
 #endif
 if (uCarNight > 0.0) {
   float bodyRough = material.roughness, bodyShine = 1.0;
@@ -183,19 +205,23 @@ if (uCarNight > 0.0) {
   vec3 bodyLift = placeLift((irradiance + iblIrradiance) * RECIPROCAL_PI);
   irradiance *= bodyLift;
   iblIrradiance *= bodyLift;
+  irradiance *= 1.0 + coatBounce * ${glsl(bounce.gain)};
+  iblIrradiance *= 1.0 + coatBounce * ${glsl(bounce.gain)};
+  irradiance += max(bodyLeast * (${glsl(bounce.facing[0])} - ${glsl(bounce.facing[1])} * bodyWay.y) - irradiance - iblIrradiance, vec3(0.0));
 #endif
 bodyRoad *= sunlitRoad(vRest, bodyMirror) * ${glsl(COAT.road.seen)};
 bodyRoad += bodyWet;
 #if defined( RE_IndirectSpecular )
   #ifdef USE_CLEARCOAT
-    radiance = mix(radiance, clearcoatRadiance, coatClear);
+    radiance = mix(radiance, clearcoatRadiance, coatClear * mix(1.0, ${glsl(mirrored.metal)}, coatWorld));
   #endif
   radiance *= placeLift(radiance);
   radiance = max(radiance * bodySheen + bodyGlow, bodyRoad)${sky};
   #ifdef USE_CLEARCOAT
     clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
     clearcoatRadiance = max(clearcoatRadiance * bodySheen + bodyLamps, bodyRoad)${sky};
-    clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.0001)), coatHue);
+    float bodyMost = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.0001)), bodyPale = 1.0 - bodyFacing;
+    clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / bodyMost, coatHue * mix(1.0, smoothstep(${list(mirrored.warm)}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${glsl(mirrored.pale)} * bodyPale * bodyPale * bodyPale), coatWorld));
   #endif
 #endif`;
 }
@@ -210,8 +236,8 @@ export function coatFragment(source: string, { declare, surface, spill, tucked, 
   next = swap(next, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
   material.specularF90 *= mix(${glsl(COAT.baseGraze.open)}, ${glsl(COAT.baseGraze.lacquered)}, material.clearcoat);
-  material.clearcoatF0 = vec3(uCarGloss.x * mix(${glsl(COAT.day.face)}, 1.0, uCarNight));
-  material.clearcoatF90 = uCarGloss.y;
+  material.clearcoatF0 = vec3(min(uCarGloss.x * mix(mix(${glsl(COAT.day.face)}, ${glsl(COAT.day.paint.face)}, coatWorld), 1.0, uCarNight), ${glsl(COAT.day.most)}));
+  material.clearcoatF90 = min(uCarGloss.y * mix(1.0, ${glsl(COAT.day.paint.graze)}, coatWorld), 1.0);
 #else
   material.specularF90 *= ${glsl(COAT.baseGraze.open)};
 #endif${settled ?? ''}`);
@@ -244,6 +270,12 @@ export const metallic = (base: Dressing, { clear, hue, lift }: Metal): Dressing 
   ...base,
   key: `${base.key}-metal-${clear}-${hue}-${lift}`,
   surface: `${base.surface}\ncoatClear = ${glsl(clear)};\ncoatHue = ${glsl(hue)};\ncoatLift = ${glsl(lift)};`,
+});
+
+export const bounced = (base: Dressing, share: number, spins = false): Dressing => ({
+  ...base,
+  key: `${base.key}-bounced-${share}${spins ? '-spinning' : ''}`,
+  surface: `${base.surface}\ncoatBounce = ${glsl(share)} * (1.0 - uCarNight)${spins ? '' : ` * mix(${glsl(bounce.low)}, 1.0, smoothstep(${list(bounce.rise)}, vRest.y))`};`,
 });
 
 export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms, dressing: Dressing): void {

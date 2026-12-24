@@ -29,7 +29,12 @@ export interface RideState {
   brake: number;
 }
 
-export function isNear({ ahead, behind }: Pick<typeof STREET_FLEET, 'ahead' | 'behind'>, before: boolean, along: number): boolean {
+export interface NearReach {
+  readonly ahead: readonly [enter: number, leave: number];
+  readonly behind: readonly [enter: number, leave: number];
+}
+
+export function isNear({ ahead, behind }: NearReach, before: boolean, along: number): boolean {
   const slack = before ? 1 : 0;
   return along < ahead[slack] && along > -behind[slack];
 }
@@ -100,7 +105,7 @@ export interface StreetFleet {
   readonly meshes: readonly THREE.InstancedMesh[];
   readonly glass: readonly THREE.InstancedMesh[];
   begin(seconds: number, night: number): void;
-  put(matrix: THREE.Matrix4, paint: THREE.Color, ride: StreetRide): void;
+  put(matrix: THREE.Matrix4, paint: THREE.Color, ride: StreetRide): boolean;
   end(): void;
 }
 
@@ -129,6 +134,7 @@ export function createStreetFleet(scene: THREE.Object3D, most: number): StreetFl
       state.brake += ((braking ? 1 : 0) - state.brake) * (1 - Math.exp(-dt * STREET_FLEET.brakeRate));
       states.set(key, state);
       (state.near ? near : far).put(matrix, paint, plate, state.brake, hurt ? 1 : 0, state.turn);
+      return state.near;
     },
     end() {
       near.end();

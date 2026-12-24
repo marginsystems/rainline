@@ -41,29 +41,29 @@ export const RISE = {
   slope: 0.36,
   wind: [0.05, 0, 3.1],
   sit: 0.27,
-  light: [0.45, 0.66, -0.72],
-  bulk: { round: [1, 1.5, 1], middle: 9 },
+  light: [0.86, 0.36, 0.32],
+  bulk: { round: [1, 1.5, 1], middle: 6 },
   nearer: { metres: [110, 230], size: 0.64 },
-  road: { car: 3.5, lanes: 7.5, step: 0.25, shorter: 0.8, least: 0.2 },
+  road: { car: 3.5, lanes: 7.5, step: 0.25, shorter: 0.8, least: 0.12 },
   tongues: {
-    count: 5, beads: 4, born: [-0.42, 0.4], later: 0.3, round: 4.2, clear: 2, below: 3, reach: [22, 54], least: 0.24, sideways: 0.62, aside: 0.16, up: [0.02, 0.12], rise: [-0.6, 1.4], size: [11, 16], grown: [42, 21], uneven: [0.84, 1.18], crisp: 0.45, wide: [1.1, 1.5], life: [3.1, 4.9], drag: [1.2, 1.9], grow: [1.1, 1.9],
-    spin: [-3, 3], density: [0.84, 1], thin: [0.05, 0.42], wind: 0.5,
+    count: 5, beads: 4, born: [-0.42, 0.4], later: 0.3, round: 4.2, clear: 1.5, below: 2, reach: [14, 42], least: 0.2, sideways: 0.62, aside: 0.2, up: [0, 0.04], rise: [-0.5, 0.8], size: [8, 13], grown: [32, 20], uneven: [0.66, 1.36], crisp: 0.45, wide: [1.4, 2.4], life: [2.6, 4.2], drag: [1.2, 1.9], grow: [1.1, 1.9],
+    spin: [-3, 3], density: [0.74, 1], thin: [0.05, 0.5], wind: 0.5,
   },
   sheet: {
-    count: 6, born: [-0.4, 0.4], round: 3.8, clear: 3, below: 3, reach: [14, 52], up: [0, 0.6], rise: [-0.3, 0.5], size: [10, 14], grown: [20, 32], wide: [1.9, 2.7], life: [3, 4.6], drag: [1, 1.7], grow: [1, 1.6], spin: [0, 0], density: [0.46, 0.74], thin: [0.55, 1], wind: 0.6,
+    count: 6, born: [-0.4, 0.4], round: 3.8, clear: 2, below: 2, reach: [8, 46], up: [0, 0.4], rise: [-0.3, 0.4], size: [11, 16], grown: [24, 40], wide: [1.8, 2.7], life: [2.6, 4], drag: [1, 1.7], grow: [1, 1.6], spin: [0, 0], density: [0.42, 0.7], thin: [0.45, 0.9], wind: 0.6,
   },
   boil: {
-    count: 6, born: [-0.36, 0.7], round: 3.4, clear: 1, below: 2, reach: [2, 8], up: [10, 25], rise: [-1.6, 0.4], size: [9, 13], grown: [21, 33], wide: [0.9, 1.25], life: [2.3, 3.6], drag: [1.5, 2.4], grow: [1.2, 2], spin: [-5, 5], density: [0.64, 0.9], thin: [0.1, 0.55], wind: 0.6,
+    count: 6, born: [-0.36, 0.7], round: 3.4, clear: 1, below: 2, reach: [2, 9], up: [3, 18], rise: [-1.8, 0.4], size: [9, 14], grown: [20, 35], wide: [1, 1.6], life: [2.3, 3.6], drag: [1.5, 2.4], grow: [1.2, 2], spin: [-5, 5], density: [0.6, 0.9], thin: [0.15, 0.6], wind: 0.6,
   },
   veil: {
-    count: 4, born: [-0.1, 0.9], round: 3, clear: 3, below: 0, reach: [3, 12], up: [14, 38], rise: [-2.6, -0.6], size: [14, 20], grown: [34, 54], wide: [0.62, 0.9], life: [2.6, 4], drag: [1.6, 2.4], grow: [0.9, 1.4], spin: [-1, 1], density: [0.16, 0.36], thin: [0.86, 1], wind: 0.9,
+    count: 2, born: [-0.1, 0.9], round: 3, clear: 3, below: 0, reach: [4, 18], up: [6, 26], rise: [-1.6, 0.4], size: [13, 19], grown: [30, 44], wide: [1.1, 1.8], life: [2.6, 4], drag: [1.6, 2.4], grow: [0.9, 1.4], spin: [-1, 1], density: [0.14, 0.3], thin: [0.86, 1], wind: 0.9,
   },
   street: {
-    stations: [776, 902], every: 18, lateral: 19.4, tall: 16, count: 4, born: [-0.2, 0.5], along: 9, reach: [0.5, 3], up: [0.3, 2], sinks: 3, rise: [-1.4, 0.5], size: [4.5, 6.5], grown: [10, 14], wide: [1, 1.3], life: [2.2, 3.7], drag: [1.3, 2.1], grow: [0.9, 1.3],
+    stations: [776, 902], every: 18, lateral: 19.4, tall: 16, count: 4, born: [-0.2, 0.5], along: 9, reach: [0.5, 3], up: [0.1, 1.2], sinks: 3, rise: [-1.4, 0.4], size: [4, 6], grown: [8, 11], wide: [1.2, 1.6], life: [2.2, 3.7], drag: [1.3, 2.1], grow: [0.9, 1.3],
     spin: [-3, 3], density: [0.34, 0.6], thin: [0.2, 0.7], wind: 0.3,
   },
-  curtains: { across: [5, 14], gap: [0.4, 6], out: 1, seen: 0.2, most: 3, sooner: 0.05, flows: [1, 2.2], speed: [14, 24], long: [16, 40], density: [0.52, 0.82], belts: [0.5, 0.76], belt: 0.5, soft: [1.5, 10], least: 9 },
-  clods: { count: 15, edge: 0.7, late: 1.5, hurled: [2.5, 11], thrown: [-1, 9], aside: [-3, 3], size: [0.7, 2.3], small: 1.6, spin: [1.5, 7], falls: 14, below: 7 },
+  curtains: { across: [5, 14], gap: [0.4, 6], out: 1, seen: 0.2, most: 3, sooner: 0.05, flows: [1, 2.2], speed: [14, 24], long: [16, 40], density: [0.4, 0.68], belts: [0.5, 0.76], belt: 0.5, soft: [1.5, 10], least: 9 },
+  clods: { count: 15, edge: 0.7, late: 1.5, hurled: [1.7, 5.5], thrown: [-2, 3.5], aside: [-2, 2], size: [0.6, 1.7], small: 1.6, spin: [1.5, 7], falls: 14, below: 7 },
   slabs: { count: 11, round: 3.9, out: [0.6, 5], wide: [2.4, 5.6], thick: [0.7, 1.4], lean: [0.35, 1.15], sooner: 0.34, spread: 0.4, takes: 0.42, high: [0.6, 2.3], buried: 4.5, sinks: [2.1, 3.3] },
 } as const;
 
@@ -200,7 +200,7 @@ export function planRise(track: Track): RisePlan {
       let room = 1, fits = whole;
       while (room > RISE.road.least && hidesRoad(fits, locate)) {
         room *= RISE.road.shorter;
-        fits = { ...whole, way: [whole.way[0] * room, up * room, whole.way[2] * room], falls: whole.falls * room, size: [small * room, large * room] };
+        fits = { ...whole, way: [whole.way[0] * room, up * room, whole.way[2] * room], falls: whole.falls * room, size: [small * room, large * room], wide: 1 + (whole.wide - 1) * room };
       }
       puffs.push(lit(at, fits));
     };

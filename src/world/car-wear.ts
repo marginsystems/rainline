@@ -5,14 +5,14 @@ import { glsl, list } from './car-seams.ts';
 export const WEAR = {
   dust: {
     colour: [0.29, 0.25, 0.2],
-    most: 0.55,
-    low: { height: [0.16, 0.6], share: 0.8 },
-    thrown: { front: [0.74, 0.3], rear: [-1.86, 0.3], size: [0.46, 0.34], share: 0.85 },
+    most: 0.42,
+    low: { height: [0.14, 0.46], share: 0.8 },
+    thrown: { front: [0.74, 0.3], rear: [-1.86, 0.3], size: [0.46, 0.34], share: 0.75 },
     back: { height: [0.2, 0.86], share: 0.8 },
     side: [0.3, 0.75],
     behind: [0.25, 0.7],
     patch: { pitch: [0.11, 0.09, 0.24], finer: 3.1, share: 0.34, uneven: 0.7, edge: [0.16, 0.95], fade: [0.012, 0.028] },
-    speck: { pitch: 0.0034, share: 0.5, fade: [0.35, 0.8] },
+    speck: { pitch: 0.0034, share: 0.3, fade: [0.35, 0.8] },
     rough: 0.92,
     coat: 0.9,
   },

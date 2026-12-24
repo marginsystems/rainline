@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import { bayDressing, createBayUniforms, paneDressing } from './car-bay.ts';
 import { BARE, COAT, createCoatUniforms, type CoatUniforms, type Dressing, type Gloss } from './car-coat.ts';
-import { CARBON, CLEAR, HOUSING, LENS, SLAT, UNDERTRAY } from './car-rear.ts';
+import { CARBON, CLEAR, HOUSING, LENS, roadLit, SLAT, UNDERTRAY } from './car-rear.ts';
 import { CAR_SEAMS, glsl, lineDark, lineShow, list, seamCut, SEAM_SHADE, seamDeclare, seamPoints, type Place } from './car-seams.ts';
+import { WEAR } from './car-wear.ts';
 import type { RivalFinish } from './rival-pack.ts';
-import { rubber } from './wheel-spin.ts';
+import { rotor, rubber } from './wheel-spin.ts';
 
 export const RIVAL_FINISH = {
   seams: { most: 44, facing: [0.2, 0.42], resolved: [0.012, 0.0225] },
   marks: { most: 2, half: 0.0015 },
   skirt: { from: 0.08, to: 0.72, least: 0.5, raised: 0.3 },
   hem: { least: 0.72, facing: [0.55, 0.8], height: [0.36, 0.52] },
+  crease: { shade: 0.42, wide: 0.032 },
+  grime: { most: 0.4, low: { height: [0.12, 0.5], share: 0.85 }, uneven: { tall: 0.07, along: [6.3, 2.9], lean: 2.2 }, back: 0.75 },
+  road: 0.45,
   well: { from: 0.04, to: 0.32, dark: 0.74, deep: [0.02, 0.13], open: 0.4 },
   bar: { pitch: 0.05, gap: [0.72, 0.88], floor: 0.1, fade: [0.3, 0.7] },
   pane: { most: 0.96 },
@@ -48,7 +52,7 @@ export interface RivalStyle {
   readonly drawn: readonly string[];
 }
 
-const { seams, marks: marked, skirt, hem, well, bar, pane } = RIVAL_FINISH;
+const { seams, marks: marked, skirt, hem, crease, grime, well, bar, pane } = RIVAL_FINISH, { dust } = WEAR;
 const LACQUERS: Readonly<Record<string, { readonly roughness: number; readonly coat: number }>> = RIVAL_FINISH.lacquer;
 
 export function lacquer(material: THREE.MeshStandardMaterial, style: Pick<RivalStyle, 'pane' | 'parts'>): boolean {
@@ -102,7 +106,24 @@ if (finishFace.x > max(finishFace.y, finishFace.z)) seamDark = max(seamDark, sea
 diffuseColor.rgb *= mix(uPearlEdge * uPaintwork.z, vec3(1.0), clamp(dot(normalize(vRestView), finishWay), 0.0, 1.0)) * mix(vec3(1.0), uPearlNight, uCarNight);
 coatShade = max(coatShade, ${glsl(hem.least)} * smoothstep(${list(hem.facing)}, finishFace.x) * (1.0 - smoothstep(${list(hem.height)}, vRest.y)));
 ${SEAM_SHADE}
-coatShade *= mix(${glsl(skirt.least)}, 1.0, smoothstep(${glsl(skirt.from)}, ${glsl(skirt.to)}, vRest.y + max(finishWay.y, 0.0) * ${glsl(skirt.raised)}));`;
+coatShade *= mix(${glsl(skirt.least)}, 1.0, smoothstep(${glsl(skirt.from)}, ${glsl(skirt.to)}, vRest.y + max(finishWay.y, 0.0) * ${glsl(skirt.raised)}));
+float finishGrime = 0.0;
+if (uCarNight < 1.0) {
+  vec2 grimeFront = (vRest.zy - vec2(${list(dust.thrown.front)})) / vec2(${list(dust.thrown.size)}), grimeRear = (vRest.zy - vec2(${list(dust.thrown.rear)})) / vec2(${list(dust.thrown.size)});
+  float grimeEdge = vRest.y + ${glsl(grime.uneven.tall)} * sin(vRest.z * ${glsl(grime.uneven.along[0])} + ${glsl(grime.uneven.lean)} * sin(vRest.z * ${glsl(grime.uneven.along[1])} + vRest.x));
+  float grimeBeside = smoothstep(${list(dust.side)}, finishFace.x) * max(${glsl(grime.low.share)} * (1.0 - smoothstep(${list(grime.low.height)}, grimeEdge)), ${glsl(dust.thrown.share)} * max(exp(-dot(grimeFront, grimeFront)), exp(-dot(grimeRear, grimeRear))));
+  float grimeBehind = smoothstep(${list(dust.behind)}, -finishWay.z) * step(vRest.z, 0.0) * ${glsl(grime.back)} * (1.0 - smoothstep(${list(dust.back.height)}, grimeEdge));
+  finishGrime = ${glsl(grime.most)} * (1.0 - uCarNight) * max(grimeBeside, grimeBehind);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${list(dust.colour)}), finishGrime);
+  metalnessFactor *= 1.0 - finishGrime;
+  roughnessFactor = mix(roughnessFactor, ${glsl(dust.rough)}, finishGrime);
+  coatShade *= 1.0 - ${glsl(crease.shade)} * (1.0 - uCarNight) * seamShow * exp(-seamAt.w / ${glsl(crease.wide)});
+}`;
+
+const PAINT_SETTLED = `
+#ifdef USE_CLEARCOAT
+  material.clearcoat *= 1.0 - finishGrime * ${glsl(dust.coat)};
+#endif`;
 
 export const WELL: Dressing = {
   ...BARE,
@@ -139,7 +160,7 @@ const DRESSINGS: Readonly<Record<string, Dressing>> = {
   Bay: bayDressing(COLD_BAY), BayGlass: paneDressing(COLD_BAY),
   Accent: CARBON, Taillight: LENS, BrakeLens: LENS, TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR,
   Caliper: CLEAR, Bumper: CLEAR, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT, Undertray: UNDERTRAY,
-  Glass: PANE, Tyre: rubber(WELL), Rim: WELL, Lip: WELL, BrakeRotor: WELL,
+  Glass: PANE, Tyre: rubber(WELL), Rim: WELL, Lip: WELL, BrakeRotor: rotor(WELL),
 };
 
 const PLAIN: RivalStyle = { gloss: COAT.gloss, parts: {}, flop: 1, pearl: { edge: [1, 1, 1], night: [1, 1, 1] }, lamp: 1, pane: 0.76, finishes: {}, dressings: {}, side: [], top: [], marks: [], drawn: [] };
@@ -215,6 +236,7 @@ export function rivalPaint(paint: Dressing, { side, top, flop, pearl, marks }: P
     key: 'rival-paint',
     declare: `${paint.declare}\n${PAINT_DECLARE}`,
     surface: `${paint.surface}\n${PAINT_SURFACE}`,
+    settled: `${paint.settled ?? ''}${PAINT_SETTLED}`,
     uniforms: {
       ...paint.uniforms,
       uSeams: { value: Array.from({ length: seams.most }, (_, i) => all[i] ?? new THREE.Vector4()) },
@@ -229,5 +251,5 @@ export function rivalPaint(paint: Dressing, { side, top, flop, pearl, marks }: P
 
 export function dressingsFor(style: RivalStyle, paint: Dressing): (material: string) => Dressing {
   const own: Readonly<Record<string, Dressing>> = { ...DRESSINGS, ...style.dressings, Paint: rivalPaint(paint, style) };
-  return (material) => own[material] ?? BARE;
+  return (material) => roadLit(material, own[material] ?? BARE, RIVAL_FINISH.road);
 }

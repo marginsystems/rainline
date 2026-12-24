@@ -11,7 +11,10 @@ export const SPRAY = {
   colour: { roll: [0.5, 0.54, 0.6], slide: [0.24, 0.226, 0.2] },
   height: 0.12,
   overCar: 0.18,
+  overRival: 0.04,
   behind: 0.25,
+  player: { size: 1, rise: 1 },
+  rival: { size: 0.6, rise: 0.55 },
   roll: { rate: 120, alpha: 0.1, loose: 1.4, carry: [0.35, 0.8], rise: [0.6, 1.9], life: [0.36, 0.7], start: [0.25, 0.45], end: [1.2, 2.3] },
   slide: { rate: 200, alpha: 0.19, loose: 3.2, carry: [0.74, 0.98], rise: [1.2, 4.6], life: [0.5, 0.95], start: [0.5, 1], end: [2.4, 4.4] },
 } as const;
@@ -21,6 +24,11 @@ export interface SprayingCar {
   readonly vz: number;
   readonly wet: number;
   readonly slide: number;
+}
+
+export interface SprayReach {
+  readonly size: number;
+  readonly rise: number;
 }
 
 export interface SprayWheel {
@@ -37,7 +45,7 @@ export function sprayRate({ vx, vz, wet, slide }: SprayingCar): number {
   return smoothstep(...SPRAY.wet, wet) * lerp(roll.rate * smoothstep(...SPRAY.speed, Math.hypot(vx, vz)), SPRAY.slide.rate, slide);
 }
 
-export function createWaterSpray(spawn: (puff: ParticleSpawn) => void) {
+export function createWaterSpray(spawn: (puff: ParticleSpawn) => void, { size, rise }: SprayReach = SPRAY.player) {
   const point = new Vector3(), { roll, slide: sheet } = SPRAY;
   let debt = 0, next = 0;
   return {
@@ -56,8 +64,8 @@ export function createWaterSpray(spawn: (puff: ParticleSpawn) => void) {
         body.localToWorld(wheel.x, SPRAY.height, wheel.z - SPRAY.behind, point);
         spawn({
           x: point.x - vx * late, y: point.y, z: point.z - vz * late,
-          vx: vx * carry + (Math.random() * 2 - 1) * loose, vy: between(roll.rise, sheet.rise), vz: vz * carry + (Math.random() * 2 - 1) * loose,
-          life: between(roll.life, sheet.life), startSize: between(roll.start, sheet.start), endSize: between(roll.end, sheet.end),
+          vx: vx * carry + (Math.random() * 2 - 1) * loose, vy: between(roll.rise, sheet.rise) * rise, vz: vz * carry + (Math.random() * 2 - 1) * loose,
+          life: between(roll.life, sheet.life), startSize: between(roll.start, sheet.start) * size, endSize: between(roll.end, sheet.end) * size,
           colour: [red, green, blue], alpha, tile: VAPOUR_TILE.spray,
         });
       }

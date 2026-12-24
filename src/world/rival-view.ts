@@ -27,7 +27,7 @@ import { FINS, liftFins, type FinCut } from './rival-fins.ts';
 import { fleetCar, type FleetCar } from './rival-fleet.ts';
 import type { WheelPlace } from './rival-fx.ts';
 import { RIVAL_PACK, type RivalFinish, type RivalNote, type RivalShape } from './rival-pack.ts';
-import { footShadow, FOOT_SHADOW } from './rival-shadow.ts';
+import { footMaterial, footShadow, FOOT_SHADOW, type FootMaterial } from './rival-shadow.ts';
 import { headlightBeamTexture, tailGlowTexture } from './textures.ts';
 import { groundPitch, groundUnder } from './traffic-view.ts';
 import { createTyreLoads, pressTyre, softTyre, TYRE, tyreShapeOf, tyreSink, type TyreLoads, type TyreSkin } from './tyre-squash.ts';
@@ -52,11 +52,13 @@ export const RIVAL_LOOK = {
   droopRate: 9,
   poolFade: 0.7,
   splashDayShare: 0.04,
+  splashBraked: 0.125,
   beamWet: { share: 0.3, full: 0.3 },
   brakeRate: 18,
   plain: { color: 0x0b0c0e, roughness: 0.5 },
   finishes: { TipMetal: { colour: 0xcecbc7, metalness: 0.95, roughness: 0.24 } },
   glint: 2,
+  sunGlint: 1.5,
   shadowOrder: -4,
   lightOrder: -6,
   deckFloor: -1,
@@ -110,6 +112,7 @@ interface RivalCar {
   readonly rolling: Rolling;
   readonly spins: { readonly front: WheelSpin; readonly rear: WheelSpin };
   readonly lamp: number;
+  readonly foot: FootMaterial;
   readonly pools: readonly { readonly material: THREE.MeshBasicMaterial; readonly kind: 'shadow' | 'beam' | 'splash' }[];
   before: Pose;
   returns: number;
@@ -191,10 +194,12 @@ function materialsOf(source: THREE.Object3D): ReadonlyMap<string, THREE.MeshStan
   return found;
 }
 
-function pool(map: THREE.Texture, size: readonly [number, number], z: number, order: number, colour?: readonly [number, number, number]): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
-  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: order, polygonOffsetUnits: order, ...(colour ? { color: new THREE.Color().setRGB(...colour), blending: THREE.AdditiveBlending } : {}) });
+const poolLight = (map: THREE.Texture, order: number, colour: readonly [number, number, number]): THREE.MeshBasicMaterial =>
+  new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: order, polygonOffsetUnits: order, color: new THREE.Color().setRGB(...colour), blending: THREE.AdditiveBlending });
+
+function pool(material: THREE.MeshBasicMaterial, size: readonly [number, number], z: number, height: number): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const shape = new THREE.PlaneGeometry(...size).rotateX(-Math.PI / 2), mesh = new THREE.Mesh(z > 0 ? shape.rotateY(Math.PI) : shape, material);
-  mesh.position.set(0, colour ? CAR_LOOK.overlayHeight : CAR_LOOK.shadowHeight, z);
+  mesh.position.set(0, height, z);
   mesh.layers.set(UNREFLECTED_LAYER);
   return mesh;
 }
@@ -268,12 +273,13 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       root.add(pivot);
       return { pivot, spin, skin: skins.get(spin) ?? null, side, front: place === 'front', rest: y };
     }));
-    const shadow = pool(footShadow(hull, hubs), FOOT_SHADOW.size, 0, RIVAL_LOOK.shadowOrder), beam = pool(beamMap, CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, RIVAL_LOOK.lightOrder, CAR_LOOK.beamColour), splash = pool(splashMap, CAR_LOOK.tailSplashSize, CAR_LOOK.tailSplashZ, RIVAL_LOOK.lightOrder, CAR_LOOK.tailColour);
+    const { overlayHeight, shadowHeight, shadowOpacity } = CAR_LOOK, foot = footMaterial(footShadow(hull, hubs), shadowOpacity, 1, RIVAL_LOOK.shadowOrder);
+    const shadow = pool(foot.material, FOOT_SHADOW.size, 0, shadowHeight), beam = pool(poolLight(beamMap, RIVAL_LOOK.lightOrder, CAR_LOOK.beamColour), CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, overlayHeight), splash = pool(poolLight(splashMap, RIVAL_LOOK.lightOrder, CAR_LOOK.tailColour), CAR_LOOK.tailSplashSize, CAR_LOOK.tailSplashZ, overlayHeight);
     ground.add(shadow, beam, splash);
     overlays.push(shadow, beam, splash);
     group.add(root, ground);
     return {
-      shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), air: createRivalAir(seat), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), rolling: rollingOn(hubs), spins, lamp: style.lamp, before: { distance: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, returns: -1 },
+      shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), air: createRivalAir(seat), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), rolling: rollingOn(hubs), spins, lamp: style.lamp, foot, before: { distance: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, returns: -1 },
       pools: [{ material: shadow.material, kind: 'shadow' }, { material: beam.material, kind: 'beam' }, { material: splash.material, kind: 'splash' }],
       returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, heave: 0, heaveRate: 0, falling: 0, airborne: false,
     };
@@ -309,7 +315,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       });
     },
     update(rivals, track, { alpha, dt, daylight, wet, glint, exhaust }) {
-      setGlint(glint === null ? null : glint * RIVAL_LOOK.glint);
+      setGlint(glint === null ? null : glint * RIVAL_LOOK.glint, lerp(1, RIVAL_LOOK.sunGlint, clamp(daylight, 0, 1)));
       for (const { from, to, kept } of tracked) {
         to.envMap = from.envMap;
         to.envMapIntensity = from.envMapIntensity;
@@ -366,8 +372,10 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         }
         const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splashDayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
         for (const { material, kind } of car.pools) {
-          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(CAR_LOOK.tailSplashIdleOpacity, CAR_LOOK.tailSplashBrakeOpacity, car.brake) * splashShare);
+          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(CAR_LOOK.tailSplashIdleOpacity, look.splashBraked, car.brake) * splashShare);
         }
+        car.foot.setDay(clamp(daylight, 0, 1));
+        car.foot.setDown(near);
         car.coats.uCarNight.value = 1 - clamp(daylight, 0, 1);
         car.coats.uCarBrake.value = car.brake;
         car.coats.uCarTravel.value = distance % COAT.street.spacing;

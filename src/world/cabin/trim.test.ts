@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { openModel } from '../../../tools/parcels.ts';
 import { RENDER } from '../../render/stage.ts';
-import { blankUniforms, cabinDeclare, cabinFragment, cabinVertex } from './light.ts';
+import { blankUniforms, CABIN_LIGHT, cabinDeclare, cabinFragment, cabinVertex } from './light.ts';
 import { paneThrough } from './openings.ts';
 import { sheetMarks, TRIM, trimDress } from './trim.ts';
 import { WEAR, WEAR_SHINE, WEAR_SURFACE } from './wear.ts';
@@ -54,6 +54,19 @@ test('bright tan leather is dyed a calm brown and the wear lies on top of the pi
   assert.ok(fade[0] > 0.3 && fade[0] < fade[1] && fade[1] < fade[2] && fade[2] <= 1);
   for (const way of ['vec4 vWear', 'vec3 vTwist']) assert.ok(vertex.includes(`varying ${way};`) && dress.declare?.includes(`varying ${way};`));
   assert.ok(Math.max(...WEAR.sleeve.wool) < 0.1);
+});
+
+test('what lies close to the eye is softer than its picture and shows less of its blotches, the seams keep all of it', () => {
+  const dress = trimDress(sheetMarks({ name: 'Trim', userData: { cells, bump: 1.5 } }), new THREE.Texture(), { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } });
+  const vertex = cabinVertex(THREE.ShaderLib.standard.vertexShader, dress), colour = dress.swaps?.['#include <color_fragment>'] ?? '';
+  assert.ok(TRIM.soft > 1 && colour.split(`* ${TRIM.soft}`).length === 3 && colour.includes('mix(vEven.x, sheet.r * sheet.r, vEven.y)'));
+  assert.equal(TRIM.even.length, TRIM.cells);
+  TRIM.even.forEach(([middle, kept], cell) => {
+    if (cell === 0 || cell >= TRIM.stitches) assert.ok(kept === 1, `cell ${cell}`);
+    else assert.ok(middle > 0 && middle < 1 && kept > 0.2 && kept < 1, `cell ${cell}`);
+  });
+  assert.ok(vertex.includes('varying vec2 vEven;') && vertex.includes('vEven = ') && dress.declare?.includes('varying vec2 vEven;'));
+  assert.ok(CABIN_LIGHT.felt.sun * TRIM.cloth + 1 - TRIM.cloth > 0 && CABIN_LIGHT.felt.sky * TRIM.cloth + 1 - TRIM.cloth > 0);
 });
 
 test('a sleeve that comes closer than the camera can see is drawn whole, not cut open', () => {

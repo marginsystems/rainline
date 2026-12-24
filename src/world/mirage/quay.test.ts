@@ -23,6 +23,12 @@ test('the wall counts its arches from its end beside the road and looks out to s
   assert.ok(Math.abs(wall.along[0] * wall.inland[0] + wall.along[1] * wall.inland[1]) < 1e-6);
 });
 
+test('across the bay the stones melt into one tone that is as bright as the wall up close', () => {
+  const { joint, melt } = QUAY;
+  assert.ok(melt.to - melt.from > 0.1 && melt.joint > joint && melt.joint < 1);
+  assert.match(quayFragment(wall), /float quayFar = smoothstep\(/);
+});
+
 test('the shader of the wall holds plain numbers only', () => {
   for (const source of [QUAY_PARS, quayFragment(wall)]) assert.doesNotMatch(source, /undefined|NaN|Infinity|\[object/);
 });

@@ -5,7 +5,7 @@ import type { Track } from '../../../sim/track.ts';
 import { POINT_GLSL, POINT_SCALE } from '../../render/point-size.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
-import { THIN_AIR } from './finish.ts';
+import { cityAir, cityThick, lowAir, THIN_AIR } from './finish.ts';
 import { glslNumber as glsl } from './glsl.ts';
 import { coarseLocator, inHeadland, LAND, layeredNoise, overWater } from './ground-plan.ts';
 import type { Triple } from './solid.ts';
@@ -117,7 +117,7 @@ void main(){
   float begins = mix(${glsl(GLIMMER.wakes.from)}, ${glsl(GLIMMER.wakes.until - GLIMMER.wakes.takes)}, aTone.w);
   vec4 seen = modelViewMatrix * vec4(position, 1.0);
   float air = max(-seen.z - ${glsl(THIN_AIR.clearMetres)}, 0.0) * fogDensity;
-  vTone = aTone.rgb * smoothstep(begins, begins + ${glsl(GLIMMER.wakes.takes)}, uNight) * exp(-air * (air + ${glsl(THIN_AIR.near)} * (1.0 - uNight)));
+  vTone = aTone.rgb * smoothstep(begins, begins + ${glsl(GLIMMER.wakes.takes)}, uNight) * exp(-air * (air + ${glsl(THIN_AIR.near)} * (1.0 - uNight) + ${cityThick(lowAir('position.y'))} * ${cityAir('cameraPosition.xz', 'uNight')}));
   float size = ${GLIMMER.metres.toFixed(2)} * uHeight * projectionMatrix[1][1] * 0.5 / max(-seen.z, 0.1);
   vFade = min(1.0, max(size, 0.32) / ${GLIMMER.least.toFixed(1)}) * smoothstep(14.0, 60.0, -seen.z) * pointSize(clamp(size, ${GLIMMER.least.toFixed(1)}, ${GLIMMER.most.toFixed(1)}));
   vSoft = smoothstep(${GLIMMER.soft.from.toFixed(1)}, ${GLIMMER.soft.to.toFixed(1)}, size);

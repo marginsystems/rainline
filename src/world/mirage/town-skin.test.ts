@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { TOWN_PAINT } from './town-paint.ts';
 import { TOWN_LIGHT, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townFragment } from './town-skin.ts';
 
 const shaders = { near: townFragment(true), far: townFragment(false), light: TOWN_LIGHT, declare: TOWN_PARS };
@@ -49,7 +50,7 @@ test('its names stay its own', () => {
 });
 
 test('near and far houses age alike, so nothing changes when one takes over from the other', () => {
-  for (const name of ['townSeen', 'townLayer', 'townPiece', 'townRuns', 'townHang', 'townBelted', 'townFlap', 'townBox', 'townGrow']) {
+  for (const name of ['townWorn', 'townSeen', 'townLayer', 'townPiece', 'townRuns', 'townHang', 'townBelted', 'townClosed', 'townSlats', 'townFlap', 'townBox', 'townGrow', 'townAway']) {
     const line = (text: string): string | undefined => text.split('\n').find((each) => each.includes(` ${name} = `));
     assert.ok(line(shaders.near), name);
     assert.equal(line(shaders.near), line(shaders.far));
@@ -88,4 +89,57 @@ test('walls in the shade get warm light back from the sunny ones, and the night 
   assert.ok(bounce[0] > bounce[1] && bounce[1] > bounce[2] && bounce[2] > 1 && bounce[0] < 2.5);
   assert.ok(sunny[0] > 0 && sunny[0] < sunny[1] && sunny[1] < 1 && low < 1);
   assert.ok(TOWN_LIGHT.startsWith('float townOpen = 1.0 - uTurn, townSunny = smoothstep(') && TOWN_LIGHT.includes(', townOpen);'));
+});
+
+test('some houses keep their shutters closed by day, and none of them hides a lit window at night', () => {
+  const { closed } = TOWN_SKIN;
+  assert.ok(closed.least > 0 && closed.most > closed.least * 4 && closed.most < 1);
+  for (const text of [shaders.near, shaders.far]) assert.match(text, /float townClosed = .*\* \(1\.0 - uTurn\);/);
+});
+
+test('far walls lose their small contrast slowly, and only by day', () => {
+  const { from, to, share, reliefFrom, reliefTo } = TOWN_SKIN.far;
+  assert.ok(to - from > 200 && share < 0.6 && reliefTo - reliefFrom > 100);
+  for (const text of [shaders.near, shaders.far]) assert.match(text, /float townAway = .*\* \(1\.0 - uTurn\);/);
+});
+
+test('flakes and streaks stay close to the road, and big plaster faces stay quiet across the bay', () => {
+  const { from, to, kept } = TOWN_SKIN.beside;
+  assert.ok(from > 15 && to - from > 80 && to < 150 && kept > 0 && kept < 0.35);
+});
+
+test('stains are quiet on most houses and strong on a few', () => {
+  const { worn, plaster, age, recess } = TOWN_SKIN;
+  assert.ok(worn[0] < 0.6 && worn[1] > worn[0] * 2.5);
+  assert.ok(plaster.stained * worn[0] < 0.12 && age.runs.share * worn[1] < 0.6 && recess >= 0.45);
+});
+
+test('a wall in the shade is warm near the street and cooler under the sky', () => {
+  const { bounce, sky, climbs } = TOWN_SKIN.light;
+  assert.ok(bounce[0] / bounce[2] > 1.2 && sky[0] / sky[2] < bounce[0] / bounce[2] - 0.15 && climbs[1] - climbs[0] > 8);
+});
+
+test('sunlit road and houses fill the shade with warm light, most at the foot of a wall, at the same brightness and never in the sun', () => {
+  const { foot, high, share } = TOWN_SKIN.light.filled, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0), blue = [0.62, 0.66, 0.77];
+  assert.ok(Math.abs(grey(foot) - 1) < 0.005 && Math.abs(grey(high) - 1) < 0.005 && foot[0] / foot[2] > high[0] / high[2] + 0.2);
+  for (const { name, colour } of TOWN_PAINT.washes) for (const fill of [foot, high]) {
+    const [red = 0, , last = 0] = colour.map((part, i) => part * ((blue[i] ?? 0) / grey(blue) * (1 - share) + (fill[i] ?? 0) * share));
+    assert.ok(red > last * 0.98, `${name} ${(red / last).toFixed(2)}`);
+  }
+  assert.ok(TOWN_LIGHT.includes('townOpen * townWall * 0.85 * (1.0 - max(townSunny, 0.5 * uDusk))'));
+});
+
+test('only dark walls are lifted: a wall in the shade never becomes as bright as the sunny one beside it', () => {
+  const { given: { enough, least, open }, bounce, sky, shade } = TOWN_SKIN.light, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
+  for (const from of [bounce, sky]) {
+    let last = 0;
+    for (let light = least; light < 1.2; light += 0.02) {
+      const share = enough / light, lift = Math.min(Math.max(share - 1, 0), 1), seen = light * grey(shade) * (grey(open) * Math.sqrt(Math.min(share, 1)) * (1 - lift) + grey(from) * lift);
+      assert.ok(seen > last - 0.004, `${light.toFixed(2)} gives ${seen.toFixed(3)} after ${last.toFixed(3)}`);
+      last = Math.max(last, seen);
+    }
+    assert.ok(last < 0.95, last.toFixed(2));
+  }
+  assert.ok(open[2] > open[1] && open[1] > open[0]);
+  assert.ok(TOWN_LIGHT.includes('float townGiven = ') && TOWN_LIGHT.includes('townLift);'));
 });

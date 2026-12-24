@@ -1,15 +1,19 @@
 import * as THREE from 'three';
-import { PLATES, plateTexture } from './traffic-plates.ts';
+import { LAND_MIRROR_GLSL } from './land-mirror.ts';
+import { grimeTexture } from './rig-grime.ts';
+import { PLATES, sharedPlates } from './traffic-plates.ts';
 
 export const STREET_CAR = {
   parts: ['Body', 'Trim', 'Glass', 'Far'],
   kinds: { tail: 1, brake: 2, day: 3, turn: 4, plate: 5, front: 6, rear: 7, frontTyre: 8, rearTyre: 9, paint: 10 },
-  paint: { metalness: 0.08, roughness: 0.48, coat: 1, coatRoughness: 0.1 },
-  glass: { roughness: 0.07, least: 0.02 },
+  paint: { metalness: 0.11, roughness: 0.48, coat: 1, coatRoughness: 0.1, under: 0.3, wave: 0.02, uneven: 0.2, chalk: [0.2, 0.55], hazy: [0.05, 0.3] },
+  glass: { roughness: 0.07, least: 0.02, film: 0.2, cover: 0.45 },
+  grime: { broad: 0.47, fine: 2.1 },
+  shade: { low: 0.52, from: 0.08, to: 1.05 },
   flake: { size: 0.0012, tilt: 0.34, pixels: 1.6, fade: 0.8 },
-  dirt: { colour: [0.19, 0.163, 0.13], sill: [0.2, 0.66], most: 0.36, tail: [1.55, 2.2], tailHigh: [0.5, 1.05], tailMost: 0.13, roughness: 0.86, metres: 0.21 },
+  dirt: { colour: [0.185, 0.158, 0.125], sill: [0.2, 0.82], sillMost: 0.62, arch: [0.55, 0.42], archMost: 0.5, tail: [1.45, 2.25], tailHigh: [0.45, 1.15], tailMost: 0.42, film: 0.07, most: 0.82, roughness: 0.86, filth: [0.4, 0.85], even: 0.3, cloudy: 0.6, runs: 0.45 },
   plate: { ground: [0.8, 0.8, 0.77], ink: [0.012, 0.012, 0.014], raised: 0.5 },
-  tread: { ribs: 0.036, rib: 0.0032, blocks: 58, block: 0.12, depth: 0.55, side: 0.084, ring: 0.0016 },
+  tread: { ribs: 0.036, rib: 0.0032, blocks: 58, block: 0.12, depth: 0.55, side: 0.084, ring: 0.0016, dust: 0.11 },
   glow: { tailDay: 0.5, tailNight: 1.7, brake: 4.2, day: 1.15, dayNight: 1.7, turn: 2.6 },
   axles: [0.33, 1.3, -1.3],
   sparkle: 2.4,
@@ -20,6 +24,7 @@ export type StreetPart = (typeof STREET_CAR.parts)[number];
 
 export interface StreetUniforms {
   readonly tPlates: THREE.IUniform<THREE.Texture>;
+  readonly tGrime: THREE.IUniform<THREE.Texture>;
   readonly uStreet: THREE.IUniform<THREE.Vector4>;
   readonly uAxles: THREE.IUniform<THREE.Vector3>;
   readonly uOneCar: THREE.IUniform<THREE.Vector4>;
@@ -31,11 +36,8 @@ export interface StreetCar {
   readonly bounds: THREE.Box3;
 }
 
-let plates: THREE.DataTexture | null = null;
-
 export function streetUniforms(axles: THREE.Vector3, running: boolean, plate = 0): StreetUniforms {
-  plates ??= plateTexture();
-  return { tPlates: { value: plates }, uStreet: { value: new THREE.Vector4(0, 0, running ? 1 : 0, 0) }, uAxles: { value: axles }, uOneCar: { value: new THREE.Vector4(plate, 0, 0, 0) } };
+  return { tPlates: { value: sharedPlates() }, tGrime: { value: grimeTexture() }, uStreet: { value: new THREE.Vector4(0, 0, running ? 1 : 0, 0) }, uAxles: { value: axles }, uOneCar: { value: new THREE.Vector4(plate, 0, 0, 0) } };
 }
 
 const isPart = (name: string): name is StreetPart => (STREET_CAR.parts as readonly string[]).includes(name);
@@ -109,17 +111,16 @@ if (streetWheel) {
   if (abs(vKind - ${glsl(STREET_CAR.kinds.paint)}) > 0.5) vColor = color;
 #endif`;
 
-const { flake, dirt, plate, tread, glow, kinds } = STREET_CAR;
+const { flake, dirt, paint, plate, tread, glow, kinds, shade } = STREET_CAR;
 
 const FRAGMENT_DECLARE = `${VARYINGS}
 uniform sampler2D tPlates;
+uniform sampler2D tGrime;
 uniform vec4 uStreet;
-float streetHash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float streetNoise(vec2 p){
-  vec2 cell = floor(p), at = fract(p);
-  at = at * at * (3.0 - 2.0 * at);
-  return mix(mix(streetHash(cell), streetHash(cell + vec2(1.0, 0.0)), at.x), mix(streetHash(cell + vec2(0.0, 1.0)), streetHash(cell + 1.0), at.x), at.y);
-}
+uniform vec3 uAxles;
+vec4 streetBroad = vec4(0.5);
+vec4 streetFine = vec4(0.5);
+${LAND_MIRROR_GLSL}
 vec3 flakeHash(vec3 p){
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yxz + 33.33);
@@ -130,21 +131,32 @@ vec3 flakeTilt(vec3 p, float pixel){
   vec3 near = flakeHash(floor(p / size) + 71.0), far = flakeHash(floor(p / (size * 2.0)) + 71.0);
   return mix(near, far, level - low) * ${glsl(flake.tilt)} * exp2(-level * ${glsl(flake.fade)});
 }
+void streetGrime(vec3 p){
+  vec2 across = vec2(p.z + p.x, p.y) + fract(vCar.x * 0.37) * 3.0;
+  streetBroad = texture2D(tGrime, across * ${glsl(STREET_CAR.grime.broad)});
+  streetFine = texture2D(tGrime, across * ${glsl(STREET_CAR.grime.fine)});
+}
 float streetDirt(vec3 p){
-  vec2 across = vec2(p.z + p.x, p.y) / ${glsl(dirt.metres)};
-  float cloud = 0.45 + 0.4 * streetNoise(across) + 0.3 * streetNoise(across * 3.7 + 5.1);
-  float sill = 1.0 - smoothstep(${range(dirt.sill)}, p.y), tail = smoothstep(${range(dirt.tail)}, -p.z) * (1.0 - smoothstep(${range(dirt.tailHigh)}, p.y));
-  return clamp((sill * ${glsl(dirt.most)} + tail * ${glsl(dirt.tailMost)}) * cloud, 0.0, 1.0);
+  float cloud = streetBroad.r * 0.55 + streetFine.r * 0.45, high = p.y + (streetBroad.r - 0.5) * 0.4;
+  vec2 reach = vec2(${range(dirt.arch)}), front = (vec2(p.z, p.y) - vec2(uAxles.y - 0.3, uAxles.x + 0.08)) / reach, rear = (vec2(p.z, p.y) - vec2(uAxles.z - 0.3, uAxles.x + 0.08)) / reach;
+  float sill = 1.0 - smoothstep(${range(dirt.sill)}, high), arch = max(exp(-dot(front, front)), exp(-dot(rear, rear))), tail = smoothstep(${range(dirt.tail)}, -p.z) * (1.0 - smoothstep(${range(dirt.tailHigh)}, high));
+  float filth = ${glsl(dirt.filth[0])} + ${glsl(dirt.filth[1])} * fract(vCar.x * 0.618 + 0.3);
+  return clamp(filth * (sill * ${glsl(dirt.sillMost)} + arch * ${glsl(dirt.archMost)} + tail * ${glsl(dirt.tailMost)} + ${glsl(dirt.film)}) * (${glsl(dirt.even)} + ${glsl(dirt.cloudy)} * cloud + ${glsl(dirt.runs)} * streetFine.g), 0.0, ${glsl(dirt.most)});
 }`;
 
 const PAINTED = `
   vec3 restAcross = dFdx(vRest), restDown = dFdy(vRest);
   normal = normalize(normal + flakeTilt(vRest, max(length(restAcross), length(restDown))));
+  streetGrime(vRest);
   float streetDust = streetDirt(vRest);
+  float streetFade = smoothstep(0.55, 0.95, dot(normal, viewMatrix[1].xyz)) * (${glsl(paint.chalk[0])} + ${glsl(paint.chalk[1])} * streetBroad.r) * fract(vCar.x * 0.753 + 0.1);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * 1.15 + 0.03), streetFade * 0.6) * (1.0 + ${glsl(paint.uneven)} * (streetBroad.r * 0.6 + streetFine.r * 0.4 - 0.5));
   diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(dirt.colour)}, streetDust);
-  roughnessFactor = mix(${glsl(STREET_CAR.paint.roughness)}, ${glsl(dirt.roughness)}, streetDust);
-  metalnessFactor = ${glsl(STREET_CAR.paint.metalness)} * (1.0 - streetDust);
-  streetCoat = 1.0 - 0.8 * streetDust;`;
+  roughnessFactor = mix(${glsl(paint.roughness)}, ${glsl(dirt.roughness)}, streetDust);
+  metalnessFactor = ${glsl(paint.metalness)} * (1.0 - streetDust);
+  streetCoat = (1.0 - 0.85 * streetDust) * (1.0 - 0.5 * streetFade);
+  streetHaze = ${glsl(paint.hazy[0])} * streetFine.r + ${glsl(paint.hazy[1])} * (streetDust + 0.6 * streetFade);
+  streetSwell = (streetBroad.ba - 0.502) * ${glsl(paint.wave)};`;
 
 const FITTED = `
   vec2 plateAcross = dFdx(vStreetUv), plateDown = dFdy(vStreetUv);
@@ -157,7 +169,7 @@ const FITTED = `
     float rib = 1.0 - smoothstep(${glsl(tread.rib)} - wide, ${glsl(tread.rib)} + wide, abs(across - ${glsl(tread.ribs)})) + 1.0 - smoothstep(${glsl(tread.rib)} - wide, ${glsl(tread.rib)} + wide, across);
     float block = (1.0 - smoothstep(${glsl(tread.block)}, ${glsl(tread.block)} + 0.12, turn)) * smoothstep(${glsl(tread.ribs)}, ${glsl(tread.ribs)} + 0.006, across) * (1.0 - smoothstep(0.002, 0.012, wide));
     diffuseColor.rgb *= 1.0 - ${glsl(tread.depth)} * clamp(rib + block, 0.0, 1.0) * (1.0 - step(${glsl(tread.side)}, across));
-    diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(dirt.colour)}, 0.16 * smoothstep(0.02, ${glsl(tread.side)}, across));
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(dirt.colour)}, ${glsl(tread.dust)} * smoothstep(0.02, ${glsl(tread.side)}, across));
   }
   float streetGlow = 0.0;
   if (vKind == ${glsl(kinds.tail)}) streetGlow = mix(${glsl(glow.tailDay)}, ${glsl(glow.tailNight)}, uStreet.x) + vCar.y * ${glsl(glow.brake * 0.6)};
@@ -167,14 +179,19 @@ const FITTED = `
   totalEmissiveRadiance += diffuseColor.rgb * streetGlow * uStreet.z;`;
 
 const SURFACE: Readonly<Record<StreetPart, string>> = {
-  Body: `float streetCoat = 1.0;${PAINTED}`,
+  Body: `float streetCoat = 1.0, streetHaze = 0.0;
+vec2 streetSwell = vec2(0.0);${PAINTED}`,
   Trim: `float streetCoat = 0.0;
 roughnessFactor = vLook.x;
 metalnessFactor = vLook.y;${FITTED}`,
   Glass: `float streetCoat = 0.0;
-roughnessFactor = max(vLook.x, ${glsl(STREET_CAR.glass.roughness)});
-metalnessFactor = 0.0;`,
-  Far: `float streetCoat = 0.0;
+streetGrime(vRest);
+float streetFilm = ${glsl(STREET_CAR.glass.film)} * (0.35 + 0.8 * streetFine.r + 0.4 * streetFine.g) * (${glsl(dirt.filth[0])} + ${glsl(dirt.filth[1])} * fract(vCar.x * 0.618 + 0.3));
+roughnessFactor = max(vLook.x, ${glsl(STREET_CAR.glass.roughness)}) + 0.3 * streetFilm;
+metalnessFactor = 0.0;
+diffuseColor = vec4(mix(diffuseColor.rgb, ${vec3(dirt.colour)}, streetFilm), diffuseColor.a + (1.0 - diffuseColor.a) * streetFilm * ${glsl(STREET_CAR.glass.cover)});`,
+  Far: `float streetCoat = 0.0, streetHaze = 0.0;
+vec2 streetSwell = vec2(0.0);
 roughnessFactor = vLook.x;
 metalnessFactor = vLook.y;
 if (vKind == ${glsl(kinds.paint)}) {${PAINTED}
@@ -185,18 +202,23 @@ if (vKind == ${glsl(kinds.paint)}) {${PAINTED}
 const COATED = `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
   material.clearcoat *= streetCoat;
+  material.clearcoatRoughness = min(material.clearcoatRoughness + streetHaze, 1.0);
+  float streetUnder = mix(1.0, ${glsl(paint.under)}, streetCoat);
+  material.specularColor *= streetUnder;
+  material.specularF90 *= streetUnder;
+  material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
 #endif`;
 
 const SHADED = `#include <lights_fragment_maps>
-float streetFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
+float streetFacing = max(dot(geometryNormal, geometryViewDir), 0.0), streetRoom = vLook.z * mix(${glsl(shade.low)}, 1.0, smoothstep(${glsl(shade.from)}, ${glsl(shade.to)}, vRest.y));
 #if defined( RE_IndirectDiffuse )
-  irradiance *= vLook.z;
-  iblIrradiance *= vLook.z;
+  irradiance *= streetRoom;
+  iblIrradiance *= streetRoom;
 #endif
 #if defined( RE_IndirectSpecular )
-  radiance *= clamp(pow(max(streetFacing + vLook.z, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + vLook.z, 0.0, 1.0);
+  radiance *= landMirror(reflect(-geometryViewDir, geometryNormal), material.roughness) * clamp(pow(max(streetFacing + vLook.z, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + vLook.z, 0.0, 1.0);
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance *= clamp(pow(max(streetFacing + vLook.z, 0.0), exp2(-16.0 * material.clearcoatRoughness - 1.0)) - 1.0 + vLook.z, 0.0, 1.0);
+    clearcoatRadiance *= landMirror(reflect(-geometryViewDir, normalize(geometryClearcoatNormal + vec3(streetSwell, 0.0))), material.clearcoatRoughness) * clamp(pow(max(streetFacing + vLook.z, 0.0), exp2(-16.0 * material.clearcoatRoughness - 1.0)) - 1.0 + vLook.z, 0.0, 1.0);
   #endif
 #endif`;
 

@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { pixelsAcross } from '../../render/pixel-footprint.ts';
-import { createMirageUniforms, finish, lampLit, LAMPS, SLIM, type FinishOptions } from './finish.ts';
+import { smoothstep } from '../../../sim/math.ts';
+import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { TURN } from '../../../sim/mirage/world.ts';
+import { buildTrack, sampleAt } from '../../../sim/track.ts';
+import { BAKE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, SLIM, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
+import { handOver } from './sky.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
 
@@ -74,6 +79,26 @@ test('what belongs to one world is moved as a whole and never cut into pieces wh
   const both = sourcesOf({ world: 'both', holds: '-3.0' });
   assert.ok(both.vertex.includes('turnLift = max(turnLift, -3.0);') && both.fragment.includes('if (uTurn >= 1.0 ? vCut > 0.5 : uTurn <= 0.0 && vCut < -0.5) discard;'));
   assert.ok(!sourcesOf({}).vertex.includes('turnLift'));
+});
+
+test('the night city has its own haze, which is gone before the car jumps from the bridge and never jumps itself', () => {
+  const track = buildTrack(MIRAGE_COAST), { at, reach } = THIN_AIR.city, share = (station: number): number => {
+    const { x, z } = sampleAt(track, station);
+    return 1 - smoothstep(...reach, Math.hypot(x - at[0], z - at[1]));
+  };
+  for (let station: number = TURN.nightTo; station <= 1288; station++) assert.ok(share(station) > 0.99, `${station}`);
+  assert.equal(share(1530), 0);
+  for (let station: number = TURN.nightTo; station < 1530; station++) assert.ok(Math.abs(share(station + 1) - share(station)) < 0.02, `${station}`);
+  const { fragment } = sourcesOf({});
+  assert.ok(fragment.includes(hazeAt('vMirage')));
+  const { fall, thin, low, high } = THIN_AIR.city;
+  assert.ok(thin < 0.5 && Math.exp(-120 / fall) < 0.05, 'the tops of the towers stand above it');
+  assert.ok(low[0] > low[2] && high[0] < high[2], 'warm over the streets, blue above');
+});
+
+test('long shadows stay on the ground until the real sun is gone, and leave without a jump', () => {
+  const [from, until] = BAKE.sunGone;
+  assert.ok(handOver(from) < 0.35 && until - from > 0.1);
 });
 
 test('a thin fading thing gives up its light instead of its width', () => {

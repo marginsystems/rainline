@@ -1,8 +1,8 @@
 import { clamp } from '../../../sim/math.ts';
 
 export const WIPERS = {
-  seconds: 1.3,
-  moving: 0.78,
+  seconds: 2.1,
+  moving: 0.49,
   from: 0.05,
   pivots: [-0.27, 0.165],
   low: -0.03,
@@ -10,8 +10,8 @@ export const WIPERS = {
   sweep: 1.72,
   blade: 0.0052,
   shutter: 0.007,
-  refill: 0.3,
-  most: 0.32,
+  refill: 0.6,
+  most: 0.85,
 } as const;
 
 export function wiperShare(phase: number): number {

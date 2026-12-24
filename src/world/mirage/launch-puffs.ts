@@ -9,7 +9,7 @@ export const PUFFS = {
   cells: 16,
   seeds: { ground: 9101, trail: 9102, vapour: 9103, landing: 9104 },
   jets: {
-    count: 150, from: -1.42, over: 6.8, ease: 1.35, leftOf: [5, 3], reach: { left: [104, 262], right: [50, 128] }, shorter: 0.42, spread: 0.62, up: { left: [0.02, 0.16], right: [0.02, 0.34] }, rise: { left: [2.6, 8.4], right: [5.5, 11.5] }, size: [13, 24], late: 0.6,
+    count: 150, from: -1.42, over: 6.8, ease: 1.35, leftOf: [5, 3], reach: { left: [104, 262], right: [50, 128] }, shorter: 0.42, spread: 0.62, up: { left: [0.02, 0.16], right: [0.02, 0.24] }, rise: { left: [2.6, 8.4], right: [3.4, 8] }, size: [13, 24], late: 0.6,
     grown: [42, 132], few: 1.8, life: [30, 46], drag: [0.5, 0.86], grow: [0.3, 0.5], spin: [-1.5, 1.5], density: [0.6, 1], cooler: 0.4,
   },
   splash: { count: 50, from: -1.3, over: 5.4, ease: 1.2, ring: 7, below: 1, reach: [18, 64], up: [0.06, 0.3], rise: [2.4, 8], size: [8, 14], grown: [30, 52], life: [18, 30], drag: [0.7, 1.2], grow: [0.4, 0.7], spin: [-2, 2], density: [0.7, 0.95], heat: 0.55, sunk: 3 },

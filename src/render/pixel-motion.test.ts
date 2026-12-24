@@ -73,3 +73,45 @@ test('smoke and thin wires take most of the smear out of the picture behind them
   assert.ok(solid(0.25) < 0.25, 'thick smoke keeps its shape');
   assert.ok(solid(0.75) > 0.9, 'the thinnest leaf edge, three quarters after the resolve, keeps nearly its whole trail');
 });
+
+test('the road beside the car and in the middle of the picture keeps its marks, the sides of the picture streak', () => {
+  const { middle, beside } = SHUTTER;
+  assert.ok(MOTION_FRAGMENT.includes(`return mix(${middle.share}, 1.0, smoothstep(${middle.from}, ${middle.to}, abs(uv.x - 0.5))) * mix(1.0, ${beside.share}, max(beside, shaded * uSunward.w));`));
+  assert.ok(createLensShader().fragmentShader.includes('* calmRoad(source, depth, place));'));
+  assert.ok(middle.share >= 0.4 && middle.share < 0.7 && middle.from < 0.2 && middle.to < 0.5);
+  assert.ok(beside.half[0] < SHUTTER.carHalfExtents[0] && beside.half[1] < SHUTTER.carHalfExtents[2] && beside.reach > 1.5 && beside.share < 0.2);
+  const shadowEdge = 60 * SHUTTER.exposureSeconds * middle.share * beside.share;
+  assert.ok(shadowEdge < 0.12, `the shadow of a car at 134 mph smears over ${shadowEdge} m`);
+});
+
+test('a shadow travels with its car, so the road inside it stays crisp for the player and for cars that keep pace', () => {
+  const shutter = new CameraShutter(), { uniforms } = new PixelMotionPass(shutter), { margin, soft } = SHUTTER.shade;
+  assert.equal(uniforms['uSunward']?.value, shutter.sunward);
+  assert.equal(uniforms['uMoverSunward']?.value, shutter.moverSunward);
+  assert.ok(MOTION_FRAGMENT.includes('uMoverSizes[i].w, uMoverSunward[i]) * uMoverCalm[i].x);'), 'an oncoming car does not keep pace, its shadow streaks');
+  assert.ok(MOTION_FRAGMENT.includes('if(uSunward.w > 0.0 && depth < 1.0){'), 'no sun, no work');
+  const inside = (place: THREE.Vector3, sun: THREE.Vector3): number => {
+    const [wide, tall, long] = SHUTTER.carHalfExtents, room = new THREE.Vector3(wide, tall, long).addScalar(margin), from = place.clone().setY(place.y - SHUTTER.carCentreY);
+    let enter = 0, leave = Infinity;
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const first = (-room[axis] - from[axis]) / sun[axis], second = (room[axis] - from[axis]) / sun[axis];
+      enter = Math.max(enter, Math.min(first, second));
+      leave = Math.min(leave, Math.max(first, second));
+    }
+    return smoothstep(0, soft, leave - enter);
+  };
+  const sun = new THREE.Vector3(0.8, 0.35, 0.3).normalize();
+  assert.equal(inside(new THREE.Vector3(0, 0, 0), sun), 1);
+  assert.equal(inside(new THREE.Vector3(-2.4, 0, -0.6), sun), 1, 'the shadow falls away from the sun');
+  assert.equal(inside(new THREE.Vector3(3, 0, 0), sun), 0);
+  assert.equal(inside(new THREE.Vector3(-9, 0, 0), sun), 0);
+});
+
+test('the lens knows how the player car turned under the camera and only looks near it', () => {
+  const shutter = new CameraShutter(), { uniforms } = new PixelMotionPass(shutter), lens = createLensShader().fragmentShader;
+  assert.equal(uniforms['uSwingPreviousClip']?.value, shutter.swingPreviousClip);
+  assert.equal(uniforms['uSwingBounds']?.value, shutter.swingBounds);
+  assert.equal(uniforms['uSwing']?.value, 0);
+  assert.ok(lens.includes('if(uSwing > 0.0 && uShutter > 0.0 && all(greaterThan(source, uSwingBounds.xy)) && all(lessThan(source, uSwingBounds.zw))) colour = swungCar('));
+  assert.ok(MOTION_FRAGMENT.includes(`min(1.0, ${SHUTTER.swing.most} * uScreenSize.y`));
+});

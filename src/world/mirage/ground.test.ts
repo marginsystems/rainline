@@ -41,6 +41,8 @@ test('the loose plates are made of the same asphalt as the road below them, by d
   assert.ok(below.fragmentShader.includes(`bakedNight * ${glslVector(lampGain.road)}`), 'the street lamps reach the road through its baked light');
   assert.ok(lampGain.road[0] > lampGain.road[1] && lampGain.road[1] >= lampGain.road[2] && lampGain.road[2] > lampGain.paint[0], 'warm lamps lift the asphalt more than the white lines on it');
   assert.equal(top.color.clone().multiply(new THREE.Color(...PLATE_SHADE)).getHex(), ROAD.tint);
+  for (const look of ['textureGrad( map, vMapUv, roadAcross, roadAlong )', 'textureGrad( roughnessMap,', 'textureGrad( normalMap,']) assert.ok(shader.fragmentShader.includes(look) && below.fragmentShader.includes(look), look);
+  for (const name of ['uGrain', 'uSmear', 'uStreaks']) assert.ok(Reflect.has(shader.uniforms, name) && Reflect.get(shader.uniforms, name) === Reflect.get(below.uniforms, name), `${name} is one for both, so nothing switches when a plate settles`);
 });
 
 test('by day a painted line grows by the same amount on both sides', () => {

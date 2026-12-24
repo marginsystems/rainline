@@ -162,3 +162,10 @@ export function plateTexture(): THREE.DataTexture {
   texture.needsUpdate = true;
   return texture;
 }
+
+let shared: THREE.DataTexture | null = null;
+
+export function sharedPlates(): THREE.DataTexture {
+  shared ??= plateTexture();
+  return shared;
+}

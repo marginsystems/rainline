@@ -9,7 +9,7 @@ import { openPack } from './mirage/pack.ts';
 import { WELL } from './rival-finish.ts';
 import { FLEET } from './rival-fleet.ts';
 import { RIVAL_PACK, type RivalNote } from './rival-pack.ts';
-import { createWheelSpin, partWheel, rubber, SPIN, spinSpokes, SPOKES, spokesOf, spunDisc, spunShape, spunSpokes, type PartedWheel, type Spokes } from './wheel-spin.ts';
+import { createWheelSpin, drilled, partWheel, rotor, rubber, SPIN, spinSpokes, SPOKES, spokesOf, spunDisc, spunShape, spunSpokes, type PartedWheel, type Spokes } from './wheel-spin.ts';
 
 const CHECK = { sixtyMph: 26.82, walking: 2, radii: [0.34, 0.37], step: 1 / 60, seconds: 3, most: 0.2, buried: 0.004 } as const;
 
@@ -133,6 +133,31 @@ test('a wheel gets finishes of its own, its barrel is left alone, and the disc s
   assert.deepEqual([...shown(), left.spokes.visible, first.disc.visible], [false, false, true, true]);
   first.spin.turn(0, 1);
   assert.deepEqual(shown(), [true, true]);
+});
+
+test('by day the wheel is not a black hole: the blur lets the brake disc and the barrel through, and the disc catches the light', () => {
+  const { byDay, gloom } = SPIN, brake = rotor(BARE);
+  assert.ok(byDay.gloom < gloom / 2 && byDay.light > 1 && byDay.rotor.metal < 1 && byDay.rotor.light > 1);
+  assert.ok(spunDisc(BARE, createWheelSpin(), SPOKES.strada).surface.includes(`mix(${byDay.gloom}, ${gloom}, uCarNight) * uSpun.y`));
+  assert.ok(brake.surface.startsWith(BARE.surface) && brake.surface.includes('uCarNight') && brake.key !== BARE.key);
+});
+
+test('the holes of the brake disc turn into rings as the wheel speeds up, lie between bell and edge, and every wheel blurs its own disc', () => {
+  const { first, gap, rows, count, hole, bell, nut } = SPIN.brake, last = first + gap * (rows - 1), spin = createWheelSpin(), disc = drilled(rotor(BARE), spin);
+  assert.ok(nut.radius < SPOKES.strada.rings[0][0] && nut.colour[0] > bell.colour[0] * 4, 'the nut in the middle is seen through the bore of the wheel');
+  assert.ok(first - hole > bell.radius + bell.groove && last + hole < 0.208 && hole * 2 < gap * 0.6 && hole * 2 < first * Math.PI * 2 / count * 0.5);
+  assert.ok(disc.uniforms['uSpun'] === spin.uSpun && disc.surface.startsWith(rotor(BARE).surface) && coatFragment(THREE.ShaderLib.physical.fragmentShader, disc).includes(disc.surface));
+  const steel = new THREE.MeshPhysicalMaterial({ name: 'BrakeRotor' }), rim = new THREE.MeshPhysicalMaterial({ name: 'Rim' }), shape = spunShape(SPOKES.strada), parts = new Map<THREE.BufferGeometry, PartedWheel>();
+  const discs = ['WheelFL', 'WheelRL'].map((name) => {
+    const wheel = new THREE.Group(), hub = new THREE.Group(), brake = new THREE.Mesh(shape, steel), spokes = new THREE.Mesh(shape, rim);
+    [hub.name, brake.name, spokes.name] = [`${name}_Spin`, 'BrakeRotor', 'Forging'];
+    wheel.add(hub.add(brake, spokes));
+    const turning = spinSpokes(wheel, SPOKES.strada, shape, parts);
+    assert.equal(turning?.finishes.get(brake.material)?.(BARE).uniforms['uSpun'], turning?.spin.uSpun);
+    assert.ok(!brake.material.transparent && brake.material.name === 'BrakeRotor');
+    return brake.material;
+  });
+  assert.equal(new Set([steel, ...discs]).size, 3);
 });
 
 test('spokes and disc fit the car shader, share the speed of their wheel and keep the finish below them', () => {

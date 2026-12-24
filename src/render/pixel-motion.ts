@@ -14,6 +14,12 @@ uniform int uMovers;
 uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
 uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}], uMoverTreads[${SHUTTER.movers}], uMoverWheels[${SHUTTER.movers}], uTreads;
 uniform vec3 uMoverCalm[${SHUTTER.movers}];
+uniform mat4 uSwingPreviousClip;
+uniform vec4 uSwingBounds;
+uniform vec2 uSwingPivot;
+uniform float uSwing;
+uniform vec4 uSunward;
+uniform vec3 uMoverSunward[${SHUTTER.movers}];
 bool withinCar(vec3 place, vec3 reach, float middle, vec4 treads){
   vec2 axle = place.z > 0.0 ? treads.xy : treads.zw;
   float along = abs(place.z) - ${SHUTTER.tyreAxle}, tread = (place.x < 0.0 ? axle.x : axle.y) + along * along * ${SHUTTER.tyreRound} + ${SHUTTER.tyreClear};
@@ -52,6 +58,31 @@ vec2 trailFrom(vec4 previous, vec2 uv){
 vec2 shutterTrail(vec2 uv, float depth){
   if(depth >= 1.0) return vec2(0.0);
   return trailFrom(uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
+}
+vec2 swingTrail(vec2 uv, float depth){
+  vec4 before = uSwingPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+  vec2 trail = ((before.xy / max(before.w, 0.000001)) * 0.5 + 0.5 - uv - uSwingPivot) * uShutter * uSwing * ${SHUTTER.swing.gain};
+  return trail * min(1.0, ${SHUTTER.swing.most} * uScreenSize.y / max(length(trail * uScreenSize), 0.001));
+}
+float shadedBy(vec3 place, vec3 reach, float middle, vec3 sun){
+  vec3 way = mix(sun, vec3(0.0001), lessThan(abs(sun), vec3(0.0001))), room = reach + ${SHUTTER.shade.margin}, from = place - vec3(0.0, middle, 0.0);
+  vec3 first = (-room - from) / way, second = (room - from) / way, enter = min(first, second), leave = max(first, second);
+  float inside = min(min(leave.x, leave.y), leave.z) - max(max(max(enter.x, enter.y), enter.z), 0.0);
+  return smoothstep(0.0, ${SHUTTER.shade.soft}, inside) * (1.0 - smoothstep(${SHUTTER.beside.ground.map((metres) => metres.toFixed(2)).join(', ')}, abs(place.y)));
+}
+float calmRoad(vec2 uv, float depth, vec3 place){
+  float away = length(max(abs(place.xz) - vec2(${SHUTTER.beside.half.map((metres) => metres.toFixed(2)).join(', ')}), 0.0)), shaded = 0.0;
+  if(uSunward.w > 0.0 && depth < 1.0){
+    shaded = shadedBy(place, vec3(${SHUTTER.carHalfExtents.join(', ')}), ${SHUTTER.carCentreY}, uSunward.xyz);
+    for(int i = 0; i < ${SHUTTER.movers}; i++){
+      if(i >= uMovers) break;
+      vec4 local = uMoverFromClip[i] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+      if(local.w <= 0.0) continue;
+      shaded = max(shaded, shadedBy(local.xyz / max(local.w, 0.000001), uMoverSizes[i].xyz, uMoverSizes[i].w, uMoverSunward[i]) * uMoverCalm[i].x);
+    }
+  }
+  float beside = (1.0 - smoothstep(0.0, ${SHUTTER.beside.reach.toFixed(2)}, away)) * (1.0 - smoothstep(${SHUTTER.beside.ground.map((metres) => metres.toFixed(2)).join(', ')}, abs(place.y)));
+  return mix(${SHUTTER.middle.share}, 1.0, smoothstep(${SHUTTER.middle.from}, ${SHUTTER.middle.to}, abs(uv.x - 0.5))) * mix(1.0, ${SHUTTER.beside.share}, max(beside, shaded * uSunward.w));
 }
 vec2 calmTrail(vec2 trail, float calm){
   float pixels = length(trail * uScreenSize) * ${SHUTTER.calmShare};
@@ -105,6 +136,8 @@ export class PixelMotionPass extends Pass {
       uPreviousClip: { value: shutter.previousClipFromClip }, uVehicleFromClip: { value: shutter.vehicleFromClip },
       uMovers: { value: 0 }, uMoverFromClip: { value: shutter.moverFromClip }, uMoverPreviousClip: { value: shutter.moverPreviousClip }, uMoverBounds: { value: shutter.moverBounds }, uMoverSizes: { value: shutter.moverSizes },
       uTreads: { value: shutter.treads }, uMoverTreads: { value: shutter.moverTreads }, uMoverWheels: { value: shutter.moverWheels }, uMoverCalm: { value: shutter.moverCalm },
+      uSwing: { value: 0 }, uSwingBounds: { value: shutter.swingBounds }, uSwingPivot: { value: shutter.swingPivot }, uSwingPreviousClip: { value: shutter.swingPreviousClip },
+      uSunward: { value: shutter.sunward }, uMoverSunward: { value: shutter.moverSunward },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,

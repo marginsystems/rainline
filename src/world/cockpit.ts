@@ -87,6 +87,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
   const light = new CabinLight(panes, { at: wheel.position.clone(), axis: new THREE.Vector3(0, 0, 1).applyQuaternion(wheel.quaternion) });
   const driver = new Driver(scene), gauges = new Gauges(), bonnet = new Bonnet(), glass = new Windscreen(panes, light.uniforms), bodywork = new Bodywork(), hull = createHull();
   const coats = createCoats(light, marks, pictures, gauges.lamps, driver.hands), mirror = new THREE.MeshBasicMaterial({ name: 'MirrorGlass', map: stage.rearView.target.texture, color: new THREE.Color().setScalar(COCKPIT.mirrorTint), fog: false });
+  light.uniforms.uCabinHands.value = driver.palms;
   light.coat(gauges.material, gauges.dress);
   const wear = (name: string, dress: (mesh: Dressed) => THREE.Material): void => looks.get(name)?.forEach((mesh) => { mesh.material = dress(mesh); });
   wear('Trim', () => coats.trim);

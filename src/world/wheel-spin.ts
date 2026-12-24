@@ -3,7 +3,7 @@ import { clamp, smoothstep } from '../../sim/math.ts';
 import type { Dressing } from './car-coat.ts';
 
 export const SPIN = {
-  byDay: { shade: 0.95, tread: 2 },
+  byDay: { shade: 0.95, tread: 2, wall: { rough: 0.5, facing: [0.3, 0.8] }, gloom: 0.28, light: 1.6, rotor: { metal: 0.6, light: 1.7 } },
   haze: [9, 36],
   melt: [24, 58],
   quickest: 160,
@@ -25,6 +25,7 @@ export const SPIN = {
   rubber: 0.6,
   gone: 0.004,
   order: { spokes: -3, disc: -2 },
+  brake: { first: 0.145, gap: 0.016, rows: 4, count: 40, twist: 0.35, hole: 0.0038, dark: 0.85, seen: [0.5, 1.5], bell: { radius: 0.128, colour: [0.045, 0.047, 0.05], metal: 0.5, groove: 0.004, shade: 0.5 }, nut: { radius: 0.019, colour: [0.34, 0.345, 0.36], metal: 0.8 } },
 } as const;
 
 type Ring = readonly [radius: number, across: number, cover: number];
@@ -72,6 +73,8 @@ export function createWheelSpin(): WheelSpin {
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value)), list = (values: readonly number[]): string => values.map(glsl).join(', ');
 
+const BRAKE = SPIN.brake;
+
 const RISE = { declare: 'varying float vSpunRise;', body: 'vSpunRise = (mat3(modelMatrix) * position).y;' };
 
 const LIP = `vec3(${list(SPIN.lip.colour)}) * mix(1.0, ${glsl(SPIN.lip.dim)}, smoothstep(${list(SPIN.lip.over)}, vSpunRise / max(length(vRest.yz), 0.001)))`;
@@ -107,9 +110,9 @@ float spunLip = smoothstep(${list(SPIN.lip.solid)}, vShade) * smoothstep(uSpunMa
 float spunArm = 0.5 + 0.5 * cos(uSpunMake.x * (atan(spunWay.y, spunWay.x) - uSpun.z));
 float spunInk = 1.0 - pow(max(1.0 - vShade, 0.0), ${glsl(SPIN.dense)} / max(abs(normalize(vRestView).x), ${glsl(SPIN.slant)}));
 spunInk = clamp(spunInk * mix(mix(${list(SPIN.arms.ink)}, spunArm), 1.0, vShade), 0.0, 1.0) * uSpun.x;
-diffuseColor.a *= mix(${glsl(SPIN.gloom)} * uSpun.y, 1.0, spunInk);
+diffuseColor.a *= mix(mix(${glsl(SPIN.byDay.gloom)}, ${glsl(SPIN.gloom)}, uCarNight) * uSpun.y, 1.0, spunInk);
 if (diffuseColor.a < ${glsl(SPIN.gone)}) discard;
-float spunLight = mix(${glsl(SPIN.sheen.least)}, ${glsl(SPIN.sheen.most)}, pow(max(abs(dot(spunWay, vec2(${list(SPIN.sheen.toward)}))), 0.0), ${glsl(SPIN.sheen.sharp)})) * mix(mix(${list(SPIN.arms.light)}, spunArm), 1.0, vShade);
+float spunLight = mix(${glsl(SPIN.byDay.light)}, 1.0, uCarNight) * mix(${glsl(SPIN.sheen.least)}, ${glsl(SPIN.sheen.most)}, pow(max(abs(dot(spunWay, vec2(${list(SPIN.sheen.toward)}))), 0.0), ${glsl(SPIN.sheen.sharp)})) * mix(mix(${list(SPIN.arms.light)}, spunArm), 1.0, vShade);
 diffuseColor.rgb = mix(min(diffuseColor.rgb * spunLight / (1.0 + ${glsl(SPIN.calm)} * luminance(diffuseColor.rgb)), vec3(1.0)), ${LIP}, spunLip);
 coatShade /= mix(1.0, ${glsl(SPIN.shade)}, spunLip);
 roughnessFactor = min(roughnessFactor + ${glsl(SPIN.matte)}, 1.0);
@@ -118,7 +121,39 @@ ${POLISH}`,
 gl_FragColor.rgb *= spunInk / max(diffuseColor.a, ${glsl(SPIN.gone)});`,
 });
 
-export const rubber = (base: Dressing): Dressing => ({ ...base, key: `${base.key}-rubber`, surface: `${base.surface}\ncoatShade *= mix(${glsl(SPIN.byDay.shade)}, ${glsl(SPIN.rubber)}, uCarNight);\ndiffuseColor.rgb *= mix(${glsl(SPIN.byDay.tread)}, 1.0, uCarNight);` });
+export const rubber = (base: Dressing): Dressing => ({
+  ...base,
+  key: `${base.key}-rubber`,
+  surface: `${base.surface}
+coatShade *= mix(${glsl(SPIN.byDay.shade)}, ${glsl(SPIN.rubber)}, uCarNight);
+diffuseColor.rgb *= mix(${glsl(SPIN.byDay.tread)}, 1.0, uCarNight);
+roughnessFactor = mix(roughnessFactor, min(roughnessFactor, ${glsl(SPIN.byDay.wall.rough)}), (1.0 - uCarNight) * smoothstep(${list(SPIN.byDay.wall.facing)}, abs(normalize(vRestNormal).x)));`,
+});
+
+export const rotor = (base: Dressing): Dressing => ({
+  ...base,
+  key: `${base.key}-rotor`,
+  surface: `${base.surface}
+metalnessFactor *= mix(${glsl(SPIN.byDay.rotor.metal)}, 1.0, uCarNight);
+diffuseColor.rgb *= mix(${glsl(SPIN.byDay.rotor.light)}, 1.0, uCarNight);`,
+});
+
+export const drilled = (base: Dressing, { uSpun }: WheelSpin): Dressing => ({
+  ...base,
+  key: `${base.key}-drilled`,
+  declare: `${base.declare}\nuniform vec3 uSpun;`,
+  uniforms: { ...base.uniforms, uSpun },
+  surface: `${base.surface}
+float discAt = length(vRest.yz), discPixel = max(fwidth(discAt), 0.00001), discRow = clamp(floor((discAt - ${glsl(BRAKE.first)}) / ${glsl(BRAKE.gap)} + 0.5), 0.0, ${glsl(BRAKE.rows - 1)});
+float discRing = ${glsl(BRAKE.first)} + discRow * ${glsl(BRAKE.gap)}, discOut = discAt - discRing, discPitch = discRing * ${glsl(Math.PI * 2 / BRAKE.count)};
+float discAlong = (fract(atan(vRest.y, vRest.z + 0.00001) * ${glsl(BRAKE.count / (Math.PI * 2))} + discRow * ${glsl(BRAKE.twist)}) - 0.5) * discPitch;
+float discHole = 1.0 - smoothstep(max(${glsl(BRAKE.hole)} - discPixel, 0.0), ${glsl(BRAKE.hole)} + discPixel, length(vec2(discAlong, discOut)));
+discHole = mix(discHole, 2.0 * sqrt(max(${glsl(BRAKE.hole)} * ${glsl(BRAKE.hole)} - discOut * discOut, 0.0)) / discPitch, uSpun.y) * (1.0 - smoothstep(${list(BRAKE.seen)}, discPixel / ${glsl(BRAKE.hole)}));
+float discBell = 1.0 - smoothstep(${glsl(BRAKE.bell.radius)} - discPixel, ${glsl(BRAKE.bell.radius)} + discPixel, discAt), discGroove = (discAt - ${glsl(BRAKE.bell.radius)}) / max(${glsl(BRAKE.bell.groove)}, discPixel), discNut = 1.0 - smoothstep(${glsl(BRAKE.nut.radius)} - discPixel, ${glsl(BRAKE.nut.radius)} + discPixel, discAt);
+diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - ${glsl(BRAKE.dark)} * discHole), mix(vec3(${list(BRAKE.bell.colour)}), vec3(${list(BRAKE.nut.colour)}), discNut), discBell);
+metalnessFactor = mix(metalnessFactor * (1.0 - discHole), mix(${glsl(BRAKE.bell.metal)}, ${glsl(BRAKE.nut.metal)}, discNut), discBell);
+coatShade *= 1.0 - ${glsl(BRAKE.bell.shade)} * exp(-discGroove * discGroove);`,
+});
 
 export function spunShape({ rings }: Spokes): THREE.BufferGeometry {
   const { rounds, proud } = SPIN, position: number[] = [], normal: number[] = [], cover: number[] = [], index: number[] = [];
@@ -206,15 +241,20 @@ export interface SpunWheel {
   readonly finishes: ReadonlyMap<THREE.Material, (base: Dressing) => Dressing>;
 }
 
-export const FORGED = { spokes: 'Rim', named: 'Forging', turning: '_Spin' } as const;
+export const FORGED = { spokes: 'Rim', named: 'Forging', turning: '_Spin', brake: 'BrakeRotor' } as const;
 
 export function spinSpokes(wheel: THREE.Object3D, spokes: Spokes, shape: THREE.BufferGeometry, parts: Map<THREE.BufferGeometry, PartedWheel>): SpunWheel | null {
   const spin = createWheelSpin(), finishes = new Map<THREE.Material, (base: Dressing) => Dressing>(), own = new Map<THREE.Material, THREE.Material>();
   let disc: THREE.Mesh | null = null;
   for (const part of [...wheel.children.find(({ name }) => name.endsWith(FORGED.turning))?.children ?? []]) {
-    if (!(part instanceof THREE.Mesh) || !part.name.startsWith(FORGED.named) || !(part.material instanceof THREE.MeshStandardMaterial)) continue;
+    if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.MeshStandardMaterial) || !(part.name.startsWith(FORGED.named) || part.material.name === FORGED.brake)) continue;
     const from = part.material, material = own.get(from) ?? from.clone();
     own.set(from, material);
+    if (from.name === FORGED.brake) {
+      part.material = material;
+      finishes.set(material, (base) => drilled(base, spin));
+      continue;
+    }
     if (from.name !== FORGED.spokes) {
       meltable(part, material, spin);
       finishes.set(material, (base) => spunSpokes(base, spin, SPIN.whole));

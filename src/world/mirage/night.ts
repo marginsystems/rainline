@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { smoothstep } from '../../../sim/math.ts';
 import { STATION, WIDTH } from '../../../sim/mirage/course.ts';
-import { lateLamps, nightPhase } from '../../../sim/mirage/world.ts';
+import { lateLamps, nightPhase, nightShare } from '../../../sim/mirage/world.ts';
 import { railOffset } from '../../../sim/relief.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER, type PlanarReflection } from '../../render/reflection.ts';
@@ -26,6 +27,7 @@ import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { vergeHeight } from './ground-plan.ts';
 import { createTileField, type Tile, type TileField } from './tiles.ts';
+import { CAST_VERTEX, castWear } from './weathering.ts';
 
 export const NIGHT = {
   from: STATION.plateFrom - 22,
@@ -34,7 +36,7 @@ export const NIGHT = {
   strip: { colour: [0.62, 0.4, 0.16], height: 0.6, across: -0.236, size: [0.03, 0.07, 0.13] },
   plazaTo: CITY_PLAN.street.to - 6,
   jitter: 34,
-  beam: { lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
+  beam: { from: 10, lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
   bulb: { every: 11.6, size: 0.52, candela: 26, colour: [2.5, 1.95, 1.28] },
   lamp: { lateral: 13.27, height: 7.4, reach: 2.67, candela: 260, colour: [4.2, 2.9, 1.6] },
   quay: [0.72, 0.68, 0.62],
@@ -42,6 +44,7 @@ export const NIGHT = {
   concrete: [0.74, 0.72, 0.69],
   gantries: [770, 868, 1066, 1236],
   streetLight: [1, 0.76, 0.52],
+  dusk: { over: [0.28, 0.72], glass: [0.17, 0.165, 0.155] },
 } as const;
 
 export interface NightView {
@@ -50,14 +53,15 @@ export interface NightView {
   update(station: number, visible: boolean): void;
 }
 
+export const duskLamps = (station: number): number => smoothstep(...NIGHT.dusk.over, nightShare(station));
+
 const glow = (colour: Triple): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...colour) });
 
 export function railLateral(track: Track, station: number, side: number): number {
   return side * ((track.relief ? railOffset(track, track.relief, station) : WIDTH.wall) + 0.28);
 }
 
-const CAST_WEAR = `float castCloud = texture2D(map, vMapUv * 0.17).g, castStreak = texture2D(map, vec2((vMirage.x + vMirage.z) * 0.21, vMirage.y * 0.035)).g;
-diffuseColor.rgb *= (0.56 + 0.7 * castCloud) * mix(1.0, 0.6, smoothstep(0.34, 0.58, castStreak));`;
+const CAST_WEAR = castWear({ from: NIGHT.from, every: NIGHT.barrierMetres }, { from: NIGHT.from + NIGHT.beam.from + NIGHT.beam.metres / 2, every: NIGHT.beam.metres });
 
 const streetGlow = (gain: number, soften: number): string => `totalEmissiveRadiance += diffuseColor.rgb * vec3(${NIGHT.streetLight.join(', ')}) * ${gain.toFixed(2)} * exp(-max(vMirage.y - 1.0, 0.0) * ${soften.toFixed(3)});`;
 
@@ -75,7 +79,12 @@ function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: T
 }
 
 export function buildNight(track: Track, shared: MirageUniforms, mirror?: PlanarReflection): NightView {
-  const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(88);
+  const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(88), dusky: { readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [], glass = new THREE.Color().setRGB(...NIGHT.dusk.glass);
+  const wakesAtDusk = (colour: Triple): THREE.MeshBasicMaterial => {
+    const material = glow(colour);
+    dusky.push({ material, full: material.color.clone() });
+    return material;
+  };
   const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
   const field = (tiles: readonly Tile[], material: THREE.Material, geometry: THREE.BufferGeometry = box(), shines = false): TileField => {
     const made = createTileField(tiles, material, 'rise', geometry);
@@ -87,7 +96,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   };
   const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
     tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
-  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true, fragment: CAST_WEAR });
+  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true, vertex: CAST_VERTEX, declare: CAST_VERTEX.declare, fragment: CAST_WEAR });
   const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { slim: true, fragment: streetGlow(0.3, 0.12) });
 
   const barrier = barrierTiles(track);
@@ -96,7 +105,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   field(barrier.strips, glow(NIGHT.strip.colour), box(), true);
 
   const { beam, bulb } = NIGHT, beams: Tile[] = [], bulbs: Tile[] = [], posts: Tile[] = [];
-  for (let station: number = NIGHT.from + 10; station < STATION.rampFrom - 40; station += beam.metres) {
+  for (let station: number = NIGHT.from + beam.from; station < STATION.rampFrom - 40; station += beam.metres) {
     const long = beam.metres * (1.01 + Math.abs(sampleAt(track, Math.round(station)).curvature * beam.lateral));
     beams.push(spot(station, beam.lateral, beam.y, [beam.width, beam.depth, long]), spot(station, beam.lateral, beam.y + beam.depth / 2 + 0.05, [beam.width + 0.5, 0.18, long]));
   }
@@ -105,7 +114,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     posts.push(spot(station, beam.lateral, beam.y / 2 - 5.2, [1.3, beam.y + 5.4, 1.7]), spot(station, beam.lateral, beam.y - 1.5, [3, 1.2, 1.9]), spot(station, beam.lateral, -6.6, [3.6, 1.8, 3.6]));
   }
   takesLight(field([...beams, ...posts], concrete).mesh, { key: 'monorail', faces: WALL_FACES });
-  givesLight(field(bulbs, glow(bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: bulb.candela, colour: NIGHT.streetLight });
+  givesLight(field(bulbs, wakesAtDusk(bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: bulb.candela, colour: NIGHT.streetLight });
 
   const poles: Tile[] = [], heads: Tile[] = [], { lamp } = NIGHT;
   for (let station: number = LAMPS.streetFrom; station < STATION.rampFrom; station += LAMPS.streetSpacing) for (const side of station > NIGHT.plazaTo ? [1, -1] : [1]) {
@@ -115,7 +124,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     heads.push(spot(station, lateral - reach, lamp.height - 0.06, [0.76, 0.04, 0.24]));
   }
   field(poles, steel);
-  givesLight(field(heads, glow(lamp.colour), box(), true).mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
+  givesLight(field(heads, wakesAtDusk(lamp.colour), box(), true).mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
 
   const frames: Tile[] = [];
   NIGHT.gantries.forEach((station, i) => {
@@ -157,7 +166,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   footings.name = FOOTING.name;
   show(towers);
   show(footings);
-  show(takesLight(new THREE.Mesh(plan.trim.geometry(), finish(new THREE.MeshStandardMaterial({ ...maps, color: paint, vertexColors: true, roughness: 0.9 }), shared, 'trim', { world: 'night', baked: true })), { key: 'trim' }));
+  show(takesLight(new THREE.Mesh(plan.trim.geometry(), towers.material), { key: 'trim' }));
   const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
   show(partField(plan.stone, masonry, boxShape(), 'trim'));
   show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal'), false);
@@ -193,7 +202,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     update(station, visible) {
       group.visible = visible;
       if (!visible) return;
-      const lit = lateLamps(station);
+      const lit = lateLamps(station), dark = duskLamps(station);
+      for (const { material, full } of dusky) material.color.copy(glass).lerp(full, dark);
       for (const { mesh, material, full } of late) {
         mesh.visible = lit > 0;
         material.color.copy(full).multiplyScalar(lit);

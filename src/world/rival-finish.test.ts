@@ -141,6 +141,13 @@ test('every finish of a rival fits the current shader', () => {
   assert.equal(dressingsFor(styleOf('ponente'), dressing)('TailCore'), LIGHT_BAR);
 });
 
+test('a rival carries road dirt low on its body and shade along its gaps, by day only, and both leave the roof clean', () => {
+  const { grime, crease } = RIVAL_FINISH, { surface, settled } = rivalPaint(BARE, styleOf('ponente')), day = surface.slice(surface.indexOf('if (uCarNight < 1.0) {'));
+  assert.ok(grime.most < 0.5 && grime.low.height[1] + grime.uneven.tall < 0.62 && crease.shade < 0.6);
+  assert.ok(day.includes('finishGrime = ') && day.includes('* (1.0 - uCarNight) * max(grimeBeside, grimeBehind);') && day.includes('* (1.0 - uCarNight) * seamShow * exp('));
+  assert.ok(surface.includes('float finishGrime = 0.0;') && settled?.includes('material.clearcoat *= 1.0 - finishGrime'));
+});
+
 test('the cuts and outlines bring no name the paint already uses', () => {
   const { dressing } = createPaintShop(null);
   for (const { id } of FLEET) {

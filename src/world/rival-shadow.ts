@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { smoothstep } from '../../sim/math.ts';
+import { clamp, smoothstep } from '../../sim/math.ts';
+import type { WheelFootprint } from '../../sim/suspension.ts';
 import type { CarHull } from '../../sim/world/car-hull.ts';
 import type { RivalNote } from './rival-pack.ts';
 
@@ -13,12 +14,19 @@ export const FOOT_SHADOW = {
   tyre: { half: [0.15, 0.09], height: 0.24 },
   print: { half: [0.17, 0.13], height: 0.05 },
   border: 0.3,
+  steepest: 0.2,
 } as const;
 
-export const FOOT_BY_DAY = { wide: [0.12, 0.5], shade: 0.6, print: [0.68, 0.86], core: 0.33 } as const;
+export const FOOT_BY_DAY = {
+  floor: { edge: [-0.2, 0.2], shade: 0.66 },
+  tyre: { half: 0.15, beside: 0.12, lift: 0.075, shade: 0.86 },
+  around: 0.3,
+  aloft: 0.5,
+} as const;
 export const FOOT_BY_NIGHT = 1.22;
 
 type Outline = Pick<CarHull, 'front' | 'rear' | 'halfWidth'>;
+type Hubs = RivalNote['hubs'];
 
 const covered = (away: number, height: number): number => 0.5 * (1 - away / Math.hypot(away, height));
 
@@ -27,24 +35,37 @@ function outside(x: number, z: number, wide: number, long: number, corner: numbe
   return Math.hypot(Math.max(across, 0), Math.max(along, 0)) + Math.min(Math.max(across, along), 0) - corner;
 }
 
-export function footShade(x: number, z: number, { front, rear, halfWidth }: Outline, hubs: RivalNote['hubs']): number {
-  const { corner, gap, flank, tyre, print, size: [across, long], border } = FOOT_SHADOW, body = outside(x, z - (front + rear) / 2, halfWidth, (front - rear) / 2, corner);
+export function footShade(x: number, z: number, { front, rear, halfWidth }: Outline, hubs: Hubs): number {
+  const { corner, gap, flank, tyre, print } = FOOT_SHADOW, body = outside(x, z - (front + rear) / 2, halfWidth, (front - rear) / 2, corner);
   let light = 1 - covered(body, body > 0 ? flank : gap), printed = 1;
   for (const [hubX, , hubZ] of [hubs.front, hubs.rear]) {
     const aside = Math.abs(x) - Math.abs(hubX), ahead = z - hubZ;
     light *= 1 - covered(outside(aside, ahead, ...tyre.half, 0), tyre.height);
     printed *= 1 - covered(outside(aside, ahead, ...print.half, 0), print.height);
   }
-  return (1 - (1 - (1 - light) * FOOT_SHADOW.wide) * printed) * smoothstep(0, border, Math.min(across / 2 - Math.abs(x), long / 2 - Math.abs(z)));
+  return (1 - (1 - (1 - light) * FOOT_SHADOW.wide) * printed) * within(x, z);
 }
 
-export function footShadow(outline: Outline, hubs: RivalNote['hubs']): THREE.DataTexture {
+const within = (x: number, z: number): number => smoothstep(0, FOOT_SHADOW.border, Math.min(FOOT_SHADOW.size[0] / 2 - Math.abs(x), FOOT_SHADOW.size[1] / 2 - Math.abs(z)));
+
+export const floorShade = (x: number, z: number, { front, rear, halfWidth }: Outline): number =>
+  (1 - smoothstep(...FOOT_BY_DAY.floor.edge, outside(x, z - (front + rear) / 2, halfWidth, (front - rear) / 2, FOOT_SHADOW.corner))) * within(x, z);
+
+export const tyreShade = (x: number, z: number, hubs: Hubs): number => Math.max(...[hubs.front, hubs.rear].map(([hubX, radius, hubZ]) => {
+  const { half, beside, lift } = FOOT_BY_DAY.tyre, away = Math.max(Math.abs(Math.abs(x) - Math.abs(hubX)) - half, 0), clear = (z - hubZ) ** 2 / (2 * radius);
+  return (1 - smoothstep(0, beside, away)) * (1 - smoothstep(0, lift, clear));
+}));
+
+export const dayShade = (floor: number, tyre: number, around: number): number => 1 - (1 - floor * FOOT_BY_DAY.floor.shade) * (1 - tyre * FOOT_BY_DAY.tyre.shade) * (1 - around * FOOT_BY_DAY.around);
+
+export function footShadow(outline: Outline, hubs: Hubs): THREE.DataTexture {
   const { size: [wide, long], texels: [across, down] } = FOOT_SHADOW, data = new Uint8Array(across * down * 4);
   for (let row = 0; row < down; row++) {
     for (let column = 0; column < across / 2; column++) {
-      const shade = Math.round(footShade(((column + 0.5) / across - 0.5) * wide, (0.5 - (row + 0.5) / down) * long, outline, hubs) * 255);
-      data[(row * across + column) * 4 + 3] = shade;
-      data[((row + 1) * across - 1 - column) * 4 + 3] = shade;
+      const x = ((column + 0.5) / across - 0.5) * wide, z = (0.5 - (row + 0.5) / down) * long;
+      const texel = [floorShade(x, z, outline), tyreShade(x, z, hubs), 0, footShade(x, z, outline, hubs)].map((shade) => Math.round(shade * 255));
+      data.set(texel, (row * across + column) * 4);
+      data.set(texel, ((row + 1) * across - 1 - column) * 4);
     }
   }
   const texture = new THREE.DataTexture(data, across, down);
@@ -55,23 +76,46 @@ export function footShadow(outline: Outline, hubs: RivalNote['hubs']): THREE.Dat
   return texture;
 }
 
+function climbAcross(places: readonly number[], heights: ArrayLike<number>): number {
+  const middle = places.reduce((sum, place) => sum + place, 0) / Math.max(places.length, 1);
+  let rise = 0, run = 0;
+  places.forEach((place, i) => {
+    rise += (place - middle) * (heights[i] ?? 0);
+    run += (place - middle) ** 2;
+  });
+  return run > 0 ? clamp(rise / run, -FOOT_SHADOW.steepest, FOOT_SHADOW.steepest) : 0;
+}
+
+export function layFoot(plane: THREE.Object3D, wheels: readonly Pick<WheelFootprint, 'x' | 'z'>[], heights: ArrayLike<number>, above: number): void {
+  const across = climbAcross(wheels.map(({ x }) => x), heights), along = climbAcross(wheels.map(({ z }) => z), heights);
+  plane.rotation.set(-Math.atan(along), 0, Math.atan(across));
+  plane.position.y = above + Math.min(...wheels.map(({ x, z }, i) => (heights[i] ?? 0) - across * x - along * z));
+}
+
 export interface FootMaterial {
   readonly material: THREE.MeshBasicMaterial;
   setDay(day: number): void;
+  setDown(down: number): void;
 }
 
-export function footMaterial(map: THREE.Texture, opacity: number): FootMaterial {
-  const byDay = { value: 0 };
+const decimal = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+export function footMaterial(map: THREE.Texture, opacity: number, night: number = FOOT_BY_NIGHT, order = -4): FootMaterial {
+  const byDay = { value: 0 }, onRoad = { value: 1 };
   const material = new THREE.MeshBasicMaterial({
-    map, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    map, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: order, polygonOffsetUnits: order,
     blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneFactor,
   });
-  material.customProgramCacheKey = () => 'foot-by-day';
+  material.customProgramCacheKey = () => `foot-by-day-${night}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uFootDay = byDay;
+    shader.uniforms.uFootDown = onRoad;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFootDay;')
-      .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.a = mix(min(diffuseColor.a * ${FOOT_BY_NIGHT}, opacity), smoothstep(${FOOT_BY_DAY.wide.join(', ')}, diffuseColor.a) * ${FOOT_BY_DAY.shade} + smoothstep(${FOOT_BY_DAY.print.join(', ')}, diffuseColor.a) * ${FOOT_BY_DAY.core}, uFootDay);`);
+      .replace('#include <common>', '#include <common>\nuniform float uFootDay;\nuniform float uFootDown;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float footAloft = mix(${decimal(FOOT_BY_DAY.aloft)}, 1.0, uFootDown);
+diffuseColor.rgb = vec3(0.0);
+diffuseColor.a = mix(min(diffuseColor.a * ${decimal(night)}, opacity), (1.0 - (1.0 - sampledDiffuseColor.r * ${decimal(FOOT_BY_DAY.floor.shade)} * footAloft) * (1.0 - sampledDiffuseColor.g * ${decimal(FOOT_BY_DAY.tyre.shade)} * uFootDown) * (1.0 - sampledDiffuseColor.a * ${decimal(FOOT_BY_DAY.around)} * footAloft)) * opacity / ${decimal(opacity)}, uFootDay);`);
   };
   return {
     material,
@@ -80,5 +124,6 @@ export function footMaterial(map: THREE.Texture, opacity: number): FootMaterial 
       material.blendAlpha = day;
       material.blending = day > 0 ? THREE.CustomBlending : THREE.NormalBlending;
     },
+    setDown(down) { onRoad.value = down; },
   };
 }

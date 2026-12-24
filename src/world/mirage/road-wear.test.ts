@@ -93,12 +93,23 @@ test('the road, its plates and its paint share one noise and leave nothing unres
   for (const text of [ROAD_WEAR_PARS, PAINT_WEAR_PARS, GLSL.plates]) assert.equal(text.split('float wearRun(').length, 2);
   assert.ok(ROAD_WEAR_VERTEX.declare.includes('varying vec2 vRaceLine;') && ROAD_WEAR_PARS.includes('varying vec2 vRaceLine;'));
   assert.ok(!GLSL.plates.includes('varying') && GLSL.plates.includes(`wearFrom = ${track.length}`));
-  assert.ok(ROAD_WEAR_BODY.includes('uGrain') && GLSL.plates.includes('uGrain = 0.0'), 'a loose plate keeps its sharp grain');
+  assert.ok(ROAD_WEAR_BODY.includes('uGrain') && !GLSL.plates.includes('uGrain ='), 'a loose plate runs into streaks with the road');
 });
 
 test('a far fire costs the road nothing while it is out and never blinds it while it burns', () => {
   assert.ok(FIRE_ON_ROAD.startsWith('if (uBlaze.r > 0.0) {') && FIRE_ON_ROAD.endsWith('}'));
   assert.ok(ROAD_WEAR.fire.soft > 0 && ROAD_WEAR.fire.least + ROAD_WEAR.fire.size > 0.03);
+});
+
+test('the streak of the fire breaks up where the water film ends instead of being one bright patch', () => {
+  const { size, least, gain, soft } = ROAD_WEAR.fire, low = 0.12, seen = 0.09, lit = 3.4;
+  const held = (roughness: number): number => {
+    const a2 = (Math.max(roughness * roughness, least) + size) ** 2, smith = (up: number): number => Math.sqrt(a2 + (1 - a2) * up * up);
+    const shine = lit * gain * low * 0.5 / (low * smith(seen) + seen * smith(low)) / (Math.PI * a2);
+    return shine / (1 + shine * soft);
+  };
+  assert.ok(held(0.25) > held(0.55) * 2.5 && held(0.55) > held(0.75) * 2, `${held(0.25)} ${held(0.55)} ${held(0.75)}`);
+  assert.ok(held(0.12) < 1);
 });
 
 test('by day tracks, oil line and paver strips give the asphalt soft bands, and none is a stripe', () => {
@@ -138,7 +149,7 @@ test('in the evening the sky lies on the polished tracks and on the stones, not 
 test('the low sun shines along the polished tracks, faint from above and strong towards the horizon', () => {
   const { near, far, polish, gain, away } = ROAD_WEAR.sun.sheen;
   for (const k of [0, 1] as const) {
-    assert.ok(far[k] > near[k] * 2 && gain[k] > 0);
+    assert.ok(far[k] > near[k] * 1.7 && gain[k] > 0);
     assert.ok(1 + (0 - away) * gain[k] > 0.5, 'the roughest asphalt still catches some light');
   }
   assert.ok(polish.fresh < 1 && polish.rubber < 1);

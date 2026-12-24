@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { puffSheets } from '../../fx/puff-sheets.ts';
 import { seededRandom } from '../random.ts';
+import { dustLumps } from './dust-lumps.ts';
 import type { Landmark, LandmarkSite, LandmarkView } from './landmarks.ts';
-import { CLOD_VERTEX, CLOTH_FRAGMENT, CLOTH_VERTEX, PUFF_FRAGMENT, PUFF_VERTEX, ROCK_FRAGMENT, SLAB_VERTEX } from './rise-dust-skin.ts';
+import { CLOD_VERTEX, CLOTH_FRAGMENT, CLOTH_VERTEX, dustLightAt, PUFF_FRAGMENT, PUFF_VERTEX, ROCK_FRAGMENT, SLAB_VERTEX } from './rise-dust-skin.ts';
 import { planRise, RISE, TAKES, type RisePlan } from './rise-plan.ts';
 import { createQuakeWatch, RUMBLE } from './rumble.ts';
 
@@ -103,10 +104,11 @@ export function dustSpans({ puffs, curtains, clods, slabs }: RisePlan): Readonly
 }
 
 export function buildRiseDust({ track, shared }: Pick<LandmarkSite, 'track' | 'shared'>): Landmark {
-  const group = new THREE.Group(), plan = planRise(track), shapes = dustShapes(plan), spans = dustSpans(plan), { light, shade } = puffSheets(), clock = createDustClock(), uClock = { value: 0 }, { order } = RISE_DUST;
+  const group = new THREE.Group(), plan = planRise(track), shapes = dustShapes(plan), spans = dustSpans(plan), { softLight } = puffSheets(), clock = createDustClock(), uClock = { value: 0 }, { order } = RISE_DUST;
+  const glow = { uKey: { value: new THREE.Vector3() }, uAir: { value: new THREE.Vector3() }, uLamp: { value: new THREE.Vector3() } };
   const cloud = { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
   const add = (name: string, geometry: THREE.BufferGeometry, [from, until]: Span, look: THREE.ShaderMaterialParameters, renderOrder = 0) => {
-    const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTurn: shared.uTurn, uClock, tLight: { value: light }, tShade: { value: shade } };
+    const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTurn: shared.uTurn, uShade: shared.uShade, uDayWay: shared.uDayWay, uClock, ...glow, tLight: { value: softLight }, tLumps: { value: dustLumps() } };
     const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ name, uniforms, fog: true, ...look }));
     mesh.name = name;
     mesh.frustumCulled = mesh.visible = false;
@@ -125,8 +127,11 @@ export function buildRiseDust({ track, shared }: Pick<LandmarkSite, 'track' | 's
     group,
     overlays: [group],
     update({ night, dt }: LandmarkView) {
-      const now = clock(night, dt);
+      const now = clock(night, dt), { key, air, lamp } = dustLightAt(night);
       uClock.value = now ?? 0;
+      glow.uKey.value.set(...key);
+      glow.uAir.value.set(...air);
+      glow.uLamp.value.set(...lamp);
       for (const put of show) put(now);
     },
   };

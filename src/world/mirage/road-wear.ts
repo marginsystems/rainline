@@ -42,12 +42,12 @@ export const ROAD_WEAR = {
     seam: { keep: 0.72, sway: 0.5, run: 31, wide: [0.03, 0.06], pale: 0.52, every: 47, broken: [0.34, 0.62], solid: 0.85 },
     crack: { thin: 0.5, pale: 0.8 }, marks: 0.7,
     tyre: { runs: [67, 97, 131], apart: 0.79, wide: 0.27, soft: 0.13, stray: 3.6, drift: 2.4, bow: 2.2, begin: [0, 0.16], until: [0.52, 1], share: 0.9, base: 0.12, often: 0.12, dark: 0.52, torn: [0.84, 0.3] },
-    mend: { every: 83, share: 0.46, wide: [0.42, 0.95], half: [5, 21], place: [0.27, 0.73], tones: [0.83, 1.09], pale: 0.36, cut: 0.03, seal: 0.06, sealed: 0.42, ends: 0.08 },
+    mend: { every: 83, share: 0.34, wide: [0.42, 0.95], half: [5, 21], place: [0.27, 0.73], tones: [0.83, 1.09], pale: 0.36, cut: 0.03, seal: 0.06, sealed: 0.3, ends: 0.08 },
     cut: 0.05,
-    sheen: { curve: 4, calm: 0.85, near: [0.5, 0.55], far: [2.3, 1.6], polish: { fresh: 0.35, rubber: 0.5, oil: 0.3, patch: 0.4 }, gain: [0.75, 0.4], away: 0.45 },
+    sheen: { curve: 4, calm: 0.85, near: [0.42, 0.5], far: [1.1, 0.9], polish: { fresh: 0.35, rubber: 0.5, oil: 0.3, patch: 0.4 }, gain: [0.75, 0.4], away: 0.45 },
   },
   film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [1.5, 0.8], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
-  fire: { size: 0.035, least: 0.02, gain: 0.32, soft: 0.8 },
+  fire: { size: 0.02, least: 0.012, gain: 0.06, soft: 1.1 },
   drains: { every: 41, lateral: 9.62, size: [0.3, 0.62], bars: 9, colour: [0.024, 0.022, 0.02], rim: 0.05 },
 } as const;
 
@@ -56,8 +56,7 @@ export const PAINT_WEAR = {
   worn: { long: 0.62, short: 0.38, from: 0.44, gain: 0.95, ragged: 0.1 },
   thin: { from: [0.52, 0.94], share: 0.55 },
   dirt: { run: 17, colour: [0.56, 0.52, 0.46], share: 0.62 },
-  rim: { wide: 0.13, dark: 0.42 },
-  under: [0.075, 0.076, 0.078],
+  rim: { wide: 0.13, dark: 0.3 },
   night: 0.64,
   kept: 1,
 } as const;
@@ -116,7 +115,7 @@ ${WEAR_LINES}`;
 
 export const plateWearPars = (lap: number): string => `uniform float uDusk;
 const vec2 vRaceLine = vec2(99.0, 0.0);
-const float wearFrom = ${n(lap)}, mirageInside = 0.0, uGrain = 0.0;
+const float wearFrom = ${n(lap)}, mirageInside = 0.0;
 vec2 mirageShine = vec2(1.0);
 ${WEAR_LINES}`;
 
@@ -226,7 +225,7 @@ export const FIRE_ON_ROAD = `if (uBlaze.r > 0.0) {
   totalEmissiveRadiance += fireShine / (1.0 + max(fireShine.r, max(fireShine.g, fireShine.b)) * ${n(fire.soft)});
 }`;
 
-const { runs, worn, thin, dirt, rim, under, night, kept } = PAINT_WEAR;
+const { runs, worn, thin, dirt, rim, night, kept } = PAINT_WEAR;
 const along = (metres: number, seed: string): string => `wearRun(vStation.x / ${n(metres)}, ${seed})`;
 
 export const PAINT_WEAR_PARS = WEAR_NOISE;
@@ -235,7 +234,6 @@ export const PAINT_WEAR_BODY = `float paintSoft = max(fwidth(vPaintAcross), 0.03
 float paintEaten = (max(paintLong * ${n(worn.long)} + ${along(runs[1], '5.0 + paintSide')} * ${n(worn.short)} - ${n(worn.from)}, 0.0) * ${n(worn.gain)} + ${along(runs[2], '9.0 + paintSide')} * ${n(worn.ragged)}) * (1.0 - uTurn * ${n(kept)});
 float paintLeft = smoothstep(-paintSoft, paintSoft, edgeDistance - paintEaten) * (1.0 - smoothstep(${thin.from.map(n).join(', ')}, paintLong) * ${n(thin.share)} * (0.6 + 0.4 * flecks) * (1.0 - uTurn * ${n(kept)}));
 float paintRim = (1.0 - smoothstep(0.0, ${n(rim.wide)}, edgeDistance - paintEaten)) * min(1.0, ${n(rim.wide)} / paintSoft);
-diffuseColor.rgb *= mix(vec3(1.0), ${v(dirt.colour)}, ${along(dirt.run, '21.0')} * ${n(dirt.share)}) * (1.0 - paintRim * ${n(rim.dark)});
-diffuseColor.rgb = mix(${v(under)}, diffuseColor.rgb, paintLeft) * mix(1.0, ${n(night)}, uTurn);
-roughnessFactor = mix(0.9, roughnessFactor, paintLeft);
+diffuseColor.rgb *= mix(vec3(1.0), ${v(dirt.colour)}, ${along(dirt.run, '21.0')} * ${n(dirt.share)}) * (1.0 - paintRim * ${n(rim.dark)}) * mix(1.0, ${n(night)}, uTurn);
+diffuseColor.a *= paintLeft;
 roadLamps = uTurn;`;

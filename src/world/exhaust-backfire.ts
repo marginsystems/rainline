@@ -8,8 +8,8 @@ export const EXHAUST_OUTLET_NAMES = ['ExhaustL', 'ExhaustR'] as const;
 
 export const FIRE = {
   steps: 18,
-  shake: [0.25, 0.75],
-  box: { side: 0.38, drop: 0.17, lift: 0.34, length: 1.56 },
+  shake: [0.3, 0.7],
+  box: { side: 0.3, drop: 0.16, lift: 0.28, length: 1.1 },
   mouth: 0.044,
   bore: 0.05,
   faint: 0.02,
@@ -21,7 +21,7 @@ export const FIRE = {
 } as const;
 
 export const FLAME = {
-  reach: 0.165,
+  reach: 0.15,
   climb: 0.12,
   aside: 0.16,
   flow: { fine: [20, 1.12], coarse: [15, 0.12] },
@@ -33,35 +33,37 @@ export const FLAME = {
   pinch: 0.16,
   snap: 1.35,
   snapGrain: 5,
-  snapCut: [-0.75, 1.05],
+  snapCut: [-0.7, 1.5],
   snapEdge: 1.7,
-  coreHot: [190, 156, 84],
-  coreWarm: [150, 74, 15],
-  turn: [0.1, 0.65],
-  coarse: [15, 2.1],
-  fine: [42, 2.9],
+  coreBlue: [74, 88, 118],
+  coreHot: [60, 40, 17],
+  coreWarm: [22, 8, 1.3],
+  blueTo: [0.03, 0.17],
+  turn: [0.1, 0.45],
+  coarse: [17, 3.6],
+  fine: [46, 6],
   fineShare: 0.62,
   warp: 1.5,
   sway: 0.006,
   root: 0.027,
-  wide: 0.105,
-  open: 1.05,
-  cut: [-0.13, 0.56],
+  wide: 0.088,
+  open: 0.6,
+  cut: [-0.04, 0.84],
   cutEdge: 0.3,
-  tear: 4.6,
-  brim: [0.5, 2],
-  heat: { root: 1, along: 0.66, edge: 0.46, grain: 1.55 },
-  gain: [10, 7],
-  soak: 3.4,
-  soot: 1.8,
+  tear: 4.4,
+  brim: [0.45, 1.6],
+  heat: { root: 0.92, along: 0.6, edge: 0.36, grain: 0.95 },
+  gain: [2.6, 1.7],
+  soak: 1.2,
+  soot: 0.5,
   sootColour: [0.05, 0.045, 0.04],
   sheath: { radius: 0.031, width: 0.005, length: 0.045, colour: [1.7, 2.5, 3.7] },
   leave: 0.24,
 } as const;
 
 export const JET = {
-  length: [0.95, 1.35],
-  longest: 1.5,
+  length: [0.62, 0.92],
+  longest: 1.05,
   kindling: 0.35,
   stretch: { flash: 0.22, swell: 0.16 },
   gain: { flash: 0.7, swell: 0.3 },
@@ -74,17 +76,17 @@ export const JET = {
 
 export const POP = {
   volley: {
-    lift: { seconds: 0.105, length: 0.95, power: 1, second: 0.75, lag: 0.04 },
-    again: { seconds: 0.08, length: 0.66, power: 0.85, second: 0, lag: 0 },
-    shift: { seconds: 0.075, length: 0.55, power: 0.8, second: 0.7, lag: 0.03 },
-    last: { seconds: 0.11, length: 0.72, power: 0.8, second: 0.75, lag: 0.05 },
+    lift: { seconds: 0.105, length: 0.66, power: 1, second: 0.75, lag: 0.04 },
+    again: { seconds: 0.08, length: 0.5, power: 0.85, second: 0, lag: 0 },
+    shift: { seconds: 0.075, length: 0.44, power: 0.8, second: 0.7, lag: 0.03 },
+    last: { seconds: 0.11, length: 0.56, power: 0.8, second: 0.75, lag: 0.05 },
   },
   seedStep: 7.31,
   seedWrap: 89,
   holds: 0.4,
   first: 0.24,
   haste: 1.7,
-  drift: 0.12,
+  drift: 0.1,
   level: [1.5, 0.45],
   heat: [0.16, -0.18],
   chill: -0.16,
@@ -97,7 +99,7 @@ export const POP = {
 } as const;
 
 export const PIPE = { warm: 0.8, cool: 1.15, pop: 0.1, dark: 0.015, lip: 0.3, deep: 0.15, tone: 0.56, gain: 0.62, brim: 0.26 } as const;
-const SPILL = { behind: 0.36, colour: 0xff9440, intensity: 2.1, distance: 4.2, decay: 2, fade: 1.6 } as const;
+const SPILL = { behind: 0.3, colour: 0xff8c3c, intensity: 0.9, distance: 4.2, decay: 2, fade: 1.6 } as const;
 const GLOW = { flash: 5.2, swell: 0.6, beat: [0.68, 1.2] } as const;
 const STAYS = -9;
 
@@ -179,7 +181,7 @@ vec3 heart(vec3 p, float away, float slant, float reach, float seed, float pixel
   float held = clamp((fireNoise(vec3(seed * 1.3, 3.1, (z - uFlow.y) * ${glslNumber(FLAME.snapGrain)})) - mix(${span2(FLAME.snapCut)}, s * ${glslNumber(FLAME.snap)})) * ${glslNumber(FLAME.snapEdge)}, 0.0, 1.0);
   float wide = ${glslNumber(FLAME.thin)} * mix(${glslNumber(FLAME.frayed)}, 1.0, held) * beat + ${glslNumber(FLAME.widen)} * s, drawn = max(wide, away * pixel);
   float glow = exp(-dot(p.xy, p.xy) / (drawn * drawn)) * 1.772 * wide * wide / (drawn * sqrt(slant)) * held * beat * smoothstep(${glslNumber(-FIRE.bore)}, ${glslNumber(-FIRE.bore * 0.3)}, z);
-  return mix(${glslVector(FLAME.coreHot)}, ${glslVector(FLAME.coreWarm)}, smoothstep(${span2(FLAME.turn)}, s)) * glow;
+  return mix(${glslVector(FLAME.coreBlue)}, mix(${glslVector(FLAME.coreHot)}, ${glslVector(FLAME.coreWarm)}, smoothstep(${span2(FLAME.turn)}, s)), smoothstep(${span2(FLAME.blueTo)}, s)) * glow;
 }
 void plume(vec3 from, vec3 way, vec4 shape, vec4 wane, float seed, float jitter, float pixel, inout vec3 light, inout float through) {
   from.xy += uDraft * from.z;

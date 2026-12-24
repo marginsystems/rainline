@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FOLD_GLSL, GLOVE_DECLARE, GLOVE_SURFACE, GLOVE_VERTEX, WAVE_GLSL, WEAR, WEAR_DECLARE, WEAR_SHINE, WEAR_SURFACE, wearVertex, wearWave } from './wear.ts';
+import { FOLD_GLSL, GLOVE_DECLARE, GLOVE_HIDE, GLOVE_RELIEF, GLOVE_SURFACE, GLOVE_VERTEX, WAVE_GLSL, WEAR, WEAR_DECLARE, WEAR_SHINE, WEAR_SURFACE, wearVertex, wearWave } from './wear.ts';
 
 const vertex = wearVertex({ nap: 'isNap', sleeve: 'isSleeve', leather: 'isLeather', stitch: 'isStitch', metal: 'isMetal', vinyl: 'isVinyl' });
 const texts = { declare: WEAR_DECLARE, surface: WEAR_SURFACE, shine: WEAR_SHINE, vertex: vertex.declare, shape: vertex.shape, gloveDeclare: GLOVE_DECLARE, glove: GLOVE_SURFACE, gloveVertex: GLOVE_VERTEX.declare, gloveShape: GLOVE_VERTEX.shape };
+const pictures = { hide: GLOVE_HIDE, relief: GLOVE_RELIEF };
 const spots = Array.from({ length: 400 }, (_, i) => [i * 0.137 - 20, i * 0.0713 + 3, i * -0.0391] as const);
 
 test('the wave stays between its two ends and repeats after one turn', () => {
@@ -38,11 +39,11 @@ test('the marks of a triangle can be told apart', () => {
 });
 
 test('every number in the shaders is written as a decimal', () => {
-  for (const [name, text] of Object.entries(texts)) for (const [found] of text.matchAll(/(?:smoothstep|clamp|mix|step|max|min|pow|vec[234])\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g)) assert.doesNotMatch(found, /(?<![\w.[])(?<!\[ )\d+(?![\w.\]])(?! \])/, `${name}: ${found}`);
+  for (const [name, text] of Object.entries({ ...texts, ...pictures })) for (const [found] of text.matchAll(/(?:smoothstep|clamp|mix|step|max|min|pow|vec[234])\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g)) assert.doesNotMatch(found, /(?<![\w.[])(?<!\[ )\d+(?![\w.\]])(?! \])/, `${name}: ${found}`);
 });
 
 test('the shaders are whole: brackets close and no value is missing', () => {
-  for (const [name, text] of Object.entries(texts)) {
+  for (const [name, text] of Object.entries({ ...texts, ...pictures })) {
     for (const [open, close] of [['(', ')'], ['{', '}'], ['[', ']']] as const) assert.equal(text.split(open).length, text.split(close).length, `${name} leaves ${open} open`);
     assert.doesNotMatch(text, /undefined|NaN|Infinity/, name);
   }
@@ -58,7 +59,7 @@ const declared = (text: string): readonly string[] => {
 };
 
 test('what the shaders add to the main program carries its own names, each once', () => {
-  for (const text of [WEAR_SURFACE, GLOVE_SURFACE]) {
+  for (const text of [WEAR_SURFACE, `${GLOVE_HIDE}${GLOVE_RELIEF}${GLOVE_SURFACE}`]) {
     const names = declared(text);
     assert.ok(names.length > 6, names.join());
     assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), []);
@@ -69,7 +70,7 @@ test('what the shaders add to the main program carries its own names, each once'
 test('the wear costs arithmetic only and fades before it is finer than the picture', () => {
   for (const [name, text] of Object.entries(texts)) assert.doesNotMatch(text, /texture/, name);
   for (const text of [WEAR_SURFACE, GLOVE_SURFACE]) assert.ok(text.includes('dFdx(') && text.includes('dFdy(') && !text.slice(0, text.indexOf('dFdy(')).includes('if ('));
-  for (const [from, to] of [WEAR.fine.gone, WEAR.dash.pucker.gone, WEAR.glove.crack.gone, WEAR.sleeve.knit.gone, WEAR.sleeve.rib.gone, WEAR.vinyl.gone]) assert.ok(from > 0 && to > from && to < 0.5);
+  for (const [from, to] of [WEAR.fine.gone, WEAR.dash.pucker.gone, WEAR.glove.crack.gone, WEAR.sleeve.knit.gone, WEAR.sleeve.rib.gone, WEAR.sleeve.yarn.gone, WEAR.vinyl.gone]) assert.ok(from > 0 && to > from && to < 0.5);
 });
 
 test('the sleeve moves away from the middle of the arm, so points that lie together stay together', () => {
@@ -82,15 +83,32 @@ test('the sleeve moves away from the middle of the arm, so points that lie toget
 });
 
 test('the knitting closes around the arm and gives way to the ribs of the cuff', () => {
-  const { knit, rib, high } = WEAR.sleeve;
+  const { knit, rib, high } = WEAR.sleeve, around = Math.PI * 2 * 0.045;
   for (const count of [knit.columns, rib.count]) assert.ok(Number.isInteger(count) && count > 0);
   assert.ok(rib.from[0] < rib.from[1] && rib.from[0] > high.cuff[1] && rib.from[1] < high.wrist[0]);
   assert.ok(rib.tone + WEAR.sleeve.fluff < 1 && knit.tone[0] + knit.tone[1] < 1);
+  assert.ok(around / rib.count < 0.003 && around / knit.columns < 0.0025 && 1 / knit.rows < 0.0025);
+});
+
+test('the glove is darkest where it presses on the rim and where the sleeve covers it, and an open hand lifts the first', () => {
+  const { press, cuff } = WEAR.glove, near = (gap: number): number => 1 - press.dark * Math.exp(-gap / press.wide), [toward, , back] = cuff.along;
+  assert.ok(near(0) < 0.45 && near(0.005) > near(0) && near(0.02) > 0.95 && press.tube > 0.015 && press.open[0] < press.open[1]);
+  assert.ok(Math.abs(Math.hypot(...cuff.along) - 1) < 0.001 && back > 0 && toward > 0 && cuff.from[0] < cuff.from[1] && cuff.round[0] < cuff.round[1] && cuff.dark < 0.8);
+  assert.ok(GLOVE_SURFACE.includes('exp(-wearGap * ') && GLOVE_SURFACE.includes('abs(vWear.x)') && GLOVE_DECLARE.includes('uniform float uOpen;'));
+});
+
+test('only the light hide of the glove is lifted out of its creases, never the red thread or the black patches', () => {
+  const { hue, green, least, lift, luma } = WEAR.glove.hide, ramp = (from: number, to: number, at: number): number => Math.min(Math.max((at - from) / (to - from), 0), 1);
+  const beige = ([r, g, b]: readonly [number, number, number]): number => ramp(hue[0], hue[1], (r - b) / r) * (1 - ramp(hue[2], hue[3], (r - b) / r)) * ramp(green[0], green[1], g / r);
+  assert.ok(beige([0.45, 0.38, 0.25]) > 0.9);
+  for (const colour of [[0.6, 0.05, 0.03], [0.05, 0.05, 0.053], [0.2, 0.06, 0.055]] as const) assert.ok(beige(colour) < 0.05, colour.join());
+  assert.ok(least > 0 && lift > 0 && lift < 1 && luma > 0 && GLOVE_HIDE.includes('pow(max('));
 });
 
 test('metal shines unevenly but never brighter than before, and everything else keeps its shine', () => {
-  const { least, from } = WEAR.metal.shine;
+  const { shine: { least, from }, tone: [middle, broad, small] } = WEAR.metal;
   assert.ok(least > 0 && least < 1 && from[0] < from[1]);
+  assert.ok(middle + broad + small <= 1.001 && middle - broad - small > 0.3);
   assert.ok(WEAR_SURFACE.includes('wearShine = 1.0, wearHeld = 0.0;') && WEAR_SURFACE.split('wearShine = ').length === 3);
   assert.ok(WEAR_SHINE.includes('reflectedLight.directSpecular *= wearShine / (1.0 + wearHeld * '));
 });

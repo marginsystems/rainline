@@ -37,7 +37,7 @@ export const NIGHT_MARKS = {
   inside: [0.46, 0.27, 0.12],
   glass: { tint: [1.25, 0.86, 0.5], drum: 0.12, lantern: 0.62, slit: 0.3 },
   dial: { face: [0.74, 0.66, 0.52], ring: [0.86, 0.95], ticks: [0.66, 0.8], tick: 0.028, hours: 9.62, hour: [0.5, 0.075], minute: [0.76, 0.05], tail: 0.14, ink: 0.05, paper: [0.62, 0.58, 0.5], rim: [0.08, 0.06, 0.04] },
-  letter: { glow: [0.34, 0.275, 0.19], side: 0.16 },
+  letter: { glow: [0.3, 0.225, 0.135], side: 0.16, uneven: [0.72, 0.56], paint: 0.5 },
   cross: [0.008, 0.16, 0.03],
   courses: { high: 0.46, long: 0.95, joint: 0.26, tone: [0.82, 0.36], melts: [0.07, 0.34] },
   stain: [0.6, 0.72],
@@ -215,7 +215,10 @@ if (${is('clock')}) {
   diffuseColor.rgb = mix(mix(diffuseColor.rgb, ${vec(DIAL.rim)}, rim), mix(${vec(DIAL.paper)}, vec3(${glsl(DIAL.ink)}), ink), disc);
   totalEmissiveRadiance = mix(totalEmissiveRadiance, ${vec(DIAL.face)} * (1.0 - 0.28 * away * away) * (1.0 - 0.94 * ink) * markOn, disc) * (1.0 - 0.75 * rim);
 }
-if (${is('letter')}) totalEmissiveRadiance += ${vec(LETTER.glow)} * mix(${glsl(LETTER.side)}, 1.0, vMark.y) * markOn;
+if (${is('letter')}) {
+  diffuseColor.rgb *= mix(1.0, ${glsl(LETTER.paint)}, markOn);
+  totalEmissiveRadiance += ${vec(LETTER.glow)} * mix(${glsl(LETTER.side)}, 1.0, vMark.y) * (${glsl(LETTER.uneven[0])} + ${glsl(LETTER.uneven[1])} * stain) * markOn;
+}
 if (${is('cross')}) totalEmissiveRadiance += ${vec(NIGHT_MARKS.cross)} * markOn;
 if (${is('wall')}) {
   vec2 edge = min(vMarkAt - vec2(${pair([-half, HOTEL.sheet.low])}), vec2(${pair([half, HOTEL.sheet.high])}) - vMarkAt), near = vec2(0.0);

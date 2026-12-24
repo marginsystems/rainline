@@ -55,6 +55,11 @@ test('the launch glow runs from warm to blue in small steps and never through vi
   }
 });
 
+test('the launch warms the clouds behind it but never turns them into clouds of the day', () => {
+  const { cloud } = BLAZE.sky, { open, most, curve } = NIGHT_SKY.form, lit = FIRE.map((part) => part * cloud * open * most ** curve);
+  assert.ok((lit[0] ?? 0) > 0.1 && (lit[0] ?? 1) < 0.3, `${lit}`);
+});
+
 test('a night cloud fades out over a wide band and takes its shape from the photo, not from a flat mask', () => {
   const { edge, form } = NIGHT_SKY;
   assert.ok(edge.to - edge.from > 0.5 && edge.share > 0 && edge.share < 1);

@@ -1,18 +1,23 @@
 import * as THREE from 'three';
+import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
 
 export const SKID = {
   segments: 3600,
-  width: 0.26,
+  width: 0.36,
   height: 0.004,
   minStep: 0.25,
   maxStep: 4,
-  opacity: 0.62,
-  edge: 0.18,
-  ribs: 4,
-  ribDepth: 0.38,
-  patchesPerMetre: 6,
-  patchDepth: 0.42,
+  opacity: 0.78,
+  rubber: [0.013, 0.012, 0.011],
+  edge: [0.14, 0.41],
+  wander: { share: 0.18, perMetre: 0.45 },
+  middle: { depth: 0.34, from: 0.05, to: 0.26 },
+  streaks: { count: 9, perMetre: 0.35, depth: 0.5, lost: [0.25, 0.8] },
+  patches: { perMetre: 1.1, depth: 0.55 },
+  lap: 1000,
 } as const;
+
+const { wander, middle, streaks, patches } = SKID;
 
 const RUBBER = {
   vertex: `attribute float aAcross;
@@ -29,8 +34,10 @@ float rubberPatch(vec2 at) {
   vec2 cell = floor(at), part = fract(at), soft = part * part * (3.0 - 2.0 * part);
   return mix(mix(rubberSpeck(cell), rubberSpeck(cell + vec2(1.0, 0.0)), soft.x), mix(rubberSpeck(cell + vec2(0.0, 1.0)), rubberSpeck(cell + 1.0), soft.x), soft.y);
 }`,
-  shade: `float ribs = mix(0.5 + 0.5 * cos(vAcross * ${(SKID.ribs * Math.PI * 2).toFixed(4)}), 0.5, smoothstep(0.1, 0.35, fwidth(vAcross) * ${SKID.ribs.toFixed(1)}));
-diffuseColor.a *= smoothstep(0.0, ${SKID.edge}, vAcross) * (1.0 - smoothstep(${1 - SKID.edge}, 1.0, vAcross)) * (1.0 - ${SKID.ribDepth} * ribs) * (1.0 - ${SKID.patchDepth} * rubberPatch(vRoad * ${SKID.patchesPerMetre.toFixed(1)}));`,
+  shade: `float laid = vColor.r, across = vAcross + (rubberPatch(vec2(laid * ${number(wander.perMetre)}, 0.5)) - 0.5) * ${number(wander.share)}, off = abs(across - 0.5);
+float torn = mix(rubberPatch(vec2(across * ${number(streaks.count)}, laid * ${number(streaks.perMetre)})), 0.5, smoothstep(${streaks.lost.map(number).join(', ')}, fwidth(vAcross) * ${number(streaks.count)}));
+diffuseColor.rgb = ${vector(SKID.rubber)};
+diffuseColor.a *= (1.0 - smoothstep(${SKID.edge.map(number).join(', ')}, off)) * (1.0 - ${number(middle.depth)} * (1.0 - smoothstep(${number(middle.from)}, ${number(middle.to)}, off))) * (1.0 - ${number(streaks.depth)} * torn) * (1.0 - ${number(patches.depth)} * rubberPatch(vRoad * ${number(patches.perMetre)}));`,
 } as const;
 
 export const SKID_WHEELS = { player: 4, rivals: 12 } as const;
@@ -44,6 +51,7 @@ interface Trail {
   rightX: number;
   rightZ: number;
   alpha: number;
+  along: number;
   drawing: boolean;
   started: boolean;
 }
@@ -75,7 +83,7 @@ export class SkidMarks {
     };
     this.object = new THREE.Mesh(geometry, this.material);
     this.object.frustumCulled = false;
-    for (let i = 0; i < wheels; i++) this.trails.push({ x: 0, y: SKID.height, z: 0, leftX: 0, leftZ: 0, rightX: 0, rightZ: 0, alpha: 0, drawing: false, started: false });
+    for (let i = 0; i < wheels; i++) this.trails.push({ x: 0, y: SKID.height, z: 0, leftX: 0, leftZ: 0, rightX: 0, rightZ: 0, alpha: 0, along: i * SKID.maxStep, drawing: false, started: false });
   }
 
   dispose(): void {
@@ -106,7 +114,7 @@ export class SkidMarks {
     if (!trail) return;
     const alpha = Math.min(1, strength) * SKID.opacity, y = road + SKID.height;
     if (!trail.drawing) {
-      Object.assign(trail, { x, y, z, leftX: x, leftZ: z, rightX: x, rightZ: z, alpha: 0, drawing: true, started: false });
+      Object.assign(trail, { x, y, z, leftX: x, leftZ: z, rightX: x, rightZ: z, alpha: 0, along: trail.along % SKID.lap, drawing: true, started: false });
       return;
     }
     const dx = x - trail.x, dz = z - trail.z;
@@ -140,19 +148,20 @@ export class SkidMarks {
     p[pBase + 11] = rightZ;
     const c = this.colours.array;
     const cBase = i * 16;
-    c[cBase] = 0;
+    const along = trail.along + step;
+    c[cBase] = trail.along;
     c[cBase + 1] = 0;
     c[cBase + 2] = 0;
     c[cBase + 3] = trail.alpha;
-    c[cBase + 4] = 0;
+    c[cBase + 4] = trail.along;
     c[cBase + 5] = 0;
     c[cBase + 6] = 0;
     c[cBase + 7] = trail.alpha;
-    c[cBase + 8] = 0;
+    c[cBase + 8] = along;
     c[cBase + 9] = 0;
     c[cBase + 10] = 0;
     c[cBase + 11] = alpha;
-    c[cBase + 12] = 0;
+    c[cBase + 12] = along;
     c[cBase + 13] = 0;
     c[cBase + 14] = 0;
     c[cBase + 15] = alpha;
@@ -160,6 +169,6 @@ export class SkidMarks {
     this.colours.addUpdateRange(cBase, 16);
     this.positions.needsUpdate = true;
     this.colours.needsUpdate = true;
-    Object.assign(trail, { x, y, z, leftX, leftZ, rightX, rightZ, alpha, started: true });
+    Object.assign(trail, { x, y, z, leftX, leftZ, rightX, rightZ, alpha, along, started: true });
   }
 }

@@ -9,6 +9,8 @@ export const QUAY = {
   faces: 0.6,
   weathered: [0.58, 0.635, 0.78],
   stones: [0.62, 0.56],
+  joint: 0.74,
+  melt: { from: 0.02, to: 0.15, joint: 0.86 },
   patches: { metres: [6.4, 3.3], tone: [0.7, 1.18] },
   arch: { every: 8.6, half: 2.6, spring: 3.8, sill: 0.62, deep: 0.85, ring: 0.46, stones: 0.56 },
   ringStone: [0.45, 0.435, 0.415],
@@ -57,7 +59,8 @@ export function quayFragment({ along, inland, start, top, terraces }: QuayWall):
   return `vec2 quayBrick = vec2(vMirage.x + vMirage.z, vMirage.y) / ${vector(brick)};
 quayBrick.x += 0.5 * mod(floor(quayBrick.y), 2.0);
 vec2 quayJoint = min(fract(quayBrick), 1.0 - fract(quayBrick)) * ${vector(brick)}, quayBlur = vec2(max(fwidth(vMirage.y), 0.01));
-diffuseColor.rgb *= ${vector(QUAY.weathered)} * (${number(QUAY.stones[0])} + ${number(QUAY.stones[1])} * shardHash(floor(quayBrick))) * mix(0.74, 1.0, smoothstep(0.012, 0.03 + quayBlur.x, min(quayJoint.x, quayJoint.y)));
+float quayFar = smoothstep(${number(QUAY.melt.from)}, ${number(QUAY.melt.to)}, quayBlur.x);
+diffuseColor.rgb *= ${vector(QUAY.weathered)} * (${number(QUAY.stones[0])} + ${number(QUAY.stones[1])} * mix(shardHash(floor(quayBrick)), 0.5, quayFar)) * mix(mix(${number(QUAY.joint)}, 1.0, smoothstep(0.012, 0.03 + quayBlur.x, min(quayJoint.x, quayJoint.y))), ${number(QUAY.melt.joint)}, quayFar);
 float quayUp = vMirage.y - ${number(LAND.seaLevel)}, quaySoft = quayBlur.x * 1.4;
 vec3 quayWay = inverseTransformDirection(normal, viewMatrix);
 if (-dot(quayWay.xz, ${vector(inland)}) > ${number(QUAY.faces)} && vMirage.y < ${number(top)}) {

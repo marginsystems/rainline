@@ -20,12 +20,12 @@ test('one paint shader serves every finish, so changing paint compiles nothing',
   }
 });
 
-test('in daylight an ink shows the metal it holds: much of it in the teal, some in the orange, none in the white, and nothing changes at night', () => {
-  const { gain, most } = METAL_BY_DAY, byDay = (metal: number): number => Math.max(metal, Math.min(gain * metal * metal, most));
+test('in daylight an ink shows the metal it holds: most of it in the teal, less in the orange, a pearl in the white, and nothing changes at night', () => {
+  const { gain, pearl, most } = METAL_BY_DAY, byDay = (metal: number): number => Math.min(pearl + gain * metal, most);
   const [orange, teal, white] = (Object.values(LIVERIES)[0]?.inks ?? []).map(({ metalness }) => ({ night: metalness, day: byDay(metalness) }));
   assert.ok(orange && teal && white);
-  assert.ok(teal.day > 0.85 && teal.day > teal.night * 1.8, `${teal.day}`);
-  assert.ok(orange.day > orange.night && orange.day < 0.6, `${orange.day}`);
-  assert.equal(white.day, white.night);
-  assert.ok(createPaintShop(null).dressing.surface.includes(`metalnessFactor = mix(max(wrapSheen.x, min(${gain} * wrapSheen.x * wrapSheen.x, ${most})), wrapSheen.x, uCarNight);`));
+  assert.ok(teal.day > 0.6 && teal.day < 0.85, `${teal.day}`);
+  assert.ok(orange.day > orange.night && orange.day < 0.65 && orange.day < teal.day, `${orange.day}`);
+  assert.ok(white.day > white.night && white.day < 0.45, `${white.day}`);
+  assert.ok(createPaintShop(null).dressing.surface.includes(`coatWorld = 1.0 - uCarNight;\nmetalnessFactor = mix(min(${pearl} + ${gain} * wrapSheen.x, ${most}), wrapSheen.x, uCarNight);`));
 });

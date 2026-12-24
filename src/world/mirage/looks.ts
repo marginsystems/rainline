@@ -2,7 +2,7 @@ import { tilePhase, WAVES, type WorldMoment } from '../../../sim/mirage/world.ts
 import { blendLooks, type GradeLook } from '../../render/world-grade.ts';
 
 export const LOOKS = {
-  riviera: { shadows: [0.9, 0.99, 1.14], lights: [1.09, 0.972, 0.93], contrast: 1.46, saturation: 1.1, vibrance: 0.46, bright: [1.36, 0, 0.05], pale: 0.5, yellow: 0.78 },
+  riviera: { shadows: [0.93, 0.99, 1.09], lights: [1.055, 0.995, 0.942], contrast: 1.3, saturation: 1.05, vibrance: 0.42, bright: [1.3, 0, 0.05], pale: 0.5, yellow: 0.8 },
   amber: { shadows: [1, 0.98, 1.05], lights: [1.03, 0.985, 0.95], contrast: 1.1, saturation: 1.05, vibrance: 0.2, bright: [1.28, 0, 0.08], pale: 0, yellow: 0.4 },
   gallery: { shadows: [0.9, 1.02, 1.05], lights: [1.02, 1.01, 0.97], contrast: 1.18, saturation: 1.18, vibrance: 0.4, bright: [1.28, 0, 0.08], pale: 0, yellow: 0.3 },
   sunset: { shadows: [0.93, 1, 1.08], lights: [1.03, 0.98, 1], contrast: 1.3, saturation: 1.02, vibrance: 0.32, bright: [1.44, 0, 0.05], pale: 0.2, yellow: 0.65 },

@@ -4,7 +4,7 @@ import { SHUTTER } from './camera-shutter.ts';
 import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 import { MOTION_GLSL, PixelMotionPass } from './pixel-motion.ts';
-import { markStreak, STREAK_MARK } from './streak-weave.ts';
+import { markStreak, STREAK_MARK, streakShare } from './streak-weave.ts';
 
 export interface LensShader {
   readonly uniforms: { [name: string]: THREE.IUniform };
@@ -207,6 +207,34 @@ vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float known, float fade){
   }
   return sum.a > 0.0 ? sum.rgb / sum.a : sharp;
 }
+vec3 swungCar(vec2 uv, float depth, vec3 colour, bool inside){
+  float at = depth;
+  if(!inside){
+    vec2 way = ((uSwingBounds.xy + uSwingBounds.zw) * 0.5 - uv) * uScreenSize;
+    vec2 reach = way / max(length(way), 1.0) * min(length(way), ${(SHUTTER.swing.most * 0.5).toFixed(4)} * uScreenSize.y) / uScreenSize;
+    at = 1.0;
+    for(int i = 1; i <= ${SHUTTER.swing.search}; i++){
+      ivec2 probe = texelAt(uv + reach * (float(i) / ${SHUTTER.swing.search.toFixed(1)}));
+      at = at >= 1.0 && texelFetch(uMotion, probe, 0).x < 0.0 ? texelFetch(uHeatDepth, probe, 0).x : at;
+    }
+    if(at >= 1.0) return colour;
+  }
+  vec2 trail = swingTrail(uv, at);
+  float pixels = length(trail * uScreenSize);
+  if(pixels <= ${SHUTTER.multiSamplePixels}) return colour;
+  float jitter = shutterDither(gl_FragCoord.xy);
+  vec4 car = vec4(0.0);
+  vec3 rest = vec3(0.0);
+  for(int i = 0; i < ${SHUTTER.swing.samples}; i++){
+    ivec2 spot = texelAt(clamp(uv + trail * ((float(i) + jitter) / ${SHUTTER.swing.samples.toFixed(1)} - 0.5), vec2(0.0), vec2(1.0)));
+    float own = step(texelFetch(uMotion, spot, 0).x, -0.5);
+    vec3 tap = lensTexel(spot);
+    car += vec4(tap, 1.0) * own;
+    rest += tap * (1.0 - own);
+  }
+  streaked = max(streaked, ${streakShare('pixels')});
+  return (car.rgb + (inside ? rest : colour * (${SHUTTER.swing.samples.toFixed(1)} - car.a))) / ${SHUTTER.swing.samples.toFixed(1)};
+}
 float heatHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 27183.2818); }
 vec2 heatEddy(vec2 p){
   vec2 cell = floor(p), part = fract(p), ease = part * part * (3.0 - 2.0 * part);
@@ -299,7 +327,7 @@ void main(){
     depth = behindFire(source, depth, place.x);
   }
   if((uShutter > 0.0 || edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))){
-    if(uShutter > 0.0) colour = shutterBlur(source, depth, colour, known, (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) * (1.0 + ${EDGE_BLUR.stretch} * edge));
+    if(uShutter > 0.0) colour = shutterBlur(source, depth, colour, known, (1.0 - wet) * smoothstep(${SHUTTER.trailFadeFrom}, ${SHUTTER.trailFadeTo}, reach) * (1.0 + ${EDGE_BLUR.stretch} * edge) * calmRoad(source, depth, place));
     vec2 trail = -side * vec2(${EDGE_BLUR.pull.join(', ')}) * uBlur * edge;
     if(uShutter <= 0.0 && length(trail * uScreenSize) > ${SHUTTER.multiSamplePixels}){
       float total = known;
@@ -314,6 +342,7 @@ void main(){
     }
   }
   if(known < 0.5) colour = mix(colour, fire + colour * clamp(1.0 - fire.b / max(colour.b, 0.0001), 0.0, 1.0), flameShare(fire, colour));
+  if(uSwing > 0.0 && uShutter > 0.0 && all(greaterThan(source, uSwingBounds.xy)) && all(lessThan(source, uSwingBounds.zw))) colour = swungCar(source, depth, colour, insideVehicle(source, depth));
   if(uAberration > 0.0){
     vec2 shift = fromCentre * reach * uAberration;
     vec3 straight = lensTap(source);

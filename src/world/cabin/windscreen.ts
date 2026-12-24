@@ -9,7 +9,7 @@ import { WIPERS, Wipers } from './wipers.ts';
 export const GLASS = {
   front: { wide: [1.81, 1.4], tall: 1.1 },
   side: { wide: [1.42, 1.0], tall: 0.37 },
-  band: { solid: 0.005, dots: 0.023, pitch: 0.0019, size: 0.46, black: 0.0025 },
+  band: { solid: 0.005, dots: 0.023, pitch: 0.0019, size: 0.46, blend: [0.06, 0.15], black: 0.0025 },
   sensor: { half: 0.032, tall: 0.105, slant: 0.14 },
   shade: { from: 0.125, to: 0.03, most: 0.4 },
   clear: 0.035,
@@ -66,8 +66,16 @@ const PIVOTS = WIPERS.pivots.map((x, i) => `wiperAt(at, vec2(${glsl(x)}, ${glsl(
 
 const pane = (side: boolean): typeof GLASS.side | typeof GLASS.front => side ? GLASS.side : GLASS.front;
 
-function surface(side: boolean): string {
-  const { wide, tall } = pane(side), { band, calm, sensor } = GLASS;
+const { band } = GLASS;
+
+const DOTS = `
+  vec2 grid = at / ${glsl(band.pitch)};
+  float print = max(fwidth(grid.y), 0.0001), size = ${glsl(band.size)} * (1.0 - smoothstep(${glsl(band.solid)}, ${glsl(band.dots)}, edge));
+  grid.x += 0.5 * mod(floor(grid.y), 2.0);
+  black = max(black, mix(1.0 - smoothstep(size - print * 0.6, size + print * 0.6, length(fract(grid) - 0.5)), min(PI * size * size, 1.0), smoothstep(${pair(band.blend)}, print)) * smoothstep(0.0, 0.08, size));`;
+
+function surface(side: boolean, dotted: boolean): string {
+  const { wide, tall } = pane(side), { calm, sensor } = GLASS;
   return `
 varying vec2 vGlass;
 uniform vec4 uGlassRain;
@@ -100,12 +108,8 @@ float blackAt(vec2 at){
   float high = ${glsl(tall)} - at.y, edge = min(min(at.y, high), (0.5 - abs(vGlass.x - 0.5)) * mix(${pair(wide)}, vGlass.y));
   ${side ? '' : `float housing = max(abs(at.x) - ${glsl(sensor.half)} - (high - ${glsl(sensor.tall)}) * ${glsl(-sensor.slant)}, high - ${glsl(sensor.tall)});
   edge = min(edge, max(housing, -${glsl(band.solid)}) + ${glsl(band.solid)});`}
-  float soft = max(fwidth(edge), 0.0001);
-  vec2 grid = at / ${glsl(band.pitch)};
-  grid.x += 0.5 * mod(floor(grid.y), 2.0);
-  float print = max(fwidth(grid.y), 0.0001), size = ${glsl(band.size)} * (1.0 - smoothstep(${glsl(band.solid)}, ${glsl(band.dots)}, edge));
-  float dots = mix(1.0 - smoothstep(size - print * 0.6, size + print * 0.6, length(fract(grid) - 0.5)), min(PI * size * size, 1.0), smoothstep(0.3, 0.75, print)) * smoothstep(0.0, 0.08, size);
-  return max(1.0 - smoothstep(${glsl(band.solid)} - soft, ${glsl(band.solid)} + soft, edge), dots);
+  float soft = max(fwidth(edge), 0.0001), black = 1.0 - smoothstep(${glsl(band.solid)} - soft, ${glsl(band.solid)} + soft, edge);${dotted ? DOTS : ''}
+  return black;
 }`;
 }
 
@@ -121,7 +125,7 @@ void main(){
 
 export const printFragment = (side: boolean): string => `
 #include <common>
-${surface(side)}${opening(side)}
+${surface(side, false)}${opening(side)}
   float solid = max(black, blade);
   if (uGlassRain.x > 0.0) {
     Water water = waterAt(at, wiped, since);
@@ -132,7 +136,7 @@ ${surface(side)}${opening(side)}
 }`;
 
 function fragment(panes: readonly Pane[], side: boolean): string {
-  const { tall } = pane(side), { band, shade, dust, lamp, dash } = GLASS, { shine } = DROPS;
+  const { tall } = pane(side), { shade, dust, lamp, dash } = GLASS, { shine } = DROPS;
   return `
 #include <common>
 #include <bsdfs>
@@ -145,7 +149,7 @@ varying vec3 vViewPosition;
 uniform mat3 uCabinTurn;
 uniform vec3 uGlassSky;
 ${openingsGlsl(panes, { at: new THREE.Vector3(0, 0, 0), axis: new THREE.Vector3(0, 0, 1) })}
-${surface(side)}${DROPS_GLSL}${opening(side)}
+${surface(side, true)}${DROPS_GLSL}${opening(side)}
   vec3 way = normalize(vPlace - vEye), face = normalize(vFace);
   float high = ${glsl(tall)} - at.y;
   float tint = ${side ? '0.0' : `(1.0 - smoothstep(${glsl(shade.to)}, ${glsl(shade.from)}, high)) * ${glsl(shade.most)}`};

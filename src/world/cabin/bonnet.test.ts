@@ -29,6 +29,11 @@ test('the flange of the lid faces the sky and gives back a calm, warm part of it
   for (const text of [vertex, fragment]) assert.doesNotMatch(text, /NaN|undefined/);
 });
 
+test('a street lamp in the lacquer is a bright star, not a flash a hundred times as bright as white', () => {
+  const fragment = bonnetFragment(THREE.ShaderLib.physical.fragmentShader), { star, spark } = BONNET;
+  assert.ok(star > 6 && star < 30 && star > spark && fragment.includes(`clearcoatSpecularDirect /= 1.0 + clearcoatSpecularDirect.r / ${star}.0;`));
+});
+
 test('a blue car mirrors a blue sky, so that cream light never turns it violet, and every other car a warm one', () => {
   const { warm, cool, from } = BONNET.sky, seen = (hex: number): readonly number[] => mirrored(new THREE.Color(hex)), bonnet = new Bonnet();
   for (const hex of [0xfb5200, 0xffa400, 0xd8dde3, 0x7a8594, 0xc8bea4, 0x151920, 0x0b0d11, 0x000000]) assert.deepEqual(seen(hex), [...warm]);

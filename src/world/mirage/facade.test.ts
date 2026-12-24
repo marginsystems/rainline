@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { POINT_SCALE } from '../../render/point-size.ts';
-import { FACADE, facadeMaterial } from './facade.ts';
+import { busyFloors, FACADE, facadeMaterial } from './facade.ts';
 import { FACADE_LIGHT } from './facade-light.ts';
-import { STYLES } from './facade-styles.ts';
+import { lampLevel, STYLES } from './facade-styles.ts';
 import { createMirageUniforms } from './finish.ts';
 import { shopShut } from './frontage.ts';
 import { riseLift, sinkLift } from './turning.ts';
@@ -50,9 +50,22 @@ test('buildings and blocks of floors differ in how many windows are lit, and a m
   assert.ok(house[1] > house[0] * 2 && stack[1] > stack[0] * 2);
 });
 
+test('a third of the office floors is dark, the busy ones make up for it, and a few floors are lit from end to end', () => {
+  const { office: { busy, runs }, whole } = FACADE, steps = 1000, floors = Array.from({ length: steps }, (_, i) => busy[0] + (busy[1] - busy[0]) * smoothstep(...runs, (i + 0.5) / steps));
+  assert.ok(floors.filter((share) => share < 0.1).length > steps / 3);
+  assert.ok(Math.abs(floors.reduce((sum, share) => sum + share, 0) / steps - busyFloors) < 1e-3 && Math.abs(busyFloors - 1) < 0.05, String(busyFloors));
+  assert.ok(whole.share > 0.05 && whole.share < 0.25 && lampLevel(whole, 1) > lampLevel(whole, 0) * 8);
+});
+
+test('walls that carry no windows are told apart from every other kind of wall', () => {
+  const { plainTag, nearTag, flood } = FACADE;
+  assert.ok(plainTag < 0 && [0, nearTag, flood.tag].every((tag) => tag > plainTag / 2));
+});
+
 test('a television is dim beside a lamp, and light behind closed cloth is weaker than an open room', () => {
   const { screen, kitchen, drape, stair } = FACADE;
   assert.ok(screen.level < kitchen.level / 2);
+  assert.ok(screen.sways[0] - screen.sways[1] > 0.4 && Math.max(...screen.pace) < Math.PI, 'it breathes slowly and never flashes');
   assert.ok(drape.dim + drape.halo + drape.fold < 0.6 && drape.dim < drape.halo / 2);
   assert.ok(stair.home < kitchen.level && stair.office < kitchen.level);
 });

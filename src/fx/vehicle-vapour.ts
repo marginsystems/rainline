@@ -55,7 +55,7 @@ export const VAPOUR = {
     rate: 24,
     alpha: 0.05,
     colour: [0.5, 0.48, 0.46],
-    behind: [0.9, 1.3],
+    behind: [0.6, 0.95],
     jet: [2.6, 5],
     lift: [0.35, 0.8],
     life: [0.32, 0.55],

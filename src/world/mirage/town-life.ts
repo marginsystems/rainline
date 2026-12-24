@@ -4,6 +4,7 @@ import { between, seededRandom } from '../random.ts';
 import { HOUSE_ROW, type Dress } from './dress.ts';
 import type { Facing } from './facing.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
+import { glslNumber, glslVector } from './glsl.ts';
 import { createHerds, createSpots, measure, patchesOf } from './herd.ts';
 import { Solid, type Triple } from './solid.ts';
 import { loneHouses, type TownAssets } from './town.ts';
@@ -15,7 +16,7 @@ export const TOWN_LIFE = {
   cell: 48,
   aerials: { share: 0.86, second: 0.42, inset: 0.34, turn: 0.6, sunk: 0.1, below: 0.2, tall: [1.7, 3.3], mast: 0.05, boom: [0.7, 1.25], bars: 5, bar: [0.36, 0.86], thin: 0.024, colour: [0.17, 0.165, 0.16] },
   tanks: { share: 0.4, wide: 0.86, tall: 1.15, foot: 0.24, inset: 0.26, flat: 0.12, near: 0.5, lowest: 0.6, sides: 14, rim: [0.03, 0.05], shoulder: 0.8, lid: [0.36, 0.95], knob: 0.09, colours: [[0.34, 0.36, 0.37], [0.5, 0.47, 0.42], [0.13, 0.15, 0.17]] },
-  laundry: { share: 0.62, most: 3, wide: 3.2, cloths: 5, start: 0.02, filled: [0.55, 0.94], sag: 0.05, loose: 0.05, uneven: 0.04, drop: [0.45, 1.05], out: 0.42, storey: 3.1, above: 0.72, inset: 0.24, flat: 0.12, rope: 0.018, kinds: 4, colours: [[0.72, 0.7, 0.65], [0.66, 0.67, 0.68], [0.24, 0.32, 0.42], [0.46, 0.12, 0.09], [0.6, 0.44, 0.2], [0.3, 0.38, 0.28], [0.7, 0.62, 0.56]] },
+  laundry: { share: 0.62, most: 3, wide: 3.2, cloths: 5, start: 0.02, filled: [0.55, 0.94], sag: 0.05, loose: 0.05, uneven: 0.04, drop: [0.45, 1.05], out: 0.42, storey: 3.1, above: 0.72, inset: 0.24, flat: 0.12, rope: 0.018, kinds: 4, colours: [[0.72, 0.7, 0.65], [0.66, 0.67, 0.68], [0.24, 0.32, 0.42], [0.46, 0.12, 0.09], [0.6, 0.44, 0.2], [0.3, 0.38, 0.28], [0.7, 0.62, 0.56]], keep: 0.42, day: [0.6, 0.56, 0.52] },
 } as const;
 
 type Spot = readonly [number, number, number];
@@ -106,7 +107,7 @@ export function buildTownLife(assets: TownAssets, dress: Dress, shared: MirageUn
   const gone = { world: 'both', fade: 'detail', probes: true } as const satisfies FinishOptions, spots = createSpots(parts.length, (row, into) => { into.copy(parts[row]?.matrix ?? new THREE.Matrix4()); }), herds = createHerds(shared);
   spots.cut.fill(1);
   const steel = finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...aerials.colour), roughness: 0.6, metalness: 0.2, alphaToCoverage: true }), shared, 'town-aerial', { ...gone, slim: true, fragment: 'diffuseColor.a *= clamp(vSlim * 2.6, 0.0, 1.0);' });
-  const cloth = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), shared, 'town-laundry', { ...gone, vertex: { declare: 'uniform float uTime;', body: 'transformed.z += sin(uTime * 1.6 + vMirage.x * 0.7 + position.x * 2.1) * 0.12 * max(-position.y, 0.0);' } });
+  const cloth = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), shared, 'town-laundry', { ...gone, fragment: `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${glslNumber(laundry.keep)}) * mix(${glslVector(laundry.day)}, vec3(1.0), uTurn);`, vertex: { declare: 'uniform float uTime;', body: 'transformed.z += sin(uTime * 1.6 + vMirage.x * 0.7 + position.x * 2.1) * 0.12 * max(-position.y, 0.0);' } });
   const vat = finish(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }), shared, 'town-tank', { ...gone, fragment: `float tankWho = shardHash(floor(vMirage.xz / 3.0));\ndiffuseColor.rgb = tankWho < 0.4 ? vec3(${tanks.colours[0].join(', ')}) : tankWho < 0.75 ? vec3(${tanks.colours[1].join(', ')}) : vec3(${tanks.colours[2].join(', ')});` });
   [new THREE.BoxGeometry(1, 1, 1), tank(), ...Array.from({ length: laundry.kinds }, (_, kind) => washing(TOWN_LIFE.seed + kind))].forEach((geometry, kind) => {
     const rows = parts.flatMap((part, at) => (part.kind === kind ? [at] : []));

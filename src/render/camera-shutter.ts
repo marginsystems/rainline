@@ -3,7 +3,7 @@ import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import { screenBounds } from './screen-bounds.ts';
 
 export const SHUTTER = {
-  exposureSeconds: 1 / 36,
+  exposureSeconds: 1 / 42,
   turnShare: 0.04,
   maxInterval: 1 / 4,
   cutTravel: 24,
@@ -13,6 +13,10 @@ export const SHUTTER = {
   maxScreenHeights: 0.16,
   trailFadeFrom: 0.05,
   trailFadeTo: 0.3,
+  middle: { share: 0.5, from: 0.15, to: 0.46 },
+  beside: { half: [1, 2.25], reach: 2.2, share: 0.1, ground: [0.25, 0.6] },
+  shade: { margin: 0.4, soft: 0.5, sun: 4 },
+  swing: { turning: [0.2, 0.9], gain: 2.4, pivot: [0, 0.6, 1.15], ease: 9, nearest: 2.6, most: 0.036, samples: 16, search: 4 },
   multiSamplePixels: 0.65,
   depthTolerance: 0.06,
   velocitySamples: 40,
@@ -83,6 +87,19 @@ export class CameraShutter {
   readonly moverTreads = slots(() => new THREE.Vector4());
   readonly moverWheels = slots(() => new THREE.Vector4());
   readonly moverCalm = slots(() => new THREE.Vector3());
+  readonly sunward = new THREE.Vector4();
+  readonly moverSunward = slots(() => new THREE.Vector3());
+  readonly swingPreviousClip = new THREE.Matrix4();
+  readonly swingBounds = new THREE.Vector4();
+  readonly swingPivot = new THREE.Vector2();
+  private swung = 0;
+  private readonly lastVehicle = new THREE.Matrix4();
+  private readonly vehicleTurn = new THREE.Quaternion();
+  private readonly seen = new THREE.Quaternion();
+  private readonly lastSeen = new THREE.Quaternion();
+  private readonly lastTurn = new THREE.Quaternion();
+  private readonly seat = new THREE.Vector3();
+  private readonly sun = new THREE.Vector3();
   private readonly tracks = new WeakMap<object, Past>();
   private readonly clipFromMover = new THREE.Matrix4();
   private readonly before = new THREE.Matrix4();
@@ -115,7 +132,10 @@ export class CameraShutter {
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
     standOn(this.treads, SHUTTER.carCentreY - SHUTTER.carHalfExtents[1], treads);
+    this.seat.copy(this.sun).transformDirection(this.clipFromMover.copy(vehicle).invert());
+    this.sunward.set(this.seat.x, this.seat.y, this.seat.z, this.sunward.w);
     this.pace = continuous ? smoothstep(...SHUTTER.engageSpeed, Math.abs(speed)) : 0;
+    this.swing(camera, vehicle, seconds, continuous);
     if (!engaged) return 0;
     this.previousTurn.copy(camera.quaternion).slerp(this.rotation, SHUTTER.turnShare);
     this.previousViewProjection.compose(this.position, this.previousTurn, this.unit).invert().premultiply(camera.projectionMatrix);
@@ -127,6 +147,31 @@ export class CameraShutter {
     this.rotation.copy(camera.quaternion);
     this.previousFov = camera.fov;
     return SHUTTER.exposureSeconds / seconds * this.pace;
+  }
+
+  get swinging(): number { return this.swung; }
+
+  shine(sun: THREE.Vector3 | undefined, strength: number): void {
+    if (sun) this.sun.copy(sun);
+    this.sunward.w = sun ? clamp(strength * SHUTTER.shade.sun, 0, 1) : 0;
+  }
+
+  private swing(camera: THREE.PerspectiveCamera, vehicle: THREE.Matrix4, seconds: number, continuous: boolean): void {
+    const { turning, pivot, ease, nearest, most } = SHUTTER.swing, [wide, tall, long] = SHUTTER.carHalfExtents, aside = most / Math.max(camera.aspect, 1);
+    this.seen.copy(camera.quaternion).invert().multiply(this.vehicleTurn.setFromRotationMatrix(vehicle));
+    this.clipFromMover.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(vehicle);
+    const followed = continuous && camera.position.distanceTo(this.seat.setFromMatrixPosition(vehicle)) > nearest
+      && screenBounds(this.clipFromMover, [-wide, SHUTTER.carCentreY - tall, -long], [wide, SHUTTER.carCentreY + tall, long], this.swingBounds);
+    const turned = Math.min(this.seen.angleTo(this.lastSeen), this.vehicleTurn.angleTo(this.lastTurn)) / seconds, { x, y } = this.seat.set(...pivot).applyMatrix4(this.clipFromMover);
+    this.swung = followed ? lerp(this.swung, smoothstep(...turning, turned), Math.min(seconds * ease, 1)) : 0;
+    this.swingBounds.add(this.spareBounds.set(-aside, -most, aside, most));
+    this.moverViewProjection.compose(this.position, this.rotation, this.unit).invert().premultiply(camera.projectionMatrix);
+    this.seat.set(...pivot).applyMatrix4(this.swingPreviousClip.multiplyMatrices(this.moverViewProjection, this.lastVehicle));
+    this.swingPivot.set(this.seat.x - x, this.seat.y - y).multiplyScalar(0.5);
+    this.swingPreviousClip.multiply(this.vehicleFromClip);
+    this.lastVehicle.copy(vehicle);
+    this.lastSeen.copy(this.seen);
+    this.lastTurn.copy(this.vehicleTurn);
   }
 
   follow(camera: THREE.PerspectiveCamera, movers: readonly Mover[], companions: readonly Mover[] = []): number {
@@ -162,8 +207,8 @@ export class CameraShutter {
   }
 
   private trace(camera: THREE.PerspectiveCamera, { key, matrix, half: [wide, tall, long], centreY, rolling }: Mover, slot: number, known: number): void {
-    const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], sizes = this.moverSizes[slot], wheels = this.moverWheels[slot], calm = this.moverCalm[slot];
-    if (!fromClip || !previousClip || !sizes || !wheels || !calm) return;
+    const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], sizes = this.moverSizes[slot], wheels = this.moverWheels[slot], calm = this.moverCalm[slot], sunward = this.moverSunward[slot];
+    if (!fromClip || !previousClip || !sizes || !wheels || !calm || !sunward) return;
     const track = this.tracks.get(key), now = matrix.elements, then = track?.matrix.elements;
     const steady = track !== undefined && then !== undefined && track.turn === this.turn - 1 && Math.hypot(now[12] - then[12], now[13] - then[13], now[14] - then[14]) < SHUTTER.moverCut;
     const past = this.before.copy(steady ? track.matrix : matrix).elements;
@@ -178,6 +223,7 @@ export class CameraShutter {
     const arc = (rate: number): number => clamp(rate * SHUTTER.exposureSeconds * SHUTTER.spinShare, -SHUTTER.spinMost, SHUTTER.spinMost) * this.pace * known;
     if (rolling) wheels.copy(rolling.wheels);
     else wheels.setScalar(0);
+    sunward.copy(this.sun).transformDirection(this.clipFromMover.copy(matrix).invert());
     calm.set(smoothstep(...SHUTTER.calm, together), arc(rolling?.rates.x ?? 0), arc(rolling?.rates.y ?? 0));
   }
 

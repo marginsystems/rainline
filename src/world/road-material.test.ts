@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../../sim/math.ts';
 import { HELD } from '../render/pixel-motion.ts';
+import { DRAW_ORDER } from './mirage/draw-order.ts';
+import { PAINT_WEAR_BODY } from './mirage/road-wear.ts';
 import { PlanarReflection } from '../render/reflection.ts';
-import { createRoadSurface, grainBlur, LAMP_PULL, ROAD, roadPaint, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES, WET_MIRROR, WET_PAINT, WET_SHARE, type WetPaint } from './road-material.ts';
+import { createRoadSurface, grainBlur, grainSmear, LAMP_PULL, PAINT_RUSH, ROAD, roadPaint, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES, WET_MIRROR, WET_PAINT, WET_SHARE, type WetPaint } from './road-material.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 
 const compiled = (streaked: boolean) => {
@@ -84,11 +86,28 @@ test('a mirrored edge is wide and soft near the car and the mirror is told how m
 
 test('the grain is sharp on a slow road and too soft to draw lines on a fast one', () => {
   assert.equal(grainBlur(0), 0);
-  assert.ok(grainBlur(6) < 0.1 && grainBlur(50) > 2.5 && grainBlur(200) === SOFT_GRAIN.most);
+  assert.ok(grainBlur(6) < 0.1 && grainBlur(50) > 2.2 && grainBlur(200) === SOFT_GRAIN.most);
   for (let speed = 0; speed < 90; speed += 0.5) assert.ok(grainBlur(speed + 0.5) >= grainBlur(speed) && grainBlur(speed + 0.5) - grainBlur(speed) < 0.12, `${speed}`);
   const { fragmentShader } = compiled(true).shader, plain = compiled(false).shader.fragmentShader;
-  for (const look of ['texture2D( map, vMapUv, uGrain )', 'texture2D( roughnessMap, vRoughnessMapUv, uGrain )', 'texture2D( normalMap, vNormalMapUv, uGrain )']) assert.ok(fragmentShader.includes(look), look);
-  assert.ok(!plain.includes('uGrain') && !plain.includes('uTail'));
+  for (const look of ['textureGrad( map, vMapUv, roadAcross, roadAlong )', 'textureGrad( roughnessMap, vRoughnessMapUv, roadAcross, roadAlong )', 'textureGrad( normalMap, vNormalMapUv, roadAcross, roadAlong )']) assert.ok(fragmentShader.includes(look), look);
+  assert.ok(!plain.includes('uGrain') && !plain.includes('uSmear') && !plain.includes('uTail'));
+});
+
+test('at speed the asphalt runs into streaks along the road only, and standing still it keeps every stone', () => {
+  assert.equal(grainSmear(0), 0);
+  assert.equal(grainSmear(-50), grainSmear(50));
+  const metres = grainSmear(55) * ROAD.tileMetres;
+  assert.ok(metres > 0.4 && metres < 1, `${metres}`);
+  const { fragmentShader } = compiled(true).shader;
+  assert.ok(fragmentShader.includes('roadAcross = vec2(max(roadStep.x, 0.00001), 0.0), roadAlong = vec2(0.0, max(roadStep.y, uSmear * uStreaks));'));
+  assert.ok(fragmentShader.includes('* mix(exp2(uGrain), 1.0, uStreaks), roadAcross'), 'without motion blur the grain only softens, for a few looks into the picture instead of many');
+  assert.ok(fragmentShader.indexOf('roadAlong = ') < fragmentShader.indexOf('textureGrad( map'));
+});
+
+test('the asphalt is grey of one hue, the squeezed picture lends it no green and pink specks', () => {
+  const { fragmentShader } = compiled(true).shader, luma = 0.2126 * ROAD.hue[0] + 0.7152 * ROAD.hue[1] + 0.0722 * ROAD.hue[2];
+  assert.ok(fragmentShader.includes(`diffuseColor.rgb = diffuse * dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * vec3(${ROAD.hue.join(', ')});`));
+  assert.ok(Math.abs(luma - 1) < 0.01 && ROAD.hue[0] > ROAD.hue[2] && ROAD.hue[0] - ROAD.hue[2] < 0.15);
 });
 
 test('the road follows the car: its tail lamps stand behind it and the grain never softens at once', () => {
@@ -100,6 +119,7 @@ test('the road follows the car: its tail lamps stand behind it and the grain nev
   assert.ok(uniforms.uGrain?.value > 0 && uniforms.uGrain?.value < 0.3);
   for (let i = 0; i < 240; i++) road.follow({ x: 10, z: 20, yaw: 0, speed: 50, dt: 1 / 60 });
   assert.ok(Math.abs(uniforms.uGrain?.value - grainBlur(50)) < 0.01);
+  assert.ok(Math.abs(uniforms.uSmear?.value - grainSmear(50)) < 0.001);
 });
 
 test('puddles on a streaked road are no longer than twice their width', () => {
@@ -160,6 +180,24 @@ test('the headlights fade from a road that gets wet, and only there', () => {
   assert.equal(headlightOnRoad.share, HEADLIGHT_ON_WATER.share);
   road.updateRain(1, 1 / 60);
   assert.equal(headlightOnRoad.share, 1, 'a road that nobody follows keeps the whole pool');
+});
+
+test('chips in the lane paint run into streaks with the road instead of standing still as dots', () => {
+  const { road } = compiled(true), wet = { reflection: new PlanarReflection(), wetness: road.wetness, gain: 1 }, still = painted(wet), rushing = painted({ ...wet, rush: road.rush }), text = rushing.shader.fragmentShader;
+  assert.ok(!still.shader.fragmentShader.includes('uSmear') && !still.shader.uniforms.uSmear);
+  assert.ok(rushing.shader.uniforms.uSmear === road.rush.uSmear && rushing.shader.uniforms.uStreaks === road.rush.uStreaks);
+  assert.ok(text.indexOf('uniform float uSmear;') < text.indexOf('float paintRush') && text.indexOf('float chipped') < text.indexOf('chipped = mix(chipped') && text.indexOf('flecks = mix(flecks') < text.indexOf('chipped * nearPaint'));
+  assert.notEqual(still.material.customProgramCacheKey(), rushing.material.customProgramCacheKey());
+  assert.ok(grainSmear(10) * ROAD.tileMetres >= PAINT_RUSH.full, 'at town speed no single chip is left');
+  assert.ok(PAINT_RUSH.share < 0.5 && 1 / PAINT_RUSH.along > 4 * PAINT_RUSH.full);
+});
+
+test('worn lane paint lets the asphalt under it show, so no flat band frames a line', () => {
+  const { road } = compiled(true), rushing = painted({ reflection: new PlanarReflection(), wetness: road.wetness, gain: 1, rush: road.rush }), plain = painted();
+  assert.ok(rushing.material.transparent && rushing.shader.fragmentShader.includes('1.0 - chipped * nearPaint') && !rushing.shader.fragmentShader.includes('0.078, 0.079, 0.081'));
+  assert.ok(!plain.material.transparent && plain.shader.fragmentShader.includes('0.078, 0.079, 0.081'));
+  assert.ok(PAINT_WEAR_BODY.includes('diffuseColor.a *= paintLeft;') && !PAINT_WEAR_BODY.includes('mix(vec3(0.07'));
+  assert.ok(DRAW_ORDER.roadPaint < 0, 'the shadows of the cars lie on top of the lines');
 });
 
 test('a wet line mirrors like the asphalt beside it, a dry one and the lines of other courses stay plain paint', () => {

@@ -10,6 +10,7 @@ import { sampleAt } from '../../sim/track.ts';
 import { vehicleBox, type Traffic } from '../../sim/traffic.ts';
 import { roadCast, stagedHit } from '../capture-mode.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
+import { createRoadHaze } from '../fx/road-haze.ts';
 import type { Hud } from '../hud/hud.ts';
 import type { RacePlace } from '../hud/race-readout.ts';
 import { runOf, type Run } from '../hud/run-picker.ts';
@@ -54,7 +55,7 @@ export interface RoadFrame {
 }
 
 export function createRoadRace({ stage, hud, capture, search, paint, bank, passed }: RoadRaceOptions) {
-  const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker(), calls = createRoadCalls();
+  const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker(), calls = createRoadCalls(), haze = createRoadHaze();
   let here: ActiveVenue | null = null, road: ReturnType<typeof createRoadTraffic> | null = null, field: Rivals | null = null;
   let traffic: Traffic | null = null, racing: Rivals | null = null, last: { readonly car: CarState; readonly ride: CircuitDrive['ride'] } | null = null;
   let cars: TrafficView | null = null, rivals: RivalView | null = null, carsLoading: Promise<void> | null = null, rivalsLoading: Promise<void> | null = null;
@@ -171,6 +172,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
         stage.setMovers([]);
         return;
       }
+      if (running && tyres?.ready) haze.emit(car, here.track, { dt, daylight, wet, grounded: last?.ride.grounded ?? true }, tyres);
       if (traffic && road && !running && dt > 0) road.step(traffic, car.distance, car.lateral, Math.min(dt, ROAD_RACE.idleStep));
       if (traffic && cars) {
         hide(cars);

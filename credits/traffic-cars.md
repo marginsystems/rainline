@@ -24,3 +24,20 @@ The last command lists every part that hangs free of the car. `blender/street_lo
 ## The bus front
 
 The bus is [Generic Town Bus](https://sketchfab.com/3d-models/14fe03d792914d51b6c6250b393c44fd) by own.guest, CC BY 4.0. Its front was a white slab, so `tools/bus-front.ts` fits our own parts to it: a slatted grille with twin round lamps, a destination board, a number plate and a rubber windscreen seal with a middle post. These parts are our own work, MIT. They are one mesh named by the material `Lamps`, the sixth and last draw call of the bus.
+
+## Lettering and wear on van, truck and bus
+
+`src/world/rig-skin.ts` paints the three big vehicles from two sheets of our own. The models stay as they are.
+
+| File | Source | Licence |
+| --- | --- | --- |
+| `public/mirage/traffic/letters.webp` | Lettering for eight haulage and shop names and three bus lines, all invented, with the bus adverts, the route number and the speed disc, drawn by `tools/traffic_paint.py` | Own work, MIT |
+| `public/mirage/traffic/shade.webp` | Door gaps, panel seams, rivets, flaps, drip marks and shade in the corners, one view per side of each vehicle, drawn by `tools/traffic_paint.py` from the shape of the models | Own work, MIT |
+
+The letters are set in Barlow Condensed (`src/styles/fonts`, SIL Open Font License), STIX (SIL Open Font License) and DejaVu Sans (free licence), the last two from the matplotlib package. The companies, towns, telephone numbers and goods do not exist.
+
+```sh
+uv run --no-project --with numpy --with Pillow --with fonttools --with brotli --with matplotlib python tools/traffic_paint.py
+```
+
+The roof loads in `src/world/street-loads.ts` and the drivers and passengers in `src/world/sitters.ts` are built in code. Own work, MIT.

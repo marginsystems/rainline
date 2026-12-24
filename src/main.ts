@@ -504,7 +504,7 @@ async function boot(): Promise<void> {
       if (!rearWheelPoint(nextSmokeWheel++, behind, above)) break;
       const trailing = Math.min(dt, smokeDebt / Math.max(1, smokeRate));
       if (thick) {
-        tyreSmoke.puff({ x: point.x - car.vx * trailing, y: point.y, z: point.z - car.vz * trailing, vx: car.vx, vz: car.vz, ground: groundHeight(), thick: push.thick * lerp(1, VAPOUR.wetOpacityShare, wetness), late: trailing, car: 0 });
+        tyreSmoke.puff({ x: point.x - car.vx * trailing, y: point.y, z: point.z - car.vz * trailing, vx: car.vx, vz: car.vz, ground: point.y - above, thick: push.thick * lerp(1, VAPOUR.wetOpacityShare, wetness), late: trailing, car: 0 });
         continue;
       }
       smoke.spawn({

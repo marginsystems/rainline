@@ -12,7 +12,7 @@ import { COCKPIT, meshesByLook, onePerLook } from './cockpit.ts';
 
 const { scene } = await readModel(new Uint8Array(readFileSync(`public/${COCKPIT.url}`)).buffer, ''), looks = meshesByLook(scene);
 const KNOWN = ['Trim', 'Stitch', 'Glove', 'Gauges', 'Body', 'MirrorGlass', 'Windscreen', 'SideWindow'];
-const ROOF = { middle: 0.34, half: 0.45, mirror: 0.12, above: 0.15, ahead: [-0.53, -0.42], most: 0.08 };
+const ROOF = { middle: 0.34, half: 0.45, mirror: 0.12, above: 0.15, ahead: [-0.53, -0.42], least: 0.02, most: 0.13 };
 const ARM = { turn: 0.66, fov: 64, cuff: 0.03, end: 0.5, step: 0.005, most: 0.24 };
 const TUBE = { wide: 0.0179, deep: 0.0168, power: 2.25, inside: 0.0015, touch: 0.0012, points: 8 };
 const FIELDS: Readonly<Record<string, readonly string[]>> = { Trim: ['uv', '_light', '_tint', '_look'], Stitch: ['uv', '_light', '_tint', '_look'], Glove: ['uv', '_light', '_open', '_pull'], Gauges: ['uv', '_light'], Body: ['_tint', '_look'] };
@@ -35,7 +35,7 @@ test('wheel, hands, needles and windows are where the code looks for them', () =
   assert.ok([front, left, right].every((pane) => pane.level > 0));
 });
 
-test('the roof keeps to the top edge of what the driver sees', () => {
+test('the driver sees the edge of the roof, and it keeps to the top of the picture', () => {
   const [x, y, z] = CABIN.eye, [seatX, seatY, seatZ] = CABIN.seat, eye = new THREE.Vector3(seatX - x, y - seatY, seatZ - z), spot = new THREE.Vector3(), [ahead = 0, behind = 0] = ROOF.ahead;
   let edge = Math.PI, seen = 0;
   for (const mesh of looks.get('Trim') ?? []) {
@@ -53,7 +53,7 @@ test('the roof keeps to the top edge of what the driver sees', () => {
   assert.ok(seen > 0);
   for (const fov of [CABIN.fov, CABIN.fov + CABIN.fovAtSpeed]) {
     const share = 0.5 - Math.tan(edge + Math.atan(CABIN.lookDrop / CABIN.lookAhead)) / Math.tan(THREE.MathUtils.degToRad(fov / 2)) / 2;
-    assert.ok(share < ROOF.most, `${share} of the picture at ${fov} degrees`);
+    assert.ok(share > ROOF.least && share < ROOF.most, `${share} of the picture at ${fov} degrees`);
   }
 });
 

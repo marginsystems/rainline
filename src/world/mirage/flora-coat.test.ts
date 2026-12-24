@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { COAT, COAT_GLSL, coatOf } from './flora-coat.ts';
+import { FLORA, LEAF_LIGHT, speciesNames } from './flora.ts';
+import { DAY } from './sky.ts';
+
+type Tone = readonly number[];
+const LEAF: Tone = [0.92, 1, 0.59], PICTURES = { scrub: [0.202, 0.19, 0.047], lucida: [0.186, 0.203, 0.078], burchell: [0.139, 0.131, 0.061], didelta: [0.298, 0.325, 0.13] } as const, { kinds, luma, species } = COAT, lumaOf = (tone: Tone): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
+const coated = (leaf: Tone, keep: number, kind: Tone, share: number): number[] => leaf.map((part, i) => (lumaOf(leaf) * (1 - keep) + part * keep) * (1 + ((kind[i] ?? 1) - 1) * share));
+const paleness = (tone: Tone): number => 1 - Math.min(...tone) / Math.max(...tone);
+const BUSHES = ['scrub', 'lucida', 'burchell', 'didelta'] as const, leafOf = (name: (typeof BUSHES)[number]): number[] => PICTURES[name].map((part, i) => part * (FLORA.species[name].tint[i] ?? 1));
+const wearing = (name: (typeof BUSHES)[number], kind: Tone): number[] => coated(leafOf(name), species[name].keep, kind, species[name].kinds);
+
+test('a bush is olive, sage, khaki or brown, never a bright green', () => {
+  for (const name of BUSHES) for (const kind of [kinds.olive, kinds.sage, kinds.khaki, kinds.brown]) {
+    const tone = wearing(name, kind), [red = 0, green = 0, blue = 0] = tone;
+    assert.ok(paleness(tone) < 0.64, `${name} ${paleness(tone)}`);
+    assert.ok(red > green * 0.94 && blue > green * 0.45, `${name} ${tone.map((part) => part.toFixed(2)).join()}`);
+  }
+});
+
+test('no bush turns blue-green in the shade, where the light itself is blue', () => {
+  for (const name of BUSHES) for (const kind of [kinds.olive, kinds.sage, kinds.khaki, kinds.brown]) {
+    const [, green = 0, blue = 0] = wearing(name, kind);
+    assert.ok(blue * 1.12 < green * 0.8, `${name} ${(blue / green).toFixed(2)}`);
+  }
+});
+
+test('olive and sage bushes keep red below green in the leaf, so warm sun turns them golden and not grey', () => {
+  const { r, g } = new THREE.Color(DAY.sunColour), { sun } = LEAF_LIGHT.green;
+  for (const name of BUSHES) for (const kind of [kinds.olive, kinds.sage]) {
+    const [red = 0, green = 0] = wearing(name, kind);
+    assert.ok(red < green * 1.04 && red * r * sun[0] < green * g * sun[1] * 1.2, `${name} ${(red / green).toFixed(2)}`);
+  }
+});
+
+test('taking colour out keeps the brightness, so one level of detail hands over to the next in the same tone', () => {
+  for (const name of speciesNames()) {
+    const grey = coated(LEAF, species[name].keep, [1, 1, 1], 1);
+    assert.ok(Math.abs(lumaOf(grey) - lumaOf(LEAF)) < 1e-9);
+  }
+});
+
+test('plants differ in tone, and every kind of plant has its own coat', () => {
+  assert.ok(COAT.plant[1] / COAT.plant[0] > 1.4 && COAT.plant[1] / COAT.plant[0] < 1.8);
+  for (const name of speciesNames()) {
+    const { x, y, z, w } = coatOf(name).value;
+    assert.ok(x > 0.3 && x < 0.8 && y >= 0 && y <= 1 && w > z, name);
+  }
+});
+
+test('the foot is darker and browner than the crown', () => {
+  const [red, green, blue] = COAT.foot;
+  assert.ok(red > green && green > blue && red < 0.6);
+});
+
+test('only thin outer leaves let the sun through, and what comes through is golden green, neither neon nor cream', () => {
+  const { colour, from, to } = COAT.through, { r, g, b } = new THREE.Color(DAY.sunColour), [red, green, blue] = [colour[0] * r, colour[1] * g, colour[2] * b];
+  assert.ok(red > green && red < green * 1.3 && blue < green * 0.5 && from > 0.35 && to <= 1);
+  assert.ok(COAT_GLSL.through.includes('leafSent.y'));
+});
+
+test('what a plant is given by lot is drawn once per plant, so it cannot flip between two pixels', () => {
+  assert.ok(COAT_GLSL.vertex.includes('fract(aGrow'));
+  assert.ok(!COAT_GLSL.body.includes('fract('));
+});
+
+test('its shader writes every number as a decimal and names nothing twice', () => {
+  for (const glsl of [COAT_GLSL.vertex, COAT_GLSL.body, COAT_GLSL.through]) {
+    assert.deepEqual(glsl.match(/(?<![\w.])\d+(?![\w.])/g), null);
+    assert.ok(!/undefined|NaN/.test(glsl));
+  }
+  const names = [...COAT_GLSL.body.matchAll(/(?:float|vec[234]) (\w+) = /g)].map(([, name]) => name);
+  assert.equal(new Set(names).size, names.length);
+});

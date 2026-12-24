@@ -1,4 +1,4 @@
-import type { Dressing } from './car-coat.ts';
+import { bounced, type Dressing } from './car-coat.ts';
 
 export const WEAVE = {
   tow: 0.0085,
@@ -9,6 +9,7 @@ export const WEAVE = {
   tiltTo: 0.28,
   fadeFrom: 0.28,
   fadeTo: 0.62,
+  day: 0.35,
 } as const;
 
 export const TAIL_LAMP = {
@@ -33,7 +34,7 @@ export const CARBON: Dressing = {
 vec3 weaveWay = abs(normalize(vRestNormal));
 vec2 weavePlace = (weaveWay.y > max(weaveWay.x, weaveWay.z) ? vRest.xz : weaveWay.x > weaveWay.z ? vRest.zy : vRest.xy) / ${glsl(WEAVE.tow)};
 vec2 weaveStep = fwidth(weavePlace);
-float weaveFar = max(weaveStep.x, weaveStep.y), weaveShow = 1.0 - smoothstep(${glsl(WEAVE.fadeFrom)}, ${glsl(WEAVE.fadeTo)}, weaveFar);
+float weaveFar = max(weaveStep.x, weaveStep.y), weaveShow = (1.0 - smoothstep(${glsl(WEAVE.fadeFrom)}, ${glsl(WEAVE.fadeTo)}, weaveFar)) * mix(${glsl(WEAVE.day)}, 1.0, uCarNight);
 vec2 weaveCell = floor(weavePlace), weaveIn = fract(weavePlace) - 0.5;
 float weaveOver = step(mod(weaveCell.x - weaveCell.y, 4.0), 1.5);
 float weaveRound = 1.0 - 1.6 * (weaveOver > 0.5 ? weaveIn.x * weaveIn.x : weaveIn.y * weaveIn.y);
@@ -58,6 +59,13 @@ totalEmissiveRadiance *= mix(${glsl((1 + TAIL_LAMP.ribFloor) / 2)}, mix(${glsl(T
 export const CLEAR: Dressing = { key: 'clear', declare: '', surface: '', uniforms: {}, spill: false };
 
 export const PLASTIC_BY_DAY = 0.58;
+
+export const ROAD_LIGHT: Readonly<Record<string, number>> = { Bumper: 8, Undertray: 6.5, Trim: 5, Graphite: 4, Slat: 3, Accent: 2, TipHousing: 1, Tyre: 0.5 };
+
+export function roadLit(material: string, base: Dressing, part = 1): Dressing {
+  const share = ROAD_LIGHT[material];
+  return share === undefined ? base : bounced(base, Number((share * part).toFixed(3)), material === 'Tyre');
+}
 
 export const PLASTIC: Dressing = { ...CLEAR, key: 'plastic', surface: `diffuseColor.rgb *= mix(${glsl(PLASTIC_BY_DAY)}, 1.0, uCarNight);` };
 

@@ -9,6 +9,12 @@ test('an office ceiling is brighter than its floor, and its lamps cover only a s
   assert.ok(ceiling.plain + ceiling.lamp * cover < 0.5, 'a melted ceiling is not white');
 });
 
+test('a lamp at home lights the things around it and leaves the far corners dim', () => {
+  const { least, most, reach, wide, hung, drop, stands } = ROOMS.lamp, light = (metres: number): number => least + (most - least) * reach / (reach + metres * metres);
+  assert.ok(light(0.5) > light(3) * 3 && light(0.5) > 1.5 && light(4) < 0.5);
+  assert.ok(wide < 0.05 && hung > 0.3 && hung < 0.8 && drop < stands, 'some hang and some stand');
+});
+
 test('no whole number slips into the room shader', () => {
   assert.deepEqual(ROOM_GLSL.replace(/textureSize\([^)]*\)/g, '').match(/(?:[(,]|[-+*/<>?:])\s*-?\d+(?![\d.eE])\b/g), null);
 });

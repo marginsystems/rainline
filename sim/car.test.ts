@@ -248,6 +248,16 @@ test('medium and high-speed steering turns crisply with clearly visible front wh
   assert.ok(fast.wheelAngle > 0.22 && fast.wheelAngle < CAR.maxSteerAngle, `high-speed wheelAngle ${fast.wheelAngle}`);
 });
 
+test('in a deep slide the front wheels steer against it instead of into the bend', () => {
+  const car = createCar(track), wheels: number[] = [];
+  car.vx = Math.sin(car.yaw) * 23;
+  car.vz = Math.cos(car.yaw) * 23;
+  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1 }, 0.12);
+  assert.ok(car.wheelAngle < -0.2, `the slide starts with a turn into the bend: ${car.wheelAngle}`);
+  drive(car, { ...IDLE_INPUT, throttle: 1, steer: -1, handbrake: true }, 0.9, (c) => { if (c.slip > 0.35) wheels.push(c.wheelAngle); });
+  assert.ok(wheels.length > 5 && Math.min(...wheels.slice(5)) > 0 && Math.max(...wheels) > 0.12, `${wheels.at(-1)}`);
+});
+
 test('angled and sideways wall crashes keep all four car corners inside the barrier', () => {
   for (const offsetAngle of [Math.PI / 4, Math.PI / 2, -Math.PI / 3]) {
     const car = createCar(track);

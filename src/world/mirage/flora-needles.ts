@@ -5,9 +5,9 @@ export const NEEDLES = {
   pixels: 2.6,
   least: 0.000001,
   edge: [0.6, 1.4],
-  tone: [0.7, 1.3],
+  tone: [0.82, 1.18],
   calm: [110, 300],
-  sky: { from: -0.15, to: 0.85, share: 0.34, colour: [1.06, 1.12, 1.1] },
+  sky: { from: -0.15, to: 0.85, share: 0.2, colour: [1.12, 1.12, 0.94] },
 } as const;
 
 const { pixels, least, edge, tone, calm, sky } = NEEDLES;

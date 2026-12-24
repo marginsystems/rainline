@@ -5,8 +5,10 @@ import { loadModel } from '../../render/models.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { dressStreet, openStreetCar, streetMaterial, streetUniforms, type StreetPart } from '../street-car.ts';
-import { contactShadowTexture } from '../textures.ts';
-import { TRAFFIC_FINISH, tuneTrafficMaterial } from '../traffic-materials.ts';
+import { GROUND_SHADOW, groundShadowTexture } from '../ground-shadow.ts';
+import { loadRigSheets } from '../rig-dress.ts';
+import { isRig, openRig, rigIdentity, rigPaint } from '../rig-fleet.ts';
+import { dressRig, rigMaterial, rigUniforms, type RigCoat } from '../rig-skin.ts';
 import { PLATES } from '../traffic-plates.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { alongTrack, createHerds, createSpots, measure, patchesOf, type HerdPart, type Kept } from './herd.ts';
@@ -24,12 +26,10 @@ export const PARKED = {
   close: 38,
   paints: [0xc9cbc8, 0x9aa0a5, 0x3f444b, 0x15171a, 0x1c2c45, 0x5d1a1a, 0x8c7d62, 0x2c3a33, 0xb9b2a2, 0x55585c],
   light: [0.36, 0.28, 0.2],
-  shadow: [2.3, 5.6],
-  shadowOpacity: 0.8,
+  shadow: [1.86, 4.6],
   seed: 377,
   along: 0.7,
   dust: 1.7,
-  lampsOff: 0.04,
   fill: [0.35, 0.65],
 } as const;
 
@@ -86,7 +86,7 @@ export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCar
     }
   };
   const load = async (name: string, model: number): Promise<void> => {
-    const { scene } = await loadModel(`${PARKED.folder}/${name}.glb`), rows = slots.flatMap((slot, row) => (slot.model === model ? [row] : [])), tinted: HerdPart[] = [], other: HerdPart[] = [], street = openStreetCar(scene), paint = { name: 'instanceColor', wide: 3, from: colours };
+    const [{ scene }] = await Promise.all([loadModel(`${PARKED.folder}/${name}.glb`), loadRigSheets()]), rows = slots.flatMap((slot, row) => (slot.model === model ? [row] : [])), street = openStreetCar(scene), paint = { name: 'instanceColor', wide: 3, from: colours };
     if (street) {
       const uniforms = streetUniforms(street.axles, false), state = { name: 'aCar', wide: 4, from: states };
       const part = (of: StreetPart): HerdPart[] => {
@@ -98,20 +98,20 @@ export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCar
       show('parked', rows, part('Far'), [paint, state], PARKED.close);
       return;
     }
-    for (const [material, geometry] of partsOf(scene)) {
-      if (material.name === TRAFFIC_FINISH.interior || !(material instanceof THREE.MeshStandardMaterial)) continue;
-      const { painted } = tuneTrafficMaterial(material);
-      material.emissiveIntensity = PARKED.lampsOff;
-      (painted ? tinted : other).push({
-        geometry,
-        material: finish(material, shared, `parked-${name}-${material.name}`, { ...night, fragment: lit }),
-      });
+    if (!isRig(name)) return;
+    const uniforms = rigUniforms(name, false), rigs = new Float32Array(slots.length * 4), coats = new Float32Array(slots.length * 3), tint = new THREE.Color();
+    for (const row of rows) {
+      const { company, seed } = rigIdentity(name, row), plain = paints[slots[row]?.paint ?? 0];
+      rigs.set([company, row % PLATES.numbers.length + seed, 0, row * PARKED.dust], row * 4);
+      if (plain) rigPaint(name, company, plain, tint).toArray(coats, row * 3);
     }
-    show('parked', rows, tinted, [paint]);
-    show('parked', rows, other);
+    const { pieces } = openRig(scene, name), rig = { name: 'aRig', wide: 4, from: rigs }, coat = { name: 'aPaint', wide: 3, from: coats };
+    const part = (of: RigCoat): HerdPart[] => pieces.flatMap(({ part: known, geometry, material }) => (known.coat === of && !known.inner ? [{ geometry, material: dressRig(finish(rigMaterial(of, name, material), shared, `parked-${name}-${of}-${known.role}`, { ...night, fragment: lit }), of, uniforms, known.role) }] : []));
+    show('parked', rows, part('paint'), [coat, rig]);
+    show('parked', rows, [...part('fitted'), ...part('glass')], [rig]);
   };
-  const under = finish(new THREE.MeshStandardMaterial({ map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: PARKED.shadowOpacity, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), shared, 'parked-shadow', night);
-  show('flora', slots.map((_, row) => row), [{ geometry: new THREE.PlaneGeometry(shadow[0], shadow[1]).rotateX(-Math.PI / 2), material: under }]);
+  const under = finish(new THREE.MeshStandardMaterial({ map: groundShadowTexture(), color: 0x000000, transparent: true, opacity: GROUND_SHADOW.opacity, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), shared, 'parked-shadow', night);
+  show('flora', slots.map((_, row) => row), [{ geometry: new THREE.PlaneGeometry(shadow[0] * GROUND_SHADOW.spread[0], shadow[1] * GROUND_SHADOW.spread[1]).rotateX(-Math.PI / 2), material: under }]);
   if (typeof window !== 'undefined') void Promise.all(PARKED.models.map(load)).catch(console.error);
   return { group, update: (station) => herds.update(alongTrack(track, station, shared)) };
 }

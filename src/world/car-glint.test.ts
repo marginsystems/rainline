@@ -20,11 +20,14 @@ test('a softened material keeps its earlier shader changes', () => {
   const material = new THREE.MeshStandardMaterial();
   let earlier = 0;
   material.onBeforeCompile = () => { earlier++; };
-  softenGlints([material]);
-  const shader = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  const setGlint = softenGlints([material]);
+  const uniforms: Record<string, THREE.IUniform> = {}, shader = { uniforms, vertexShader: '', fragmentShader: THREE.ShaderLib.physical.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
   assert.equal(earlier, 1);
-  assert.ok('uGlintCeiling' in shader.uniforms);
+  setGlint(0.4, 3);
+  assert.deepEqual([uniforms['uGlintCeiling']?.value, uniforms['uGlintLacquer']?.value], [0.4, 3]);
+  setGlint(0.4);
+  assert.equal(uniforms['uGlintLacquer']?.value, 1);
   assert.ok(material.customProgramCacheKey().endsWith('|glint'));
 });
 

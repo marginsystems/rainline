@@ -27,6 +27,15 @@ test('a slide on a soaked road throws a wider and higher sheet that travels with
   for (const { x, y, vz, vy } of sliding) assert.ok(Math.abs(x) === 0.9 && y === 3 + SPRAY.height && vy > 0 && vz > 50 * SPRAY.slide.carry[0] - SPRAY.slide.loose && vz < 50 * SPRAY.slide.carry[1] + SPRAY.slide.loose);
 });
 
+test('the spray of a rival stays low and small, so it lies on the road behind its wheels and never covers a whole car', () => {
+  const puffs: ParticleSpawn[] = [], spray = createWaterSpray((puff) => puffs.push(puff), SPRAY.rival);
+  for (const slide of [0, 1]) for (let i = 0; i < 60; i++) spray.emit({ vx: 0, vz: 50, wet: 0.5, slide }, WHEELS, BODY, 1 / 60);
+  assert.ok(puffs.length > 200);
+  const top = (at: number): number => Math.max(...puffs.map(({ y, vy, life, startSize, endSize }) => y - 3 + vy * life * at + (startSize + (endSize - startSize) * at) * 0.5));
+  assert.ok(top(0.25) < 1.5 && SPRAY.rival.size < 0.7 && SPRAY.rival.rise < 0.7 && SPRAY.overRival < SPRAY.overCar, `${top(0.25)}`);
+  assert.deepEqual(SPRAY.player, { size: 1, rise: 1 });
+});
+
 test('the night road counts as soaked although the shower is light', () => {
   assert.equal(sprayRate({ vx: 0, vz: 60, wet: 0.5, slide: 0 }), SPRAY.roll.rate);
   assert.ok(sprayRate({ vx: 0, vz: 60, wet: 0.2, slide: 0 }) < SPRAY.roll.rate * 0.6);

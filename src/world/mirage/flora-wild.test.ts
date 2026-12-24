@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { COAT } from './flora-coat.ts';
 import { WILD, WILD_GLSL, type WildName, type WildPart } from './flora-wild.ts';
 import { FLORA } from './flora.ts';
 
@@ -40,6 +41,15 @@ test('vines differ in height and width, and none grows taller than it was plante
   assert.ok(inSpan(tall) && inSpan(wide) && inSpan(spread));
   assert.ok(tall[1] <= 1);
   assert.ok(Math.abs(shares.reduce((sum, share) => sum + share, 0) - 1) < 1e-9);
+});
+
+test('a vine is yellow green in weak and in strong growth, never white', () => {
+  const PICTURE = [0.148, 0.203, 0.032] as const, { tone, dry } = WILD.vine, { keep } = COAT.species.vine, { luma } = COAT, grey = (leaf: readonly number[]): number => leaf.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
+  for (const grown of [tone.dark, tone.light]) for (const dried of [0, dry.most]) {
+    const leaf = PICTURE.map((part, i) => part * (FLORA.species.vine.tint[i] ?? 1) * (grown[i] ?? 1)), turned = leaf.map((part, i) => part + (grey(leaf) * (dry.colour[i] ?? 1) - part) * dried);
+    const [red = 0, green = 0, blue = 0] = turned.map((part) => grey(turned) * (1 - keep) + part * keep);
+    assert.ok(red > green * 0.85 && red < green * 1.04 && blue < green * 0.65, [red, green, blue].map((part) => part.toFixed(3)).join());
+  }
 });
 
 test('some wall flowers are missing, some are small and most are whole', () => {

@@ -22,7 +22,7 @@ export const WORLD_GRADE = {
   whiteFade: [0.72, 0.98],
   pale: { luma: [0.04, 0.3], colourful: [0.3, 0.6], bright: [0.3, 0.75], calm: 0.6 },
   calm: { perGain: 0.85, colourful: [0.45, 0.9], luma: [0.12, 0.5] },
-  yellow: { share: [0.1, 0.45], warm: [0.05, 0.2], bright: [0.4, 0.72], paint: [0.42, 0.66], leaf: [0.02, 0.08], cream: [1.05, 0.985, 0.93] },
+  yellow: { share: [0.1, 0.45], warm: [0.05, 0.2], bright: [0.4, 0.72], paint: [0.42, 0.66], leaf: [0.02, 0.08], cream: [1.04, 1, 0.93] },
 } as const;
 
 export const PLAIN_LOOK: GradeLook = { shadows: [1, 1, 1], lights: [1, 1, 1], contrast: 1, saturation: 1, vibrance: 0, bright: [1, 0, 1], pale: 0, yellow: 0 };

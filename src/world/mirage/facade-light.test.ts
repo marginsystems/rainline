@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
-import { facadeMaterial } from './facade.ts';
-import { FACADE_LIGHT, FACADE_LIT, lampSplit } from './facade-light.ts';
+import { FACADE_LIT, facadeMaterial } from './facade.ts';
+import { FACADE_LIGHT, lampSplit } from './facade-light.ts';
 import { createMirageUniforms } from './finish.ts';
 import { RETAINING } from './retaining.ts';
 
@@ -38,6 +38,28 @@ test('the glass gives up the evening sky and takes the night city without a jump
     before = now;
   }
   assert.deepEqual(before, [1, 1]);
+});
+
+test('windows come on floor by floor from the street up, each over many frames, and all of them before the night is full', () => {
+  const { from, until, takes, climb } = FACADE_LIGHT.lamps, FRAME = 1 / 60 / 3.1, begins = (own: number, high: number): number => from + (until - takes - from) * (own + (high - own) * climb);
+  assert.ok(takes / FRAME > 24, `${takes / FRAME} frames`);
+  for (const own of [0, 0.5, 1]) {
+    assert.ok(begins(own, 1) - begins(own, 0) > takes * 2, 'the light climbs');
+    for (const high of [0, 0.5, 1]) assert.ok(begins(own, high) >= from - 1e-9 && begins(own, high) + takes <= until + 1e-9);
+  }
+  assert.ok(begins(1, 0) - begins(0, 0) > takes, 'and not like a curtain');
+});
+
+test('walls at night stand in a cool light from the sky and a warm one from the street that ends after three floors', () => {
+  const { sky, up, street, fall, level } = FACADE_LIGHT.city;
+  assert.ok(sky[0] < sky[1] && sky[1] < sky[2] && up[0] > up[2] && street[0] > street[1] && street[1] > street[2]);
+  assert.ok(Math.exp(-(10 - level) / fall) > 0.4 && Math.exp(-(40 - level) / fall) < 0.05);
+});
+
+test('lamp light is full at the foot of a near house and fades towards its roof, and far towers keep theirs', () => {
+  const { level, fall, left } = FACADE_LIGHT.climb, light = (high: number): number => left + (1 - left) * Math.exp(-Math.max(high - level, 0) / fall);
+  assert.ok(light(4) === 1 && light(9) > 0.7 && light(16) < 0.5 && light(26) < 0.3 && light(60) > 0.15);
+  assert.match(FACADE_LIT, /darkShare \* step\(0\.2, vTag\.z\)/);
 });
 
 test('stone away from the lamps is darker and cooler than stone under them, and never violet', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { besideCar } from './car-box.ts';
+import { besideBody, besideCar, bodyBox, type SmokedHull } from './car-box.ts';
 
 export interface ParticleSpawn {
   readonly x: number;
@@ -15,6 +15,7 @@ export interface ParticleSpawn {
   readonly alpha: number;
   readonly tile?: number;
   readonly floor?: number;
+  readonly car?: number;
 }
 
 export interface ParticleOptions {
@@ -26,7 +27,7 @@ export interface ParticleOptions {
   readonly drag: number;
   readonly streakSeconds?: number;
   readonly nearFade?: readonly [gone: number, full: number];
-  readonly clearOfCar?: { readonly tile: number; readonly left: number };
+  readonly clearOfCar?: { readonly tile: number; readonly left: number; readonly cars?: number };
 }
 
 const STRIDE = 17;
@@ -44,6 +45,7 @@ export const PARTICLE = {
   burstStartSize: 0.034,
   burstEndSize: 0.008,
   nearFade: [0.8, 3.4],
+  tiles: 16,
 } as const;
 
 export class Particles {
@@ -56,7 +58,7 @@ export class Particles {
   private readonly drifts: THREE.InstancedBufferAttribute;
   private readonly geometry: THREE.InstancedBufferGeometry;
   private readonly options: ParticleOptions;
-  private readonly car: THREE.IUniform<THREE.Matrix4> = { value: new THREE.Matrix4() };
+  private readonly cars: THREE.Matrix4[];
   private alive = 0;
 
   constructor(options: ParticleOptions) {
@@ -78,13 +80,14 @@ export class Particles {
     this.geometry.setAttribute('aDrift', this.drifts);
     this.geometry.instanceCount = 0;
     const clear = options.clearOfCar;
+    this.cars = Array.from({ length: clear?.cars ?? 1 }, () => new THREE.Matrix4());
     const material = new THREE.ShaderMaterial({
-      uniforms: { uCar: this.car, uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 }, uNear: { value: new THREE.Vector2(...(options.nearFade ?? [0, 0])) } },
+      uniforms: { uCars: { value: this.cars }, uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 }, uNear: { value: new THREE.Vector2(...(options.nearFade ?? [0, 0])) } },
       transparent: true,
       depthWrite: false,
       blending: options.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; attribute vec3 aDrift; uniform float uAtlas; uniform float uStreak; uniform vec2 uNear;
-varying vec2 vUv; varying vec4 vColour;${clear ? ' varying vec4 vPlace;' : ''}
+varying vec2 vUv; varying vec4 vColour;${clear ? ` uniform mat4 uCars[${this.cars.length}]; varying vec4 vPlace; varying vec3 vAlong;` : ''}
 void main(){
   vec4 view = modelViewMatrix * vec4(aCentre, 1.0);
   float c = cos(aShape.y), s = sin(aShape.y);
@@ -93,18 +96,21 @@ void main(){
   vec2 along = trail > 0.0001 ? tail / trail : vec2(0.0, 1.0);
   view.xy += uStreak > 0.0 ? along * position.y * (aShape.x + trail) + vec2(along.y, -along.x) * position.x * aShape.x : vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aShape.x;
   gl_Position = projectionMatrix * view;
-  float columns = max(1.0, uAtlas);
-  vUv = (uv + vec2(mod(aShape.z, columns), floor(aShape.z / columns))) / columns;
+  float columns = max(1.0, uAtlas), tile = mod(aShape.z, ${PARTICLE.tiles.toFixed(1)});
+  vUv = (uv + vec2(mod(tile, columns), floor(tile / columns))) / columns;
   vColour = vec4(aColour.rgb, uNear.y > 0.0 ? aColour.a * smoothstep(uNear.x, uNear.y, -view.z) : aColour.a);
-  ${clear ? `vPlace = vec4(cameraPosition + view.xyz * mat3(viewMatrix), 1.0 - step(0.5, abs(aShape.z - ${clear.tile.toFixed(1)})));` : ''}
+  ${clear ? `vec3 seen = view.xyz * mat3(viewMatrix);
+  mat4 own = uCars[int(aShape.z / ${PARTICLE.tiles.toFixed(1)})];
+  vPlace = vec4((own * vec4(cameraPosition + seen, 1.0)).xyz, 1.0 - step(0.5, abs(tile - ${clear.tile.toFixed(1)})));
+  vAlong = mat3(own) * seen;` : ''}
 }`,
       fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vColour;${clear ? `
-uniform mat4 uCar; varying vec4 vPlace;
-${besideCar(clear.left)}` : ''}
+varying vec4 vPlace; varying vec3 vAlong;
+${(clear.cars === undefined ? besideCar : besideBody)(clear.left)}` : ''}
 void main(){
   vec4 texel = texture2D(uMap, vUv);
   gl_FragColor = vec4(vColour.rgb * texel.rgb, vColour.a * texel.a);
-  ${clear ? 'if (vPlace.w > 0.5) gl_FragColor.a *= besideCar(vPlace.xyz);' : ''}
+  ${clear ? 'if (vPlace.w > 0.5) gl_FragColor.a *= besideCar(vPlace.xyz, vAlong);' : ''}
 }`,
     });
     this.object = new THREE.Mesh(this.geometry, material);
@@ -114,6 +120,10 @@ void main(){
   clear(): void {
     this.alive = 0;
     this.geometry.instanceCount = 0;
+  }
+
+  follow(car: number, root: THREE.Matrix4, hull: SmokedHull): void {
+    this.cars[car]?.multiplyMatrices(root, bodyBox(hull)).invert();
   }
 
   spawn(p: ParticleSpawn): void {
@@ -135,13 +145,13 @@ void main(){
     s[base + 12] = p.colour[2];
     s[base + 13] = p.alpha;
     s[base + 14] = Math.random() * Math.PI * 2;
-    s[base + 15] = p.tile ?? 0;
+    s[base + 15] = (p.tile ?? 0) + (p.car ?? 0) * PARTICLE.tiles;
     s[base + 16] = p.floor ?? Number.NaN;
     this.alive++;
   }
 
   update(dt: number, car?: THREE.Matrix4): void {
-    if (car) this.car.value.copy(car).invert();
+    if (car) this.cars[0]?.copy(car).invert();
     const hadAlive = this.alive > 0;
     const s = this.state, centres = this.centres.array, colours = this.colours.array, shapes = this.shapes.array, drifts = this.drifts.array;
     const drag = Math.exp(-this.options.drag * dt);
