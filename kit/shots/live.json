@@ -1,0 +1,8 @@
+[
+ {"name": "live-start", "query": "track=mirage&capture=lap&at=40&kmh=120&race=1&view=chase&sound=1", "at": [0.6, 1.6, 2.8]},
+ {"name": "live-spin", "query": "track=mirage&capture=lap&at=60&kmh=160&pace=1&race=1&view=chase&sound=1&hit=quarter&hitseat=1&hitat=0.2&traffic=0", "at": [0.8, 1.4, 2.0]},
+ {"name": "live-city", "query": "track=mirage&capture=lap&at=1000&kmh=150&race=1&view=chase&sound=1", "at": [0.8, 2.0]},
+ {"name": "live-jump", "query": "track=mirage&capture=lap&at=1330&kmh=190&race=1&view=chase&sound=1", "at": [1.2, 1.8, 2.4]},
+ {"name": "live-traffic", "query": "track=mirage&capture=lap&at=2050&kmh=110&race=0&traffic=1&view=chase&sound=1", "at": [0.8, 1.6]},
+ {"name": "live-cabin", "query": "track=mirage&capture=lap&at=2300&kmh=120&race=1&view=cockpit&sound=1", "settle": 9000, "at": [0.8, 1.8]}
+]
