@@ -4,7 +4,6 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { coastGradedOutput, setGradeDaylight } from './coast-grade.ts';
 import { gradeWorldOutput, setWorldLook, type GradeLook } from './world-grade.ts';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
@@ -12,6 +11,7 @@ import { CameraShutter, type Mover } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
+import { EdgeWeightsPass, smoothOutput } from './edge-smoothing.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { clearsNearby, InsideView } from './inside-view.ts';
 import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
@@ -244,8 +244,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   composer.addPass(lens);
   const output = coastGradedOutput();
   gradeWorldOutput(output.material);
+  const smoothing = smoothOutput(output.material);
   composer.addPass(output);
-  let morphology: SMAAPass | undefined;
+  let morphology: EdgeWeightsPass | undefined;
   const edgeAntialias = createEdgeAntialias();
   composer.addPass(edgeAntialias);
 
@@ -304,10 +305,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     bloom.enabled = tierBloom(next);
     motion.enabled = tierShutter(next);
     if (morphologicalAA(next) && !morphology) {
-      morphology = new SMAAPass();
+      morphology = new EdgeWeightsPass();
       composer.insertPass(morphology, composer.passes.indexOf(output));
     }
     if (morphology) morphology.enabled = morphologicalAA(next);
+    smoothing(morphologicalAA(next) && morphology ? morphology : null);
     edgeAntialias.enabled = !morphologicalAA(next) && (samples === 0 || ao.enabled);
     reflection.strength.value = reflectionScale(next) > 0 ? 1 : 0;
     resize();
