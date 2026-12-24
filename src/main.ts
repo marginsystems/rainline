@@ -25,12 +25,16 @@ import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { createNearExhaust } from './fx/near-exhaust.ts';
 import { createTyreSmoke, rearSmoke, TYRE_SMOKE } from './fx/tyre-smoke.ts';
 import { createPlayerExhaust, slideShare, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
-import { finishBoot, openMenu, sceneRevealer } from './hud/boot-flow.ts';
+import { finishBoot, openMenu, openScene, sceneRevealer } from './hud/boot-flow.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
+import { createLoading } from './hud/loading.ts';
+import { explainStop, showStopped } from './hud/stopped.ts';
 import { clockText } from './hud/race-readout.ts';
 import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
+import { createFrameLoop } from './frame-loop.ts';
 import { createControls } from './input.ts';
-import { createQualityGovernor, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
+import { closeEarly, openEarly } from './render/early-files.ts';
+import { createQualityGovernor, fitLevel, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
 import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import { createStage } from './render/stage.ts';
 import { NO_PORTAL, type PortalSdk } from './portal/portal.ts';
@@ -42,6 +46,7 @@ import { tooSlowText } from './jump-speed.ts';
 import { lengthText, UNITS } from './units.ts';
 import { createRidePose } from './ride-pose.ts';
 import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
+import { START_FILES } from './start-files.ts';
 import { createVenueChange } from './venue-change.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { element, readStorage, writeStorage } from './page.ts';
@@ -65,6 +70,7 @@ const METRES_PER_SECOND_TO_KMH = 3.6;
 const CAMERA_WALL_MARGIN = 1;
 const PERF_READOUT_SECONDS = 0.5;
 const WRONG_WAY_DELAY_SECONDS = 1.2;
+const SETTLING_MS = 20_000;
 const ROAD = { dryVenues: ['city', 'mirage'] as readonly string[], circuitWetness: 0 } as const;
 const FX = {
   sparkStreakSeconds: 0.02,
@@ -94,7 +100,9 @@ async function boot(): Promise<void> {
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);
   const hud = createHud(hudRoot, { current: initialInfo.id, options: VENUES, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint });
-  const stage = createStage(element('#game', HTMLCanvasElement));
+  const loading = createLoading(hud.setShare);
+  if (initialInfo.id === 'mirage') openEarly(START_FILES, (share) => loading('files', share));
+  const stage = createStage(element('#game', HTMLCanvasElement), { checksShaders: capture !== null, report: (share) => loading('graphics', share), stuck: () => showStopped(hudRoot, 'graphics') });
   const controls = createControls(window);
   const audio = createAudio();
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
@@ -117,7 +125,7 @@ async function boot(): Promise<void> {
   let mode: GameMode = 'boot';
   let drift = createDriftScore();
   let activeVenue: ActiveVenue | null = null;
-  let booted = false;
+  let booted = false, opened = false, settlingMs = SETTLING_MS;
   const drives = new Map<VenueId, CircuitDrive>();
 
   const revealScene = sceneRevealer(document.body, (show) => void requestAnimationFrame(show));
@@ -139,8 +147,10 @@ async function boot(): Promise<void> {
     },
     onMounted: (next) => {
       activeVenue = next;
-      void stage.compileShown(next.venue.group).catch((error: unknown) => console.error(error));
+      loading('world', 1);
+      void stage.prepare(next.venue.group).catch((error: unknown) => console.error(error));
       if (!booted) return;
+      settlingMs = SETTLING_MS;
       active = next;
       road.mount(next);
       drive = drives.get(next.info.id) ?? drive;
@@ -301,7 +311,7 @@ async function boot(): Promise<void> {
   }
 
   const advance = (): void => {
-    if (venueChange.busy) return;
+    if (venueChange.busy || !opened) return;
     if (mode === 'boot' || mode === 'lobby') { audio.unlock(); audio.play('ui-click', MIX.uiClick); startCountdown(); }
   };
 
@@ -348,8 +358,7 @@ async function boot(): Promise<void> {
       });
     },
     async warm() {
-      await Promise.all([stage.compileShown(active.venue.group), road.ready()]);
-      stage.primeNextFrame();
+      await Promise.all([stage.prepare(active.venue.group), road.ready()]);
     },
     end(landed) {
       hud.setLoading(false);
@@ -365,7 +374,6 @@ async function boot(): Promise<void> {
   });
   booted = true;
   resetVenueState();
-  finishBoot(window, hud, audio, enterLobby, capture !== null);
   if (capture) {
     audio.film(window.location.search);
     mode = 'racing';
@@ -555,17 +563,12 @@ async function boot(): Promise<void> {
     stage.camera.updateMatrixWorld();
   }
 
-  let lastFrame = performance.now();
-
-  function frame(now: number): void {
-    const frameMs = now - lastFrame;
-    lastFrame = now;
+  function step(frameMs: number): void {
     const dt = Math.min(frameMs / 1000, 0.1) * camera.pace;
-    const held = portal.paused();
+    const held = stage.awake && portal.paused();
     audio.hold(held);
     if (held) {
       controls.discard();
-      requestAnimationFrame(frame);
       return;
     }
     if (pause.held) {
@@ -574,7 +577,6 @@ async function boot(): Promise<void> {
       controls.discard();
       audio.frame(PAUSED_SOUND);
       stage.render(0);
-      requestAnimationFrame(frame);
       return;
     }
     seconds += dt;
@@ -689,7 +691,7 @@ async function boot(): Promise<void> {
     aim(dt, dt);
     stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt);
     active.sky.update(stage.camera, seconds);
-    if (active.vehicleProbe) active.carVisual.setReflectionProbe?.(active.vehicleProbe.update(x, groundHeight(), z, seconds, stage.reflection.strength));
+    if (active.vehicleProbe && stage.awake) active.carVisual.setReflectionProbe?.(active.vehicleProbe.update(x, groundHeight(), z, seconds, stage.reflection.strength));
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
@@ -757,20 +759,37 @@ async function boot(): Promise<void> {
       voices: active.venue.voices, eye: stage.camera,
     });
 
-    if (observeFrame(governor, frameMs)) applyQuality();
+    settlingMs = stage.settling ? settlingMs - frameMs : 0;
+    if (settlingMs <= 0 && observeFrame(governor, frameMs)) applyQuality();
     perfDue -= dt;
     if (perfDue <= 0) {
       perfDue = PERF_READOUT_SECONDS;
       hud.perf(governor.fps, `${governor.auto ? 'Auto ' : ''}${tierAt(governor.level).name}`, drawn.width, drawn.height);
     }
     stage.render(dt);
-    revealScene();
-    requestAnimationFrame(frame);
+    if (opened) revealScene();
   }
 
-  await Promise.all([stage.compileShown(stage.scene), road.ready()]).catch((error: unknown) => console.error(error));
-  stage.primeNextFrame();
-  requestAnimationFrame(frame);
+  const loop = createFrameLoop(step, () => showStopped(hudRoot, 'broken'));
+  stage.alsoPrime(() => active.vehicleProbe?.prime(stage.reflection.strength));
+  await openScene({
+    place: loop.place,
+    prepare: () => stage.prepare(stage.scene),
+    arrived: road.ready,
+    passes: () => stage.preparePasses((share) => loading('passes', share)),
+    async draw() {
+      stage.wake();
+      controls.discard();
+      loop.start();
+      await stage.firstPicture;
+      loading('picture', 0.5);
+      if (!capture) await fitLevel(governor, stage.pictureMs, applyQuality);
+    },
+  });
+  stage.followUp();
+  closeEarly();
+  opened = true;
+  finishBoot(window, hud, audio, enterLobby, capture !== null);
 }
 
-void boot();
+boot().catch((error: unknown) => explainStop(element('#hud', HTMLElement), error));

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { createSharpener, mipBlur, type Sharpener } from './sharpen.ts';
+import { fetchFile, isEarly } from './early-files.ts';
+import type { Rest } from './gpu-rest.ts';
 import { rightSize } from './small-pictures.ts';
 
 export const PICTURES = { atOnce: 3 } as const;
@@ -45,7 +47,7 @@ export function createPlaces(): Places {
   };
 }
 
-export function createPictureDesk(unpack: Unpack, upload: Send, places: Places = createPlaces(), clear?: Send): PictureDesk {
+export function createPictureDesk(unpack: Unpack, upload: Send, places: Places = createPlaces(), clear?: Send, rest?: Rest): PictureDesk {
   const open = new Set<Promise<void>>();
   const deliver = async (packed: Blob, texture: THREE.Texture, others: readonly THREE.Texture[], held?: unknown): Promise<void> => {
     await places.take(held !== undefined);
@@ -59,6 +61,7 @@ export function createPictureDesk(unpack: Unpack, upload: Send, places: Places =
         source.data = image;
         bitmap.close();
       }
+      await rest?.();
     } catch (error) {
       console.warn('A picture is unpacked while drawing instead of ahead of it.', error);
       if (held === undefined) return;
@@ -90,7 +93,7 @@ let arrive: Send = () => undefined;
 
 const unpackAside: Unpack = (packed, flipped) => createImageBitmap(packed, { imageOrientation: flipped ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 
-export function openPictureDesk(renderer: Pick<THREE.WebGLRenderer, 'initTexture' | 'getContext' | 'properties' | 'state'>, onScreen: () => boolean): Sharpener {
+export function openPictureDesk(renderer: Pick<THREE.WebGLRenderer, 'initTexture' | 'getContext' | 'properties' | 'state'>, onScreen: () => boolean, rest: Rest): Sharpener {
   const sharpener = createSharpener(mipBlur(renderer));
   arrive = (texture) => {
     renderer.initTexture(texture);
@@ -98,8 +101,8 @@ export function openPictureDesk(renderer: Pick<THREE.WebGLRenderer, 'initTexture
   };
   if (unpacksAside(navigator.userAgent)) {
     const places = createPlaces();
-    desk = createPictureDesk(unpackAside, (texture) => renderer.initTexture(texture), places);
-    lateDesk = createPictureDesk(unpackAside, arrive, places, takeOff);
+    desk = createPictureDesk(unpackAside, (texture) => renderer.initTexture(texture), places, undefined, rest);
+    lateDesk = createPictureDesk(unpackAside, arrive, places, takeOff, rest);
   }
   return sharpener;
 }
@@ -107,7 +110,7 @@ export function openPictureDesk(renderer: Pick<THREE.WebGLRenderer, 'initTexture
 export async function picturesSettled(): Promise<void> { await Promise.all([desk?.settled(), lateDesk?.settled()]); }
 
 async function fetchPacked(url: string): Promise<Blob> {
-  const answer = await fetch(url);
+  const answer = await fetchFile(url);
   if (!answer.ok) throw new Error(`Could not load ${url}: ${answer.status}`);
   return answer.blob();
 }
@@ -118,7 +121,7 @@ async function imageOf(packed: Blob): Promise<HTMLImageElement> {
 }
 
 export function fillTexture(texture: THREE.Texture, url: string, others: readonly THREE.Texture[] = []): Picture {
-  const file = rightSize(url), packed = desk ? fetchPacked(file) : null;
+  const file = rightSize(url), packed = desk || isEarly(file) ? fetchPacked(file) : null;
   const loaded = (packed ? packed.then(imageOf) : images.loadAsync(file)).then((image) => {
     texture.source.data = image;
     for (const each of [texture, ...others]) each.needsUpdate = true;
@@ -134,7 +137,7 @@ async function replace(texture: THREE.Texture, url: string, others: readonly THR
     await lateDesk.send(packed, texture, others, await imageOf(packed));
     return;
   }
-  texture.source.data = await images.loadAsync(file);
+  texture.source.data = isEarly(file) ? await imageOf(await fetchPacked(file)) : await images.loadAsync(file);
   handOver([texture, ...others], arrive, takeOff);
 }
 

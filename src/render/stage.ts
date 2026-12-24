@@ -13,14 +13,15 @@ import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { EdgeWeightsPass, SMOOTH_READ, smoothOutput } from './edge-smoothing.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
+import { createRest, type Rest } from './gpu-rest.ts';
 import { clearsNearby, InsideView } from './inside-view.ts';
 import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
+import { createLinks } from './links.ts';
 import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, roadDrawn, UNREFLECTED_LAYER, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
 import { keepShadowDepthOnly } from './shadow-depth.ts';
-import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { unweaveOutput } from './streak-weave.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
@@ -35,7 +36,10 @@ import { speedLines } from './quality/speed-lines.ts';
 import { coastalAirSteps } from './quality/coastal-air-steps.ts';
 import { exhaustHeat } from './quality/exhaust-heat.ts';
 import { shutter as tierShutter } from './quality/shutter.ts';
-import { recoverGraphics } from './graphics-recovery.ts';
+import { openGraphics, recoverGraphics } from './graphics-recovery.ts';
+import { createShadowTwins, createSheets, LampsOf, partsIn, passMaterials, wearingAll } from './twin-materials.ts';
+import { createWarmUp, type Report } from './warm-up.ts';
+import { drawAlone, type Drawn } from './draw-alone.ts';
 
 export function bloomThresholdFor(exposure: number): number {
   return (RENDER.bloomThreshold * RENDER.exposure) / Math.max(exposure, RENDER.minExposure);
@@ -173,7 +177,7 @@ export interface Stage {
   readonly waterReflection: PlanarReflection;
   readonly rearView: RearView;
   readonly inside: InsideView;
-  readonly firstPicture: Promise<void>;
+  readonly firstPicture: Promise<unknown>;
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
@@ -188,25 +192,41 @@ export interface Stage {
   setLook(look: GradeLook | null): void;
   setDaylight(day: number): void;
   applyTier(tier: QualityTier): void;
+  readonly rest: Rest;
   compile(object: THREE.Object3D): Promise<void>;
-  compileShown(root: THREE.Object3D): Promise<void>;
-  primeNextFrame(): void;
+  prepare(root: THREE.Object3D): Promise<void>;
+  settleIn(root: THREE.Object3D): Promise<void>;
+  preparePasses(report?: Report): Promise<void>;
+  alsoPrime(view: (() => void) | null): void;
+  wake(): void;
+  followUp(): void;
+  pictureMs(): Promise<number>;
+  readonly awake: boolean;
+  readonly settling: boolean;
   drawnSize(): { width: number; height: number };
   render(deltaSeconds: number): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement): Stage {
+export interface StageOptions {
+  readonly checksShaders?: boolean;
+  readonly report?: Report;
+  readonly stuck?: () => void;
+}
+
+export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, report = () => undefined, stuck }: StageOptions = {}): Stage {
   THREE.ShaderChunk.lights_fragment_begin = skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.shadowmap_pars_fragment = stableShadowReceivers(THREE.ShaderChunk.shadowmap_pars_fragment);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  recoverGraphics(canvas);
+  const renderer = openGraphics(() => new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
+  recoverGraphics(canvas, stuck);
+  renderer.debug.checkShaderErrors = checksShaders;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = RENDER.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   keepShadowDepthOnly(renderer);
-  const sharpener = openPictureDesk(renderer, () => document.body.dataset['scene'] === 'shown');
+  const gl = renderer.getContext(), rest = createRest(gl as WebGL2RenderingContext);
+  const sharpener = openPictureDesk(renderer, () => document.body.dataset['scene'] === 'shown', rest);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, RENDER.near, RENDER.far);
@@ -216,15 +236,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   scene.add(camera);
 
   let tier = tierAt(startLevel());
-  const gl = renderer.getContext();
   const sampleCounts = 'getInternalformatParameter' in gl ? hdrSampleCounts(gl) : [];
   const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
   const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true, WATER_DRAWN);
   waterReflection.enabled = false;
   const rearView = new RearView();
   const inside = new InsideView();
-  let showFirst = (): void => undefined;
-  const firstPicture = new Promise<void>((resolve) => { showFirst = () => resolve(); });
+  const timing: ((ms: number) => void)[] = [], pictureMs = (): Promise<number> => new Promise((resolve) => { timing.push(resolve); }), firstPicture = pictureMs();
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
   const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(msaaSamples(tier), sampleCounts));
   composer.addPass(scenePass);
@@ -261,20 +279,71 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let viewHeight = 1;
   let gradeSeconds = 0;
   let dropSeconds = 0;
-  let primeNext = false;
+  let awake = false;
   let lightsStale = false;
-  const noLights = new THREE.Object3D();
-  const unculled: THREE.Object3D[] = [];
+  let alsoPrimed: (() => void) | null = null;
+  const noLights = new THREE.Object3D(), blank = new THREE.Scene(), lamps = new LampsOf(scene), shadowTwins = createShadowTwins(), sheets = createSheets(), links = createLinks(() => renderer.info.programs);
   const compile = async (object: THREE.Object3D): Promise<void> => {
-    const previous = renderer.getRenderTarget(), known = new Set(renderer.info.programs);
+    const previous = renderer.getRenderTarget(), parts = partsIn(object);
     renderer.setRenderTarget(scenePass.target);
-    const compiled = renderer.compileAsync(object, camera, scene), made = renderer.info.programs?.filter((program) => !known.has(program)) ?? [];
+    renderer.compile(object, camera, scene);
+    renderer.compile(shadowTwins(parts), camera, lamps);
+    if (ao.enabled) renderer.compile(wearingAll(parts, ao.normalMaterial), camera, scene);
     renderer.setRenderTarget(previous);
     lightsStale = true;
-    await Promise.all([compiled, picturesSettled()]);
-    for (const program of made) program.getUniforms();
+    await links.linked();
   };
-  const shownFirst = createShownFirst(compile);
+  const freshLights = (): void => {
+    if (!lightsStale) return;
+    lightsStale = false;
+    renderer.compile(noLights, camera, scene);
+  };
+  const drawViews = (): void => {
+    renderer.shadowMap.needsUpdate = false;
+    if (reflectionScale(tier) > 0) reflection.update(renderer, scene, camera);
+    waterReflection.update(renderer, scene, camera);
+    rearView.update(renderer, scene);
+  };
+  const prime = (parts: readonly Drawn[]): void => {
+    const water = waterReflection.enabled, mirror = reflection.enabled;
+    links.read();
+    freshLights();
+    waterReflection.enabled = reflection.enabled = true;
+    try {
+      drawAlone(scene, parts, () => {
+        drawViews();
+        scenePass.render(renderer);
+        alsoPrimed?.();
+      });
+    } finally {
+      waterReflection.enabled = water;
+      reflection.enabled = mirror;
+    }
+  };
+  const warmUp = createWarmUp({ compile, prime, rest, settled: picturesSettled, report });
+  const preparePasses = async (done: Report = () => undefined): Promise<void> => {
+    const passes = composer.passes.filter(({ enabled }) => enabled), last = passes.at(-1), previous = renderer.getRenderTarget();
+    for (const pass of passes) {
+      renderer.setRenderTarget(pass === last ? null : scenePass.target);
+      renderer.compile(sheets(passMaterials(pass)), camera, blank);
+    }
+    renderer.setRenderTarget(previous);
+    await links.linked();
+    await rest();
+    links.read();
+    for (const [index, pass] of passes.entries()) {
+      try {
+        for (const each of passes) each.enabled = each === pass;
+        composer.renderToScreen = pass === last;
+        composer.render(0);
+      } finally {
+        for (const each of passes) each.enabled = true;
+        composer.renderToScreen = true;
+      }
+      await rest();
+      done((index + 1) / passes.length);
+    }
+  };
 
   const setLensUniform = (name: string, value: number): void => {
     const uniform = lens.uniforms[name];
@@ -374,35 +443,34 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     },
     setDaylight(day) { setGradeDaylight(output, day); },
     applyTier,
-    compile,
-    compileShown: shownFirst.prepare,
-    primeNextFrame() { primeNext = true; },
+    rest,
+    async compile(object) { await Promise.all([compile(object), picturesSettled()]); },
+    prepare: warmUp.prepare,
+    settleIn: warmUp.settleIn,
+    preparePasses,
+    alsoPrime(view) { alsoPrimed = view; },
+    get awake() { return awake; },
+    get settling() { return warmUp.busy; },
+    wake() { awake = true; },
+    followUp: warmUp.wake,
+    pictureMs,
     drawnSize() {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
     render(deltaSeconds) {
+      if (!awake) {
+        warmUp.open();
+        return;
+      }
+      warmUp.catchUp();
       sharpener.step(deltaSeconds);
       camera.updateMatrixWorld();
       gradeSeconds = (gradeSeconds + deltaSeconds) % GRADE.grainSeedWrapSeconds;
       setLensUniform(LENS_TIME, gradeSeconds);
       dropSeconds += deltaSeconds;
       setLensUniform(LENS_DROP_SECONDS, dropSeconds);
-      if (primeNext) {
-        primeNext = false;
-        scene.traverse((object) => {
-          if (!object.frustumCulled) return;
-          object.frustumCulled = false;
-          unculled.push(object);
-        });
-      }
-      if (lightsStale) {
-        lightsStale = false;
-        renderer.compile(noLights, camera, scene);
-      }
-      renderer.shadowMap.needsUpdate = false;
-      if (reflectionScale(tier) > 0) reflection.update(renderer, scene, camera);
-      waterReflection.update(renderer, scene, camera);
-      rearView.update(renderer, scene);
+      freshLights();
+      drawViews();
       waterReflection.enabled = false;
       reflection.enabled = true;
       air.update(camera, coastalSun, coastalAirSteps(tier));
@@ -410,10 +478,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       renderer.toneMappingExposure = inside.exposed(exposure);
       composer.render(deltaSeconds);
       renderer.toneMappingExposure = exposure;
-      for (const object of unculled) object.frustumCulled = true;
-      unculled.length = 0;
-      shownFirst.step();
-      showFirst();
+      const asked = timing.splice(0), from = performance.now();
+      if (asked.length > 0) void rest().then(() => { for (const tell of asked) tell(performance.now() - from); });
     },
   };
 }

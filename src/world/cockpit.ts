@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { worldAt } from '../../sim/mirage/world.ts';
 import { CABIN, CABIN_FEEL, cabinShows } from '../camera/cabin-view.ts';
+import type { Rest } from '../render/gpu-rest.ts';
 import type { InsideView } from '../render/inside-view.ts';
 import { loadModel } from '../render/models.ts';
 import { mirrorCoordinates, type RearView } from '../render/rear-view.ts';
@@ -38,9 +39,10 @@ export interface CockpitState {
 
 export interface CabinStage {
   readonly renderer: Pick<THREE.WebGLRenderer, 'initTexture'>;
+  readonly rest: Rest;
   readonly rearView: Pick<RearView, 'target'>;
   readonly inside: InsideView;
-  compile(object: THREE.Object3D): Promise<void>;
+  settleIn(root: THREE.Object3D): Promise<void>;
 }
 
 export interface Cockpit {
@@ -61,11 +63,6 @@ export function meshesByLook(scene: THREE.Object3D): ReadonlyMap<string, readonl
     found.set(object.material.name, [...found.get(object.material.name) ?? [], object]);
   });
   return found;
-}
-
-export function onePerLook(meshes: readonly Dressed[]): readonly Dressed[] {
-  const known = new Set<THREE.Material>();
-  return meshes.filter(({ material }) => !known.has(material) && known.add(material));
 }
 
 function part(scene: THREE.Object3D, name: string): THREE.Object3D {
@@ -133,9 +130,10 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
     async warm() {
       for (const texture of [...Object.values(pictures.of), gauges.sheet, gauges.glyphs]) {
         stage.renderer.initTexture(texture);
+        await stage.rest();
         await pause(COCKPIT.pauseMs);
       }
-      for (const mesh of [...onePerLook(meshes), ...prints]) await stage.compile(mesh);
+      await stage.settleIn(root);
     },
     update(state, dt) {
       speedKmh = state.speedKmh;

@@ -176,8 +176,8 @@ export const buildAqueduct: LandmarkMaker = ({ track, shared, stage }) => {
   let frames = 0, ruin: Ruin | null = null;
   const start = async (): Promise<void> => {
     const built = buildRuin(await loadRuin(), track, shared, shown);
-    await stage.compile(built.root);
     group.add(built.root);
+    await stage.settleIn(built.root);
     ruin = built;
   };
   group.name = 'aqueduct';

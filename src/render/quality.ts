@@ -1,3 +1,4 @@
+import { crashedLately } from './graphics-recovery.ts';
 import { holdsLess, ownDevice, SMALL, type Device } from './small-pictures.ts';
 
 export type TierLevel = 0 | 1 | 2 | 3 | 4;
@@ -26,7 +27,8 @@ export function tierSetting<T>(values: PerTier<T>): (tier: QualityTier) => T {
 }
 
 export const START_LEVEL = 0;
-export const startLevel = (on: Device = ownDevice()): number => (holdsLess(on) ? SMALL.startLevel : START_LEVEL);
+export const LEVELS_AFTER_CRASH = 2;
+export const startLevel = (on: Device = ownDevice(), crashed = crashedLately()): number => (holdsLess(on) ? SMALL.startLevel : START_LEVEL) + (crashed ? LEVELS_AFTER_CRASH : 0);
 export const screenPixelRatio = (ratio: number, on: Device = ownDevice()): number => (on.touch ? Math.min(ratio, SMALL.pixelRatio) : ratio);
 export const MIN_PIXEL_RATIO = 0.6;
 export const PIXEL_RATIO_QUANTUM = 1 / 16;
@@ -48,6 +50,7 @@ export const GOVERNOR = {
   windowMs: 1000,
   warmupMs: 4000,
   ignoreFramesLongerThanMs: 250,
+  longFramesThatCount: 4,
   targetMs: 1000 / 60,
   slowSlack: 1.15,
   goodSlack: 1.04,
@@ -64,10 +67,24 @@ export const GOVERNOR = {
   maxNoGainLockWindows: 480,
 } as const;
 
+export const OPENING = { pictures: 3, steps: [{ overMs: 900, level: 4 }, { overMs: 350, level: 3 }, { overMs: 140, level: 2 }] } as const;
+
+export async function openingLevel(level: number, pictureMs: () => Promise<number>): Promise<number> {
+  const [worst] = OPENING.steps;
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < OPENING.pictures; i++) {
+    const took = await pictureMs();
+    best = Math.min(best, took);
+    if (took > worst.overMs || OPENING.steps.every(({ overMs }) => best <= overMs)) break;
+  }
+  return Math.max(level, OPENING.steps.find(({ overMs }) => best > overMs)?.level ?? 0);
+}
+
 export interface QualityGovernor {
   level: number;
   auto: boolean;
   fps: number;
+  longFrames: number;
   warmupMs: number;
   frames: number[];
   elapsedMs: number;
@@ -84,10 +101,19 @@ export interface QualityGovernor {
 }
 
 export const createQualityGovernor = (level: number = startLevel()): QualityGovernor => ({
-  level, auto: true, fps: 0, warmupMs: GOVERNOR.warmupMs, frames: [], elapsedMs: 0,
+  level, auto: true, fps: 0, longFrames: 0, warmupMs: GOVERNOR.warmupMs, frames: [], elapsedMs: 0,
   slowWindows: 0, goodWindows: 0, windowsSinceRaise: Number.POSITIVE_INFINITY, raiseAfter: GOVERNOR.goodWindowsToRaise, headroomWindows: 0, headroomBlockedWindows: 0,
   beforeDropMs: null, windowsSinceDrop: 0, dropLockedWindows: 0, noGainLock: GOVERNOR.firstNoGainLockWindows,
 });
+
+export async function fitLevel(governor: QualityGovernor, pictureMs: () => Promise<number>, apply: () => void): Promise<void> {
+  if (!governor.auto) return;
+  const level = await openingLevel(governor.level, pictureMs);
+  if (level === governor.level) return;
+  governor.level = level;
+  apply();
+  await pictureMs();
+}
 
 export function setManualLevel(governor: QualityGovernor, level: number | null): void {
   governor.auto = level === null;
@@ -99,7 +125,9 @@ export function setManualLevel(governor: QualityGovernor, level: number | null):
 }
 
 export function observeFrame(governor: QualityGovernor, frameMs: number): boolean {
-  if (!(frameMs > 0) || frameMs > GOVERNOR.ignoreFramesLongerThanMs) return false;
+  if (!(frameMs > 0)) return false;
+  governor.longFrames = frameMs > GOVERNOR.ignoreFramesLongerThanMs ? governor.longFrames + 1 : 0;
+  if (governor.longFrames > 0 && governor.longFrames < GOVERNOR.longFramesThatCount) return false;
   governor.frames.push(frameMs);
   governor.elapsedMs += frameMs;
   if (governor.elapsedMs < GOVERNOR.windowMs) return false;

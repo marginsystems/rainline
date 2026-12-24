@@ -53,6 +53,7 @@ export interface Hud {
   setMode(mode: GameMode): void;
   showMenu(): void;
   setReady(): void;
+  setShare(share: number): void;
   setLoading(loading: boolean): void;
   setVenue(venue: HudVenueUpdate): void;
   onStart(handler: () => void): void;
@@ -139,7 +140,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   settings.onFrameRate((on) => frameRate.show(on));
   const accountMenu = createAccountMenu(callouts.toast);
   root.append(
-    make('div', 'shade'), make('div', 'veil'), make('div', 'corner-shade'), swipe, make('div', 'boot-loader', 'Loading'),
+    make('div', 'shade'), make('div', 'veil'), make('div', 'corner-shade'), swipe, root.querySelector<HTMLElement>('.boot-loader') ?? make('div', 'boot-loader', 'Loading'),
     corner('top-left', lap.element, frameRate.element), corner('top-right', score.element), corner('bottom-left', radio.element, map.element), corner('bottom-right', cluster.damage, cluster.element),
     callouts.element, callouts.countdownElement, lobby.element, pause.element, settings.element, make('div', 'curtain'), ...accountMenu ? [accountMenu.element] : [],
   );
@@ -202,6 +203,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       lobby.setBusy(false);
       lobby.setReady(true);
     },
+    setShare: lobby.setShare,
     setLoading(loading) {
       if (loading) root.dataset['loading'] = 'world';
       else delete root.dataset['loading'];

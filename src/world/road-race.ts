@@ -33,7 +33,7 @@ export const ROAD_RACE = {
 } as const;
 
 export interface RoadRaceOptions {
-  readonly stage: Pick<Stage, 'scene' | 'hideFromAo' | 'compile' | 'setMovers'>;
+  readonly stage: Pick<Stage, 'scene' | 'hideFromAo' | 'settleIn' | 'setMovers'>;
   readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil'>;
   readonly capture: boolean;
   readonly search: string;
@@ -75,9 +75,9 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
 
   const contacts = new RoadContacts(() => here && { track: here.track, traffic, rivals: racing, bodyY: last?.ride.bodyY ?? null, advance });
 
-  const show = async (group: Parameters<Stage['compile']>[0]): Promise<void> => {
-    await stage.compile(group);
+  const show = async (group: Parameters<Stage['settleIn']>[0]): Promise<void> => {
     stage.scene.add(group);
+    await stage.settleIn(group);
   };
   const loadCars = (): void => {
     carsLoading ??= loadTrafficView(false, roadModels(ROAD_TRAFFIC.cars)).then(async (loaded) => {

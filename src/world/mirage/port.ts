@@ -116,8 +116,8 @@ export const buildPort: LandmarkMaker = ({ shared, stage }) => {
   const start = async (): Promise<void> => {
     const built = assemble(await loadLandmark(PORT.name, ['base', 'surface', 'night']), shared, shown);
     built.move(seconds);
-    await stage.compile(built.root);
     group.add(built.root);
+    await stage.settleIn(built.root);
     port = built;
   };
   group.name = PORT.name;

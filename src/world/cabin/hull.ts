@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keepOut, letIn, ownMask } from '../../render/layer-hold.ts';
 import { MIRROR_LAYER, REFLECTED_LAYER } from '../../render/reflection.ts';
 import { swap } from './glsl.ts';
 
@@ -53,23 +54,23 @@ export function createHull(): THREE.Mesh {
 }
 
 export class Bodywork {
-  private readonly put: { readonly object: THREE.Object3D; readonly mask: number }[] = [];
+  private readonly put: THREE.Object3D[] = [];
   private hidden = false;
 
   show(car: THREE.Object3D, inside: THREE.Object3D, shown: boolean): void {
     if (shown === !this.hidden) return;
     this.hidden = !shown;
     if (shown) {
-      for (const { object, mask } of this.put) object.layers.mask = mask;
+      this.put.forEach(letIn);
       this.put.length = 0;
     } else this.hide(car, inside);
   }
 
   private hide(object: THREE.Object3D, inside: THREE.Object3D): void {
     if (object === inside) return;
-    if (object instanceof THREE.Mesh && object.layers.isEnabled(REFLECTED_LAYER)) {
-      this.put.push({ object, mask: object.layers.mask });
-      object.layers.mask = 0;
+    if (object instanceof THREE.Mesh && (ownMask(object) & 1 << REFLECTED_LAYER) !== 0) {
+      this.put.push(object);
+      keepOut(object);
     }
     for (const child of object.children) this.hide(child, inside);
   }

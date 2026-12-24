@@ -147,3 +147,14 @@ test('a reflecting finish keeps its own shader changes and gains the fade', () =
   assert.notEqual(material.customProgramCacheKey(), plain);
   assert.throws(() => Reflect.apply(material.onBeforeCompile, material, [{ uniforms: {}, vertexShader: '', fragmentShader: 'void main() {}' }, null]));
 });
+
+test('a side can be drawn ahead of time without a trace in the reflection or in the order of the sides', () => {
+  const { probe, observed, developed, mirror } = probed();
+  probe.prime(mirror);
+  assert.equal(observed.length, 0);
+  probe.setInterval(1);
+  probe.prime(mirror);
+  assert.deepEqual([observed.length, developed.length, mirror.value], [1, 0, 1]);
+  probe.update(0, 0, 0, 0, mirror);
+  assert.deepEqual([observed.length, developed.length], [1 + SIDES, 1]);
+});

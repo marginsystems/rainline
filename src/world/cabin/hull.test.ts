@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MIRROR_LAYER, UNREFLECTED_LAYER } from '../../render/reflection.ts';
+import { keepOut, letIn } from '../../render/layer-hold.ts';
 import { Bodywork, createHull, HULL, hullShape } from './hull.ts';
 
 test('the shadow of the car is a closed shape about as big as the car', () => {
@@ -39,4 +40,15 @@ test('the bodywork goes and comes back exactly as it was, and the lamps stay on'
   assert.ok(lamp.visible && door.visible);
   body.show(car, inside, true);
   assert.deepEqual([seat, door, glow, lamp].map(({ layers }) => layers.mask), masks);
+});
+
+test('a body part that is still being prepared stays out of the cockpit view and is back outside', () => {
+  const car = new THREE.Group(), inside = new THREE.Group(), door = new THREE.Mesh(), body = new Bodywork();
+  car.add(inside, door);
+  keepOut(door);
+  body.show(car, inside, false);
+  letIn(door);
+  assert.equal(door.layers.mask, 0);
+  body.show(car, inside, true);
+  assert.equal(door.layers.mask, 1);
 });

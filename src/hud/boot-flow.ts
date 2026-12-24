@@ -42,6 +42,24 @@ export function sceneRevealer(host: SceneHost, nextFrame: (show: () => void) => 
   };
 }
 
+export interface Opening {
+  place(): void;
+  prepare(): Promise<void>;
+  arrived(): Promise<void>;
+  passes(): Promise<void>;
+  draw(): Promise<void>;
+}
+
+export async function openScene({ place, prepare, arrived, passes, draw }: Opening): Promise<void> {
+  place();
+  const world = prepare();
+  await arrived();
+  place();
+  await Promise.all([world, prepare()]);
+  await passes().catch((error: unknown) => console.error(error));
+  await draw();
+}
+
 export interface BootAudio {
   unlock(): void;
 }

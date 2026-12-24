@@ -1,3 +1,5 @@
+import { fetchFile } from './early-files.ts';
+
 export const PARCEL = { marks: [0x1f, 0x8b], format: 'gzip' } as const;
 
 export function isParcel(buffer: ArrayBuffer): boolean {
@@ -15,7 +17,7 @@ export async function openParcel(buffer: ArrayBuffer): Promise<ArrayBuffer> {
 }
 
 export async function fetchParcel(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
+  const response = await fetchFile(url);
   if (!response.ok) throw new Error(`Missing ${url}`);
   return openParcel(await response.arrayBuffer());
 }

@@ -11,8 +11,8 @@
   transition: opacity var(--fade), transform var(--move), visibility var(--fade);
 }
 
-.hud:not([data-loading='on']):not([data-panel]):is([data-mode='boot'], [data-mode='lobby']) .lobby,
-.hud:not([data-panel])[data-mode='paused'] .pause,
+.hud:not([data-loading='on'], [data-panel], [data-stopped]):is([data-mode='boot'], [data-mode='lobby']) .lobby,
+.hud:not([data-panel], [data-stopped])[data-mode='paused'] .pause,
 .hud[data-panel='settings'] .settings {
   opacity: 1;
   visibility: visible;
@@ -146,4 +146,12 @@
   .tagline, .menu-detail { margin-top: 8px; }
   .tracks { margin-top: 12px; }
   .paints, .menu-actions { margin-top: 10px; }
+}
+
+@media (max-height: 340px) {
+  .hud .title { font-size: 40px; margin-left: -2px; }
+  .lobby .tagline, .lobby .field-head { display: none; }
+  .paints, .runs, .menu-actions { margin-top: 8px; }
+  .paint-tray { grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 5px; margin-top: 0; }
+  .paint-swatch { height: 28px; }
 }

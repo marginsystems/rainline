@@ -8,7 +8,7 @@ import { Driver, DRIVER } from './cabin/driver.ts';
 import { panesOf } from './cabin/openings.ts';
 import { RIM } from './cabin/rim.ts';
 import { TRIM } from './cabin/trim.ts';
-import { COCKPIT, meshesByLook, onePerLook } from './cockpit.ts';
+import { COCKPIT, meshesByLook } from './cockpit.ts';
 
 const { scene } = await readModel(new Uint8Array(readFileSync(`public/${COCKPIT.url}`)).buffer, ''), looks = meshesByLook(scene);
 const KNOWN = ['Trim', 'Stitch', 'Glove', 'Gauges', 'Body', 'MirrorGlass', 'Windscreen', 'SideWindow'];
@@ -23,8 +23,8 @@ test('the cabin has every look the game dresses, and none it does not know', () 
 });
 
 test('the cabin costs fewer draws than the one before it', () => {
-  const meshes = [...looks.values()].flat();
-  assert.ok(meshes.length < 24 && onePerLook(meshes).length < 17, `${meshes.length} meshes, ${onePerLook(meshes).length} looks`);
+  const meshes = [...looks.values()].flat(), materials = new Set(meshes.map(({ material }) => material)).size;
+  assert.ok(meshes.length < 24 && materials < 17, `${meshes.length} meshes, ${materials} looks`);
 });
 
 test('wheel, hands, needles and windows are where the code looks for them', () => {
@@ -103,9 +103,4 @@ test('in a bend the forearm leaves the picture soon after the cuff', () => {
     far = Math.hypot(spot.x - first.x, (spot.y - first.y) * 9 / 16) / 2;
   }
   assert.ok(driver.grip.turn < -ARM.turn && far > 0.05 && far < ARM.most, `${far} of the width at ${driver.grip.turn}`);
-});
-
-test('each look is prepared once', () => {
-  const shared = new THREE.MeshBasicMaterial(), other = new THREE.MeshBasicMaterial(), mesh = (material: THREE.Material): THREE.Mesh<THREE.BufferGeometry, THREE.Material> => new THREE.Mesh(new THREE.BufferGeometry(), material);
-  assert.equal(onePerLook([mesh(shared), mesh(shared), mesh(other)]).length, 2);
 });

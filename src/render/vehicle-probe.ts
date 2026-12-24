@@ -126,6 +126,11 @@ export class VehicleProbe {
     return this.shown();
   }
 
+  prime(mirror: THREE.IUniform<number>): void {
+    const camera = this.camera.children[this.face];
+    if (this.interval > 0 && camera instanceof THREE.PerspectiveCamera) this.draw(camera, this.face, mirror);
+  }
+
   private shown(): THREE.Texture | null {
     PROBE_TWIN.uProbeTwin.value = this.looks[1]?.texture ?? null;
     return this.looks[0]?.texture ?? null;

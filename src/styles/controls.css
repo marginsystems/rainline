@@ -35,6 +35,45 @@
 .primary:active, .secondary:active { transform: scale(0.97); }
 .primary:disabled { opacity: 0.5; background: var(--accent); transform: none; }
 
+.start { --share: 0; position: relative; overflow: hidden; }
+.hud .start:disabled { opacity: 1; background: var(--fill-on); color: var(--ink); }
+.start-face { display: flex; align-items: center; justify-content: center; }
+.start-share {
+  width: 2.1em;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: nowrap;
+  transition: opacity var(--quick), width var(--fade), margin-left var(--fade);
+}
+.start:not(:disabled) .start-share { width: 0; margin-left: 0; opacity: 0; }
+.start-fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transform: translateX(calc((var(--share) - 1) * 100%));
+  transition: transform var(--fade), background-color var(--fade);
+}
+.start:focus-visible .start-fill { background: color-mix(in oklab, var(--accent) 88%, white); }
+.start-fill .start-face { position: absolute; inset: 0; transform: translateX(calc((1 - var(--share)) * 100%)); transition: transform var(--fade); }
+.start-fill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.34) 50%, transparent 80%);
+  transform: translateX(-100%);
+  transition: opacity var(--fade);
+  animation: start-sweep calc(var(--spring-smooth-ms) * 4) var(--spring-smooth) infinite;
+}
+.start:not(:disabled) .start-fill::before { opacity: 0; }
+
+@keyframes start-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .start-fill::before { animation: none; }
+}
+
 .icon-button {
   display: grid;
   place-items: center;
@@ -144,7 +183,7 @@
 }
 
 @media (hover: hover) {
-  .primary:hover { background: color-mix(in oklab, var(--accent) 93%, white); }
+  .primary:hover, .start:not(:disabled):hover .start-fill { background: color-mix(in oklab, var(--accent) 93%, white); }
   .secondary:hover, .icon-button:hover, .field:hover { background: var(--fill-hover); }
   .segment:hover { color: var(--ink); }
   .volume:hover::-webkit-slider-thumb { transform: scale(1.12); }

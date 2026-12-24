@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { budgetedPixelRatio, createQualityGovernor, GOVERNOR, observeFrame, QUALITY_TIERS, screenPixelRatio, setManualLevel, startLevel, tierAt } from './quality.ts';
+import { budgetedPixelRatio, createQualityGovernor, fitLevel, GOVERNOR, observeFrame, OPENING, openingLevel, QUALITY_TIERS, screenPixelRatio, setManualLevel, startLevel, tierAt } from './quality.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
 import { morphologicalAA } from './quality/morphological-aa.ts';
 import { ambientOcclusion } from './quality/ambient-occlusion.ts';
@@ -117,4 +117,45 @@ test('tiers carry only their name, level, pixel budget and pixel ratio cap, so e
     assert.deepEqual(Object.keys(tier).sort(), ['level', 'maxPixelRatio', 'name', 'pixelBudget']);
     assert.equal(tier.level, level);
   }
+});
+
+test('one long frame says nothing, but a machine that only makes long frames is not left at a standstill', () => {
+  const governor = createQualityGovernor(0), long = GOVERNOR.ignoreFramesLongerThanMs * 8;
+  for (let i = 0; i < 40; i++) {
+    assert.equal(observeFrame(governor, long), false);
+    observeFrame(governor, 16);
+  }
+  assert.equal(governor.level, 0);
+  for (let i = 0; i < 16 && governor.level === 0; i++) observeFrame(governor, long);
+  assert.equal(governor.level, 1);
+});
+
+test('the game opens at the quality the machine can draw, and a machine that can draw it all is asked only once', async () => {
+  const opened = async (...took: number[]): Promise<readonly [number, number]> => {
+    let asked = 0;
+    const level = await openingLevel(0, () => Promise.resolve(took[Math.min(asked++, took.length - 1)] ?? 0));
+    return [level, asked];
+  };
+  assert.deepEqual(await opened(30), [0, 1]);
+  assert.deepEqual(await opened(200, 60), [0, 2]);
+  assert.deepEqual(await opened(200), [2, OPENING.pictures]);
+  assert.deepEqual(await opened(500, 400, 420), [3, OPENING.pictures]);
+  assert.deepEqual(await opened(6000), [4, 1]);
+  assert.equal(await openingLevel(3, () => Promise.resolve(10)), 3);
+});
+
+test('after a crash of the graphics the game starts easier on them, on a phone and on a computer', () => {
+  assert.deepEqual([startLevel({ touch: false }, false), startLevel({ touch: false }, true)], [0, 2]);
+  assert.deepEqual([startLevel({ touch: true }, false), startLevel({ touch: true }, true)], [1, 3]);
+});
+
+test('the fitting level is drawn once before the game is shown, and a level the player chose is left alone', async () => {
+  const steps: string[] = [], slow = (): Promise<number> => { steps.push('picture'); return Promise.resolve(5000); };
+  const governor = createQualityGovernor(0);
+  await fitLevel(governor, slow, () => { steps.push(`level ${governor.level}`); });
+  assert.deepEqual([governor.level, steps], [4, ['picture', 'level 4', 'picture']]);
+  setManualLevel(governor, 0);
+  steps.length = 0;
+  await fitLevel(governor, slow, () => { steps.push('apply'); });
+  assert.deepEqual([governor.level, steps], [0, []]);
 });

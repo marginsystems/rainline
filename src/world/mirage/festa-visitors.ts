@@ -198,17 +198,18 @@ ${DAY_FILL_GLSL}`,
       }
     }));
     cars.updateMatrixWorld(true);
-    await stage.compile(cars);
     group.add(cars);
+    await stage.settleIn(cars);
+    settled = true;
   };
-  let frames = 0, arrived = 0, close = false;
+  let frames = 0, arrived = 0, close = false, settled = false;
   return {
     group,
     overlays: shadows,
     update(dt, eye) {
       frames++;
       if (frames === VISITORS.waitFrames) void load().catch((error: unknown) => console.error(error));
-      if (cars.parent) arrived = Math.min(1, arrived + dt / VISITORS.fadeSeconds);
+      if (settled) arrived = Math.min(1, arrived + dt / VISITORS.fadeSeconds);
       const away = Math.hypot(eye.x - middle.x, eye.z - middle.z);
       close = away < VISITORS.close[close ? 1 : 0];
       for (const mesh of nearby) mesh.visible = close;

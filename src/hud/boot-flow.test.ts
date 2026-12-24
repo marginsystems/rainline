@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOOT, finishBoot, isEmbeddedFrame, openMenu, sceneRevealer, type BootWindow, type ReadyPortal } from './boot-flow.ts';
+import { BOOT, finishBoot, isEmbeddedFrame, openMenu, openScene, sceneRevealer, type BootWindow, type ReadyPortal } from './boot-flow.ts';
 
 test('the scene is shown one frame after the first render, and only once', () => {
   const host = { dataset: {} };
@@ -65,4 +65,15 @@ test('finishBoot keeps standalone windows on boot screen and skips straight to l
   listeners.get('pointerdown')?.();
   listeners.get('keydown')?.();
   assert.equal(unlockCalls, 1);
+});
+
+test('the game opens on whole pictures only: placed, prepared, placed again with the other cars, then drawn', async (context) => {
+  const steps: string[] = [], step = (name: string) => (): Promise<void> => { steps.push(name); return Promise.resolve(); };
+  await openScene({ place: () => { steps.push('place'); }, prepare: step('prepare'), arrived: step('cars'), passes: step('passes'), draw: step('draw') });
+  assert.deepEqual(steps, ['place', 'prepare', 'cars', 'place', 'prepare', 'passes', 'draw']);
+  const error = context.mock.method(console, 'error', () => undefined);
+  steps.length = 0;
+  await openScene({ place: () => undefined, prepare: step('prepare'), arrived: step('cars'), passes: () => Promise.reject(new Error('no picture')), draw: step('draw') });
+  assert.equal(steps.at(-1), 'draw');
+  assert.equal(error.mock.callCount(), 1);
 });

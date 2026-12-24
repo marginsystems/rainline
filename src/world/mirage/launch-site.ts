@@ -164,7 +164,7 @@ export function launchDay({ shared, stage }: LandmarkSite): Landmark {
     stack.add(booster, ship, legs, struts);
     airPad.add(lamps.mesh);
     lamps.mesh.visible = false;
-    await stage.compile(group);
+    await stage.settleIn(group);
     solids = { lamps, arms, walkway, booster, ship, legs, struts, meshes: [site, arms, walkway, booster, ship, legs, struts] };
   };
 

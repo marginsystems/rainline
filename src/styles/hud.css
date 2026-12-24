@@ -93,3 +93,25 @@ body:not([data-scene='shown']) #game { opacity: 0; }
   transition: opacity var(--fade), transform var(--move);
 }
 .hud[data-loading='on'] .boot-loader { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.stopped {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 30;
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  width: min(300px, calc(100vw - 36px));
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--sheet);
+  opacity: 0;
+  transform: translate(-50%, calc(-50% + 14px));
+  transition: opacity var(--fade), transform var(--move);
+  pointer-events: auto;
+}
+.stopped .primary { margin-top: 4px; }
+.stopped-detail { margin: 0; color: var(--dim); }
+.hud[data-stopped='on'] .stopped { opacity: 1; transform: translate(-50%, -50%); }
+.hud[data-stopped] :is(.boot-loader, .countdown, .corner) { opacity: 0; visibility: hidden; transition: opacity var(--fade), visibility var(--fade); }
