@@ -12,7 +12,7 @@
 
 An open source racing game where the world rebuilds itself around you while you drive. It runs in a browser tab, with nothing to install.
 
-<p align="center"><img src="docs/mirage.webp" alt="Mirage Coast: the sunset folds into a wet city at night, the car jumps the missing stretch of a suspension bridge, and the night breaks into tiles to show a harbour town in the sun"></p>
+<p align="center"><img src="docs/mirage.webp" alt="Mirage Coast: a city rises around the car while the sun goes down, the car jumps the missing stretch of a suspension bridge, a rocket lifts off across the bay, and the night turns into a harbour town in the sun"></p>
 
 ## Mirage Coast
 
@@ -20,14 +20,15 @@ The course is 1.6 miles that change around the car. A vineyard road runs into a 
 
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 
-- **Three supercars to beat.** The green Ostro, the white Ponente and the red Libeccio are fictional cars made for this game. [Credits](ASSETS.md) name the free models that two of them started from.
+- **Three supercars to beat.** The green Ostro, the silver Ponente and the red Libeccio are fictional cars made for this game. [Credits](ASSETS.md) name the free models that two of them started from.
 - **Contact is exact.** Cars meet at the outline of their bodies, measured from the models. Hit a rival on the rear corner and it spins out; dents, dead lamps and smoke stay until you restart.
 - **The jump needs speed.** Leave the ramp at 110 mph or more, as the light board says, or you fall short and start the approach again.
 
 | | |
 |---|---|
-| ![The coast road, with a bus coming the other way](docs/mirage-coast.jpg) | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) |
-| ![The night city folding up around the car while the sunset sky breaks into squares](docs/mirage-night.jpg) | ![In the air over the missing stretch of the bridge, a rival alongside](docs/mirage-jump.jpg) |
+| ![The coast road, with a truck coming the other way and the helicopter overhead](docs/mirage-coast.jpg) | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) |
+| ![The city rising around the car as night falls](docs/mirage-night.jpg) | ![In the air over the missing stretch of the bridge, a rival right behind](docs/mirage-jump.jpg) |
+| ![A rival spinning out after a hit on its rear corner](docs/mirage-spin.jpg) | ![The cockpit, with working dials and mirrors](docs/mirage-cockpit.jpg) |
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 

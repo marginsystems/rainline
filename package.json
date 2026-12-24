@@ -14,8 +14,7 @@
     "car": "work=$(mktemp -d) && python3 cad/source.py \"$work\" && uv run --python 3.12 --with cadquery==2.8.0 python cad/v10.py \"$work\" && /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 1 --python-exit-code 1 -P blender/strada.py -- \"$work/scene.gltf\" \"$work/engine.json\" && uv run --with numpy --with Pillow python cad/finish.py public/models/strada.glb public/models/strada.glb && npm run car:tail && npm run car:bay && npm run car:paint",
     "car:tail": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 4 --python-exit-code 1 -P blender/tail.py",
     "car:bay": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 4 --python-exit-code 1 -P blender/bay.py && node tools/rival.ts",
-    "car:paint": "node tools/paint-surface.ts public/models/strada.glb",
-    "car:cover": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -t 1 --python-exit-code 1 -P blender/widebody_cover.py --"
+    "car:paint": "node tools/paint-surface.ts public/models/strada.glb"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",
