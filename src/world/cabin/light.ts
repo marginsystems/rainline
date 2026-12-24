@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { lerp } from '../../../sim/math.ts';
 import { glsl, swap, vector } from './glsl.ts';
 import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
 
 export const CABIN_LIGHT = {
-  fill: 1.5,
+  fill: { night: 2.7, day: 4.3 },
+  bounce: { night: 0.05, day: 0.13 },
   inner: 0.12,
   shaded: [0.012, 0.075],
   relief: [0.4, 0.6],
@@ -20,6 +22,7 @@ export interface CabinUniforms {
   readonly uCabinTurn: THREE.IUniform<THREE.Matrix3>;
   readonly uCabinSky: THREE.IUniform<THREE.Vector3[]>;
   readonly uCabinGauge: THREE.IUniform<THREE.Vector3>;
+  readonly uCabinFill: THREE.IUniform<THREE.Vector2>;
 }
 
 export interface Extra {
@@ -89,13 +92,14 @@ function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
   return `
 vec3 cabinNormal = cabinWay(geometryNormal), cabinFlat = cabinWay(nonPerturbedNormal), cabinFill = vec3(0.0);
 ${fills.join('\n')}
+cabinFill += cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y;
 vec3 cabinDial = ${vector(dial.at)} - vCabinPlace;
 float cabinNear = dot(cabinDial, cabinDial);
 cabinDial /= sqrt(max(cabinNear, 0.000001));
 cabinFill += uCabinGauge * (max(dot(cabinNormal, cabinDial) * ${glsl(1 - dial.wrap)} + ${glsl(dial.wrap)}, 0.0) * max(-dot(cabinDial, ${vector(dial.face)}), 0.0) / (cabinNear + ${glsl(dial.soft)}));
 #if defined( RE_IndirectDiffuse )
   irradiance *= min(dot(vCabinShare, vec3(1.0)), 1.0);
-  iblIrradiance += cabinFill * (PI * ${glsl(CABIN_LIGHT.fill)})${nap ? ` * (1.0 + ${glsl(CABIN_LIGHT.nap)} * (${nap}) * pow(max(1.0 - max(dot(geometryNormal, geometryViewDir), 0.0), 0.0), 3.0))` : ''};
+  iblIrradiance += cabinFill * (PI * uCabinFill.x)${nap ? ` * (1.0 + ${glsl(CABIN_LIGHT.nap)} * (${nap}) * pow(max(1.0 - max(dot(geometryNormal, geometryViewDir), 0.0), 0.0), 3.0))` : ''};
 #endif
 #if defined( RE_IndirectSpecular )
   radiance += cabinFill * ${glsl(CABIN_LIGHT.inner)};
@@ -113,6 +117,7 @@ export function cabinDeclare(panes: readonly Pane[], wheel: Parameters<typeof op
 uniform mat3 uCabinTurn;
 uniform vec3 uCabinSky[ 3 ];
 uniform vec3 uCabinGauge;
+uniform vec2 uCabinFill;
 varying vec3 vCabinPlace;
 varying vec3 vCabinShare;
 ${openingsGlsl(panes, wheel)}
@@ -156,6 +161,7 @@ export function blankUniforms(): CabinUniforms {
     uCabinTurn: { value: new THREE.Matrix3() },
     uCabinSky: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
     uCabinGauge: { value: new THREE.Vector3() },
+    uCabinFill: { value: new THREE.Vector2(CABIN_LIGHT.fill.night, CABIN_LIGHT.bounce.night) },
   };
 }
 
@@ -187,7 +193,8 @@ export class CabinLight {
   }
 
   setNight(night: number): void {
-    const { colour, strength } = CABIN_LIGHT.dial;
+    const { fill, bounce, dial: { colour, strength } } = CABIN_LIGHT;
+    this.uniforms.uCabinFill.value.set(lerp(fill.day, fill.night, night), lerp(bounce.day, bounce.night, night));
     this.uniforms.uCabinGauge.value.set(...colour).multiplyScalar(strength * night);
   }
 

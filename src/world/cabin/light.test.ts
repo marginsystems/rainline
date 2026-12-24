@@ -56,6 +56,16 @@ test('a street lamp lights the seats through the window it stands at, and only w
   assert.ok(light.uniforms.uCabinSky.value.every((sky) => sky.length() === 0));
 });
 
+test('daylight fills the cabin more than the night does and bounces into its deepest shade', () => {
+  const light = new CabinLight(panes, wheel), { value } = light.uniforms.uCabinFill;
+  light.setNight(0);
+  const [fill, bounce] = value.toArray();
+  light.setNight(1);
+  assert.ok(fill > value.x && value.x > 1 && bounce > value.y && value.y > 0);
+  const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
+  assert.ok(text.includes('uniform vec2 uCabinFill;') && text.includes('cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y') && text.includes('PI * uCabinFill.x'));
+});
+
 test('the gauges glow only at night', () => {
   const light = new CabinLight(panes, wheel);
   light.setNight(0);

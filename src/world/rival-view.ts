@@ -254,7 +254,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   }), setGlint = softenGlints(cars.flatMap(({ lit }) => [...lit.values()]));
 
   const glow = (car: RivalCar, daylight: number): void => {
-    const gain = lerp(1, TAIL_LAMP.day, daylight), levels: Readonly<Record<string, number>> = {
+    const gain = lerp(TAIL_LAMP.night, TAIL_LAMP.day, daylight), levels: Readonly<Record<string, number>> = {
       TailCore: (TAIL_LAMP.core + TAIL_LAMP.coreBrake * car.brake) * gain, Taillight: (TAIL_LAMP.lens + TAIL_LAMP.lensBrake * car.brake) * gain, BrakeLens: CAR_LOOK.brakeEmissive * car.brake, ReverseLight: 0,
     };
     for (const [name, level] of Object.entries(levels)) {

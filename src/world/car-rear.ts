@@ -17,6 +17,7 @@ export const TAIL_LAMP = {
   lens: 0.2,
   lensBrake: 1.1,
   day: 1.35,
+  night: 1.6,
   rib: 0.0125,
   ribFloor: 0.42,
 } as const;

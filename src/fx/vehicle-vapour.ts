@@ -11,7 +11,6 @@ export const VAPOUR = {
   tileColumns: 2,
   tyreRate: 96,
   dustRate: 26,
-  sprayRate: 22,
   slipRange: [0.09, 0.53],
   driftSpeed: [3, 12],
   spinRange: [0.17, 0.86],
@@ -21,12 +20,9 @@ export const VAPOUR = {
   wetOpacityShare: 0.58,
   smokeColour: [0.39, 0.39, 0.4],
   dustColour: [0.27, 0.22, 0.17],
-  sprayColour: [0.43, 0.47, 0.53],
   exhaustColour: [0.52, 0.53, 0.54],
   smokeAlpha: 0.33,
   dustAlpha: 0.24,
-  sprayAlpha: 0.13,
-  spraySpeed: [11, 45],
   tyreContact: [0.14, 0.13],
   tyreCarry: 0.27,
   tyreJitter: 1.7,
@@ -36,13 +32,6 @@ export const VAPOUR = {
   tyreEndSize: [1.65, 3.35],
   dustSizeShare: 0.8,
   dustLifeShare: 0.72,
-  sprayContact: [0.5, 0.14],
-  sprayCarry: 0.42,
-  sprayJitter: 1.5,
-  sprayRise: [0.32, 0.84],
-  sprayLife: [0.42, 0.73],
-  sprayStartSize: 0.43,
-  sprayEndSize: 2.3,
   pipeOffset: 0.11,
   exhaustIdleRate: 5.2,
   exhaustLoadRate: 10,
@@ -96,12 +85,13 @@ interface Traction {
   readonly onRoad: boolean;
 }
 
+export const slideShare = (car: Traction): number => car.onRoad && car.drifting ? smoothstep(...VAPOUR.slipRange, Math.abs(car.slip)) * smoothstep(...VAPOUR.driftSpeed, car.speed) : 0;
+
 export function tyreSmokeDemand(car: Traction, handbrake: boolean, wetness: number): number {
   if (!car.onRoad) return 0;
-  const slide = car.drifting ? smoothstep(...VAPOUR.slipRange, Math.abs(car.slip)) * smoothstep(...VAPOUR.driftSpeed, car.speed) : 0;
   const spin = smoothstep(...VAPOUR.spinRange, car.wheelSpin);
   const lock = handbrake ? VAPOUR.lockShare * smoothstep(...VAPOUR.lockSpeed, car.speed) : 0;
-  return Math.max(slide, spin, lock) * lerp(1, VAPOUR.wetSmokeShare, clamp(wetness, 0, 1));
+  return Math.max(slideShare(car), spin, lock) * lerp(1, VAPOUR.wetSmokeShare, clamp(wetness, 0, 1));
 }
 
 export function exhaustOutput(throttle: number, speed: number, boosting: boolean, pulse: number, humidity: number): { rate: number; alpha: number } {

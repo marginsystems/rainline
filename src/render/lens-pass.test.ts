@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
+import { TAIL_LAMP } from '../world/car-rear.ts';
 import { SHUTTER } from './camera-shutter.ts';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { BLOOM_CEILING, BLOOM_CEILING_LEAST, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { speedLines } from './quality/speed-lines.ts';
+import { RENDER } from './stage.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -107,6 +109,15 @@ test('a course can lower how bright a pixel may be before it blooms', () => {
   assert.equal(bloomCeilingOf(null), HDR_CEILING);
   assert.equal(bloomCeilingOf(2.4), 2.4);
   for (const bad of [0, -3]) assert.equal(bloomCeilingOf(bad), BLOOM_CEILING_LEAST);
+});
+
+test('a pure red lamp blooms by the strength of its colour, sunlit paint does not', () => {
+  const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader), lamp = TAIL_LAMP.core * TAIL_LAMP.night;
+  assert.ok(!guarded.includes(BLOOM_LUMA_READ) && guarded.includes(`${BLOOM_HUE_SHARE} * ( max( texel.r, max( texel.g, texel.b ) ) - min( texel.r, min( texel.g, texel.b ) ) )`));
+  const weight = (red: number, green: number, blue: number): number => Math.max(0.2126 * red + 0.7152 * green + 0.0722 * blue, BLOOM_HUE_SHARE * (Math.max(red, green, blue) - Math.min(red, green, blue)));
+  assert.ok(weight(lamp, lamp * 0.009, lamp * 0.003) > RENDER.bloomThreshold && 0.2126 * lamp < RENDER.bloomThreshold);
+  assert.ok(weight(1.4, 0.4, 0.1) < RENDER.bloomThreshold);
+  assert.throws(() => guardedHighPass(LuminosityHighPassShader.fragmentShader.replace(BLOOM_LUMA_READ, 'float v = 1.0;')));
 });
 
 test('colour fringes add only what the shift changes, so blurred edges keep their own colour', () => {

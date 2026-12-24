@@ -1,0 +1,67 @@
+import { Vector3 } from 'three';
+import { lerp, smoothstep } from '../../sim/math.ts';
+import type { ParticleSpawn } from './particles.ts';
+import { VAPOUR_TILE } from './vehicle-vapour.ts';
+
+type Span = readonly [from: number, to: number];
+
+export const SPRAY = {
+  wet: [0.04, 0.4],
+  speed: [12, 48],
+  colour: [0.5, 0.54, 0.6],
+  height: 0.12,
+  behind: 0.25,
+  roll: { rate: 64, alpha: 0.17, loose: 1.4, carry: [0.6, 0.9], rise: [0.6, 2.1], life: [0.42, 0.8], start: [0.35, 0.6], end: [1.8, 3.2] },
+  slide: { rate: 210, alpha: 0.36, loose: 3.2, carry: [0.74, 0.98], rise: [1.2, 4.6], life: [0.5, 0.95], start: [0.6, 1.1], end: [3, 5.2] },
+} as const;
+
+export interface SprayingCar {
+  readonly vx: number;
+  readonly vz: number;
+  readonly wet: number;
+  readonly slide: number;
+}
+
+export interface SprayWheel {
+  readonly x: number;
+  readonly z: number;
+}
+
+export interface PlacedBody {
+  localToWorld(x: number, y: number, z: number, out: Vector3): Vector3;
+}
+
+export function sprayRate({ vx, vz, wet, slide }: SprayingCar): number {
+  const { roll } = SPRAY;
+  return smoothstep(...SPRAY.wet, wet) * lerp(roll.rate * smoothstep(...SPRAY.speed, Math.hypot(vx, vz)), SPRAY.slide.rate, slide);
+}
+
+export function createWaterSpray(spawn: (puff: ParticleSpawn) => void) {
+  const point = new Vector3(), { roll, slide: sheet } = SPRAY;
+  let debt = 0, next = 0;
+  return {
+    clear(): void {
+      debt = 0;
+    },
+    emit(car: SprayingCar, wheels: readonly SprayWheel[], body: PlacedBody, dt: number): void {
+      const rate = sprayRate(car), { vx, vz, slide } = car;
+      const between = (gentle: Span, hard: Span): number => lerp(lerp(gentle[0], hard[0], slide), lerp(gentle[1], hard[1], slide), Math.random());
+      const loose = lerp(roll.loose, sheet.loose, slide), alpha = lerp(roll.alpha, sheet.alpha, slide);
+      debt = rate > 0 ? debt + rate * dt : 0;
+      for (; debt >= 1; debt--) {
+        const wheel = wheels[next++ % wheels.length];
+        if (!wheel) return;
+        const carry = between(roll.carry, sheet.carry), late = Math.random() * dt;
+        body.localToWorld(wheel.x, SPRAY.height, wheel.z - SPRAY.behind, point);
+        spawn({
+          x: point.x - vx * late, y: point.y, z: point.z - vz * late,
+          vx: vx * carry + (Math.random() * 2 - 1) * loose, vy: between(roll.rise, sheet.rise), vz: vz * carry + (Math.random() * 2 - 1) * loose,
+          life: between(roll.life, sheet.life), startSize: between(roll.start, sheet.start), endSize: between(roll.end, sheet.end),
+          colour: SPRAY.colour, alpha, tile: VAPOUR_TILE.spray,
+        });
+      }
+    },
+  };
+}
+
+export type WaterSpray = ReturnType<typeof createWaterSpray>;

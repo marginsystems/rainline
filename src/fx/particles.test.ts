@@ -3,6 +3,12 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { PARTICLE, Particles } from './particles.ts';
 
+test('mist can fade out in front of the camera, sparks stay as they are', () => {
+  const uniforms = (nearFade?: readonly [number, number]) => (new Particles({ capacity: 1, map: new THREE.Texture(), additive: false, gravity: 0, drag: 0, ...(nearFade ? { nearFade } : {}) }).object.material as THREE.ShaderMaterial).uniforms;
+  assert.deepEqual((uniforms(PARTICLE.nearFade)['uNear']?.value as THREE.Vector2).toArray(), [...PARTICLE.nearFade]);
+  assert.deepEqual((uniforms()['uNear']?.value as THREE.Vector2).toArray(), [0, 0]);
+});
+
 test('gravity particles bounce off the floor and expire cleanly without uploading when idle', () => {
   const pool = new Particles({ capacity: 16, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0.4 });
   const geometry = pool.object.geometry;

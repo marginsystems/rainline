@@ -115,6 +115,7 @@ export const CAR_LOOK = {
   poolFadeRate: 16,
   tailSplashIdleOpacity: 0.082,
   tailSplashBrakeOpacity: 0.30,
+  tailSplashAtNight: 2.2,
   brakeGlowIntensity: 0.69,
   brakeGlowColour: 0xff1408,
   brakeGlowReach: 8,
@@ -512,7 +513,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       if (stops.length === 0) {
         for (const material of tails) material.emissiveIntensity = CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel;
       }
-      const lampGain = lerp(1, TAIL_LAMP.day, daylightFinish);
+      const lampGain = lerp(TAIL_LAMP.night, TAIL_LAMP.day, daylightFinish);
       for (const material of tailCores) material.emissiveIntensity = (TAIL_LAMP.core + TAIL_LAMP.coreBrake * brakeLevel) * lampGain;
       if (stops.length > 0) for (const material of tails) material.emissiveIntensity = (TAIL_LAMP.lens + TAIL_LAMP.lensBrake * brakeLevel) * lampGain;
       for (const material of stops) material.emissiveIntensity = CAR_LOOK.brakeEmissive * brakeLevel;
@@ -529,7 +530,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       }
       brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * brakeLevel;
       tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
-        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel;
+        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel * lerp(CAR_LOOK.tailSplashAtNight, 1, daylightFinish);
 
       reverseLevel = damp(reverseLevel, reversing ? 1 : 0, 16, dt);
       for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;

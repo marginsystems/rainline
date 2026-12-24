@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { mod } from '../../sim/math.ts';
+import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
 import { hurt } from '../../sim/mirage/rival-harm.ts';
 import type { RoadHit } from '../../sim/mirage/road-contacts.ts';
 import { createRivals } from '../../sim/mirage/rivals.ts';
+import { tunnelShelter } from '../../sim/mirage/world.ts';
 import { buildTrack } from '../../sim/track.ts';
+import { SPRAY } from '../fx/water-spray.ts';
 import { createRivalFx, RIVAL_FX, wheelSlides, type RivalPools } from './rival-fx.ts';
 import { createRivalVoices } from './rival-voices.ts';
 
@@ -35,6 +38,21 @@ test('rivals that drive leave no smoke and no marks, and only their engines soun
   assert.ok(voices.skids.every(({ loud }) => loud === 0) && voices.engines.every(({ loud }) => loud > 0.05));
   fx.update(field.rivals, { track, skids, dt: 0 });
   assert.ok(voices.engines.every(({ loud }) => loud === 0));
+});
+
+test('rivals on the soaked night road throw water up behind their own rear wheels, in the tunnel and on a dry road none', () => {
+  const { field, smoke, skids, fx } = stage(), night = 900, tunnel = (STATION.tunnelFrom + STATION.tunnelTo) / 2 - 20;
+  field.reset(night, 50);
+  for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
+  const heights = field.rivals.map(({ height }) => height + SPRAY.height);
+  assert.ok(smoke.heights.length > 60 && smoke.heights.every((y) => heights.some((height) => Math.abs(height - y) < 1e-9)), `${smoke.heights.length}`);
+  const wet = smoke.heights.length;
+  for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0 });
+  assert.equal(smoke.heights.length, wet);
+  field.reset(tunnel, 50);
+  for (const rival of field.rivals) assert.equal(tunnelShelter(mod(rival.distance, track.length)), 1);
+  for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
+  assert.ok(smoke.heights.length - wet <= 3, `${smoke.heights.length - wet}`);
 });
 
 test('a rival that spins smokes, paints black marks with its own wheels and squeals, until the game is paused', () => {

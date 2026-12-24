@@ -24,6 +24,7 @@ export interface ParticleOptions {
   readonly gravity: number;
   readonly drag: number;
   readonly streakSeconds?: number;
+  readonly nearFade?: readonly [gone: number, full: number];
 }
 
 const STRIDE = 17;
@@ -40,6 +41,7 @@ export const PARTICLE = {
   burstLifeRange: 0.45,
   burstStartSize: 0.034,
   burstEndSize: 0.008,
+  nearFade: [0.8, 3.4],
 } as const;
 
 export class Particles {
@@ -73,11 +75,11 @@ export class Particles {
     this.geometry.setAttribute('aDrift', this.drifts);
     this.geometry.instanceCount = 0;
     const material = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 } },
+      uniforms: { uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 }, uNear: { value: new THREE.Vector2(...(options.nearFade ?? [0, 0])) } },
       transparent: true,
       depthWrite: false,
       blending: options.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; attribute vec3 aDrift; uniform float uAtlas; uniform float uStreak;
+      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; attribute vec3 aDrift; uniform float uAtlas; uniform float uStreak; uniform vec2 uNear;
 varying vec2 vUv; varying vec4 vColour;
 void main(){
   vec4 view = modelViewMatrix * vec4(aCentre, 1.0);
@@ -89,7 +91,7 @@ void main(){
   gl_Position = projectionMatrix * view;
   float columns = max(1.0, uAtlas);
   vUv = (uv + vec2(mod(aShape.z, columns), floor(aShape.z / columns))) / columns;
-  vColour = aColour;
+  vColour = vec4(aColour.rgb, uNear.y > 0.0 ? aColour.a * smoothstep(uNear.x, uNear.y, -view.z) : aColour.a);
 }`,
       fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vColour;
 void main(){

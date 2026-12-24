@@ -20,14 +20,14 @@ export type StyleName = (typeof STYLE_NAMES)[number];
 const PALE = [0.42, 0.4, 0.36] as const, DARK = [0.035, 0.036, 0.038] as const, BRONZE = [0.09, 0.065, 0.045] as const, GREEN = [0.05, 0.075, 0.06] as const;
 
 export const STYLES: Readonly<Record<StyleName, FacadeStyle>> = {
-  stone: { bay: 3, storey: 3.5, jamb: 0.29, sill: 0.2, head: 0.83, recess: 0.3, share: 0.36, panes: 2, transom: 0.74, office: false, brick: 0, frame: PALE, spandrel: 0 },
-  curtain: { bay: 1.5, storey: 3.9, jamb: 0.02, sill: 0.25, head: 0.985, recess: 0.07, share: 0.24, panes: 1, transom: 0, office: true, brick: 0, frame: DARK, spandrel: 1 },
-  deco: { bay: 2.4, storey: 3.7, jamb: 0.24, sill: 0.27, head: 0.92, recess: 0.36, share: 0.22, panes: 2, transom: 0.6, office: true, brick: 0, frame: BRONZE, spandrel: 0.55 },
-  homes: { bay: 3.4, storey: 3.1, jamb: 0.13, sill: 0.05, head: 0.8, recess: 0.22, share: 0.34, panes: 2, transom: 0, office: false, brick: 0, frame: PALE, spandrel: 0 },
-  grid: { bay: 3.6, storey: 3.7, jamb: 0.12, sill: 0.17, head: 0.88, recess: 0.66, share: 0.22, panes: 3, transom: 0, office: true, brick: 0, frame: DARK, spandrel: 0 },
-  ribbon: { bay: 1.8, storey: 3.6, jamb: 0.012, sill: 0.32, head: 0.86, recess: 0.16, share: 0.24, panes: 1, transom: 0, office: true, brick: 0, frame: DARK, spandrel: 0 },
-  party: { bay: 4.8, storey: 3.5, jamb: 0.42, sill: 0.34, head: 0.68, recess: 0.18, share: 0.2, panes: 1, transom: 0, office: false, brick: 0.35, frame: PALE, spandrel: 0 },
-  brick: { bay: 2.8, storey: 3.4, jamb: 0.26, sill: 0.22, head: 0.82, recess: 0.24, share: 0.36, panes: 2, transom: 0.68, office: false, brick: 1, frame: GREEN, spandrel: 0 },
+  stone: { bay: 3, storey: 3.5, jamb: 0.29, sill: 0.2, head: 0.83, recess: 0.3, share: 0.46, panes: 2, transom: 0.74, office: false, brick: 0, frame: PALE, spandrel: 0 },
+  curtain: { bay: 1.5, storey: 3.9, jamb: 0.02, sill: 0.25, head: 0.985, recess: 0.07, share: 0.36, panes: 1, transom: 0, office: true, brick: 0, frame: DARK, spandrel: 1 },
+  deco: { bay: 2.4, storey: 3.7, jamb: 0.24, sill: 0.27, head: 0.92, recess: 0.36, share: 0.34, panes: 2, transom: 0.6, office: true, brick: 0, frame: BRONZE, spandrel: 0.55 },
+  homes: { bay: 3.4, storey: 3.1, jamb: 0.13, sill: 0.05, head: 0.8, recess: 0.22, share: 0.46, panes: 2, transom: 0, office: false, brick: 0, frame: PALE, spandrel: 0 },
+  grid: { bay: 3.6, storey: 3.7, jamb: 0.12, sill: 0.17, head: 0.88, recess: 0.66, share: 0.34, panes: 3, transom: 0, office: true, brick: 0, frame: DARK, spandrel: 0 },
+  ribbon: { bay: 1.8, storey: 3.6, jamb: 0.012, sill: 0.32, head: 0.86, recess: 0.16, share: 0.36, panes: 1, transom: 0, office: true, brick: 0, frame: DARK, spandrel: 0 },
+  party: { bay: 4.8, storey: 3.5, jamb: 0.42, sill: 0.34, head: 0.68, recess: 0.18, share: 0.28, panes: 1, transom: 0, office: false, brick: 0.35, frame: PALE, spandrel: 0 },
+  brick: { bay: 2.8, storey: 3.4, jamb: 0.26, sill: 0.22, head: 0.82, recess: 0.24, share: 0.46, panes: 2, transom: 0.68, office: false, brick: 1, frame: GREEN, spandrel: 0 },
 };
 
 export const styleIndex = (name: StyleName): number => STYLE_NAMES.indexOf(name);

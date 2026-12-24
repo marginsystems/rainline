@@ -21,7 +21,7 @@ interface ActLight {
 
 export const DAY: ActLight = { sun: [0.55, 0.4, 0.73], sunColour: 0xffd9b0, sunIntensity: 4.7, environment: 0.95, fog: [0.52, 0.52, 0.53], fogDensity: 0.00078, exposure: 1 };
 export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.62, 0.45, 0.38], fogDensity: 0.00092, exposure: 1.06 };
-export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.03, 0.044, 0.074], fogDensity: 0.00105, exposure: 1.2 };
+export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.03, 0.044, 0.074], fogDensity: 0.00105, exposure: 1.36 };
 
 export const MIRAGE_SKY = {
   domeRadius: 1450,
@@ -43,7 +43,7 @@ export const MIRAGE_SKY = {
   duskTint: [1.95, 1.52, 1.44],
   probeDay: [1, 1, 1],
   probeDusk: [1.72, 1.24, 1.18],
-  bloomCeiling: 1.35,
+  bloomCeiling: { day: 1.35, night: 2.2 },
   probeCeiling: 1.5,
   glintCeiling: 0.34,
 } as const;
@@ -272,7 +272,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     get exposure() { return exposure; },
     get look() { return look; },
     get daylight() { return 0; },
-    bloomCeiling: MIRAGE_SKY.bloomCeiling,
+    get bloomCeiling() { return lerp(MIRAGE_SKY.bloomCeiling.day, MIRAGE_SKY.bloomCeiling.night, moment.night); },
     glintCeiling: MIRAGE_SKY.glintCeiling,
     sunWay: sun.direction,
     glintWay,

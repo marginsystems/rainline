@@ -39,4 +39,5 @@ test('the threads stop tilting the light while their colour still shows, so a th
 test('braking makes the lamps clearly brighter and the core always leads the lens', () => {
   assert.ok(TAIL_LAMP.core + TAIL_LAMP.coreBrake > TAIL_LAMP.core * 1.8);
   assert.ok(TAIL_LAMP.core > TAIL_LAMP.lens + TAIL_LAMP.lensBrake);
+  assert.ok(TAIL_LAMP.night > TAIL_LAMP.day);
 });

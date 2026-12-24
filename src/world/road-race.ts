@@ -47,6 +47,7 @@ export interface RoadFrame {
   readonly seconds: number;
   readonly dt: number;
   readonly daylight: number;
+  readonly wet: number;
   readonly glint: number | null;
   readonly exhaust?: OfferExhaust | undefined;
 }
@@ -162,7 +163,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
       if (points > 0) bank(points);
       if (call) hud.toast(call.text, call.tone);
     },
-    frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, glint, exhaust }: RoadFrame): void {
+    frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, wet, glint, exhaust }: RoadFrame): void {
       if (cars) cars.group.visible = traffic !== null;
       if (rivals) rivals.group.visible = racing !== null;
       if (!here) {
@@ -182,7 +183,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
       }
       if (racing && pools && fx) {
         hide(pools);
-        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wheels: rivals?.wheels });
+        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wet, wheels: rivals?.wheels });
       }
       stage.setMovers([...(racing && rivals ? rivals.movers : []), ...(traffic && cars ? cars.movers : [])]);
     },

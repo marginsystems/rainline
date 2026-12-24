@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Vector3 } from 'three';
+import type { ParticleSpawn } from './particles.ts';
+import { createWaterSpray, SPRAY, sprayRate } from './water-spray.ts';
+
+const WHEELS = [{ x: -0.9, z: -1.3 }, { x: 0.9, z: -1.3 }], BODY = { localToWorld: (x: number, y: number, z: number, out: Vector3) => out.set(x, y + 3, z) };
+
+function second(car: Partial<Parameters<typeof sprayRate>[0]>): ParticleSpawn[] {
+  const puffs: ParticleSpawn[] = [], spray = createWaterSpray((puff) => puffs.push(puff));
+  for (let i = 0; i < 60; i++) spray.emit({ vx: 0, vz: 50, wet: 0.5, slide: 0, ...car }, WHEELS, BODY, 1 / 60);
+  return puffs;
+}
+
+test('tyres throw water up behind a car on a soaked road, more the faster it goes, none on a dry road or at a crawl', () => {
+  assert.deepEqual([second({ wet: 0 }).length, second({ vz: 5 }).length], [0, 0]);
+  const slow = second({ vz: 25 }).length, fast = second({}).length;
+  assert.ok(slow > 5 && fast > slow * 2 && Math.abs(fast - SPRAY.roll.rate) <= 1, `${slow} ${fast}`);
+});
+
+test('a slide on a soaked road throws a thicker, wider and higher sheet that travels with the car', () => {
+  const rolling = second({}), sliding = second({ slide: 1 }), mean = (puffs: readonly ParticleSpawn[], read: (puff: ParticleSpawn) => number): number => puffs.reduce((sum, puff) => sum + read(puff), 0) / puffs.length;
+  assert.ok(sliding.length > rolling.length * 3 && mean(sliding, ({ alpha }) => alpha) > mean(rolling, ({ alpha }) => alpha) * 2);
+  assert.ok(mean(sliding, ({ endSize }) => endSize) > mean(rolling, ({ endSize }) => endSize) + 0.8 && mean(sliding, ({ vy }) => vy) > mean(rolling, ({ vy }) => vy) * 1.5);
+  for (const { x, y, vz, vy } of sliding) assert.ok(Math.abs(x) === 0.9 && y === 3 + SPRAY.height && vy > 0 && vz > 50 * SPRAY.slide.carry[0] - SPRAY.slide.loose && vz < 50 * SPRAY.slide.carry[1] + SPRAY.slide.loose);
+});
+
+test('the night road counts as soaked although the shower is light', () => {
+  assert.equal(sprayRate({ vx: 0, vz: 60, wet: 0.5, slide: 0 }), SPRAY.roll.rate);
+  assert.ok(sprayRate({ vx: 0, vz: 60, wet: 0.2, slide: 0 }) < SPRAY.roll.rate * 0.6);
+});

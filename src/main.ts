@@ -20,10 +20,10 @@ import { Debris } from './fx/debris.ts';
 import { strikeLanding } from './fx/landing.ts';
 import { createPlunge } from './fx/plunge.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
-import { burst, Particles } from './fx/particles.ts';
+import { burst, PARTICLE, Particles } from './fx/particles.ts';
 import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { createNearExhaust } from './fx/near-exhaust.ts';
-import { createPlayerExhaust, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
+import { createPlayerExhaust, slideShare, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
 import { finishBoot, openMenu, sceneRevealer } from './hud/boot-flow.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { clockText } from './hud/race-readout.ts';
@@ -45,6 +45,7 @@ import { createVenueChange } from './venue-change.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { element, readStorage, writeStorage } from './page.ts';
 import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
+import { createWaterSpray } from './fx/water-spray.ts';
 import { createRoadRace } from './world/road-race.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
@@ -96,9 +97,10 @@ async function boot(): Promise<void> {
   const controls = createControls(window);
   const audio = createAudio();
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
-  const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2 });
+  const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2, nearFade: PARTICLE.nearFade });
   const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff));
   const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
+  const waterSpray = createWaterSpray((puff) => smoke.spawn(puff));
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
   const debris = new Debris();
   smoke.object.layers.set(UNREFLECTED_LAYER);
@@ -244,10 +246,8 @@ async function boot(): Promise<void> {
   road.mount(active);
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
-  let sprayDebt = 0;
   let wreckDebt = 0;
   let nextSmokeWheel = 0;
-  let nextSprayWheel = 0;
   let wrongWaySeconds = 0;
   let perfDue = 0;
   let drawnAt = { x: car.x, z: car.z, yaw: car.yaw };
@@ -271,7 +271,8 @@ async function boot(): Promise<void> {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     accumulator = 0;
     playerExhaust.clear();
-    smokeDebt = sprayDebt = wreckDebt = 0;
+    smokeDebt = wreckDebt = 0;
+    waterSpray.clear();
     mend();
     road.reset(car, drive.ride);
     camera.setMode('orbit', car);
@@ -486,7 +487,6 @@ async function boot(): Promise<void> {
     const dirtRate = car.onRoad ? 0 : clamp(car.speed / 20, 0, 1) * VAPOUR.dustRate;
     const smokeRate = tyreDemand * VAPOUR.tyreRate + dirtRate;
     smokeDebt += smokeRate * dt;
-    sprayDebt += (car.onRoad ? smoothstep(...VAPOUR.spraySpeed, car.speed) * VAPOUR.sprayRate * rain : 0) * dt;
     active.carVisual.wheels.forEach((wheel, i) => {
       active.carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
       if (mode === 'racing' && ROAD.dryVenues.includes(active.info.id) && active.venue.rainAmount > 0 && wheel.rear && car.onRoad) active.venue.road.wake.contact(point.x, point.z, car.speed);
@@ -512,18 +512,6 @@ async function boot(): Promise<void> {
         tile: rubber ? VAPOUR_TILE.rubber : VAPOUR_TILE.dust,
       });
     }
-    while (sprayDebt >= 1) {
-      sprayDebt -= 1;
-      if (!rearWheelPoint(nextSprayWheel++, ...VAPOUR.sprayContact)) break;
-      smoke.spawn({
-        x: point.x, y: point.y, z: point.z,
-        vx: car.vx * VAPOUR.sprayCarry + between(Math.random, -VAPOUR.sprayJitter, VAPOUR.sprayJitter),
-        vy: between(Math.random, ...VAPOUR.sprayRise),
-        vz: car.vz * VAPOUR.sprayCarry + between(Math.random, -VAPOUR.sprayJitter, VAPOUR.sprayJitter),
-        life: between(Math.random, ...VAPOUR.sprayLife), startSize: VAPOUR.sprayStartSize, endSize: VAPOUR.sprayEndSize,
-        colour: VAPOUR.sprayColour, alpha: VAPOUR.sprayAlpha, tile: VAPOUR_TILE.spray,
-      });
-    }
     wreckDebt += (car.damage > FX.wreckSmokeFromDamage ? car.damage * FX.wreckSmokePerSecond : 0) * dt;
     while (wreckDebt >= 1) {
       wreckDebt -= 1;
@@ -535,6 +523,7 @@ async function boot(): Promise<void> {
       });
     }
     playerExhaust.emit(car, active.carVisual, input.throttle, rain, dt);
+    waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain : 0, slide: slideShare(car) }, active.rearWheels, active.carVisual, dt);
   }
 
   function cycleQuality(): void {
@@ -705,7 +694,7 @@ async function boot(): Promise<void> {
     nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, trafficExhaustMetres(effectsTier));
     const exhaust = trafficExhaustMetres(effectsTier) > 0 ? nearbyExhaust.offer : undefined;
     active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
-    road.frame(car, { racing: mode === 'racing', alpha, seconds, dt, daylight, glint: active.sky.glintCeiling ?? null, exhaust });
+    road.frame(car, { racing: mode === 'racing', alpha, seconds, dt, daylight, wet: exposedRain, glint: active.sky.glintCeiling ?? null, exhaust });
     const openWorld = active.openWorld;
     if (openWorld) {
       const detail = treeDetailMetres(effectsTier);

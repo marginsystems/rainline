@@ -7,9 +7,10 @@ import type { Rival } from '../../sim/mirage/rivals.ts';
 import { tunnelShelter } from '../../sim/mirage/world.ts';
 import type { Track } from '../../sim/track.ts';
 import { wheelSurface } from '../../sim/track-surface.ts';
-import { Particles } from '../fx/particles.ts';
+import { PARTICLE, Particles } from '../fx/particles.ts';
 import { SKID_WHEELS, type SkidMarks } from '../fx/skid-marks.ts';
 import { VAPOUR, VAPOUR_TILE } from '../fx/vehicle-vapour.ts';
+import { createWaterSpray } from '../fx/water-spray.ts';
 import { SCRAPE } from '../fx/wall-scrape.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { createRivalEngine } from './rival-engines.ts';
@@ -38,7 +39,7 @@ export interface RivalPools {
 
 export function rivalPools(): RivalPools {
   const { smoke: vapour, sparks: glow } = RIVAL_FX, group = new THREE.Group();
-  const smoke = new Particles({ capacity: vapour.capacity, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: vapour.gravity, drag: vapour.drag });
+  const smoke = new Particles({ capacity: vapour.capacity, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: vapour.gravity, drag: vapour.drag, nearFade: PARTICLE.nearFade });
   const sparks = new Particles({ capacity: glow.capacity, map: radialGlowTexture(), additive: true, gravity: glow.gravity, drag: glow.drag, streakSeconds: glow.streak });
   for (const { object } of [smoke, sparks]) object.layers.set(UNREFLECTED_LAYER);
   sparks.object.layers.enable(0);
@@ -53,6 +54,7 @@ export interface FxFrame {
   readonly track: Track;
   readonly skids: Pick<SkidMarks, 'mark' | 'lift'>;
   readonly dt: number;
+  readonly wet?: number;
   readonly wheels?: readonly (readonly WheelPlace[])[] | undefined;
 }
 
@@ -77,7 +79,7 @@ export function wheelSlides({ body, loose }: Pick<Rival, 'body' | 'loose'>, whee
 }
 
 export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'sparks'>, voices: RivalVoices = RIVAL_VOICES) {
-  const smokeDebt = [0, 0, 0], steamDebt = [0, 0, 0], dragDebt = [0, 0, 0], sunk = [false, false, false], shelter = [0, 0, 0], engines = voices.engines.map(() => createRivalEngine());
+  const smokeDebt = [0, 0, 0], steamDebt = [0, 0, 0], dragDebt = [0, 0, 0], sunk = [false, false, false], shelter = [0, 0, 0], engines = voices.engines.map(() => createRivalEngine()), sprays = voices.engines.map(() => createWaterSpray((puff) => smoke.spawn(puff)));
   let slideDue = 0, hitDue = 0;
 
   function shower({ x, z, ground, nx, nz, vx, vz, force, sliding }: RoadHit, count: number): void {
@@ -160,6 +162,11 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
     }
   }
 
+  function spray({ seat, body, height, airborne, sunk: under }: Rival, slide: number, { wet = 0, wheels, dt }: FxFrame): void {
+    const sin = Math.sin(body.yaw), cos = Math.cos(body.yaw), rear = (wheels?.[seat] ?? RIVAL_FX.wheels).filter(([, z]) => z < 0).map(([x, z]) => ({ x, z }));
+    sprays[seat]?.emit({ vx: body.vx, vz: body.vz, wet: airborne || under ? 0 : wet * (1 - (shelter[seat] ?? 0)), slide }, rear, { localToWorld: (x, y, z, out) => out.set(body.x + x * cos + z * sin, height + y, body.z - x * sin + z * cos) }, dt);
+  }
+
   function splash(rival: Rival): void {
     const rules = RIVAL_FX.splash, { seat, body } = rival, under = rival.height < rules.level;
     if (under && !sunk[seat]) {
@@ -189,6 +196,7 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
       smokeDebt.fill(0);
       steamDebt.fill(0);
       dragDebt.fill(0);
+      for (const wake of sprays) wake.clear();
       hush();
     },
     hit(hit: RoadHit): void {
@@ -207,6 +215,7 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
       if (dt <= 0) hush();
       else for (const rival of rivals) {
         const { seat, body } = rival, strength = burnRubber(rival, wheelSlides(rival, frame.wheels?.[seat]), frame), voice = voices.skids[seat], motor = voices.engines[seat], covered = shelter[seat] = tunnelShelter(mod(rival.distance, frame.track.length));
+        spray(rival, strength, frame);
         steam(rival, dt);
         drag(rival, dt);
         splash(rival);
