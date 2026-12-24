@@ -58,3 +58,16 @@
 @media (pointer: coarse) and (orientation: landscape) {
   .callouts { top: var(--roof); max-width: calc(100vw - 340px); }
 }
+
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 600px) {
+  :root { --dial: 84px; }
+  .course-map { display: none; }
+  .bottom-left { left: calc(var(--side) + var(--dial) + 12px); }
+  .callouts { top: calc(var(--roof) + 90px); right: var(--side); left: auto; translate: none; justify-items: end; text-align: right; max-width: calc(100vw - 2 * var(--side) - var(--dial) - 10px); }
+  .toast, .wrong-way, .drift-times { font-size: 20px; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 420px) {
+  .touch-cluster { gap: 6px; }
+  .touch-button { min-width: 46px; height: 46px; }
+}

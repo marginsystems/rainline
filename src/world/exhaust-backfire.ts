@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { damp, lerp } from '../../sim/math.ts';
+import { clamp, damp, lerp } from '../../sim/math.ts';
 import type { BoostFeel } from '../boost-feel.ts';
 import { glslNumber, glslVector } from './mirage/glsl.ts';
 import type { Backfire } from './overrun.ts';
@@ -7,9 +7,9 @@ import type { Backfire } from './overrun.ts';
 export const EXHAUST_OUTLET_NAMES = ['ExhaustL', 'ExhaustR'] as const;
 
 export const FIRE = {
-  steps: 18,
+  steps: 20,
   shake: [0.3, 0.7],
-  box: { side: 0.3, drop: 0.16, lift: 0.28, length: 1.1 },
+  box: { side: 0.33, drop: 0.15, lift: 0.43, length: 0.9 },
   mouth: 0.044,
   bore: 0.05,
   faint: 0.02,
@@ -22,12 +22,15 @@ export const FIRE = {
 
 export const FLAME = {
   reach: 0.15,
-  climb: 0.12,
-  aside: 0.16,
+  climb: 0.17,
+  curl: 0.12,
+  aside: 0.2,
+  splay: 0.11,
+  wag: { pace: 0.3, shift: 2.3, aside: 0.05, lick: 0.05 },
   flow: { fine: [20, 1.12], coarse: [15, 0.12] },
   thin: 0.0105,
   frayed: 0.55,
-  widen: 0.004,
+  widen: 0.002,
   cell: 0.12,
   cellFrom: 0.35,
   pinch: 0.16,
@@ -38,22 +41,25 @@ export const FLAME = {
   coreBlue: [74, 88, 118],
   coreHot: [60, 40, 17],
   coreWarm: [22, 8, 1.3],
-  blueTo: [0.03, 0.17],
+  blueTo: [0.04, 0.16],
   turn: [0.1, 0.45],
-  coarse: [17, 3.6],
-  fine: [46, 6],
+  base: [0.7, 1, 2.4],
+  baseTo: [0, 0.07],
+  coarse: [44, 5],
+  fine: [110, 9],
   fineShare: 0.62,
   warp: 1.5,
   sway: 0.006,
-  root: 0.027,
-  wide: 0.088,
-  open: 0.6,
-  cut: [-0.04, 0.84],
-  cutEdge: 0.3,
-  tear: 4.4,
+  root: 0.042,
+  wide: 0.085,
+  open: 0.08,
+  taper: 0.25,
+  cut: [0.08, 0.72],
+  cutEdge: 0.42,
+  tear: 6,
   brim: [0.45, 1.6],
-  heat: { root: 0.92, along: 0.6, edge: 0.36, grain: 0.95 },
-  gain: [2.6, 1.7],
+  heat: { root: 0.82, along: 0.5, edge: 0.41, grain: 1.05 },
+  gain: [2.5, 3.1],
   soak: 1.2,
   soot: 0.5,
   sootColour: [0.05, 0.045, 0.04],
@@ -62,10 +68,11 @@ export const FLAME = {
 } as const;
 
 export const JET = {
-  length: [0.62, 0.92],
-  longest: 1.05,
+  length: [0.37, 0.49],
+  longest: 0.86,
   kindling: 0.35,
-  stretch: { flash: 0.22, swell: 0.16 },
+  apart: { pace: 0.17, shift: 5.9, long: [0.84, 1.1], fat: [1.14, 0.9] },
+  stretch: { flash: 0.85, swell: 0.16 },
   gain: { flash: 0.7, swell: 0.3 },
   heat: { flash: 0.08, swell: 0.05, dying: -0.25 },
   fat: { flash: 0.3, swell: 0.1 },
@@ -76,10 +83,10 @@ export const JET = {
 
 export const POP = {
   volley: {
-    lift: { seconds: 0.105, length: 0.66, power: 1, second: 0.75, lag: 0.04 },
-    again: { seconds: 0.08, length: 0.5, power: 0.85, second: 0, lag: 0 },
-    shift: { seconds: 0.075, length: 0.44, power: 0.8, second: 0.7, lag: 0.03 },
-    last: { seconds: 0.11, length: 0.56, power: 0.8, second: 0.75, lag: 0.05 },
+    lift: { seconds: 0.105, length: 0.62, power: 1, second: 0.75, lag: 0.04 },
+    again: { seconds: 0.08, length: 0.48, power: 0.85, second: 0, lag: 0 },
+    shift: { seconds: 0.075, length: 0.42, power: 0.8, second: 0.7, lag: 0.03 },
+    last: { seconds: 0.11, length: 0.54, power: 0.8, second: 0.75, lag: 0.05 },
   },
   seedStep: 7.31,
   seedWrap: 89,
@@ -90,7 +97,7 @@ export const POP = {
   level: [1.5, 0.45],
   heat: [0.16, -0.18],
   chill: -0.16,
-  fat: [1.32, 1.52],
+  fat: [1.25, 1.4],
   core: 2.6,
   ripe: [-0.07, 0.05],
   torn: 0.2,
@@ -137,7 +144,7 @@ uniform vec3 uTips[${pipes}];
 uniform vec4 uShape[${pipes * 2}];
 uniform vec4 uWane[${pipes * 2}];
 uniform float uSeeds[${pipes * 2}];
-uniform vec2 uDraft;
+uniform vec2 uDraft[${pipes}];
 uniform vec2 uFlow;
 uniform float uClock;
 uniform float uGlow;
@@ -183,9 +190,9 @@ vec3 heart(vec3 p, float away, float slant, float reach, float seed, float pixel
   float glow = exp(-dot(p.xy, p.xy) / (drawn * drawn)) * 1.772 * wide * wide / (drawn * sqrt(slant)) * held * beat * smoothstep(${glslNumber(-FIRE.bore)}, ${glslNumber(-FIRE.bore * 0.3)}, z);
   return mix(${glslVector(FLAME.coreBlue)}, mix(${glslVector(FLAME.coreHot)}, ${glslVector(FLAME.coreWarm)}, smoothstep(${span2(FLAME.turn)}, s)), smoothstep(${span2(FLAME.blueTo)}, s)) * glow;
 }
-void plume(vec3 from, vec3 way, vec4 shape, vec4 wane, float seed, float jitter, float pixel, inout vec3 light, inout float through) {
-  from.xy += uDraft * from.z;
-  way.xy += uDraft * way.z;
+void plume(vec3 from, vec3 way, vec2 draft, vec4 shape, vec4 wane, float seed, float jitter, float pixel, inout vec3 light, inout float through) {
+  from.xy += draft * from.z;
+  way.xy += draft * way.z;
   float reach = max(shape.x, 0.05), start, room;
   if (!span(from, way, -reach, start, room)) return;
   float slant = max(dot(way.xy, way.xy), 0.00001), closest = -dot(from.xy, way.xy) / slant, middle = clamp(closest, start, start + room);
@@ -201,15 +208,18 @@ void plume(vec3 from, vec3 way, vec4 shape, vec4 wane, float seed, float jitter,
     vec3 p = from + way * at;
     float z = -p.z, s = clamp(z / reach, 0.0, 1.0), ring = (length(p.xy) - ${glslNumber(FLAME.sheath.radius)}) / ${glslNumber(FLAME.sheath.width)}, far = max(z, 0.0) / ${glslNumber(FLAME.sheath.length)};
     p.x -= (sin(z * 11.0 - uClock * 151.0 + seed) + 0.6 * sin(z * 21.0 - uClock * 223.0 + seed * 2.7)) * ${glslNumber(FLAME.sway)} * s * s;
-    float m = fireNoise(vec3(p.x * ${glslNumber(FLAME.coarse[0])} + seed * 3.0, p.y * ${glslNumber(FLAME.coarse[0])} + seed, (z - uFlow.y) * ${glslNumber(FLAME.coarse[1])})), bend = (m - 0.5) * ${glslNumber(FLAME.warp)};
-    vec3 grain = vec3(p.x * ${glslNumber(FLAME.fine[0])} + seed + bend, p.y * ${glslNumber(FLAME.fine[0])} + bend, (z - uFlow.x) * ${glslNumber(FLAME.fine[1])});
+    p.y -= ${glslNumber(FLAME.curl)} * z * max(z, 0.0);
+    float radius = max(shape.w * mix(${glslNumber(FLAME.root)}, ${glslNumber(FLAME.wide)}, smoothstep(0.0, ${glslNumber(FLAME.open)}, z)) * (1.0 - ${glslNumber(FLAME.taper)} * s), 0.001), edge = dot(p.xy, p.xy) / (radius * radius);
+    vec2 fan = p.xy * ${glslNumber(FLAME.root)} / radius;
+    float m = fireNoise(vec3(fan.x * ${glslNumber(FLAME.coarse[0])} + seed * 3.0, fan.y * ${glslNumber(FLAME.coarse[0])} + seed, (z - uFlow.y) * ${glslNumber(FLAME.coarse[1])})), bend = (m - 0.5) * ${glslNumber(FLAME.warp)};
+    vec3 grain = vec3(fan.x * ${glslNumber(FLAME.fine[0])} + seed + bend, fan.y * ${glslNumber(FLAME.fine[0])} + bend, (z - uFlow.x) * ${glslNumber(FLAME.fine[1])});
     float f = mix(m, fireNoise(grain) * 0.62 + fireNoise(grain * vec3(2.1, 2.1, 2.0) + 11.3) * 0.38, ${glslNumber(FLAME.fineShare)});
-    float radius = shape.w * mix(${glslNumber(FLAME.root)}, ${glslNumber(FLAME.wide)}, smoothstep(0.0, ${glslNumber(FLAME.open)}, z)), edge = dot(p.xy, p.xy) / max(radius * radius, 0.000001);
     float brim = 1.0 - smoothstep(${span2(FLAME.brim)}, edge), stays = smoothstep(wane.w, wane.w + ${glslNumber(FLAME.leave)}, z);
     float dense = clamp((f - mix(${span2(FLAME.cut)}, s) - ${glslNumber(FLAME.cutEdge)} * edge - wane.z) * ${glslNumber(FLAME.tear)}, 0.0, 1.0) * brim * stays;
     float heat = ${glslNumber(FLAME.heat.root)} - ${glslNumber(FLAME.heat.along)} * s - ${glslNumber(FLAME.heat.edge)} * edge + (f - 0.5) * ${glslNumber(FLAME.heat.grain)} + shape.z;
     float soot = clamp((m - 0.42) * 3.0, 0.0, 1.0) * smoothstep(0.5, 0.95, s) * brim * stays * min(shape.y * 2.0, 1.0) * ${glslNumber(FLAME.soot)};
-    vec3 fire = burn(heat) * dense * mix(${span2(FLAME.gain)}, s) + ${glslVector(FLAME.sheath.colour)} * wane.y * exp(-ring * ring - far * far) * smoothstep(0.0, 0.018, z);
+    vec3 gas = mix(${glslVector(FLAME.base)} * clamp(f * 1.6 - 0.2, 0.0, 1.0), burn(heat) * mix(${span2(FLAME.gain)}, s), smoothstep(${span2(FLAME.baseTo)}, z));
+    vec3 fire = gas * dense + ${glslVector(FLAME.sheath.colour)} * wane.y * exp(-ring * ring - far * far) * smoothstep(0.0, 0.018, z);
     light += through * stride * (fire * shape.y + soot * ${glslVector(FLAME.sootColour)});
     through *= exp(-(dense * clamp(heat, 0.0, 1.0) * ${glslNumber(FLAME.soak)} * shape.y + soot) * stride);
   }
@@ -226,7 +236,7 @@ vec3 pipeGlow(vec3 from, vec3 way) {
 void main() {
   vec3 way = normalize(vPlace - vEye), light = vec3(0.0);
   float through = 1.0, pixel = length(fwidth(way)) * ${glslNumber(FIRE.pixelShare)}, jitter = mix(${FIRE.shake.join(', ')}, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uClock * 37.0));
-  for (int i = 0; i < ${pipes * 2}; i++) if (uShape[i].y > 0.0) plume(vEye - uTips[i / 2], way, uShape[i], uWane[i], uSeeds[i], jitter, pixel, light, through);
+  for (int i = 0; i < ${pipes * 2}; i++) if (uShape[i].y > 0.0) plume(vEye - uTips[i / 2], way, uDraft[i / 2], uShape[i], uWane[i], uSeeds[i], jitter, pixel, light, through);
   if (uGlow > ${glslNumber(PIPE.dark)}) for (int i = 0; i < ${pipes}; i++) light += through * pipeGlow(vEye - uTips[i], way);
   light.g = max(light.g, light.r > light.b ? light.b + (light.r - light.b) * 0.5 * light.b / max(light.r, 0.001) : light.r + (light.b - light.r) * 0.45);
   float seen = max(max(light.r, light.g), light.b) + (1.0 - through) * 0.3;
@@ -270,9 +280,11 @@ function burstInto(shape: THREE.Vector4, wane: THREE.Vector4, burst: Burst): num
 }
 
 export function createExhaustBackfire(outlets: readonly THREE.Object3D[]) {
-  const mount = outlets[0], clock = { value: 0 }, glowing = { value: 0 }, draft = new THREE.Vector2(0, FLAME.climb), flow = new THREE.Vector2();
+  const mount = outlets[0], clock = { value: 0 }, glowing = { value: 0 }, flow = new THREE.Vector2();
   const tips = outlets.map((outlet) => outlet.position.clone().sub(mount?.position ?? outlet.position));
-  const pipes = outlets.map((_, index) => ({
+  const middle = outlets.reduce((sum, { position }) => sum + position.x, 0) / Math.max(1, outlets.length);
+  const pipes = outlets.map(({ position }, index) => ({
+    draft: new THREE.Vector2(0, FLAME.climb), side: Math.sign(position.x - middle),
     jet: new THREE.Vector4(), jetWane: new THREE.Vector4(), pop: new THREE.Vector4(), popWane: new THREE.Vector4(), burst: spentBurst(), seed: index * POP.seedStep,
   }));
   const seeds = pipes.flatMap(({ seed }) => [seed, seed + POP.seedStep / 2]), flames: THREE.Mesh[] = [], started: number[] = [];
@@ -280,7 +292,7 @@ export function createExhaustBackfire(outlets: readonly THREE.Object3D[]) {
     const flame = new THREE.Mesh(fireBox(tips), new THREE.ShaderMaterial({
       uniforms: {
         uTips: { value: tips }, uShape: { value: pipes.flatMap(({ jet, pop }) => [jet, pop]) }, uWane: { value: pipes.flatMap(({ jetWane, popWane }) => [jetWane, popWane]) },
-        uSeeds: { value: seeds }, uDraft: { value: draft }, uFlow: { value: flow }, uClock: clock, uGlow: glowing,
+        uSeeds: { value: seeds }, uDraft: { value: pipes.map(({ draft }) => draft) }, uFlow: { value: flow }, uClock: clock, uGlow: glowing,
       },
       vertexShader: FIRE_VERTEX,
       fragmentShader: fireFragment(tips.length),
@@ -315,9 +327,10 @@ export function createExhaustBackfire(outlets: readonly THREE.Object3D[]) {
     started.length = 0;
     for (const [index, { jet, jetWane, pop, popWane, burst, seed }] of pipes.entries()) {
       const beat = flicker(clock.value, seed), sputter = lerp(1, lerp(...JET.sputter.share, flicker(clock.value * JET.sputter.rate, seed + JET.sputter.shift)), swell);
-      const reach = lerp(...JET.length, beat) * lerp(JET.kindling, 1, burn) * (1 + JET.stretch.flash * flash + JET.stretch.swell * swell);
+      const { pace, shift, long, fat } = JET.apart, own = flicker(clock.value * pace, seed + shift);
+      const reach = lerp(...JET.length, beat) * lerp(...long, own) * lerp(JET.kindling, 1, burn) * (1 + JET.stretch.flash * flash + JET.stretch.swell * swell);
       beats += beat;
-      jet.set(Math.min(reach, JET.longest), burn * (1 + JET.gain.flash * flash + JET.gain.swell * swell) * sputter, JET.heat.flash * flash + JET.heat.swell * swell + JET.heat.dying * (1 - burn), 1 + JET.fat.flash * flash + JET.fat.swell * swell);
+      jet.set(Math.min(reach, JET.longest), burn * (1 + JET.gain.flash * flash + JET.gain.swell * swell) * sputter, JET.heat.flash * flash + JET.heat.swell * swell + JET.heat.dying * (1 - burn), lerp(...fat, own) * (1 + JET.fat.flash * flash + JET.fat.swell * swell));
       jetWane.set(burn * burn, burn, JET.torn * (1 - burn), STAYS);
       flare = Math.max(flare, burstInto(pop, popWane, burst));
       if (burst.age < burst.seconds) busy = true;
@@ -352,8 +365,11 @@ export function createExhaustBackfire(outlets: readonly THREE.Object3D[]) {
       const { fine, coarse } = FLAME.flow;
       clock.value += dt;
       flow.set(flow.x + (fine[0] + fine[1] * wind.speed) * dt, flow.y + (coarse[0] + coarse[1] * wind.speed) * dt);
-      draft.x = Math.min(FLAME.aside, Math.max(-FLAME.aside, wind.aside));
-      for (const { burst } of pipes) burst.age = Math.min(burst.seconds, burst.age + dt);
+      const { aside, splay, climb, wag } = FLAME, sway = (from: number): number => flicker(clock.value * wag.pace, from) * 2 - 1;
+      for (const { burst, draft, side, seed } of pipes) {
+        burst.age = Math.min(burst.seconds, burst.age + dt);
+        draft.set(clamp(wind.aside + side * splay + wag.aside * sway(seed + wag.shift), -aside, aside), climb + wag.lick * sway(seed + wag.shift * 2));
+      }
       if (burn.spent) light(POP.volley.last);
       else if (shot && burn.burn <= 0) light(POP.volley[shot]);
       const fired = pipes.filter(({ burst }) => burst.age === 0).length;

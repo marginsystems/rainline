@@ -6,13 +6,14 @@ import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
 import { restingPalms, TOUCH_GLSL } from './touch.ts';
 
 export const CABIN_LIGHT = {
-  fill: { night: 2.4, day: 2.6 },
-  bounce: { night: 0.52, day: 0.46 },
-  gain: { sun: { night: 1, day: 1.8 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
+  fill: { night: 2.6, day: 3.3 },
+  bounce: { night: 0.5, day: 0.4 },
+  gain: { sun: { night: 1, day: 2.6 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
   street: { front: [0.128, 0.184, 0.233], side: [0.072, 0.067, 0.063], tunnel: [0.062, 0.048, 0.034] },
   passing: { deep: 0.4, metres: [31, 13.7], apart: 9 },
-  spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.55, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.55, floor: -0.72, sill: -0.3 },
+  spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.34, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.55, floor: -0.72, sill: -0.3 },
   depth: { least: 0.4, from: [0.1, 0.9] },
+  falls: { ahead: [0.34, 0.66], above: [-0.08, 0.04], windows: 0.36, bounce: 0.42, sun: 0.4 },
   calm: { share: 0.45, day: [1.07, 1, 0.88], night: [0.97, 1, 1.05] },
   inner: { low: 0.16, high: 0.9, way: [-0.45, 0.55] },
   chrome: { day: [1.05, 1.14], night: [1.18, 1.42] },
@@ -24,7 +25,7 @@ export const CABIN_LIGHT = {
   aside: 2.8,
   unseen: 0.0002,
   glow: { soft: 0.03, wrap: 0.25 },
-  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.085, below: [-0.47, -0.29] },
+  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.17, below: [-0.42, -0.27] },
   screen: { at: [0.355, -0.298, -0.745], face: [-0.106, 0.292, 0.95], colour: [0.42, 0.46, 0.5] },
   lamp: { share: 0.16, reach: 40, fade: 22, least: 1.5 },
 } as const;
@@ -111,7 +112,7 @@ export function cabinLights(chunk: string): string {
 export const paneWay = ({ outward, middle }: Pane): THREE.Vector3 => outward.clone().add(middle.clone().normalize()).normalize();
 
 function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
-  const [flat, steep] = CABIN_LIGHT.relief, { dial, screen, spread, felt, inner, calm } = CABIN_LIGHT, { shine, rough } = OPENINGS.soft;
+  const [flat, steep] = CABIN_LIGHT.relief, { dial, screen, spread, falls, felt, inner, calm } = CABIN_LIGHT, { shine, rough } = OPENINGS.soft;
   const facing = (normal: string, way: string): string => `(${glsl(flat)} + ${glsl(steep)} * max(dot(${normal}, ${way}), 0.0))`;
   const fills = panes.map((pane, i) => {
     const way = vector(paneWay(pane).toArray());
@@ -120,7 +121,8 @@ function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
   return `
 vec3 cabinNormal = cabinWay(geometryNormal), cabinFlat = cabinWay(nonPerturbedNormal), cabinFill = vec3(0.0);
 ${fills.join('\n')}
-cabinFill += (cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y + uCabinSky[0] * uCabinFill.y) * ((${glsl(spread.even)} + ${glsl(spread.lean)} * dot(cabinNormal, ${vector(spread.from)})) * mix(${glsl(spread.deep)}, 1.0, smoothstep(${glsl(spread.floor)}, ${glsl(spread.sill)}, vCabinPlace.y)) + ${glsl(spread.most)} * cabinGlow(cabinNormal, ${vector(spread.at)}, ${vector(spread.face)}));
+cabinFill *= mix(${glsl(falls.windows)}, 1.0, cabinReach);
+cabinFill += (cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y + uCabinSky[0] * uCabinFill.y) * ((${glsl(spread.even)} + ${glsl(spread.lean)} * dot(cabinNormal, ${vector(spread.from)})) * mix(${glsl(spread.deep)}, 1.0, smoothstep(${glsl(spread.floor)}, ${glsl(spread.sill)}, vCabinPlace.y)) * mix(${glsl(falls.bounce)}, 1.0, cabinReach) + ${glsl(spread.most)} * cabinGlow(cabinNormal, ${vector(spread.at)}, ${vector(spread.face)}));
 cabinFill = mix(cabinFill, uCabinCalm * dot(cabinFill, ${LUMA}), ${glsl(calm.share)});
 float cabinKept = cabinBesideHands(vCabinPlace, cabinNormal);
 cabinFill *= cabinKept;
@@ -157,6 +159,7 @@ varying vec3 vCabinShare;
 mat3 cabinFromView;
 vec3 cabinWanted;
 float cabinDepth;
+float cabinReach;
 ${openingsGlsl(panes, wheel)}${TOUCH_GLSL}
 vec3 cabinWay(vec3 way){ return cabinFromView * way; }
 float cabinSeen(vec3 way, float soft){
@@ -167,7 +170,7 @@ float cabinSeen(vec3 way, float soft){
 float cabinSun(vec3 way){
   vec3 local = cabinWay(way);
   float seen = cabinSeen(local, ${glsl(sun)});
-  if (seen > 0.0) seen *= cabinRim(vCabinPlace, local, ${glsl(sun)}) * cabinPastHands(vCabinPlace, local, ${glsl(sun)});
+  if (seen > 0.0) seen *= mix(${glsl(CABIN_LIGHT.falls.sun)}, 1.0, cabinReach) * cabinRim(vCabinPlace, local, ${glsl(sun)}) * cabinPastHands(vCabinPlace, local, ${glsl(sun)});
   return seen;
 }
 float cabinLamp(vec3 way){ return cabinSeen(cabinWay(way), ${glsl(lamp)}) * cabinDepth; }
@@ -186,12 +189,13 @@ vec3 cabinOutside(vec3 way){
 }`;
 }
 
-const [DARK, OPEN] = CABIN_LIGHT.shaded, { depth: DEPTH } = CABIN_LIGHT;
+const [DARK, OPEN] = CABIN_LIGHT.shaded, { depth: DEPTH, falls: FALLS } = CABIN_LIGHT;
 
 const BEGIN = `
 cabinFromView = uCabinTurn * transpose(mat3(viewMatrix));
 cabinWanted = smoothstep(vec3(${glsl(DARK)}), vec3(${glsl(OPEN)}), vCabinShare);
-cabinDepth = mix(${glsl(DEPTH.least)}, 1.0, smoothstep(${pair(DEPTH.from)}, dot(vCabinShare, vec3(1.0))));`;
+cabinDepth = mix(${glsl(DEPTH.least)}, 1.0, smoothstep(${pair(DEPTH.from)}, dot(vCabinShare, vec3(1.0))));
+cabinReach = max(smoothstep(${pair(FALLS.ahead)}, -vCabinPlace.z), smoothstep(${pair(FALLS.above)}, vCabinPlace.y));`;
 
 export interface CabinShaderParts {
   readonly panes: readonly Pane[];

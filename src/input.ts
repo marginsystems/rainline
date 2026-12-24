@@ -13,6 +13,9 @@ const INPUT = {
   boostButtonPrimary: 1,
   boostButtonSecondary: 2,
   lookBackPadButton: 11,
+  menuLeftButton: 14,
+  menuRightButton: 15,
+  menuStick: 0.5,
 } as const;
 
 export interface LookInput {
@@ -22,8 +25,14 @@ export interface LookInput {
   readonly backKey: boolean;
 }
 
+export interface MenuPad {
+  readonly across: -1 | 0 | 1;
+  readonly press: boolean;
+}
+
 export interface Controls {
   read(): CarInput;
+  menu(): MenuPad;
   look(): LookInput;
   consume(code: string): boolean;
   discard(): void;
@@ -120,6 +129,10 @@ export function createControls(target: Window): Controls {
         handbrake: down('Space') || button(INPUT.handbrakeButton) > INPUT.buttonThreshold,
         boost: down('ShiftLeft', 'ShiftRight') || button(INPUT.boostButtonPrimary) > INPUT.buttonThreshold || button(INPUT.boostButtonSecondary) > INPUT.buttonThreshold,
       };
+    },
+    menu() {
+      const gamepad = pad(), stick = gamepad?.axes[0] ?? 0, on = (index: number): boolean => (gamepad?.buttons[index]?.value ?? 0) > INPUT.buttonThreshold;
+      return { across: on(INPUT.menuRightButton) || stick > INPUT.menuStick ? 1 : on(INPUT.menuLeftButton) || stick < -INPUT.menuStick ? -1 : 0, press: on(INPUT.handbrakeButton) };
     },
     look() {
       const turned = { pixelsX: lookX, pixelsY: lookY, back: lookBack || padLookBack, backKey: held.has(INPUT.lookBackKey) };

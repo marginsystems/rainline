@@ -103,11 +103,12 @@ test('the sky on glass and trim is the one the live reflection sees, never one t
 });
 
 test('by day the lacquer of the paint tells sky from ground: the ground gets darker, the sky brighter, more light never looks darker, and nothing changes at night', () => {
-  const { pivot, power, least, most, brightest } = COAT.mirrored, { paint, most: strongest } = COAT.day, shown = (light: number): number => light * Math.min(Math.min(Math.max((light / pivot) ** power, least), most), Math.max(brightest / light, 1));
+  const { pivot, power, least, most, skimmed, brightest } = COAT.mirrored, { paint, most: strongest } = COAT.day, shown = (light: number, limit: number = most): number => light * Math.min(Math.min(Math.max((light / pivot) ** power, least), limit), Math.max(brightest / light, 1));
   assert.ok(shown(0.09) < 0.09 * 0.4 && shown(0.5) > 0.5 * 1.4 && Math.abs(shown(pivot) - pivot) < 1e-9);
-  for (let light = 0.01; light < 4; light += 0.01) assert.ok(shown(light) >= shown(light - 0.005) - 1e-9 && shown(light) <= Math.max(light, brightest) + 1e-9, `${light}`);
+  for (let light = 0.01; light < 4; light += 0.01) assert.ok(shown(light) >= shown(light - 0.005) - 1e-9 && shown(light, skimmed.most) >= shown(light - 0.005, skimmed.most) - 1e-9 && shown(light) <= Math.max(light, brightest) + 1e-9, `${light}`);
+  assert.ok(skimmed.most > 0.5 && skimmed.most <= 1 && skimmed.facing[0] > 0.1 && skimmed.facing[1] < 1 && coatFragment(fragmentShader, BARE).includes(`mix(${skimmed.most}, ${most}, smoothstep(${skimmed.facing.join(', ')}, facing))), max(`), 'at a flat angle lacquer mirrors enough by itself, so a black roof stays black under the sky');
   assert.ok(CAR_LOOK.gloss.face * paint.face < strongest && strongest <= 0.2 && CAR_LOOK.gloss.graze * paint.graze > 0.95);
-  const source = coatFragment(fragmentShader, BARE), sun = source.indexOf('if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, dayCast(vRest, bodyMirror, directionalLights[0].direction));'), { rise, share } = COAT.mirrored.zenith;
+  const source = coatFragment(fragmentShader, BARE), sun = source.indexOf('if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, dayCast(vRest, bodyMirror, directionalLights[0].direction));'), { rise, share } = COAT.mirrored.zenith;
   assert.ok(source.includes('\nfloat coatWorld = 0.0;\n') && source.includes(`return mix(1.0, gain * lit * mix(1.0, ${share}, smoothstep(${rise.join(', ')}, way.y)), coatWorld);`) && !source.includes('coatWorld = 1.0'));
   assert.ok(share > 0.3 && share < 0.8 && rise[0] >= 0.15 && rise[1] < 1, 'what looks up shows a deeper sky than the horizon, so the colour of the paint stays');
   assert.ok(sun > source.indexOf('#if NUM_DIR_LIGHTS > 0') && sun < source.indexOf('radiance = mix(radiance, clearcoatRadiance'));

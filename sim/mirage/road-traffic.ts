@@ -20,6 +20,7 @@ export const ROAD_TRAFFIC = {
   beyondBridge: 500,
   forgetBeyond: 1150,
   dropBehind: 70,
+  dropFar: 420,
   chaserBehind: 330,
   chaserSpawn: 240,
   slowRider: 12,
@@ -62,7 +63,7 @@ function dress(kind: VehicleKind, random: TrafficRandom): number {
   return kind === 'van' ? paint * VEHICLE_MODELS.van.length : paint;
 }
 
-const placing = (closest: number): TrafficCourse['place'] => (traffic, vehicle, riderDistance, random, first) => {
+const placing = (closest: number, closed: () => boolean): TrafficCourse['place'] => (traffic, vehicle, riderDistance, random, first) => {
   const rules = ROAD_TRAFFIC;
   const others = traffic.vehicles.filter((other) => other !== vehicle && !other.flying && !other.hidden);
   const sameWay = others.filter((other) => other.direction > 0).length < Math.round(rules.sameWayShare * rules.count);
@@ -73,7 +74,7 @@ const placing = (closest: number): TrafficCourse['place'] => (traffic, vehicle, 
   const near = riderDistance + (first ? closest : sameWay ? rules.sameWaySpawn : rules.oncomingSpawn);
   const frontier = Math.max(near, ...ahead.map((at) => at + gap)), open = skipClosed(frontier, gap * random());
   const wanted = chasing ? Math.min(riderDistance - rules.chaserSpawn, ...ahead.map((at) => at - gap)) : open;
-  const spare = chasing ? riderDistance < 0 || wanted < riderDistance - rules.chaserBehind || isClosed(wanted) : wanted > riderDistance + (open === frontier ? rules.farthest : rules.beyondBridge);
+  const spare = closed() || (chasing ? riderDistance < 0 || wanted < riderDistance - rules.chaserBehind || isClosed(wanted) : wanted > riderDistance + (open === frontier ? rules.farthest : rules.beyondBridge));
   vehicle.hidden = spare;
   vehicle.distance = spare ? riderDistance - rules.outOfPlay : wanted;
   vehicle.direction = direction;
@@ -81,12 +82,12 @@ const placing = (closest: number): TrafficCourse['place'] => (traffic, vehicle, 
   vehicle.palette = dress(vehicle.kind, random);
 };
 
-const gone: TrafficCourse['gone'] = (traffic, vehicle, riderDistance) => {
-  const rules = ROAD_TRAFFIC, behind = riderDistance - vehicle.distance;
+const leaving = (closed: () => boolean): TrafficCourse['gone'] => (traffic, vehicle, riderDistance) => {
+  const rules = ROAD_TRAFFIC, behind = riderDistance - vehicle.distance, dropBehind = closed() ? rules.dropFar : rules.dropBehind;
   if (vehicle.hidden) return true;
-  if (vehicle.flying) return behind > rules.dropBehind || isClosed(vehicle.distance - rules.pullOverMetres / 2);
+  if (vehicle.flying) return behind > dropBehind || isClosed(vehicle.distance - rules.pullOverMetres / 2);
   const chasing = vehicle.direction > 0 && vehicle.pace > traffic.riderSpeed;
-  return behind > (chasing ? rules.chaserBehind : rules.dropBehind) || -behind > rules.forgetBeyond;
+  return behind > (chasing ? Math.max(rules.chaserBehind, dropBehind) : dropBehind) || -behind > rules.forgetBeyond;
 };
 
 const order: TrafficCourse['order'] = (traffic, vehicle) => {
@@ -125,8 +126,14 @@ function roadTerrain(track: Track): Terrain {
 
 export function createRoadTraffic(track: Track, random: TrafficRandom) {
   const terrain = roadTerrain(track), curvatureAt = (distance: number): number => sampleAt(track, Math.round(distance / track.spacing)).curvature;
+  let shut = false;
+  const closed = (): boolean => shut;
   return {
-    fill: (riderDistance: number, closest: number = ROAD_TRAFFIC.firstSpawn): Traffic => createTraffic(riderDistance, random, ROAD_TRAFFIC.count, { twoWay: true, lanes: [-ROAD_TRAFFIC.lane, ROAD_TRAFFIC.lane], course: { place: placing(closest), gone, order } }),
+    fill(riderDistance: number, closest: number = ROAD_TRAFFIC.firstSpawn): Traffic {
+      shut = false;
+      return createTraffic(riderDistance, random, ROAD_TRAFFIC.count, { twoWay: true, lanes: [-ROAD_TRAFFIC.lane, ROAD_TRAFFIC.lane], course: { place: placing(closest, closed), gone: leaving(closed), order } });
+    },
+    close(): void { shut = true; },
     step(traffic: Traffic, riderDistance: number, riderLateral: number, dt: number): Launch[] {
       traffic.riderLateral = riderLateral;
       return stepTraffic(traffic, riderDistance, dt, random, terrain, curvatureAt);

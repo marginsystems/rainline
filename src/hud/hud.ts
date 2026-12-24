@@ -13,8 +13,9 @@ import { createLobby } from './lobby.ts';
 import type { PaintOption } from './paint-picker.ts';
 import { createPauseMenu, type PauseChoice } from './pause-menu.ts';
 import type { QualityChoice } from './quality-control.ts';
+import { createResultsPanel, type ResultsPanel } from './results-panel.ts';
 import type { Run } from './run-picker.ts';
-import { clockText, createLapReadout, createScoreReadout, type LapView, type ScoreView } from './race-readout.ts';
+import { clockText, createLapReadout, createScoreReadout, lapCount, lapNow, type LapView, type ScoreView } from './race-readout.ts';
 import { createRadioToast } from './radio-toast.ts';
 import { createSettingsPanel } from './settings-panel.ts';
 import { createSpeedCluster, type ClusterView } from './speed-cluster.ts';
@@ -22,7 +23,7 @@ import type { TrackOption } from './track-picker.ts';
 
 export type { ToastTone } from './callouts.ts';
 export type { PauseChoice } from './pause-menu.ts';
-export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'paused' | 'leaving';
+export type GameMode = 'boot' | 'lobby' | 'countdown' | 'racing' | 'paused' | 'finished' | 'results' | 'leaving';
 
 export interface CourseOption extends TrackOption {
   readonly layout?: TrackLayout;
@@ -75,7 +76,9 @@ export interface Hud {
   setWeather(wet: boolean | null): void;
   onWeather(handler: (wet: boolean) => void): void;
   update(view: HudView, dt: number): void;
-  countdown(text: string): void;
+  countdown(text: string, seconds?: number): void;
+  announce(text: string): void;
+  readonly results: ResultsPanel;
   toast(text: string, tone: ToastTone): void;
   driftBanked(): void;
   driftFailed(): void;
@@ -99,7 +102,7 @@ const HUD = {
 const scoreLabel = (kicks: boolean): string => (kicks ? 'Bumps' : 'Best drift');
 
 export function pauseDetail(course: string, view: LapView | null): string {
-  return view ? `${course}  ·  Lap ${Math.max(1, view.lap)}  ·  ${clockText(view.lapSeconds)}` : course;
+  return view ? `${course}  ·  Lap ${lapNow(view)}${lapCount(view)}  ·  ${clockText(view.lapSeconds)}` : course;
 }
 
 export const pageTitle = (tagline: string): string => `Rainline · ${tagline}`;
@@ -130,7 +133,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
 
   const lobby = createLobby({ tracks: tracks.options, current: tracks.current, tagline: tracks.tagline, courseOf });
   lobby.paints.fill(tracks.paints ?? [], tracks.currentPaint);
-  const pause = createPauseMenu();
+  const pause = createPauseMenu(), results = createResultsPanel();
   const settings = createSettingsPanel({ storage: localStorageOrNull(), tiers: QUALITY_TIERS.map((tier) => tier.name), touch, kicks: tracks.kicks });
   const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const callouts = createCallouts(touch), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
@@ -142,7 +145,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   root.append(
     make('div', 'shade'), make('div', 'veil'), make('div', 'corner-shade'), swipe, root.querySelector<HTMLElement>('.boot-loader') ?? make('div', 'boot-loader', 'Loading'),
     corner('top-left', lap.element, frameRate.element), corner('top-right', score.element), corner('bottom-left', radio.element, map.element), corner('bottom-right', cluster.damage, cluster.element),
-    callouts.element, callouts.countdownElement, lobby.element, pause.element, settings.element, make('div', 'curtain'), ...accountMenu ? [accountMenu.element] : [],
+    callouts.element, callouts.countdownElement, callouts.announceElement, lobby.element, pause.element, results.element, settings.element, make('div', 'curtain'), ...accountMenu ? [accountMenu.element] : [],
   );
 
   let mode: GameMode = 'boot', course: string = tracks.current;
@@ -154,6 +157,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     lobby.element.inert = !inMenu() || settingsOpen;
     pause.element.inert = mode !== 'paused' || settingsOpen;
     settings.element.inert = !settingsOpen;
+    if (mode !== 'results') results.arm(false);
     if (settingsOpen) root.dataset['panel'] = 'settings';
     else delete root.dataset['panel'];
   };
@@ -185,8 +189,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       root.dataset['mode'] = next;
       arrange();
       if (!inMenu()) accountMenu?.close();
+      if (next === 'paused' || next === 'results') callouts.clear();
       if (next === 'paused') {
-        callouts.clear();
         pause.describe(pauseDetail(nameOf(course), last));
         pause.focus('resume');
       }
@@ -274,6 +278,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       callouts.write(view, mode === 'racing');
     },
     countdown: callouts.countdown,
+    announce: callouts.announce,
+    results,
     toast: callouts.toast,
     driftBanked() { pulse(score.total, HUD.banked); },
     driftFailed() { pulse(score.element, HUD.failed); },

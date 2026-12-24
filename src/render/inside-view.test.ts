@@ -28,3 +28,13 @@ test('the dark moment between outside and inside dims the exposure and nothing e
   inside.shade = 0.25;
   assert.ok(Math.abs(inside.exposed(1.2) - 0.9) < 1e-9);
 });
+
+test('the camera only loses focus on near things from the seat, and only where the picture blurs at all', () => {
+  const inside = new InsideView();
+  inside.share = 0.5;
+  assert.equal(inside.focus, 0);
+  inside.blurs = true;
+  assert.equal(inside.focus, 0.5);
+  inside.share = 0;
+  assert.equal(inside.focus, 0);
+});

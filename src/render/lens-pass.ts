@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
-import { SHUTTER } from './camera-shutter.ts';
+import { NEAR_FOCUS_GLSL, SHUTTER } from './camera-shutter.ts';
 import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 import { MOTION_GLSL, PixelMotionPass } from './pixel-motion.ts';
@@ -58,6 +58,7 @@ export function barrelStrength(verticalFov: number): number {
 
 export const LENS_BLUR = 'uBlur';
 export const LENS_ABERRATION = 'uAberration';
+export const LENS_NEAR_FOCUS = 'uNearFocus';
 export const LENS_VIGNETTE = 'uVignette';
 export const LENS_SATURATION = 'uSaturation';
 export const LENS_GRAIN = 'uGrain';
@@ -111,7 +112,7 @@ export function createLensShader(heat = new ExhaustHeat(), motion = new PixelMot
   return {
     uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
-      uBarrel: { value: 0 }, uMotion: { value: motion.texture },
+      uBarrel: { value: 0 }, uMotion: { value: motion.texture }, [LENS_NEAR_FOCUS]: { value: 0 },
       ...motion.uniforms,
       ...air.uniforms,
       uHeatBounds: { value: heat.bounds }, uHeatSegments: { value: heat.segments }, uHeatShapes: { value: heat.shapes },
@@ -163,6 +164,7 @@ vec3 lensTexel(ivec2 at){
   vec3 tap = texelFetch(tDiffuse, at, 0).rgb;
   return ${finiteRgb('tap')};
 }
+${NEAR_FOCUS_GLSL}
 float shutterDither(vec2 pixel){ return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))); }
 vec2 passingTrail(vec2 uv, vec2 own, float fade){
   vec2 longest = own;
@@ -350,6 +352,7 @@ void main(){
     colour.b = max(colour.b + (lensTap(source - shift).b - straight.b) * 0.5, 0.0);
   }
   if(uAirSteps > 0) colour += coastalScatter(source);
+  if(${LENS_NEAR_FOCUS} > 0.0) colour = nearFocus(source, colour);
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));
   colour += ${LENS_DROPLETS.highlight.toFixed(2)} * wet * (1.0 - smoothstep(0.0, 0.35, length(drop.xy - vec2(-0.3, 0.35))));
   colour *= mix(1.0, 1.0 - smoothstep(0.3, 0.95, reach), uVignette);

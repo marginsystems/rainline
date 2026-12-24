@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { roadLift } from '../../../sim/mirage/course.ts';
+import { COURSE_METRES, roadLift } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
+import { captureModeOf } from '../../capture-mode.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import { fillShader, RUIN_SKIN, ruinShader } from './aqueduct-skin.ts';
@@ -18,6 +19,7 @@ export const AQUEDUCT = {
   station: 2238,
   folder: 'mirage/aqueduct',
   waitFrames: 30,
+  arrives: [[0, 1080], [2300, COURSE_METRES]],
   fadeSeconds: 1.6,
   fadeFrames: 60,
   detailedMetres: 280,
@@ -56,6 +58,8 @@ async function loadRuin(): Promise<RuinAssets> {
   await wearKit(kit);
   return { kit, note, stone: { map, normalMap, aoMap }, grain, grainLean };
 }
+
+export const mayArrive = (station: number): boolean => AQUEDUCT.arrives.some(([from, to]) => station >= from && station <= to);
 
 export function ruinPlace(track: Track): THREE.Matrix4 {
   const at = frameAlong(track, AQUEDUCT.station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
@@ -173,21 +177,26 @@ function buildRuin(assets: RuinAssets, track: Track, shared: MirageUniforms, sho
 
 export const buildAqueduct: LandmarkMaker = ({ track, shared, stage }) => {
   const group = new THREE.Group(), shown = { value: 0 }, middle = new THREE.Vector3().setFromMatrixPosition(ruinPlace(track)), ahead = new THREE.Vector3();
+  const filmed = captureModeOf(typeof window === 'undefined' ? '' : window.location.search) !== null;
   let frames = 0, ruin: Ruin | null = null;
   const start = async (): Promise<void> => {
     const built = buildRuin(await loadRuin(), track, shared, shown);
     group.add(built.root);
     await stage.settleIn(built.root);
+    group.visible = filmed;
+    if (filmed) shown.value = 1;
     ruin = built;
-  };
+  }, begin = (): void => { start().catch((error: unknown) => console.error(error)); };
   group.name = 'aqueduct';
+  if (filmed) begin();
   return {
     group,
     overlays: [group],
-    update({ dt, eye }) {
-      frames++;
-      if (frames === AQUEDUCT.waitFrames) void start().catch((error: unknown) => console.error(error));
+    update({ dt, eye, station }) {
+      if (++frames === AQUEDUCT.waitFrames && !filmed) begin();
       if (!ruin) return;
+      group.visible ||= mayArrive(station);
+      if (!group.visible) return;
       const away = Math.hypot(eye.x - middle.x, eye.z - middle.z);
       shown.value = Math.min(1, shown.value + Math.max(dt / AQUEDUCT.fadeSeconds, 1 / AQUEDUCT.fadeFrames));
       ruin.near.visible = away < AQUEDUCT.detailedMetres;

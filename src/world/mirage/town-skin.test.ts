@@ -119,6 +119,34 @@ test('a wall in the shade is warm near the street and cooler under the sky', () 
   assert.ok(bounce[0] / bounce[2] > 1.2 && sky[0] / sky[2] < bounce[0] / bounce[2] - 0.15 && climbs[1] - climbs[0] > 8);
 });
 
+const cover = (off: number, reach: number, wide: number): number => Math.max(Math.min(off + wide / 2, reach) - Math.max(off - wide / 2, -reach), 0) / wide;
+
+test('a far window row is as dark as its share of the wall: it fades into the average before it is smaller than a pixel', () => {
+  assert.ok(TOWN_PARS.includes('return max(min(off + wide * 0.5, reach) - max(off - wide * 0.5, -reach), 0.0) / wide;'));
+  assert.equal(cover(0, 0.45, 0.1), 1);
+  for (const wide of [0.2, 0.9, 1.8, 2.6]) {
+    let sum = 0;
+    for (let at = -4; at < 4; at += 0.01) sum += cover(at, 0.45, wide) * 0.01;
+    assert.ok(Math.abs(sum - 0.9) < 0.02, `${wide} m a pixel gives ${sum.toFixed(3)}`);
+    assert.ok(cover(0, 0.45, wide) <= Math.min(1, 0.9 / wide) + 1e-9);
+  }
+  for (const text of [shaders.near, shaders.far]) assert.ok(text.includes('townCover(townOff, townHalf, townStride.x) * townCover(') && text.includes('vec2 townStride = max(fwidth(vec2(townU, townY)), vec2(0.05));'));
+});
+
+test('walled up windows lose their glass, their shutters and their flower box, and only bare ones are walled up', () => {
+  for (const text of [shaders.near, shaders.far]) {
+    assert.match(text, /float townSolid = townFound \* \(1\.0 - townShut\) \* \(1\.0 - townLeaved\)/);
+    for (const part of ['townTone = mix(townTone, vec4(1.0, townTone.g, 0.0, townTone.a), townBlind);', 'float townOpened = townFound * (1.0 - townSolid) * (1.0 - townShut)', 'float townBox = townFound * (1.0 - townSolid)', 'townHole = townFound * (1.0 - townSolid)']) assert.ok(text.includes(part), part);
+    assert.ok(text.indexOf('townBlind);') < text.indexOf('float townLuma'));
+  }
+});
+
+test('two walls of one house never stand in the same shade, and the house keeps its brightness', () => {
+  const { dim, bright, band } = TOWN_SKIN.light.sides, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
+  assert.ok(grey(bright) / grey(dim) > 1.4 && Math.abs(Math.sqrt(grey(bright) * grey(dim)) - 1.06) < 0.06 && bright[0] > bright[2] && band[1] < 0.2);
+  assert.ok(TOWN_LIGHT.includes('dot(probeRise.xz, vec2(0.6017, 0.7987))') && TOWN_LIGHT.includes('townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));'));
+});
+
 test('sunlit road and houses fill the shade with warm light, most at the foot of a wall, at the same brightness and never in the sun', () => {
   const { foot, high, share } = TOWN_SKIN.light.filled, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0), blue = [0.62, 0.66, 0.77];
   assert.ok(Math.abs(grey(foot) - 1) < 0.005 && Math.abs(grey(high) - 1) < 0.005 && foot[0] / foot[2] > high[0] / high[2] + 0.2);

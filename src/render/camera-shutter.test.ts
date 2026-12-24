@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CameraShutter, SHUTTER, type Mover, type Rolling } from './camera-shutter.ts';
+import { smoothstep } from '../../sim/math.ts';
+import { CABIN } from '../camera/cabin-view.ts';
+import { CABIN_LIGHT } from '../world/cabin/light.ts';
+import { CameraShutter, FOCUS, NEAR_FOCUS_GLSL, nearBlur, SHUTTER, type Mover, type Rolling } from './camera-shutter.ts';
 
 test('integrated camera travel produces a larger trail for a near post and consistent exposure across frame rates', () => {
   const road = new THREE.Matrix4();
@@ -260,4 +263,82 @@ test('the way to the sun is told in the space of each car, and fades with the su
   assert.ok(shutter.sunward.w > 0 && shutter.sunward.w < 1);
   shutter.shine(undefined, 0);
   assert.equal(shutter.sunward.w, 0);
+});
+
+const seenFromSeat = ([x, y, z]: readonly [number, number, number]): { readonly away: number; readonly soft: number } => {
+  const { seat, eye, lookAhead, lookDrop } = CABIN, { away: asked, from, to } = FOCUS.eyeLevel, up = y + seat[1] - eye[1], ahead = seat[2] - eye[2] - z, long = Math.hypot(lookAhead, lookDrop);
+  const away = Math.max((ahead * lookAhead - up * lookDrop) / long, 0.01), level = eye[1] + up * asked / away;
+  return { away, soft: x > 9 ? 0 : nearBlur(away) * (1 - smoothstep(from, to, level)) };
+};
+
+test('from the seat the hands and the wheel are soft, the dials, the far dash and everything outside stay sharp', () => {
+  const wheel = { at: [0, -0.305, -0.62], up: [0.9135, -0.4067], radius: 0.178 } as const;
+  const top = seenFromSeat([0, wheel.at[1] + wheel.up[0] * wheel.radius, wheel.at[2] + wheel.up[1] * wheel.radius]), side = seenFromSeat([wheel.radius, wheel.at[1], wheel.at[2]]);
+  for (const { away, soft } of [top, side]) assert.ok(soft >= 1.5 && soft <= 2.5, `the rim at ${away} m is ${soft} px soft`);
+  const sleeve = seenFromSeat([-0.2, -0.28, -0.46]), screen = seenFromSeat(CABIN_LIGHT.screen.at), dials = seenFromSeat(CABIN_LIGHT.dial.at);
+  assert.ok(sleeve.soft > side.soft && sleeve.soft <= FOCUS.most);
+  assert.ok(screen.soft < 1.3 && dials.soft < 0.2, `the screen is ${screen.soft} px soft and the dials ${dials.soft}`);
+  assert.equal(seenFromSeat([0.4, -0.22, -1.4]).soft, 0);
+  for (const outside of [FOCUS.limit, 1.3, 8, 1600]) assert.equal(nearBlur(outside), 0);
+});
+
+test('the frame of the windscreen and the mirror stay sharp although they are closer than the hands', () => {
+  const hand = seenFromSeat([0, -0.1, -0.64]);
+  for (const place of [[0.3, 0.02, -0.6], [0.5, 0.12, -0.52], [0, 0.18, -0.45]] as const) {
+    const { away, soft } = seenFromSeat(place);
+    assert.ok(away < hand.away && nearBlur(away) > 2 && soft === 0, `${place} is ${soft} px soft`);
+  }
+  assert.ok(hand.soft > 1.4);
+});
+
+test('the softness comes and goes without a step along the way', () => {
+  for (let away = 0.3; away < 1.2; away += 0.002) assert.ok(Math.abs(nearBlur(away) - nearBlur(away + 0.002)) < 0.08 && nearBlur(away) >= nearBlur(away + 0.002));
+});
+
+const focusLine = (start: string): string => {
+  const found = NEAR_FOCUS_GLSL.split('\n').find((line) => line.trim().startsWith(start));
+  assert.ok(found, start);
+  return found.trim().slice(start.length).replace(/;$/, '');
+};
+
+const maths = 'const { min, max } = Math, clamp = (value, low, high) => min(max(value, low), high);';
+const tapWeights = new Function('own', 'blur', 'away', 'reach', 'share', `${maths} const nearer = ${focusLine('float nearer = ')}, inside = ${focusLine('float inside = ')}, over = ${focusLine('float over = ')}; return [inside, over, ${focusLine('whole += ')}];`) as (own: number, blur: number, away: number, reach: number, share: number) => [number, number, number];
+
+function softEdge(near: number, far: number, blur: number, at: number): number {
+  const colour = (pixel: number): number => (pixel < 0 ? near : far), soft = (x: number): number => (x < 0 ? blur : 0), light = (value: number): number => 1 / (1 + value);
+  const tapped = (x: number): number => {
+    const left = Math.floor(x - 0.5), part = x - 0.5 - left;
+    return colour(left) * (1 - part) + colour(left + 1) * part;
+  };
+  const own = soft(at), ring = FOCUS.most * FOCUS.ring, reach = Math.max(own, soft(at + ring), soft(at - ring)), share = reach * reach * Math.PI / FOCUS.taps;
+  if (reach <= FOCUS.least) return tapped(at);
+  let mine = tapped(at) * light(tapped(at)), mineLight = light(tapped(at)), before = 0, beforeLight = 0, kept = 1, covered = 0, whole = 0;
+  for (let i = 0; i < FOCUS.taps; i++) {
+    const away = Math.sqrt((i + 0.5) / FOCUS.taps) * reach, x = at + Math.cos(i * FOCUS.turn) * away, tap = tapped(x), [inside, over, all] = tapWeights(own, soft(x), away, reach, share);
+    mine += tap * light(tap) * inside;
+    mineLight += light(tap) * inside;
+    before += tap * light(tap) * over;
+    beforeLight += light(tap) * over;
+    kept += inside;
+    covered += over;
+    whole += all;
+  }
+  const front = Math.min(covered / whole, 1), back = (1 - front) / kept, ahead = front / Math.max(covered, 0.0001);
+  return (mine * back + before * ahead) / (mineLight * back + beforeLight * ahead);
+}
+
+test('a soft edge runs evenly from one side to the other, with no dark or bright line, however bright the road behind it is', () => {
+  assert.ok(focusLine('vec4 both = ').includes('mine * ((1.0 - front) / kept) + before * (front / max(covered, 0.0001))'));
+  for (const [near, far] of [[0.05, 1], [0.6, 0.03], [0.05, 16]] as const) for (const blur of [1.5, 2.4, 4]) {
+    const row = Array.from({ length: 16 }, (_, i) => softEdge(near, far, blur, i - 7.5)), way = Math.sign(far - near);
+    row.forEach((value, i) => assert.ok((value - (row[i - 1] ?? value)) * way >= -1e-9 && value >= Math.min(near, far) - 1e-9 && value <= Math.max(near, far) + 1e-9, `${near} on ${far}, ${blur} px: ${row.map((each) => each.toFixed(3))}`));
+    assert.ok(Math.abs((row[0] ?? 0) - near) < 1e-9 && Math.abs((row.at(-1) ?? 0) - far) < 1e-9);
+    assert.ok((row[7] ?? 0) !== near && (row[8] ?? 0) !== far, 'both sides of the edge are soft');
+  }
+});
+
+test('the near focus asks for depth and light only where something near can reach the pixel', () => {
+  const order = ['if(scale <= 0.0) return colour;', 'float own = nearBlur(spot)', `if(reach <= ${FOCUS.least.toFixed(6)}) return colour;`, `i < ${FOCUS.taps}`, 'if(!even) blur = nearBlur(at) * scale;'].map((part) => NEAR_FOCUS_GLSL.indexOf(part));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)), `${order}`);
+  assert.equal(NEAR_FOCUS_GLSL.split('lensTap(').length, 2);
 });

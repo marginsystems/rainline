@@ -16,6 +16,8 @@ export const CLOTH_SHEET = {
   banners: [[0, 160, 250, 856], [258, 160, 250, 856], [516, 160, 250, 856], [774, 160, 250, 856]],
   flags: [[1040, 310, 330, 220], [1380, 310, 330, 220], [1720, 310, 320, 220]],
   swatches: [[1040, 560, 120, 120], [1170, 560, 120, 120], [1300, 560, 120, 120], [1430, 560, 120, 120]],
+  arrivo: [1040, 696, 1000, 157],
+  chequers: [4, 5],
   stains: 900,
   between: '#a08058',
 } as const;
@@ -189,8 +191,20 @@ function wearCloth(pen: Pen, random: Random): void {
   pen.globalAlpha = 1;
 }
 
+function paintArrivo(pen: Pen, cell: Cell): void {
+  const [left, top, wide, tall] = cell, [rows, columns] = CLOTH_SHEET.chequers, square = tall / rows, block = columns * square;
+  inside(pen, cell, '#eee4cd', () => {
+    pen.fillStyle = soot;
+    for (const from of [left, left + wide - block]) for (let i = 0; i < rows * columns; i++) {
+      const column = i % columns, row = Math.floor(i / columns);
+      if ((column + row) % 2 === 0) pen.fillRect(from + column * square, top + row * square, square, square);
+    }
+    letters(pen, 'ARRIVO', { x: left + wide / 2, y: top + tall * 0.51, room: wide - block * 2 - 44, size: 148, ink: brick });
+  });
+}
+
 export function paintCloth(pen: Pen): void {
-  const { start, town, banners, flags, swatches } = CLOTH_SHEET, middle = start[1] + start[3] / 2, wide = start[2];
+  const { start, town, banners, flags, swatches, arrivo } = CLOTH_SHEET, middle = start[1] + start[3] / 2, wide = start[2];
   pen.fillStyle = CLOTH_SHEET.between;
   pen.fillRect(0, 0, ...CLOTH_SHEET.size);
   inside(pen, start, cream, () => {
@@ -205,6 +219,7 @@ export function paintCloth(pen: Pen): void {
   banners.forEach((cell, i) => banner(pen, cell, i));
   flags.forEach((cell, i) => flag(pen, cell, i));
   swatches.forEach((cell, i) => inside(pen, cell, [brick, cream, teal, ochre][i] ?? cream));
+  paintArrivo(pen, arrivo);
   wearCloth(pen, seededRandom(617));
 }
 

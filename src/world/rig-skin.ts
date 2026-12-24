@@ -15,19 +15,20 @@ export const RIG_SKIN = {
     bus: [[0, -9, 1, 1], [0.0105, 0.685, 0.479, 0.212]],
   },
   box: { z: 1.12, y: 0.88, first: 2.86, panel: 0.945, bulge: 0.05, plain: [0.4, 0.385, 0.345] },
+  canvas: { bulge: 0.34, crease: 5, hem: 1.075, eyelets: 1.03, every: 0.236, eyelet: 0.011, line: 0.004, dark: 0.7, rough: 0.82, seams: 0.55 },
   screens: { truck: [1.0, 1.45, 2.1, 0.95], van: [1.06, 1.36, 1.83, 0.83], bus: [0.5, 1.3, 2.2, 0.98] },
   grime: { broad: 0.43, fine: 1.9 },
-  paint: { rough: 0.25, box: 0.44, cloudy: 0.14, uneven: 0.22, bleach: 0.1, bleachTop: 0.2, chalk: 1.1, wave: 0.028 },
-  dirt: { colour: [0.185, 0.158, 0.125], low: [0.3, 1.3], sill: 0.55, spray: 0.42, film: 0.34, top: 0.3, most: 0.85, rough: 0.9, filth: [0.55, 0.75], even: 0.4, cloudy: 0.55, runs: 0.4 },
+  paint: { rough: 0.25, box: 0.44, cloudy: 0.14, uneven: 0.22, bleach: 0.1, bleachTop: 0.2, chalk: 1.1, wave: 0.028, pale: [0.2, 0.45, 0.86] },
+  dirt: { colour: [0.185, 0.158, 0.125], low: [0.3, 1.3], sill: 0.55, spray: 0.42, film: 0.4, top: 0.3, most: 0.85, rough: 0.9, filth: [0.55, 0.75], even: 0.4, cloudy: 0.55, runs: 0.4 },
   streaks: { box: 0.44, cab: 0.2, tint: [0.42, 0.37, 0.31] },
   gap: { tint: [0.17, 0.14, 0.115], strength: 1.15 },
   rust: [0.11, 0.04, 0.016],
   ink: { cream: [0.42, 0.4, 0.34], amber: [0.75, 0.36, 0.03], amberDay: 0.3, amberNight: 1.1, white: [0.44, 0.43, 0.4], red: [0.32, 0.03, 0.022], black: [0.02, 0.02, 0.021], light: 0.17, least: 0.74, most: 0.95, chipped: [0.78, 0.86], chip: 0.34 },
   inside: { room: 0.24, seat: [0.13, 0.024, 0.02], frame: [0.045, 0.045, 0.047], dark: [0.022, 0.4], brighter: 3.6 },
   lens: { rear: [0.34, 0.014, 0.01], ribs: 0.012, rough: 0.16, dayGlow: 0.05, nightGlow: 0.7, brake: 1.9, bowl: 0.55, amber: [0.5, 0.2, 0.02], red: [1, 0.018, 0.008], side: [0.34, 0.13, 0.012] },
-  plastic: { lift: 0.014, dust: 0.62, metal: 0.8, bare: [0.07, 0.24], dull: 2.2, tyre: 0.018, tyreDust: 0.34, tyreMetal: 0.5, busRim: [0.2, 0.66] },
+  plastic: { lift: 0.014, dirt: [0.13, 0.12, 0.106], dust: 0.42, metal: 0.8, bare: [0.07, 0.24], dull: 2.2, tyre: 0.018, tyreDust: 0.2, tyreMetal: 0.4, rim: 0.56, busRim: [0.12, 0.62], busFlat: 0.7, board: [2.2, 0.12, 0.5] },
   room: { low: 0.42, from: 0.1, to: 1.6, under: 0.5, shade: 0.8 },
-  glass: { tint: [0.012, 0.017, 0.016], cover: 0.3, bus: 0.4, rough: 0.05, dust: 0.3, lens: 0.05, least: 0.02, away: [44, 62], shut: 0.95 },
+  glass: { tint: [0.012, 0.017, 0.016], cover: 0.3, bus: 0.4, rough: 0.05, dust: 0.2, lens: 0.05, least: 0.02, away: [44, 62], shut: 0.95 },
   sparkle: 2.4,
   reflection: 0.8,
 } as const;
@@ -77,7 +78,7 @@ export function rigUniforms(name: RigName, running: boolean): RigUniforms {
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
 const range = (value: readonly number[]): string => value.map(glsl).join(', ');
-const { grime, paint, dirt, streaks, gap, ink, inside, lens, plastic, room, glass, box } = RIG_SKIN;
+const { grime, paint, dirt, streaks, gap, ink, inside, lens, plastic, room, glass, box, canvas } = RIG_SKIN;
 
 const VARYINGS = `
 varying vec3 vRigRest;
@@ -165,7 +166,7 @@ const PAINTED = `
   float shade = mix(texture2D(tShade, vec2(rest.x * endAt.x + endAt.y, endAt.z - rest.y * endAt.w)).r, texture2D(tShade, vec2(rest.z * sideAt.x + sideAt.y, sideAt.z - rest.y * sideAt.w)).r, side);
   vec2 plan = top > 0.5 ? rest.zx : vec2(along, rest.y);
   vec4 broad = texture2D(tGrime, plan * ${glsl(grime.broad)} + fract(vRig.y)), fine = texture2D(tGrime, plan * ${glsl(grime.fine)} + fract(vRig.y) * 3.1);
-  float cloud = broad.r * 0.6 + fine.r * 0.4, cargo = 0.0, within = 0.0, lamp = 0.0, plain = 1.0, rough = ${glsl(paint.rough)};
+  float cloud = broad.r * 0.6 + fine.r * 0.4, cargo = 0.0, cloth = 0.0, within = 0.0, lamp = 0.0, plain = 1.0, rough = ${glsl(paint.rough)};
   int row = int(company + 0.5) * (bus ? 6 : 3);
   vec3 base = vRigPaint, one = uInk[row + 1], two = bus ? uInk[row + 1] : uInk[row + 2];
   shade = mix(shade, 1.0, top);
@@ -183,9 +184,12 @@ const PAINTED = `
   } else {
     cargo = uRig.x < 0.5 && rest.z < ${glsl(box.z)} && rest.y > ${glsl(box.y)} ? 1.0 : 0.0;
     if (cargo > 0.5) base = known ? uInk[row] : ${vec3(box.plain)};
-    rough = mix(rough, ${glsl(paint.box)}, cargo);
+    cloth = cargo * mod(vRig.x, 2.0) * (1.0 - top) * (side > 0.5 || way.z > 0.0 ? 1.0 : 0.0);
+    rough = mix(mix(rough, ${glsl(paint.box)}, cargo), ${glsl(canvas.rough)}, cloth);
+    shade = mix(shade, 1.0, cloth * ${glsl(canvas.seams)});
   }
   float bleach = plain * (${glsl(paint.bleach)} + ${glsl(paint.bleachTop)} * top) * (0.5 + cloud);
+  base *= mix(1.0, ${glsl(paint.pale[2])}, smoothstep(${glsl(paint.pale[0])}, ${glsl(paint.pale[1])}, dot(base, vec3(0.2126, 0.7152, 0.0722))));
   base = mix(base, vec3(dot(base, vec3(0.2126, 0.7152, 0.0722)) * ${glsl(paint.chalk)} + 0.018), bleach) * (1.0 + ${glsl(paint.uneven)} * (cloud - 0.5) * plain);
   int found = -1;
   vec2 at = vec2(0.0);
@@ -222,9 +226,14 @@ const PAINTED = `
   base = mix(base, ${vec3(dirt.colour)}, soil);
   rough = mix(rough + ${glsl(paint.cloudy)} * cloud + bleach * 0.5, ${glsl(dirt.rough)}, clamp(soil * 1.25 + runs * 0.4 + hollow * 0.3, 0.0, 1.0));
   if (within < 0.5 && rigPlate(base, rest, face, alongStep, riseStep)) { rough = 0.42; soil = 0.0; base = mix(base, ${vec3(dirt.colour)}, 0.12 + 0.25 * cloud); }
+  if (cloth > 0.5) {
+    float soft = max(length(alongStep) + length(riseStep), 0.0005), hem = 1.0 - smoothstep(${glsl(canvas.line)}, ${glsl(canvas.line)} + soft, abs(rest.y - ${glsl(canvas.hem)}));
+    float hole = 1.0 - smoothstep(${glsl(canvas.eyelet)} - soft, ${glsl(canvas.eyelet)} + soft, length(vec2((fract(along / ${glsl(canvas.every)}) - 0.5) * ${glsl(canvas.every)}, rest.y - ${glsl(canvas.eyelets)})));
+    base *= 1.0 - ${glsl(canvas.dark)} * clamp(hem * 0.5 + hole, 0.0, 1.0) * clamp(${glsl(canvas.eyelet)} / soft, 0.0, 1.0);
+  }
   vec3 leftWay = cross(vRigUp, vRigAhead), alongWay = side > 0.5 ? vRigAhead : leftWay;
-  vec2 slope = (broad.ba - 0.502) * ${glsl(paint.wave)} * (1.0 + cargo);
-  slope.x += cargo * side * (fract((rest.z + ${glsl(box.first)}) / ${glsl(box.panel)}) - 0.5) * ${glsl(box.bulge)};
+  vec2 slope = (broad.ba - 0.502) * ${glsl(paint.wave)} * (1.0 + cargo + cloth * ${glsl(canvas.crease)});
+  slope.x += cargo * side * (fract((rest.z + ${glsl(box.first)}) / ${glsl(box.panel)}) - 0.5) * mix(${glsl(box.bulge)}, ${glsl(canvas.bulge)}, cloth);
   normal = normalize(normal + alongWay * slope.x + (top > 0.5 ? leftWay : vRigUp) * slope.y);
   rigShade = mix(shade, 1.0, within);
   rigRoom = mix(rigGround(rest, under), ${glsl(inside.room)}, within);
@@ -244,20 +253,21 @@ const FITTED = `
   float side = step(0.5, abs(way.x) / max(abs(way.x) + abs(way.z), 0.001)), top = smoothstep(0.7, 0.95, way.y), under = smoothstep(0.3, 0.9, -way.y), face = side > 0.5 ? (way.x > 0.0 ? 0.0 : 1.0) : (way.z > 0.0 ? 2.0 : 3.0);
   vec2 acrossStep = vec2(dFdx(rest.x), dFdy(rest.x)), riseStep = vec2(dFdx(rest.y), dFdy(rest.y));
   vec4 broad = texture2D(tGrime, (top > 0.5 ? rest.zx : vec2(side > 0.5 ? rest.z : rest.x, rest.y)) * ${glsl(grime.fine)} + fract(vRig.y));
-  float hollow = 1.0, tone = dot(base, vec3(0.2126, 0.7152, 0.0722)), soil = rigDirt(rest, face, side, top, broad.r, broad.g, rigLow(rest, broad.r));
+  float hollow = 1.0, tone = dot(base, vec3(0.2126, 0.7152, 0.0722)), soil = rigDirt(rest, face, side, top, broad.r, 0.5, rigLow(rest, broad.r));
   #ifdef USE_ROUGHNESSMAP
     hollow = texelRoughness.r;
   #endif
   rigRoom = rigGround(rest, under);
   if (uRole < ${glsl(RIG_SKIN.roles.trim + 0.5)}) {
     metalnessFactor *= ${glsl(plastic.metal)} * smoothstep(${range(plastic.bare)}, tone) * (1.0 - min(soil * ${glsl(plastic.dull)}, 1.0));
-    base = mix(base + ${glsl(plastic.lift)}, ${vec3(dirt.colour)}, soil * ${glsl(plastic.dust)});
+    base = mix(base + ${glsl(plastic.lift)}, ${vec3(plastic.dirt)}, soil * ${glsl(plastic.dust)});
     roughnessFactor = mix(clamp(roughnessFactor, 0.3, 0.92), ${glsl(dirt.rough)}, soil);
     if (rigPlate(base, rest, face, acrossStep, riseStep)) { roughnessFactor = 0.42; metalnessFactor = 0.0; hollow = 1.0; base = mix(base, ${vec3(dirt.colour)}, 0.1 + 0.25 * broad.r); }
   } else if (uRole < ${glsl(RIG_SKIN.roles.tyre + 0.5)}) {
     float rubber = 1.0 - smoothstep(0.02, 0.09, max(metalnessFactor * 0.2, tone));
-    base += ${glsl(plastic.tyre)} * rubber;
-    base = mix(base, ${vec3(dirt.colour)}, (0.35 + 0.65 * broad.r) * mix(0.3, ${glsl(plastic.tyreDust)}, rubber));
+    base = base * mix(${glsl(plastic.rim)}, 1.0, rubber) + ${glsl(plastic.tyre)} * rubber;
+    if (uRig.x > 1.5) normal = normalize(mix(normal, cross(vRigUp, vRigAhead) * sign(way.x), ${glsl(plastic.busFlat)} * (1.0 - rubber)));
+    base = mix(base, ${vec3(plastic.dirt)}, (0.35 + 0.65 * broad.r) * mix(0.3, ${glsl(plastic.tyreDust)}, rubber));
     metalnessFactor *= (uRig.x > 1.5 ? ${glsl(plastic.busRim[0])} : ${glsl(plastic.tyreMetal)}) * (1.0 - rubber);
     roughnessFactor = mix(uRig.x > 1.5 ? ${glsl(plastic.busRim[1])} : 0.42, 0.88, rubber);
     rigRoom *= 0.8;
@@ -286,7 +296,7 @@ const FITTED = `
     if (amber) totalEmissiveRadiance += ${vec3(ink.amber)} * mix(${glsl(ink.amberDay)}, ${glsl(ink.amberNight)}, uRig.y) * uRig.z;
     if (bulb) totalEmissiveRadiance += vec3(1.0, 0.93, 0.8) * mix(${glsl(lens.dayGlow)}, 1.2, uRig.y) * uRig.z;
     if (raw.r < 0.05) base += ${glsl(plastic.lift)};
-    base = mix(base, ${vec3(dirt.colour)}, soil * (chrome ? 0.3 : 0.7));
+    base = mix(base, ${vec3(plastic.dirt)}, soil * (chrome ? 0.3 : rest.y > ${glsl(plastic.board[0])} ? ${glsl(plastic.board[1])} : ${glsl(plastic.board[2])}));
     roughnessFactor = mix(roughnessFactor, ${glsl(dirt.rough)}, soil * 0.6);
   }
   rigShade = hollow;

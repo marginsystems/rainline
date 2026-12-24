@@ -1,5 +1,5 @@
 import { clamp, mod, smoothstep } from '../../../sim/math.ts';
-import { JUMP, STATION } from '../../../sim/mirage/course.ts';
+import { COURSE_METRES, JUMP, STATION } from '../../../sim/mirage/course.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
@@ -49,6 +49,7 @@ export const ROAD_WEAR = {
   film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [1.5, 0.8], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
   fire: { size: 0.02, least: 0.012, gain: 0.06, soft: 1.1 },
   drains: { every: 41, lateral: 9.62, size: [0.3, 0.62], bars: 9, colour: [0.024, 0.022, 0.02], rim: 0.05 },
+  goal: { at: COURSE_METRES, half: 8.7, across: 32, rows: 4, light: [0.5, 0.475, 0.42], dark: [0.026, 0.025, 0.025], kept: 0.95, track: 0.2, tyres: 0.5, rubber: 0.14, broad: 0.12, grit: 0.1, rough: 0.66, shine: [0.44, 0.4] },
 } as const;
 
 export const PAINT_WEAR = {
@@ -81,7 +82,9 @@ export function planRoadLine(track: Track): (station: number) => RoadLine {
   };
 }
 
-const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, film, fire, drains } = ROAD_WEAR;
+const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, film, fire, drains, goal } = ROAD_WEAR;
+export const GOAL_SQUARE = goal.half * 2 / goal.across;
+const goalHalf = [goal.half, goal.rows * GOAL_SQUARE / 2] as const;
 const onDeck = (pair: readonly [number, number]): string => `mix(${pair.map(n).join(', ')}, wearDeck)`;
 const streaksOver = (texels: number): string => `(textureLod(map, wearAt / ${v(sun.streak.size)}, log2(max(max(wearSoft.x * ${n(SOFT_GRAIN.texels / sun.streak.size[0])}, wearSoft.y * ${n(SOFT_GRAIN.texels / sun.streak.size[1])}), ${n(texels)}))).g / ${n(grain.middle)} - 1.0)`;
 const SUN_STREAKS = streaksOver(Number((sun.streak.least * SOFT_GRAIN.texels / sun.streak.size[0]).toFixed(2))), WET_STREAKS = streaksOver(Number((sun.streak.wet.least * SOFT_GRAIN.texels / sun.streak.size[0]).toFixed(2))), RUSH = `(uGrain / ${n(SOFT_GRAIN.most)})`;
@@ -197,6 +200,15 @@ if (wearDry > 0.0) {
   float drainBar = mix(0.5, smoothstep(0.3, 0.42, abs(fract(drainAt.y / ${n(drains.size[1] * 2)} * ${n(drains.bars)}) - 0.5)), 1.0 - smoothstep(0.02, 0.12, wearSoft.y));
   vec3 drainColour = mix(${v(drains.colour)} * 0.25, vec3(0.12, 0.1, 0.085), max(drainBar, 1.0 - smoothstep(0.0, ${n(drains.rim)}, drainEdge)));
   diffuseColor.rgb = mix(diffuseColor.rgb, drainColour, drainOn);
+  vec2 goalAt = vec2(wearAt.x, wearAt.y - ${n(goal.at)});
+  if (abs(goalAt.y) < ${n(goalHalf[1])} + wearSoft.y * 0.5) {
+    vec2 goalOver = clamp(min(goalAt + wearSoft * 0.5, ${v(goalHalf)}) - max(goalAt - wearSoft * 0.5, -${v(goalHalf)}), vec2(0.0), wearSoft) / wearSoft, goalCell = goalAt / ${n(GOAL_SQUARE)}, goalSoft = wearSoft / ${n(GOAL_SQUARE)};
+    vec2 goalFlip = 2.0 * (abs(fract((goalCell - goalSoft * 0.5) * 0.5) - 0.5) - abs(fract((goalCell + goalSoft * 0.5) * 0.5) - 0.5)) / goalSoft;
+    float goalKept = goalOver.x * goalOver.y * wearDry * clamp(${n(goal.kept)} - tracked * ${n(goal.track)} - tyres * ${n(goal.tyres)} - rubbered * ${n(goal.rubber)} + broad * ${n(goal.broad)} + wearGrit * ${n(goal.grit)}, 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(${v(goal.dark)}, ${v(goal.light)}, 0.5 - 0.5 * goalFlip.x * goalFlip.y), goalKept);
+    roughnessFactor = mix(roughnessFactor, ${n(goal.rough)}, goalKept);
+    mirageShine = mix(mirageShine, ${v(goal.shine)}, goalKept);
+  }
   ${flatFill('wearDay')}
 }`;
 

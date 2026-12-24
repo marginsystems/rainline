@@ -4,7 +4,7 @@ import { sendUvOnce } from '../render/lean-vertices.ts';
 export const COAT = {
   mirror: 0.09,
   day: { face: 1.1, paint: { face: 1.68, graze: 1.67 }, most: 0.2 },
-  mirrored: { pivot: 0.31, power: 1.1, least: 0.18, most: 2.6, brightest: 1.3, zenith: { rise: [0.2, 0.8], share: 0.5 }, metal: 0.32, pale: 0.89, warm: [0.2, 0.8] },
+  mirrored: { pivot: 0.31, power: 1.1, least: 0.18, most: 2.6, skimmed: { most: 0.8, facing: [0.2, 0.85] }, brightest: 1.3, zenith: { rise: [0.2, 0.8], share: 0.5 }, metal: 0.32, pale: 0.89, warm: [0.2, 0.8] },
   calm: { dull: 0.13, clear: [0.18, 0.5] },
   bounce: { gain: 0.35, floor: 11, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
   cast: { half: [0.95, 2.1], tall: 1.05, soft: 0.35, slope: 0.06, lowest: 0.2, level: 0.05, dark: 0.3 },
@@ -144,9 +144,9 @@ float dayCast(vec3 p, vec3 way, vec3 sun){
   return mix(${glsl(cast.dark)}, 1.0, mix(smoothstep(-${glsl(cast.soft)}, ${glsl(cast.soft)}, max(beyond.x, beyond.y)), 1.0, smoothstep(-${glsl(cast.level)}, ${glsl(cast.level)}, way.y)));
 }
 float dayCalm(float up){ return coatWorld * ${glsl(COAT.calm.dull)} * (1.0 - smoothstep(${list(COAT.calm.clear)}, abs(up))); }
-float dayMirror(vec3 light, vec3 way, float lit){
+float dayMirror(vec3 light, vec3 way, float facing, float lit){
   float bright = max(dot(light, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
-  float gain = min(clamp(pow(max(bright / ${glsl(mirrored.pivot)}, 0.0), ${glsl(mirrored.power)}), ${glsl(mirrored.least)}, ${glsl(mirrored.most)}), max(${glsl(mirrored.brightest)} / bright, 1.0));
+  float gain = min(clamp(pow(max(bright / ${glsl(mirrored.pivot)}, 0.0), ${glsl(mirrored.power)}), ${glsl(mirrored.least)}, mix(${glsl(mirrored.skimmed.most)}, ${glsl(mirrored.most)}, smoothstep(${list(mirrored.skimmed.facing)}, facing))), max(${glsl(mirrored.brightest)} / bright, 1.0));
   return mix(1.0, gain * lit * mix(1.0, ${glsl(mirrored.zenith.share)}, smoothstep(${list(mirrored.zenith.rise)}, way.y)), coatWorld);
 }`;
 
@@ -171,7 +171,7 @@ vec3 bodyLamps = vec3(0.0), bodyGlow = vec3(0.0), bodyRoad = vec3(0.0), bodyLeas
   bodyRoad = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share)} * (1.0 - uCarNight) * smoothstep(${COAT.road.cave.map(glsl).join(', ')}, coatShade) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
   bodyLeast = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share * bounce.floor)} * coatBounce * mix(${glsl(bounce.cave)}, 1.0, smoothstep(${list(COAT.road.cave)}, coatShade)) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722)) * clamp(dot(viewMatrix[1].xyz, directionalLights[0].direction) / ${glsl(bounce.high)}, 0.0, 1.0);
   #if defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )
-    if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, dayCast(vRest, bodyMirror, directionalLights[0].direction));
+    if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, dayCast(vRest, bodyMirror, directionalLights[0].direction));
   #endif
 #endif
 if (uCarNight > 0.0) {

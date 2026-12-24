@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
+import { NIGHT_HILLS } from './night-hills.ts';
 import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL } from './sky.ts';
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
@@ -40,7 +41,7 @@ const besideFire = (degrees: number, sky: readonly [number, number, number]): re
 };
 
 test('the launch glow runs from warm to blue in small steps and never through violet', () => {
-  for (const sky of [NIGHT_SKY.high, NIGHT_SKY.low]) {
+  for (const sky of [NIGHT_SKY.high, NIGHT_SKY.low, NIGHT_HILLS.sky.high, NIGHT_HILLS.sky.low]) {
     let before = besideFire(0, sky);
     assert.ok(before[0] > before[1] && before[1] > before[2]);
     for (let degrees = 1; degrees <= 100; degrees++) {

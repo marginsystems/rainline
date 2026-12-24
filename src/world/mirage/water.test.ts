@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
+import { DAY_SKY } from './day-sky.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
-import { bedDepth, depthAt, drawnLevel, plannedShore, shoreMaps, WATER } from './water.ts';
+import { bedDepth, depthAt, drawnLevel, FRAGMENT, plannedShore, shoreMaps, WATER } from './water.ts';
+import { MIRAGE_SKY } from './sky.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
   const depth = (lateral: number): number => bedDepth({ station: 1200, lateral }, 0, 0);
@@ -33,4 +35,10 @@ test('the night sea follows the real coast on the land side and keeps the planne
 test('the sea never asks for a finer picture than its mirror holds', () => {
   assert.ok(Math.min(...WATER.mips.map(drawnLevel)) >= 0);
   assert.equal(drawnLevel(WATER.mips[1]), WATER.mips[1] - 1);
+});
+
+test('by day the sea mirrors every cloud but not the disc of the sun, whose path is drawn on its own', () => {
+  const { day, night } = WATER.brightest, clouds = DAY_SKY.tone.most * Math.max(...MIRAGE_SKY.dayTint);
+  assert.ok(day > clouds && day < DAY_SKY.sun.bright && night > 4 * day, `${clouds} ${day} ${night}`);
+  assert.ok(FRAGMENT.includes(`vec3(mix(${night.toFixed(1)}, ${day.toFixed(1)}, uCoastal))`));
 });

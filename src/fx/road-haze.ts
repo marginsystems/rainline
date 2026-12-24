@@ -9,7 +9,7 @@ export const ROAD_HAZE = {
   rate: 5,
   speed: [24, 56],
   dry: [0.04, 0.3],
-  thick: 0.16,
+  thick: 0.15,
   lift: 0.05,
   verge: { from: [7.9, 8.7], more: 2.5, thicker: 1.9 },
 } as const;

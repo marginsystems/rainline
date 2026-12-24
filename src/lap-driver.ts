@@ -120,13 +120,25 @@ export function withHands(driven: CarInput, hands: CarInput): CarInput {
   };
 }
 
-export function planSpeeds(track: Track, pace: number): Float64Array {
+export function planSpeeds(track: Track, pace: number, braking: number = LAP.braking): Float64Array {
   const count = track.samples.length, speeds = Float64Array.from(track.samples, (sample) => Math.min(LAP.top, Math.sqrt(LAP.corner * pace / Math.max(Math.abs(sample.curvature), LAP.straight))));
   for (let i = count * 2; i > 0; i--) {
     const next = speeds[i % count] ?? LAP.top, here = (i - 1) % count;
-    speeds[here] = Math.min(speeds[here] ?? LAP.top, Math.sqrt(next * next + 2 * LAP.braking * track.spacing));
+    speeds[here] = Math.min(speeds[here] ?? LAP.top, Math.sqrt(next * next + 2 * braking * track.spacing));
   }
   return speeds;
+}
+
+export interface Path {
+  readonly line: number;
+  readonly drift: number;
+  readonly push: number;
+}
+
+export function steerAlong(track: Track, car: CarState, { line, drift, push }: Path): number {
+  const speed = Math.max(car.speed, LAP.slowest), here = sampleAt(track, car.trackIndex), ahead = sampleAt(track, car.trackIndex + Math.round(speed * LAP.leadSeconds / track.spacing));
+  const sideways = car.vx * here.nx + car.vz * here.nz, turn = speed * ahead.curvature + (push + LAP.pull * (line - car.lateral) + LAP.damp * (drift - sideways)) / speed;
+  return clamp((turn + (turn - car.yawRate) * LAP.yawGain) * speed / LAP.grip, -1, 1);
 }
 
 export function createLapDriver(track: Track, pace: number, hands: () => CarInput, others: () => readonly Other[], hunts = false): (car: CarState, dt: number) => CarInput {
@@ -143,9 +155,7 @@ export function createLapDriver(track: Track, pace: number, hands: () => CarInpu
     const left = lane - line, wantedDrift = Math.sign(left) * Math.min(WEAVE.fastest, Math.sqrt(2 * WEAVE.accel * Math.abs(left)) * WEAVE.ease), push = clamp((wantedDrift - drift) / dt, -WEAVE.accel, WEAVE.accel);
     drift += push * dt;
     line += drift * dt;
-    const speed = Math.max(car.speed, LAP.slowest), here = sampleAt(track, car.trackIndex), ahead = sampleAt(track, car.trackIndex + Math.round(speed * LAP.leadSeconds / track.spacing));
-    const sideways = car.vx * here.nx + car.vz * here.nz, turn = speed * ahead.curvature + (push + LAP.pull * (line - car.lateral) + LAP.damp * (drift - sideways)) / speed;
-    const steer = clamp((turn + (turn - car.yawRate) * LAP.yawGain) * speed / LAP.grip, -1, 1);
+    const steer = steerAlong(track, car, { line, drift, push }), speed = Math.max(car.speed, LAP.slowest);
     const plan = speeds[mod(car.trackIndex + Math.round(speed * LAP.planSeconds / track.spacing), speeds.length)] ?? LAP.top;
     const wanted = threat && threat.seconds < WEAVE.slowFor && threat.speed < car.speed ? Math.min(plan, Math.max(threat.speed, 0)) : plan, over = car.speed - wanted;
     boosting = -over > LAP.boostRoom && Math.abs(steer) < LAP.boostSteer && car.boost > (boosting ? LAP.boostUntil : LAP.boostFrom);

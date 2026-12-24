@@ -20,6 +20,16 @@ test('one paint shader serves every finish, so changing paint compiles nothing',
   }
 });
 
+test('a car can wear a wrap of its own that is in no list, and taking it off leaves the plain colour', () => {
+  const shop = createPaintShop(null), { uWrapLayers, uMarks, uInk, uInkSheen } = shop.dressing.uniforms, wrap = { ...LIVERIES.faultline, layers: [] }, colour = new THREE.Color(wrap.inks[0].colour);
+  shop.spray({ colour: 0x00ff00, metalness: 0, roughness: 1, wrap });
+  assert.deepEqual([uWrapLayers?.value, uMarks?.value], [0, wrap.marks.length]);
+  assert.deepEqual(uInk?.value[0].toArray().slice(0, 3), colour.toArray());
+  assert.deepEqual(uInkSheen?.value[0].toArray(), [wrap.inks[0].metalness, wrap.inks[0].roughness]);
+  shop.spray({ colour: 0x00ff00, metalness: 0, roughness: 1 });
+  assert.deepEqual([uMarks?.value, uInk?.value[0].toArray()], [0, [0, 1, 0, 0]]);
+});
+
 test('in daylight an ink shows the metal it holds: most of it in the teal, less in the orange, a pearl in the white, and nothing changes at night', () => {
   const { gain, pearl, most } = METAL_BY_DAY, byDay = (metal: number): number => Math.min(pearl + gain * metal, most);
   const [orange, teal, white] = (Object.values(LIVERIES)[0]?.inks ?? []).map(({ metalness }) => ({ night: metalness, day: byDay(metalness) }));

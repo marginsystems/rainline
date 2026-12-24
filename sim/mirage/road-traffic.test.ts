@@ -80,3 +80,19 @@ test('traffic stops for a car that stands across its lane, and drives on when it
   for (let i = 0; i < 4 / STEP; i++) road.step(traffic, 100, 2, STEP);
   assert.ok(follower.distance > 320 && follower.pace > 12, `${follower.distance} ${follower.pace}`);
 });
+
+test('a closed street takes no new cars and lets the last ones go far behind', () => {
+  const road = createRoadTraffic(track, seeded(5)), traffic = road.fill(0);
+  let distance = 0;
+  road.close();
+  const shown = (): Vehicle[] => traffic.vehicles.filter((vehicle) => !vehicle.hidden), most = shown().length;
+  while (distance < track.length * 1.2) {
+    const before = new Map(shown().map((vehicle) => [vehicle, vehicle.distance]));
+    distance += 39 * STEP;
+    road.step(traffic, distance, -1, STEP);
+    for (const [vehicle, at] of before) if (vehicle.hidden) assert.ok(distance - at > ROAD_TRAFFIC.dropFar - 2, `gone ${distance - at} behind`);
+    for (const vehicle of shown()) assert.ok(before.has(vehicle), 'a new car on the closed street');
+  }
+  assert.ok(most > 8 && shown().length < 3, `${most} at first, ${shown().length} left`);
+  assert.ok(road.fill(distance).vehicles.some((vehicle) => !vehicle.hidden));
+});

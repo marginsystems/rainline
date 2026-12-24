@@ -99,3 +99,23 @@ test('a focused button keeps Enter, Space and the arrows, and the game keeps eve
     else Reflect.deleteProperty(globalThis, 'Element');
   }
 });
+
+test('a menu reads the pad: the arrows or the stick go left and right, the first button presses', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), buttons = Array.from({ length: 16 }, () => ({ value: 0 })), axes = [0];
+  const press = (index: number, value: number): void => { const button = buttons[index]; if (button) button.value = value; };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [{ connected: true, axes, buttons }] } });
+  try {
+    const controls = createControls(fakeWindow().target);
+    assert.deepEqual(controls.menu(), { across: 0, press: false });
+    press(15, 1);
+    assert.deepEqual(controls.menu(), { across: 1, press: false });
+    press(15, 0);
+    axes[0] = -0.8;
+    press(0, 1);
+    assert.deepEqual(controls.menu(), { across: -1, press: true });
+    axes[0] = 0.2;
+    assert.equal(controls.menu().across, 0);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+  }
+});

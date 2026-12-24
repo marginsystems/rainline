@@ -18,6 +18,10 @@ export class InsideView {
     this.occlusion.value = share;
   }
 
+  get focus(): number {
+    return this.blurs ? this.share : 0;
+  }
+
   exposed(exposure: number): number {
     return exposure * (1 - this.shade);
   }

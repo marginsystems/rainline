@@ -37,6 +37,13 @@ test('windows and closed shutters of a house are found where they stand', () => 
   assert.ok(shut?.shut && Math.abs(shut.low - 1) < 1e-6 && Math.abs(shut.high - 1.93) < 1e-6);
 });
 
+test('a window with an open shutter beside it is known, a bare one is not, and the sheet keeps both apart', () => {
+  const { bins, half } = TOWN_BAYS, hung = house([pane, { low: 0, high: 0.45, foot: 4.1, top: 5.5, glass: false }, { ...pane, low: 4, high: 4.9 }], [WALL, SHUTTER, WALL]), [first, second, ...more] = baysOf(hung), cells = bayCells([baysOf(hung)]);
+  assert.ok(first?.leaved && second && !second.leaved && more.length === 0);
+  const ledge = (u: number): number => cells[(bins + Math.floor((u + half) / half / 2 * bins)) * 4 + 2] ?? 0;
+  assert.ok(ledge(-0.5) % 2 === 1 && ledge(4.4) % 2 === 0 && ledge(-0.5) - 1 === ledge(4.4));
+});
+
 test('every spot of a wall knows its nearest window', () => {
   const { bins, half, storeys, sides, widest, storey } = TOWN_BAYS, cells = bayCells([[], baysOf(front)]), at = (u: number, floor: number): number[] => [...cells.slice(((sides * storeys + floor) * bins + Math.floor((u + half) / half / 2 * bins)) * 4).slice(0, 4)];
   const [middle = 0, wide = 0, sill = 0, head = 0] = at(-1.6, 1), [, shut = 0] = at(1.7, 1);

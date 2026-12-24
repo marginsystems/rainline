@@ -10,6 +10,7 @@ export const TOWN_BAYS = {
   widest: 1.25,
   shutters: { u: [-0.001, 0.657], v: [0.827, 0.911] },
   joins: 0.12,
+  beside: 0.25,
   least: 0.25,
   pair: 0.6,
   upright: 0.5,
@@ -25,6 +26,7 @@ export interface Bay {
   readonly sill: number;
   readonly head: number;
   readonly shut: boolean;
+  readonly leaved: boolean;
 }
 
 export const sideOf = (x: number, z: number): number => (Math.abs(x) > Math.abs(z) ? (x > 0 ? 2 : 3) : z > 0 ? 0 : 1);
@@ -42,7 +44,7 @@ function joined(bays: readonly Bay[], gap: number): Bay[] {
 }
 
 export function baysOf(geometry: THREE.BufferGeometry): Bay[] {
-  const { storey: tall, storeys, shutters, joins, least, pair, upright, glass } = TOWN_BAYS, index = geometry.getIndex();
+  const { storey: tall, storeys, shutters, joins, beside, least, pair, upright, glass } = TOWN_BAYS, index = geometry.getIndex();
   const [position, normal, uv, tone] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv'), geometry.getAttribute('color')], panes: Bay[] = [], leaves: Bay[] = [];
   if (!index || !tone) return [];
   for (let i = 0; i < index.count; i += 3) {
@@ -53,9 +55,10 @@ export function baysOf(geometry: THREE.BufferGeometry): Bay[] {
     const side = sideOf(normal.getX(first), normal.getZ(first)), across = corners.map((v) => (side < 2 ? position.getX(v) : position.getZ(v))), up = corners.map((v) => position.getY(v));
     const low = Math.min(...across), high = Math.max(...across), foot = Math.min(...up), top = Math.max(...up), storey = Math.min(storeys - 1, Math.max(0, Math.floor((foot + top) / 2 / tall)));
     if (high - low < least || top < 0) continue;
-    (pane ? panes : leaves).push({ side, storey, low, high, sill: foot - storey * tall, head: top - storey * tall, shut: leaf });
+    (pane ? panes : leaves).push({ side, storey, low, high, sill: foot - storey * tall, head: top - storey * tall, shut: leaf, leaved: false });
   }
-  const open = joined(panes, 0), shut = joined(leaves, joins).filter((leaf) => leaf.high - leaf.low > pair && !open.some((pane) => pane.side === leaf.side && pane.storey === leaf.storey && pane.low < leaf.high + joins && pane.high > leaf.low - joins));
+  const hung = (pane: Bay): boolean => leaves.some((leaf) => leaf.side === pane.side && leaf.storey === pane.storey && Math.min(Math.abs(leaf.high - pane.low), Math.abs(leaf.low - pane.high)) < beside);
+  const open = joined(panes, 0).map((pane) => ({ ...pane, leaved: hung(pane) })), shut = joined(leaves, joins).filter((leaf) => leaf.high - leaf.low > pair && !open.some((pane) => pane.side === leaf.side && pane.storey === leaf.storey && pane.low < leaf.high + joins && pane.high > leaf.low - joins));
   return [...open, ...shut];
 }
 
@@ -95,7 +98,7 @@ export function bayCells(houses: readonly (readonly Bay[])[]): Uint8Array<ArrayB
     for (const bay of bays) rows.set(rowOf(bay.side, bay.storey), [...rows.get(rowOf(bay.side, bay.storey)) ?? [], bay]);
     for (const [row, held] of rows) for (let bin = 0; bin < bins; bin++) {
       const at = (bin + 0.5) / bins * 2 * half - half, away = ({ low, high }: Bay): number => Math.max(low - at, at - high), nearest = held.reduce((best, bay) => (away(bay) < away(best) ? bay : best));
-      cells.set([share((nearest.low + nearest.high) / 2 + half, half * 2, 255), share((nearest.high - nearest.low) / 2, widest, 127) + (nearest.shut ? 128 : 0), share(nearest.sill, tall, 255), share(nearest.head, tall, 255)], ((house * sides * storeys + row) * bins + bin) * 4);
+      cells.set([share((nearest.low + nearest.high) / 2 + half, half * 2, 255), share((nearest.high - nearest.low) / 2, widest, 127) + (nearest.shut ? 128 : 0), share(nearest.sill, tall, 127) * 2 + (nearest.leaved ? 1 : 0), share(nearest.head, tall, 255)], ((house * sides * storeys + row) * bins + bin) * 4);
     }
   });
   return cells;
@@ -137,4 +140,4 @@ int townBin = int(clamp((townU + ${n(half)}) * ${n(bins / half / 2)}, 0.0, ${n(b
 vec4 townBay = texelFetch(tTownBays, ivec2(townBin, int(townRow * ${n(storeys)} + townStorey)), 0), townTops = texelFetch(tTownBays, ivec2(townBin, townLast), 0);
 float townTop = (abs(townPlane + ${n(half)} - townTops.g * ${n(half * 2)}) <= abs(townPlane + ${n(half)} - townTops.a * ${n(half * 2)}) ? townTops.r : townTops.b) * ${n(walls.tall)}, townDrop = townTop - townY;
 float townShut = step(0.501, townBay.g), townHalf = (townBay.g * 255.0 - townShut * 128.0) * ${n(widest)} / 127.0;
-float townMiddle = townBay.r * ${n(half * 2)} - ${n(half)}, townOff = townU - townMiddle, townSill = townBay.b * ${n(storey)}, townHead = townBay.a * ${n(storey)}, townFound = step(0.01, townBay.a);`;
+float townMiddle = townBay.r * ${n(half * 2)} - ${n(half)}, townOff = townU - townMiddle, townLedge = floor(townBay.b * 255.0 + 0.5), townLeaved = mod(townLedge, 2.0), townSill = (townLedge - townLeaved) * ${n(storey / 254)}, townHead = townBay.a * ${n(storey)}, townFound = step(0.01, townBay.a);`;

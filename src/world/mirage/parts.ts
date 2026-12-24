@@ -3,7 +3,7 @@ import { SIDE_FACES, takesLight } from './baked.ts';
 import { eveningWall } from './facade-light.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
-import type { Triple } from './solid.ts';
+import type { Quad, Triple } from './solid.ts';
 import { calmScan, WEATHERING } from './weathering.ts';
 
 export const PARTS = {
@@ -35,7 +35,7 @@ export interface Part {
   readonly lean?: number;
 }
 
-const VERTEX = { declare: 'varying vec2 vPart;\nvarying vec3 vSpot;', body: 'vPart = aStation;\nvSpot = position;' } as const;
+const PASSED = 'varying vec2 vPart;\nvarying vec3 vSpot;\nvarying vec3 vSeat;', VERTEX = { declare: `attribute vec4 aSeat;\n${PASSED}`, body: 'vPart = aStation;\nvSpot = position;\nvSeat = vec3(aSeat.x + position.x * aSeat.y, aSeat.zw);' } as const;
 
 const span = (values: readonly number[]): string => values.map(glslNumber).join(', ');
 
@@ -76,7 +76,7 @@ export const boxShape = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 
 export const roundShape = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.5, 0.5, 1, PARTS.round);
 
 export function partMaterial(shared: MirageUniforms, key: string, base: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-  return finish(new THREE.MeshStandardMaterial(base), shared, key, { world: 'night', baked: true, boxed: true, slim: true, vertex: VERTEX, declare: VERTEX.declare, fragment: FRAGMENT, lit: eveningWall(`step(${glslNumber(PARTS.near)}, vPart.x)`) });
+  return finish(new THREE.MeshStandardMaterial(base), shared, key, { world: 'night', baked: true, boxed: true, slim: true, vertex: VERTEX, declare: PASSED, fragment: FRAGMENT, lit: eveningWall(`step(${glslNumber(PARTS.near)}, vPart.x)`, 'vSeat') });
 }
 
 export function partMatrix(part: Part, into: THREE.Matrix4 = new THREE.Matrix4()): THREE.Matrix4 {
@@ -86,14 +86,18 @@ export function partMatrix(part: Part, into: THREE.Matrix4 = new THREE.Matrix4()
 
 export const partMark = (part: Part, index: number): number => (index * 7.31) % PARTS.spread + (part.unit ? PARTS.unit.from : part.louvre ? PARTS.louvre.from : part.courses ? PARTS.courses.from : part.near ? PARTS.near : 0);
 
-export function partField(parts: readonly Part[], material: THREE.Material, geometry: THREE.BufferGeometry, key: string): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geometry, material, parts.length), marks = new Float32Array(parts.length * 2), matrix = new THREE.Matrix4(), paint = new THREE.Color();
+const UNSEATED: Quad = [0, 0, 0, 0];
+
+export function partField(parts: readonly Part[], material: THREE.Material, geometry: THREE.BufferGeometry, key: string, seatOf: (part: Part) => Quad = () => UNSEATED): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geometry, material, parts.length), marks = new Float32Array(parts.length * 2), seats = new Float32Array(parts.length * 4), matrix = new THREE.Matrix4(), paint = new THREE.Color();
   parts.forEach((part, i) => {
     mesh.setMatrixAt(i, partMatrix(part, matrix));
     mesh.setColorAt(i, paint.setRGB(...part.colour));
     marks.set([partMark(part, i), part.glow ?? 0], i * 2);
+    seats.set(seatOf(part), i * 4);
   });
   geometry.setAttribute('aStation', new THREE.InstancedBufferAttribute(marks, 2));
+  geometry.setAttribute('aSeat', new THREE.InstancedBufferAttribute(seats, 4));
   mesh.frustumCulled = false;
   return takesLight(mesh, { key, faces: SIDE_FACES });
 }

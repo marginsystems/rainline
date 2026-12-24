@@ -5,8 +5,8 @@ import { STREET } from './street.ts';
 
 const share = (night: ShopNight): number => SHOPS.filter((shop) => shop.night === night).length / SHOPS.length;
 
-test('about every third shop is bright at night, a few are shut and the rest leave a dim window', () => {
-  assert.ok(share('open') > 0.28 && share('open') < 0.4, `open ${share('open')}`);
+test('almost every second shop is bright at night, a few are shut and the rest leave a dim window', () => {
+  assert.ok(share('open') > 0.4 && share('open') < 0.5, `open ${share('open')}`);
   assert.ok(share('shutter') > 0.12 && share('shutter') < 0.3, `shutter ${share('shutter')}`);
   assert.ok(share('display') > 0.3, `display ${share('display')}`);
 });

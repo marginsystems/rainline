@@ -3,6 +3,7 @@ import type { Track } from '../../../sim/track.ts';
 import type { FarVoice } from '../../audio/far-voices.ts';
 import type { Stage } from '../../render/stage.ts';
 import { buildAqueduct } from './aqueduct.ts';
+import { buildGate } from './arrivo.ts';
 import { buildCountdown } from './countdown.ts';
 import { buildLaunchSigns } from './festa-signs.ts';
 import type { MirageUniforms } from './finish.ts';
@@ -53,6 +54,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildCountdown,
   buildAqueduct,
   buildLaunchSigns,
+  buildGate,
   launchDay,
   buildHelicopter,
   buildTrackingStation,

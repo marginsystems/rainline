@@ -4,6 +4,7 @@ import { lerp, mod } from '../../../sim/math.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom, type Random } from '../random.ts';
+import { gateCloth, gateFeet, gateRopes } from './arrivo.ts';
 import { DAY_FILL_GLSL } from './day-fill.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { glslNumber } from './glsl.ts';
@@ -142,10 +143,10 @@ export const buildLaunchSigns: LandmarkMaker = ({ track, shared, stage }) => {
     group.add(mesh);
     return mesh;
   };
-  const cloth = buildCloth([...planCloth(track, random).map(clothGeometry), ...visitorCloth(track)], shared), visitors = buildVisitors(track, shared, stage), boards = planBoard(track, random), ropes = planRopes(track);
+  const cloth = buildCloth([...[...planCloth(track, random), ...gateCloth(track)].map(clothGeometry), ...visitorCloth(track)], shared), visitors = buildVisitors(track, shared, stage), boards = planBoard(track, random), ropes = [...planRopes(track), ...gateRopes(track)];
   pastePosters(track, boards, random);
   show(new THREE.Mesh(boards.geometry(), boardSkin(shared)), 'festa-board', true);
-  show(new THREE.Mesh(mergeGeometries(planRig(track)), finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SIGNS.paint.rough }), shared, 'festa-rig', {
+  show(new THREE.Mesh(mergeGeometries([...planRig(track), ...gateFeet(track)]), finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SIGNS.paint.rough }), shared, 'festa-rig', {
     world: 'day', probes: true, open: 1, fragment: `totalEmissiveRadiance += max(diffuseColor.rgb - 1.0, vec3(0.0));
 diffuseColor.rgb = min(diffuseColor.rgb, vec3(1.0)) * (${glslNumber(SIGNS.paint.flat[0])} + ${glslNumber(SIGNS.paint.flat[1])} * sin(vMirage.y * ${glslNumber(SIGNS.paint.run[0])} + dot(vMirage.xz, vec2(${glslNumber(SIGNS.paint.run[1])}, ${glslNumber(SIGNS.paint.run[2])}))));
 ${DAY_FILL_GLSL}`,

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { bayDressing, createBayUniforms, paneDressing } from './car-bay.ts';
 import { BARE, COAT, createCoatUniforms, type CoatUniforms, type Dressing, type Gloss } from './car-coat.ts';
+import { createWrapUniforms, loadWrap, WRAP, type Ink, type PlacedMark } from './car-livery.ts';
+import { createMarkUniforms, MARKS_GLSL, placeMarks } from './car-marks.ts';
 import { CARBON, CLEAR, HOUSING, LENS, roadLit, SLAT, UNDERTRAY } from './car-rear.ts';
 import { CAR_SEAMS, glsl, lineDark, lineShow, list, seamCut, SEAM_SHADE, seamDeclare, seamPoints, type Place } from './car-seams.ts';
 import { WEAR } from './car-wear.ts';
@@ -9,11 +11,12 @@ import { rotor, rubber } from './wheel-spin.ts';
 
 export const RIVAL_FINISH = {
   seams: { most: 44, facing: [0.2, 0.42], resolved: [0.012, 0.0225] },
-  marks: { most: 2, half: 0.0015 },
+  marks: { most: 2, half: 0.0015, recess: 0.55 },
+  gap: { open: [0.3, 0.75], least: 0.05, deep: 1.12 },
   skirt: { from: 0.08, to: 0.72, least: 0.5, raised: 0.3 },
   hem: { least: 0.72, facing: [0.55, 0.8], height: [0.36, 0.52] },
   crease: { shade: 0.42, wide: 0.032 },
-  grime: { most: 0.4, low: { height: [0.12, 0.5], share: 0.85 }, uneven: { tall: 0.07, along: [6.3, 2.9], lean: 2.2 }, back: 0.75 },
+  grime: { most: 0.4, limit: 0.85, low: { height: [0.12, 0.5], share: 0.85 }, uneven: { tall: 0.07, along: [6.3, 2.9], lean: 2.2 }, back: 0.75, streaks: { broad: [3, 30], fine: [11, 90], share: 0.45, sharp: [0.25, 0.75], range: [0.35, 1.65], fade: [0.004, 0.011] }, onLight: { dark: 0.45, from: 0.12, to: 0.35 } },
   road: 0.45,
   well: { from: 0.04, to: 0.32, dark: 0.74, deep: [0.02, 0.13], open: 0.4 },
   bar: { pitch: 0.05, gap: [0.72, 0.88], floor: 0.1, fade: [0.3, 0.7] },
@@ -30,6 +33,14 @@ export interface SideMark {
   readonly half: Point;
   readonly soft: number;
   readonly side: -1 | 0 | 1;
+  readonly ring: number;
+  readonly fill: { readonly colour: Tint; readonly metal: number };
+}
+
+export interface Lettering {
+  readonly on: string;
+  readonly ink: Ink;
+  readonly marks: readonly PlacedMark[];
 }
 
 export interface RivalPart {
@@ -41,7 +52,11 @@ export interface RivalStyle {
   readonly gloss: Gloss;
   readonly parts: Readonly<Record<string, RivalPart>>;
   readonly flop: number;
-  readonly pearl: { readonly edge: Tint; readonly night: Tint };
+  readonly tint: { readonly edge: Tint; readonly night: Tint };
+  readonly stripes: readonly [Point, Point];
+  readonly grime: number;
+  readonly skirt: number;
+  readonly lettering?: Lettering;
   readonly lamp: number;
   readonly pane: number;
   readonly finishes: Readonly<Record<string, RivalFinish>>;
@@ -52,7 +67,7 @@ export interface RivalStyle {
   readonly drawn: readonly string[];
 }
 
-const { seams, marks: marked, skirt, hem, crease, grime, well, bar, pane } = RIVAL_FINISH, { dust } = WEAR;
+const { seams, marks: marked, gap, skirt, hem, crease, grime, well, bar, pane } = RIVAL_FINISH, { streaks, onLight } = grime, { dust } = WEAR;
 const LACQUERS: Readonly<Record<string, { readonly roughness: number; readonly coat: number }>> = RIVAL_FINISH.lacquer;
 
 export function lacquer(material: THREE.MeshStandardMaterial, style: Pick<RivalStyle, 'pane' | 'parts'>): boolean {
@@ -78,17 +93,29 @@ export function coatsFor(coats: CoatUniforms, { parts }: Pick<RivalStyle, 'parts
 }
 
 const PAINT_DECLARE = `${seamDeclare(seams.most)}
-uniform vec3 uPaintwork;
-uniform vec3 uPearlEdge;
-uniform vec3 uPearlNight;
+uniform vec4 uPaintwork;
+uniform float uSkirt;
+uniform vec3 uTintEdge;
+uniform vec3 uTintNight;
+uniform vec4 uStripes;
 uniform vec4 uOutlines[${marked.most}];
-uniform vec2 uOutlineForm[${marked.most}];
-float outlineNear(vec3 p){
-  float near = 1.0;
+uniform vec3 uOutlineForm[${marked.most}];
+uniform vec4 uOutlineFill[${marked.most}];
+float bandCover(float at, float pixel, vec2 band){ return (clamp(at + pixel * 0.5, band.x, band.y) - clamp(at - pixel * 0.5, band.x, band.y)) / pixel; }
+float grimeCell(vec2 p){
+  vec2 cell = floor(p), t = fract(p);
+  t *= t * (3.0 - 2.0 * t);
+  return 0.5 + mix(mix(flakeHash(vec3(cell, 7.0)).x, flakeHash(vec3(cell + vec2(1.0, 0.0), 7.0)).x, t.x), mix(flakeHash(vec3(cell + vec2(0.0, 1.0), 7.0)).x, flakeHash(vec3(cell + 1.0, 7.0)).x, t.x), t.y);
+}
+vec3 outlineNear(vec3 p, float pixel, out vec4 fill){
+  vec3 near = vec3(1.0, 0.0, 0.0);
+  fill = vec4(0.0);
   for (int i = 0; i < ${marked.most}; i++) {
     if (uOutlineForm[i].x <= 0.0 || p.x * uOutlineForm[i].y < 0.0) continue;
-    vec2 gap = abs(p.zy - uOutlines[i].xy) - uOutlines[i].zw + uOutlineForm[i].x;
-    near = min(near, abs(length(max(gap, 0.0)) + min(max(gap.x, gap.y), 0.0) - uOutlineForm[i].x));
+    vec2 off = p.zy - uOutlines[i].xy, gap = abs(off) - uOutlines[i].zw + uOutlineForm[i].x;
+    float away = length(max(gap, 0.0)) + min(max(gap.x, gap.y), 0.0) - uOutlineForm[i].x, within = clamp(0.5 - away / pixel, 0.0, 1.0);
+    near.x = min(near.x, min(abs(away), abs(away + uOutlineForm[i].z)));
+    if (within > near.y) { near.yz = vec2(within, off.y / uOutlines[i].w); fill = uOutlineFill[i]; }
   }
   return near;
 }`;
@@ -100,29 +127,47 @@ bool finishOver = finishFace.y > finishBeside;
 int finishCuts = int(uPaintwork.x);
 vec4 seamAt = finishOver ? seamNear(vec3(abs(vRest.x), 0.0, vRest.z), finishCuts, int(uPaintwork.y), seamRun) : seamNear(vec3(0.0, vRest.yz), 0, finishCuts, seamRun);
 float seamShow = ${lineShow('seamPixel')} * smoothstep(${list(seams.facing)}, max(finishBeside, finishFace.y));
-${seamCut(`${glsl(CAR_SEAMS.half)} / seamHalf`, `seamShow * (1.0 - smoothstep(${list(seams.resolved)}, seamPixel))`)}
+float stripeAt = abs(vRest.x), stripePixel = max(length(vec2(restAcross.x, restDown.x)), 0.0001), finishStripe = bandCover(stripeAt, stripePixel, uStripes.xy) + bandCover(stripeAt, stripePixel, uStripes.zw);
+diffuseColor.rgb = mix(diffuseColor.rgb, uInk[1].rgb, finishStripe);
+metalnessFactor = mix(metalnessFactor, uInkSheen[1].x, finishStripe);
+float finishOpen = smoothstep(${list(gap.open)}, vShade);
+diffuseColor.rgb *= mix(${glsl(gap.least)}, 1.0, finishOpen);
+${seamCut(`${glsl(gap.deep)} * sqrt(${glsl(CAR_SEAMS.half)} / seamHalf)`, `seamShow * (1.0 - smoothstep(${list(seams.resolved)}, seamPixel))`)}
 float outlineHalf = max(${glsl(marked.half)}, seamPixel * ${glsl(CAR_SEAMS.pixels)});
-if (finishFace.x > max(finishFace.y, finishFace.z)) seamDark = max(seamDark, seamShow * ${lineDark(`${glsl(marked.half)} / outlineHalf`, 'outlineHalf', 'outlineNear(vRest)')});
-diffuseColor.rgb *= mix(uPearlEdge * uPaintwork.z, vec3(1.0), clamp(dot(normalize(vRestView), finishWay), 0.0, 1.0)) * mix(vec3(1.0), uPearlNight, uCarNight);
+if (finishFace.x > max(finishFace.y, finishFace.z)) {
+  vec4 outlineFill;
+  vec3 outline = outlineNear(vRest, max(seamPixel, 0.0001), outlineFill);
+  seamDark = max(seamDark, seamShow * ${lineDark(`${glsl(marked.half)} / outlineHalf`, 'outlineHalf', 'outline.x')});
+  diffuseColor.rgb = mix(diffuseColor.rgb, outlineFill.rgb, outline.y);
+  metalnessFactor = mix(metalnessFactor, outlineFill.a, outline.y);
+  coatShade *= 1.0 - ${glsl(marked.recess)} * outline.y * smoothstep(-1.0, 1.0, outline.z);
+}
+diffuseColor.rgb *= mix(uTintEdge * uPaintwork.z, vec3(1.0), clamp(dot(normalize(vRestView), finishWay), 0.0, 1.0)) * mix(vec3(1.0), uTintNight, uCarNight);
 coatShade = max(coatShade, ${glsl(hem.least)} * smoothstep(${list(hem.facing)}, finishFace.x) * (1.0 - smoothstep(${list(hem.height)}, vRest.y)));
 ${SEAM_SHADE}
-coatShade *= mix(${glsl(skirt.least)}, 1.0, smoothstep(${glsl(skirt.from)}, ${glsl(skirt.to)}, vRest.y + max(finishWay.y, 0.0) * ${glsl(skirt.raised)}));
+coatShade *= mix(mix(uSkirt, ${glsl(skirt.least)}, uCarNight), 1.0, smoothstep(${glsl(skirt.from)}, ${glsl(skirt.to)}, vRest.y + max(finishWay.y, 0.0) * ${glsl(skirt.raised)}));
 float finishGrime = 0.0;
 if (uCarNight < 1.0) {
   vec2 grimeFront = (vRest.zy - vec2(${list(dust.thrown.front)})) / vec2(${list(dust.thrown.size)}), grimeRear = (vRest.zy - vec2(${list(dust.thrown.rear)})) / vec2(${list(dust.thrown.size)});
   float grimeEdge = vRest.y + ${glsl(grime.uneven.tall)} * sin(vRest.z * ${glsl(grime.uneven.along[0])} + ${glsl(grime.uneven.lean)} * sin(vRest.z * ${glsl(grime.uneven.along[1])} + vRest.x));
   float grimeBeside = smoothstep(${list(dust.side)}, finishFace.x) * max(${glsl(grime.low.share)} * (1.0 - smoothstep(${list(grime.low.height)}, grimeEdge)), ${glsl(dust.thrown.share)} * max(exp(-dot(grimeFront, grimeFront)), exp(-dot(grimeRear, grimeRear))));
   float grimeBehind = smoothstep(${list(dust.behind)}, -finishWay.z) * step(vRest.z, 0.0) * ${glsl(grime.back)} * (1.0 - smoothstep(${list(dust.back.height)}, grimeEdge));
-  finishGrime = ${glsl(grime.most)} * (1.0 - uCarNight) * max(grimeBeside, grimeBehind);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${list(dust.colour)}), finishGrime);
-  metalnessFactor *= 1.0 - finishGrime;
-  roughnessFactor = mix(roughnessFactor, ${glsl(dust.rough)}, finishGrime);
+  float grimeLies = max(grimeBeside, grimeBehind);
+  if (grimeLies > 0.01) {
+    vec2 grimeAt = vec2(vRest.z + vRest.x, vRest.y);
+    float grimeStreak = 0.5;
+    if (seamPixel < ${glsl(streaks.fade[1])}) grimeStreak = mix(smoothstep(${list(streaks.sharp)}, mix(grimeCell(grimeAt * vec2(${list(streaks.broad)})), grimeCell(grimeAt * vec2(${list(streaks.fine)})), ${glsl(streaks.share)})), 0.5, smoothstep(${list(streaks.fade)}, seamPixel));
+    finishGrime = min(${glsl(grime.most)} * uPaintwork.w * grimeLies * mix(${list(streaks.range)}, grimeStreak), ${glsl(grime.limit)}) * (1.0 - uCarNight);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${list(dust.colour)}) * mix(1.0, ${glsl(onLight.dark)}, smoothstep(${glsl(onLight.from)}, ${glsl(onLight.to)}, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)))), finishGrime);
+    metalnessFactor *= 1.0 - finishGrime;
+    roughnessFactor = mix(roughnessFactor, ${glsl(dust.rough)}, finishGrime);
+  }
   coatShade *= 1.0 - ${glsl(crease.shade)} * (1.0 - uCarNight) * seamShow * exp(-seamAt.w / ${glsl(crease.wide)});
 }`;
 
 const PAINT_SETTLED = `
 #ifdef USE_CLEARCOAT
-  material.clearcoat *= 1.0 - finishGrime * ${glsl(dust.coat)};
+  material.clearcoat *= finishOpen * (1.0 - finishGrime * ${glsl(dust.coat)});
 #endif`;
 
 export const WELL: Dressing = {
@@ -163,7 +208,7 @@ const DRESSINGS: Readonly<Record<string, Dressing>> = {
   Glass: PANE, Tyre: rubber(WELL), Rim: WELL, Lip: WELL, BrakeRotor: rotor(WELL),
 };
 
-const PLAIN: RivalStyle = { gloss: COAT.gloss, parts: {}, flop: 1, pearl: { edge: [1, 1, 1], night: [1, 1, 1] }, lamp: 1, pane: 0.76, finishes: {}, dressings: {}, side: [], top: [], marks: [], drawn: [] };
+const PLAIN: RivalStyle = { gloss: COAT.gloss, parts: {}, flop: 1, tint: { edge: [1, 1, 1], night: [1, 1, 1] }, stripes: [[0, 0], [0, 0]], grime: 1, skirt: skirt.least, lamp: 1, pane: 0.76, finishes: {}, dressings: {}, side: [], top: [], marks: [], drawn: [] };
 
 const PONENTE: RivalStyle = {
   gloss: { face: 0.16, graze: 1, blaze: 1.3, spill: 0.16 },
@@ -171,8 +216,12 @@ const PONENTE: RivalStyle = {
     Graphite: { under: 0.3, gloss: { face: 0.05, graze: 0.62, blaze: 0, spill: 0.16 } },
     Glass: { under: 0.4, gloss: { face: 0.06, graze: 0.75, blaze: 0.1, spill: 0.16 } },
   },
-  flop: 0.75,
-  pearl: { edge: [0.84, 0.97, 1.16], night: [0.7, 0.86, 1.08] },
+  flop: 0.6,
+  tint: { edge: [0.97, 1, 1.04], night: [0.84, 0.94, 1.05] },
+  stripes: [[0.055, 0.245], [0.268, 0.282]],
+  grime: 2.1,
+  skirt: 0.85,
+  lettering: { on: 'Graphite', ink: { colour: 0xc6c7c8, metalness: 0.12, roughness: 0.3, tone: 0 }, marks: [{ mark: 'number', face: 'side', centre: [-0.8, 0.945], width: 0.19, turn: 0, ink: 0 }] },
   lamp: 0.62,
   pane: 0.52,
   finishes: {
@@ -190,13 +239,13 @@ const PONENTE: RivalStyle = {
   ],
   top: [
     [[0.763, -0.602], [0.808, -0.562], [0.881, -0.522], [0.945, -0.478]],
-    [[0.742, 0.8], [0.803, 0.827], [0.894, 0.87], [0.985, 0.864]],
-    [[0.655, 0.93], [0.64, 1.2], [0.6, 1.5], [0.53, 1.78], [0.42, 1.99], [0.24, 2.1], [0, 2.135]],
+    [[0.742, 0.8], [0.894, 0.87], [0.985, 0.864]],
+    [[0.655, 0.93], [0.615, 1.407], [0.55, 1.713], [0.486, 1.883], [0.439, 1.961], [0.395, 2.009], [0.337, 2.052], [0.252, 2.093], [0.148, 2.121], [0, 2.133]],
     [[0.655, -1.69], [0.662, -2.055]],
   ],
   marks: [
-    { at: [-0.36, 0.694], half: [0.074, 0.0115], soft: 0.0095, side: 0 },
-    { at: [-0.905, 0.742], half: [0.06, 0.06], soft: 0.044, side: -1 },
+    { at: [-0.36, 0.694], half: [0.074, 0.0115], soft: 0.0095, side: 0, ring: 0, fill: { colour: [0.01, 0.0105, 0.011], metal: 0 } },
+    { at: [-0.905, 0.742], half: [0.06, 0.06], soft: 0.044, side: -1, ring: 0.013, fill: { colour: [0.42, 0.42, 0.41], metal: 0.85 } },
   ],
   drawn: ['Seam'],
 };
@@ -223,11 +272,11 @@ const STYLES: Readonly<Record<string, RivalStyle>> = { ponente: PONENTE, libecci
 
 export const styleOf = (id: string): RivalStyle => STYLES[id] ?? PLAIN;
 
-const NO_MARK: SideMark = { at: [0, 0], half: [0, 0], soft: 0, side: 0 };
+const NO_MARK: SideMark = { at: [0, 0], half: [0, 0], soft: 0, side: 0, ring: 0, fill: { colour: [0, 0, 0], metal: 0 } };
 
 const cuts = (lines: readonly RivalCut[], place: (point: Point) => Place): THREE.Vector4[] => seamPoints(lines.map((line) => line.map(place)));
 
-export function rivalPaint(paint: Dressing, { side, top, flop, pearl, marks }: Pick<RivalStyle, 'side' | 'top' | 'flop' | 'pearl' | 'marks'>): Dressing {
+export function rivalPaint(paint: Dressing, { side, top, flop, tint, stripes, grime: dirt, skirt: least, marks }: Pick<RivalStyle, 'side' | 'top' | 'flop' | 'tint' | 'stripes' | 'grime' | 'skirt' | 'marks'>): Dressing {
   const beside = cuts(side, ([z, y]) => [0, y, z]), all = [...beside, ...cuts(top, ([x, z]) => [x, 0, z])], placed = Array.from({ length: marked.most }, (_, i) => marks[i] ?? NO_MARK);
   if (all.length > seams.most) throw new Error(`a rival has ${all.length} points on its cuts, the paint draws ${seams.most}`);
   if (marks.length > marked.most) throw new Error(`a rival has ${marks.length} marks, the paint draws ${marked.most}`);
@@ -240,16 +289,39 @@ export function rivalPaint(paint: Dressing, { side, top, flop, pearl, marks }: P
     uniforms: {
       ...paint.uniforms,
       uSeams: { value: Array.from({ length: seams.most }, (_, i) => all[i] ?? new THREE.Vector4()) },
-      uPaintwork: { value: new THREE.Vector3(beside.length, all.length, flop) },
-      uPearlEdge: { value: new THREE.Vector3(...pearl.edge) },
-      uPearlNight: { value: new THREE.Vector3(...pearl.night) },
+      uPaintwork: { value: new THREE.Vector4(beside.length, all.length, flop, dirt) },
+      uSkirt: { value: least },
+      uTintEdge: { value: new THREE.Vector3(...tint.edge) },
+      uTintNight: { value: new THREE.Vector3(...tint.night) },
+      uStripes: { value: new THREE.Vector4(...stripes[0], ...stripes[1]) },
       uOutlines: { value: placed.map(({ at, half }) => new THREE.Vector4(...at, ...half)) },
-      uOutlineForm: { value: placed.map(({ soft, side: shown }) => new THREE.Vector2(soft, shown)) },
+      uOutlineForm: { value: placed.map(({ soft, side: shown, ring }) => new THREE.Vector3(soft, shown, ring)) },
+      uOutlineFill: { value: placed.map(({ fill }) => new THREE.Vector4(...fill.colour, fill.metal)) },
     },
   };
 }
 
+export function lettered(base: Dressing, { uniforms: { tMarks } }: Dressing, { ink, marks }: Lettering): Dressing {
+  const stamps = createMarkUniforms(null), { uInk, uInkSheen, ...wrap } = createWrapUniforms();
+  loadWrap({ uInk, uInkSheen, ...wrap }, null, ink);
+  placeMarks(stamps, marks);
+  return {
+    ...base,
+    key: `${base.key}-lettered`,
+    declare: `${base.declare}\nuniform vec4 uInk[${WRAP.inks}];\nuniform vec2 uInkSheen[${WRAP.inks}];\n${MARKS_GLSL}`,
+    surface: `${base.surface}
+vec3 letterInk = diffuseColor.rgb;
+vec2 letterSheen = vec2(metalnessFactor, roughnessFactor);
+stampMarks(vRest, dFdx(vRest), dFdy(vRest), normalize(vRestNormal), letterInk, letterSheen);
+diffuseColor.rgb = letterInk;
+metalnessFactor = letterSheen.x;
+roughnessFactor = letterSheen.y;`,
+    uniforms: { ...base.uniforms, ...stamps, uInk, uInkSheen, ...(tMarks ? { tMarks } : {}) },
+  };
+}
+
 export function dressingsFor(style: RivalStyle, paint: Dressing): (material: string) => Dressing {
-  const own: Readonly<Record<string, Dressing>> = { ...DRESSINGS, ...style.dressings, Paint: rivalPaint(paint, style) };
+  const { lettering } = style, own: Record<string, Dressing> = { ...DRESSINGS, ...style.dressings, Paint: rivalPaint(paint, style) };
+  if (lettering) own[lettering.on] = lettered(own[lettering.on] ?? BARE, paint, lettering);
   return (material) => roadLit(material, own[material] ?? BARE, RIVAL_FINISH.road);
 }

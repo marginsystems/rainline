@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { VEHICLE_MODELS } from '../../sim/traffic-shapes.ts';
 import { ROAD_TRAFFIC } from '../../sim/mirage/road-traffic.ts';
 import { readModel } from '../render/models.ts';
-import { openStreetCar, STREET_CAR, type StreetCar } from './street-car.ts';
-import { blinkAt, createStreetFleet, isNear, spun, STREET_FLEET } from './street-fleet.ts';
+import { lensLine, openStreetCar, STREET_CAR, type StreetCar } from './street-car.ts';
+import { blinkAt, createStreetFleet, isNear, meltAt, spun, STREET_FLEET, turnWith } from './street-fleet.ts';
 import { TRAFFIC_LAMPS, type TrafficModelName } from './traffic-lamps.ts';
 import { roadModels, TRAFFIC_LOOK } from './traffic-view.ts';
 
@@ -50,6 +50,25 @@ test('wheels roll with the road at a crawl and never spin fast enough to seem to
   assert.ok(spun(6.2, 40, 0.33, 0.1) < Math.PI * 2);
 });
 
+test('spokes show at a crawl and are soft rings at the speed of the road', () => {
+  assert.equal(meltAt(0, 0.33), 0);
+  assert.equal(meltAt(3.5, 0.33), 0);
+  assert.equal(meltAt(ROAD_TRAFFIC.oncomingCrawl, 0.33) < 0.5, true);
+  assert.equal(meltAt(15, 0.33), 1);
+  assert.equal(meltAt(-15, 0.33), 1);
+  const rising = Array.from({ length: 40 }, (_, i) => meltAt(i * 0.4, 0.33));
+  assert.ok(rising.every((share, i) => i === 0 || share >= (rising[i - 1] ?? 0)));
+});
+
+test('one number carries both the turn of a wheel and how far its spokes are melted', () => {
+  const { steps } = STREET_CAR.wheel, whole = Math.PI * 2;
+  for (const turn of [0, 0.7, 3.1, 6.28]) for (const melt of [0, 0.25, 0.6, 1]) {
+    const packed = turnWith(turn, melt);
+    assert.ok(Math.abs(Math.cos(packed) - Math.cos(turn)) < 1e-9 && Math.abs(Math.sin(packed) - Math.sin(turn)) < 1e-9);
+    assert.ok(Math.abs(Math.floor(packed / whole) / steps - melt) <= 0.5 / steps + 1e-9, `${turn} ${melt}`);
+  }
+});
+
 test('warning lamps fade in and out', () => {
   const seen = Array.from({ length: 200 }, (_, i) => blinkAt(i / 200));
   assert.ok(Math.min(...seen) === 0 && Math.max(...seen) === 1 && seen.some((share) => share > 0.2 && share < 0.8));
@@ -71,6 +90,43 @@ test('the glow of each new car sits on its own lamps', async () => {
       assert.ok(!lamp.isEmpty(), `${name} ${end}`);
       assert.ok(lamp.expandByScalar(0.09).containsPoint(new THREE.Vector3(x, y, z)), `${name} ${end} ${JSON.stringify(lamp)}`);
     }
+  }
+});
+
+test('the face, the back plate and the lenses in the shader are those of every new car', async () => {
+  const { wheel: { face, back }, kinds } = STREET_CAR;
+  for (const name of STREET) {
+    const car = await opened(name), { axles } = car, rim = boxOf(car, 'Trim', (kind, x) => kind === kinds.front && x > 0), corners = new Set<number>();
+    assert.ok(Math.abs(rim.max.x - face) < 0.02, `${name} face ${rim.max.x}`);
+    const geometry = car.parts.get('Trim'), place = geometry?.getAttribute('position'), look = geometry?.getAttribute('_look');
+    assert.ok(place && look, name);
+    for (let i = 0; i < place.count; i++) {
+      const y = place.getY(i) - axles.x, z = place.getZ(i) - axles.y, out = Math.hypot(y, z) / axles.x;
+      if (Math.round(look.getW(i) * 255) !== kinds.front || Math.abs(place.getX(i) - back.at) >= back.near || out <= back.from) continue;
+      assert.ok(out < 0.6, `${name} ${out}`);
+      corners.add(Math.round(Math.atan2(y, z) * 100));
+    }
+    assert.ok(corners.size >= 16 && corners.size <= 17, `${name} ${corners.size}`);
+    assert.ok(Math.cos(Math.PI / 16) * back.grow > 1.02, 'the straight edges of the plate reach the round rim');
+    const line = lensLine(geometry), patch = boxOf(car, 'Far', (kind, x) => kind === kinds.day && x > 0);
+    assert.ok(line, name);
+    for (const { x, y } of line) assert.ok(x > patch.min.x && x < patch.max.x && y > patch.min.y && y < patch.max.y, `${name} ${x} ${y} ${JSON.stringify(patch)}`);
+    assert.ok(Math.abs(line[0].distanceTo(line[1]) / 2 - STREET_CAR.lamp.apart) < 0.01, `${name} ${line[0].distanceTo(line[1])}`);
+  }
+});
+
+test('the wheels of every driving car are closed by their plate, and a parked car keeps its open ones', async () => {
+  const { wheel: { back }, kinds } = STREET_CAR;
+  for (const name of STREET) {
+    const parked = await opened(name), { axles } = parked, before = parked.parts.get('Trim')?.getAttribute('position'), trim = createStreetFleet(await sceneOf(name), 2)?.meshes.find((mesh) => mesh.name === 'street-trim')?.geometry, place = trim?.getAttribute('position'), look = trim?.getAttribute('_look'), uv = trim?.getAttribute('uv');
+    assert.ok(before && place && look && uv && before.count === place.count, name);
+    const out = (row: number): number => Math.hypot(place.getY(row) - axles.x, place.getZ(row) - axles.y) / axles.x, rim = Array.from({ length: place.count }, (_, row) => row).filter((row) => Math.round(look.getW(row) * 255) === kinds.front && place.getX(row) > 0), plate = rim.filter((row) => Math.abs(place.getX(row) - before.getX(row)) > 1e-6), high = place.getX(plate[0] ?? 0);
+    assert.ok(plate.length > 16 && plate.length < 30, `${name} ${plate.length}`);
+    assert.ok(rim.every((row) => out(row) > back.from || place.getX(row) <= high), `${name} something stands in front of the plate`);
+    const corners = plate.map((row) => new THREE.Vector2(place.getY(row) - axles.x, place.getZ(row) - axles.y).divideScalar(axles.x)).filter((corner) => corner.length() > back.from).toSorted((a, b) => a.angle() - b.angle()), opening = Math.min(...rim.filter((row) => place.getX(row) > high + 1e-4).map(out));
+    const edge = Math.min(...corners.map((corner, at) => corner.clone().add(corners[(at + 1) % corners.length] ?? corner).length() / 2));
+    assert.ok(edge > opening - 0.005 && Math.max(...plate.map(out)) < Math.max(...rim.map(out)), `${name} ${edge} ${opening}`);
+    for (const row of rim) assert.ok(Math.abs(uv.getX(row) - before.getX(row)) < 1e-6 && Math.abs((place.getY(row) - axles.x) * uv.getY(row) - (before.getY(row) - axles.x) * (plate.includes(row) ? back.grow : 1)) < 1e-6, name);
   }
 });
 
@@ -96,6 +152,8 @@ test('a fleet draws each car once, near or far', async () => {
   for (const ahead of [10, 40, 300]) fleet.put(stand, paint, { key: {}, ahead, ...near });
   fleet.end();
   assert.deepEqual(['body', 'trim', 'glass', 'far'].map(count), [2, 2, 2, 1]);
+  const state = fleet.meshes.find(({ name }) => name === 'street-trim')?.geometry.getAttribute('aCar');
+  assert.equal(Math.floor((state?.getW(0) ?? 0) / Math.PI / 2), STREET_CAR.wheel.steps, 'a car that comes into view at speed has its rings at once');
   fleet.begin(0.016, 0);
   fleet.end();
   assert.ok(fleet.meshes.every((mesh) => mesh.count === 0 && !mesh.visible));

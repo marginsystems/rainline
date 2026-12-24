@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clashOf, TOWN_PAINT, washAt, washed, washHouses, type Spot } from './town-paint.ts';
+import { clashOf, shutterHues, TOWN_PAINT, washAt, washed, washHouses, type Spot } from './town-paint.ts';
+import { TOWN_SKIN } from './town-skin.ts';
 
 const ROWS = 40, STEP = 12, GOLDEN = 0.6180339887, count = ROWS * ROWS;
 const places = Array.from({ length: count }, (_, row): Spot => [(row % ROWS) * STEP, Math.floor(row / ROWS) * STEP]), seeds = Array.from({ length: count }, (_, row) => (row * GOLDEN * 0.731) % 1);
@@ -13,6 +14,16 @@ test('houses beside each other never wear the same wash', () => {
     if (row % ROWS > 0) assert.notEqual(washes[row - 1], wash, `house ${row} repeats the house beside it`);
     if (row >= ROWS) assert.notEqual(washes[row - ROWS], wash, `house ${row} repeats the house behind it`);
   });
+});
+
+test('houses beside each other never wear shutters of the same colour, and every colour is used', () => {
+  const { steps, colours } = TOWN_SKIN.shutters, hues = shutterHues(places, seeds, colours.length);
+  hues.forEach((hue, row) => {
+    if (row % ROWS > 0) assert.notEqual(hues[row - 1], hue, `house ${row} repeats the shutters beside it`);
+    if (row >= ROWS) assert.notEqual(hues[row - ROWS], hue, `house ${row} repeats the shutters behind it`);
+  });
+  assert.equal(new Set(hues).size, colours.length);
+  assert.ok((colours.length - 1) / steps < 0.5);
 });
 
 test('every wash of the old town is somewhere, and none takes it over', () => {

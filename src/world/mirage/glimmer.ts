@@ -9,9 +9,10 @@ import { cityAir, cityThick, lowAir, THIN_AIR } from './finish.ts';
 import { glslNumber as glsl } from './glsl.ts';
 import { coarseLocator, inHeadland, LAND, layeredNoise, overWater } from './ground-plan.ts';
 import type { Triple } from './solid.ts';
+import { planBulbs, STREET_BULBS } from './street-bulbs.ts';
 
 export const GLIMMER = {
-  lamps: 5200,
+  lamps: 8200,
   tries: 60,
   within: [1240, 960],
   quarters: { scale: 0.012, least: 0.3, full: 0.62, alone: 0.16 },
@@ -31,6 +32,7 @@ export const GLIMMER = {
   order: -6,
   gain: 1.5,
   metres: 1.3,
+  near: [14, 60],
   least: 1.5,
   most: 9,
   soft: { from: 2.2, to: 6, core: [0.95, 26], halo: [0.13, 4.5] },
@@ -106,6 +108,7 @@ export function planGlimmer(track: Track, land: Slope): GlimmerPlan {
 }
 
 const VERTEX = `attribute vec4 aTone;
+attribute float aSize;
 varying vec3 vTone;
 varying float vFade;
 varying float vSoft;
@@ -118,8 +121,8 @@ void main(){
   vec4 seen = modelViewMatrix * vec4(position, 1.0);
   float air = max(-seen.z - ${glsl(THIN_AIR.clearMetres)}, 0.0) * fogDensity;
   vTone = aTone.rgb * smoothstep(begins, begins + ${glsl(GLIMMER.wakes.takes)}, uNight) * exp(-air * (air + ${glsl(THIN_AIR.near)} * (1.0 - uNight) + ${cityThick(lowAir('position.y'))} * ${cityAir('cameraPosition.xz', 'uNight')}));
-  float size = ${GLIMMER.metres.toFixed(2)} * uHeight * projectionMatrix[1][1] * 0.5 / max(-seen.z, 0.1);
-  vFade = min(1.0, max(size, 0.32) / ${GLIMMER.least.toFixed(1)}) * smoothstep(14.0, 60.0, -seen.z) * pointSize(clamp(size, ${GLIMMER.least.toFixed(1)}, ${GLIMMER.most.toFixed(1)}));
+  float size = aSize * uHeight * projectionMatrix[1][1] * 0.5 / max(-seen.z, 0.1);
+  vFade = min(1.0, max(size, 0.32) / ${GLIMMER.least.toFixed(1)}) * mix(1.0, smoothstep(${GLIMMER.near.map(glsl).join(', ')}, -seen.z), step(1.0, aSize)) * pointSize(clamp(size, ${GLIMMER.least.toFixed(1)}, ${GLIMMER.most.toFixed(1)}));
   vSoft = smoothstep(${GLIMMER.soft.from.toFixed(1)}, ${GLIMMER.soft.to.toFixed(1)}, size);
   gl_Position = projectionMatrix * seen;
 }`;
@@ -134,9 +137,10 @@ void main(){
 }`;
 
 export function buildGlimmer(track: Track, land: THREE.BufferGeometry, height: () => number): GlimmerView {
-  const plan = planGlimmer(track, { corners: land.getAttribute('position').array, faces: land.getIndex()?.array ?? [] }), geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(plan.places.flat(), 3));
-  geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(plan.tones.flatMap((tone, i) => [...(GLIMMER.tones[tone] ?? GLIMMER.tones[0]).map((part) => part * (plan.levels[i] ?? 1)), plan.wakes[i] ?? 1]), 4));
+  const plan = planGlimmer(track, { corners: land.getAttribute('position').array, faces: land.getIndex()?.array ?? [] }), geometry = new THREE.BufferGeometry(), bulbs = planBulbs(track), bulb = [...STREET_BULBS.tone.map((part) => part * STREET_BULBS.level), STREET_BULBS.wakes];
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([...plan.places, ...bulbs].flat(), 3));
+  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute([...plan.places.map(() => GLIMMER.metres), ...bulbs.map(() => STREET_BULBS.metres)], 1));
+  geometry.setAttribute('aTone', new THREE.Float32BufferAttribute([...plan.tones.flatMap((tone, i) => [...(GLIMMER.tones[tone] ?? GLIMMER.tones[0]).map((part) => part * (plan.levels[i] ?? 1)), plan.wakes[i] ?? 1]), ...bulbs.flatMap(() => bulb)], 4));
   const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uNight: { value: 0 }, uHeight: { value: 720 }, uPointScale: POINT_SCALE };
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
   points.frustumCulled = false;

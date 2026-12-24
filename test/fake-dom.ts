@@ -4,6 +4,7 @@ export interface FakeEvent {
   readonly type: string;
   readonly target: FakeElement;
   readonly key: string;
+  readonly repeat: boolean;
   stopped: boolean;
   prevented: boolean;
   preventDefault(): void;
@@ -81,9 +82,9 @@ export class FakeElement {
   focus(): void { this.focused = true; }
   blur(): void { this.focused = false; }
 
-  fire(type: string, key = '', target: FakeElement = this): FakeEvent {
+  fire(type: string, key = '', target: FakeElement = this, repeat = false): FakeEvent {
     const event: FakeEvent = {
-      type, key, target, stopped: false, prevented: false,
+      type, key, target, repeat, stopped: false, prevented: false,
       preventDefault() { event.prevented = true; },
       stopPropagation() { event.stopped = true; },
     };

@@ -15,7 +15,7 @@ export const RIG_FLEET = {
     bus: { ahead: [118, 130], behind: [30, 36] },
   },
   busPlate: 2,
-  spread: { carried: [0.7548777, 0.35], company: [0.618034, 0.07], seed: [0.5698403, 0.23], widest: 0.98 },
+  spread: { carried: [0.7548777, 0.35], company: [0.618034, 0.07], seed: [0.5698403, 0.23], apart: { truck: 0, van: 3, bus: 0 }, widest: 0.98 },
   people: {
     truck: [{ at: [0.52, 1.1, 1.46], who: 1, hands: [[0.73, 1.5, 2.04], [0.35, 1.53, 2.02]] }],
     van: [{ at: [0.45, 0.86, 0.98], who: 0, hands: [[0.62, 1.2, 1.42], [0.28, 1.22, 1.42]] }],
@@ -109,7 +109,7 @@ export interface RigIdentity {
 const spreadOver = (count: number, [step, start]: readonly [number, number]): number => (count * step + start) % 1;
 
 export function rigIdentity(name: RigName, count: number): RigIdentity {
-  const { carried, company, seed, widest } = RIG_FLEET.spread, which = spreadOver(count, company);
+  const { carried, company, seed, apart, widest } = RIG_FLEET.spread, which = spreadOver(count + apart[name], company);
   return { company: name === 'bus' ? count % BUS_LINES : spreadOver(count, carried) < RIG_FLEET.carried[name] ? Math.floor(which * COMPANIES) : -1, seed: spreadOver(count, seed) * widest };
 }
 

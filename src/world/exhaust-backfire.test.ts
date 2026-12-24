@@ -9,13 +9,14 @@ import { createExhaustBackfire, EXHAUST_OUTLET_NAMES, FIRE, FLAME, flicker, JET,
 const FRAME = 1 / 60;
 const SPRING_DIVE = 2.5 * Math.PI / 180;
 const VOLLEYS = Object.values(POP.volley);
+const PIPE_AT = { height: 0.4, behind: -2.02 }, DIFFUSER = { height: 0.18, behind: -2.1 }, CHASE = [{ height: 1.52, behind: -4.66 }, { height: 1.64, behind: -4.69 }, { height: 1.82, behind: -4.72 }];
 
 function rig() {
   const car = new THREE.Group(), chassis = new THREE.Group();
   car.add(chassis);
   const outlets = [-0.091, 0.091].map((side) => {
     const outlet = new THREE.Object3D();
-    outlet.position.set(side, 0.4, -2.02);
+    outlet.position.set(side, PIPE_AT.height, PIPE_AT.behind);
     chassis.add(outlet);
     return outlet;
   });
@@ -23,10 +24,10 @@ function rig() {
   assert.ok(flame && flame.material instanceof THREE.ShaderMaterial);
   const { uniforms } = flame.material;
   const shapes: THREE.Vector4[] = uniforms['uShape']?.value, wanes: THREE.Vector4[] = uniforms['uWane']?.value, tips: THREE.Vector3[] = uniforms['uTips']?.value;
-  const jets = shapes.filter((_, index) => index % 2 === 0), pops = shapes.filter((_, index) => index % 2 === 1);
+  const drafts: THREE.Vector2[] = uniforms['uDraft']?.value, jets = shapes.filter((_, index) => index % 2 === 0), pops = shapes.filter((_, index) => index % 2 === 1);
   const spill = car.getObjectByName('BackfireSpill');
   assert.ok(spill instanceof THREE.PointLight);
-  return { car, chassis, outlets, backfire, flame, material: flame.material, jets, pops, wanes, tips, spill };
+  return { car, chassis, outlets, backfire, flame, material: flame.material, drafts, jets, pops, wanes, tips, spill };
 }
 
 test('one fire serves both outlets and stays on them while the car and its body move', () => {
@@ -48,7 +49,7 @@ test('one fire serves both outlets and stays on them while the car and its body 
     assert.ok(tip);
     assert.ok(flame.localToWorld(tip.clone()).distanceTo(outlet.getWorldPosition(new THREE.Vector3())) < 1e-6);
     for (const aside of [-FLAME.aside, FLAME.aside]) {
-      const end = outlet.localToWorld(new THREE.Vector3(aside, FLAME.climb, -1).multiplyScalar(JET.longest));
+      const end = outlet.localToWorld(new THREE.Vector3(aside, FLAME.climb + FLAME.wag.lick + FLAME.curl * JET.longest, -1).multiplyScalar(JET.longest));
       assert.ok(room.containsPoint(flame.worldToLocal(end)));
     }
     assert.ok(!room.containsPoint(tip.clone().setZ(0.01)));
@@ -102,10 +103,28 @@ test('nitrous lights both pipes at once, throws its light for a moment and keeps
   assert.ok(Math.max(...glows.slice(0, 5)) > Math.max(...steady) * 3);
   assert.ok(Math.min(...steady) > 0.5 && Math.max(...steady) < 1.4);
   for (const reaches of seen) {
-    assert.ok(Math.min(...reaches) >= JET.length[0] && Math.max(...reaches) <= JET.length[1] + 0.01);
-    assert.ok(Math.max(...reaches) - Math.min(...reaches) > 0.2);
+    assert.ok(Math.min(...reaches) >= 0.3 && Math.max(...reaches) <= 0.55, `${Math.min(...reaches)} to ${Math.max(...reaches)}`);
+    assert.ok(Math.max(...reaches) - Math.min(...reaches) > 0.1);
   }
-  assert.ok(seen[0]?.some((reach, tick) => Math.abs(reach - (seen[1]?.[tick] ?? reach)) > 0.1));
+  assert.ok(seen[0]?.some((reach, tick) => Math.abs(reach - (seen[1]?.[tick] ?? reach)) > 0.08));
+});
+
+test('the flame kicks out long for a tenth of a second when the boost lights, then burns short', () => {
+  const { backfire, jets } = rig(), feel = createBoostFeel(), reaches: number[] = [];
+  for (let tick = 0; tick < 60; tick++) {
+    feel.step(true, 1, FRAME);
+    backfire.update(null, FRAME, feel);
+    reaches.push(jets[0]?.x ?? 0);
+  }
+  const longest = reaches.indexOf(Math.max(...reaches));
+  assert.ok(longest >= 1 && longest <= 5 && Math.max(...reaches) > 0.6, `${Math.max(...reaches)} at ${longest}`);
+  assert.ok(Math.max(...reaches.slice(18)) < 0.56);
+});
+
+test('seen from the chase camera a steady flame ends above the lower edge of the diffuser, so it never hangs from the pipe like a drip', () => {
+  const below = (eye: { height: number; behind: number }, height: number, behind: number): number => (eye.height - height) / (behind - eye.behind);
+  const { climb, curl, wag, wide, taper } = FLAME, long = JET.length[1], end = PIPE_AT.height + (climb - wag.lick) * long + curl * long ** 2 - wide * (1 - taper) * 0.6;
+  for (const eye of CHASE) assert.ok(below(eye, end, PIPE_AT.behind - long) < below(eye, DIFFUSER.height, DIFFUSER.behind), `${eye.height}`);
 });
 
 test('the pipes glow after a long boost and are dark again about two seconds later', () => {
@@ -150,19 +169,32 @@ test('the fire swells and sputters in the last tenth of the bar, then tears apar
 });
 
 test('no jet and no burst ever leaves the box it is drawn in', () => {
-  const { side, drop, lift, length } = FIRE.box, furthest = Math.max(JET.longest, ...VOLLEYS.map((volley) => volley.length + POP.drift));
+  const { side, drop, lift, length } = FIRE.box, { reach, climb, curl, wag, aside, wide } = FLAME, furthest = Math.max(JET.longest, ...VOLLEYS.map((volley) => volley.length + POP.drift));
   assert.ok(furthest <= length);
-  assert.ok(FLAME.reach <= drop && FLAME.reach + FLAME.climb * JET.longest <= lift + 0.01 && FLAME.reach + FLAME.aside * JET.longest <= side + 0.03);
+  assert.ok(reach <= drop && reach + (climb + wag.lick) * JET.longest + curl * JET.longest ** 2 <= lift + 0.01 && reach + aside * JET.longest <= side + 0.01);
+  assert.ok((wide * POP.fat[1]) ** 2 * 1.4 < reach ** 2);
 });
 
-test('the flame climbs a little at any speed, leans in a slide and never by much', () => {
-  const { backfire, material } = rig(), draft: THREE.Vector2 = material.uniforms['uDraft']?.value, feel = createBoostFeel();
-  feel.step(true, 1, FRAME);
-  backfire.update(null, FRAME, feel, { speed: 50, aside: 0.05 });
-  assert.deepEqual(draft.toArray(), [0.05, FLAME.climb]);
-  backfire.update(null, FRAME, feel, { speed: 50, aside: 3 });
-  assert.equal(draft.x, FLAME.aside);
-  assert.ok(FLAME.climb > 0);
+test('the two flames climb, spread apart, wander on their own and lean together in a slide, never by much', () => {
+  const { backfire, drafts } = rig(), feel = createBoostFeel(), { climb, wag, aside, splay } = FLAME, [left, right] = drafts;
+  assert.ok(left && right && drafts.length === 2);
+  let before = drafts.map((draft) => draft.clone()), wandered = 0;
+  for (let tick = 0; tick < 240; tick++) {
+    feel.step(true, 1, FRAME);
+    backfire.update(null, FRAME, feel, { speed: 50, aside: 0 });
+    assert.ok(left.x < -splay / 3 && right.x > splay / 3);
+    for (const [index, draft] of drafts.entries()) {
+      assert.ok(draft.y >= climb - wag.lick && draft.y <= climb + wag.lick && Math.abs(draft.x) <= aside);
+      if (tick > 0) assert.ok(draft.distanceTo(before[index] ?? draft) < 0.06);
+    }
+    wandered = Math.max(wandered, Math.abs(left.y - right.y));
+    before = drafts.map((draft) => draft.clone());
+  }
+  assert.ok(wandered > wag.lick * 0.6);
+  for (const wind of [-3, 3]) {
+    backfire.update(null, FRAME, feel, { speed: 50, aside: wind });
+    assert.ok(drafts.every((draft) => draft.x === Math.sign(wind) * aside));
+  }
 });
 
 test('the pattern in the fire runs back faster than the road does', () => {
@@ -225,12 +257,12 @@ test('only the first hand of the fire is white with a cold tint, and the skin ro
   for (const [r, g, b] of [coreHot, coreWarm]) assert.ok(r > g && g > b * 2);
 });
 
-test('the tongue behind the core is a short, thin, see-through flame that ends in nothing', () => {
-  const thick = FLAME.wide * 2, tail = thick * FLAME.gain[1];
-  assert.ok(JET.length[1] < 1 && Math.max(...VOLLEYS.map(({ length }) => length)) < 0.7);
-  assert.ok(tail < 0.4 && thick * FLAME.gain[0] < 0.6, `${tail}`);
-  assert.ok(Math.exp(-FLAME.soak * thick) > 0.75);
-  assert.ok(FLAME.cut[1] > 0.8 && FLAME.cut[0] < 0);
+test('the tongue is widest right behind the pipe, narrows from there, stays see-through and ends torn', () => {
+  const { wide, root, open, taper, gain, soak, cut, baseTo, blueTo } = FLAME, thick = wide * 2;
+  assert.ok(wide > root * 1.5 && open < 0.1 && taper > 0.1 && root < FIRE.mouth);
+  assert.ok(JET.length[1] < 0.5 && Math.max(...VOLLEYS.map(({ length }) => length)) < 0.7);
+  assert.ok(thick * Math.max(...gain) < 0.6 && Math.exp(-soak * thick) > 0.75);
+  assert.ok(cut[1] > 0.7 && cut[0] < 0.1 && baseTo[1] < 0.1 && blueTo[1] * JET.length[1] < 0.1);
 });
 
 test('a car without outlets keeps running with no fire', () => {

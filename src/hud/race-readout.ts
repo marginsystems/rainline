@@ -10,6 +10,7 @@ export interface RacePlace {
 
 export interface LapView {
   readonly lap: number;
+  readonly laps?: number | null;
   readonly lapSeconds: number;
   readonly lastLap: number | null;
   readonly bestLap: number | null;
@@ -21,6 +22,10 @@ export interface ScoreView {
   readonly bestDrift: number;
   readonly driftActive: boolean;
 }
+
+export const lapNow = ({ lap, laps }: Pick<LapView, 'lap' | 'laps'>): number => Math.min(Math.max(1, lap), laps ?? Number.POSITIVE_INFINITY);
+
+export const lapCount = ({ laps }: Pick<LapView, 'laps'>): string => (laps ? `/${laps}` : '');
 
 export const clockText = (seconds: number): string => formatLapTime(seconds).replace(/^0(?=\d:)/, '');
 
@@ -41,8 +46,8 @@ export interface LapReadout {
 
 export function createLapReadout(): LapReadout {
   const element = make('div', 'readout lap');
-  const title = make('div', 'readout-label'), lap = createSwapText('lap-number', '1');
-  title.append('Lap ', lap.element);
+  const title = make('div', 'readout-label'), lap = createSwapText('lap-number', '1'), laps = createSwapText('lap-count');
+  title.append('Lap ', lap.element, laps.element);
   const now = make('div', 'readout-value', clockText(0)), best = createSwapText('readout-label best');
   const place = make('div', 'place'), placeNow = createSwapText('place-now'), field = createSwapText('place-field');
   place.append(placeNow.element, field.element);
@@ -51,7 +56,8 @@ export function createLapReadout(): LapReadout {
   return {
     element,
     write(view) {
-      lap.set(String(Math.max(1, view.lap)));
+      lap.set(String(lapNow(view)));
+      laps.set(lapCount(view));
       best.set(bestText(view));
       place.classList.toggle('on', Boolean(view.place));
       if (view.place) {

@@ -94,6 +94,7 @@
   font: 800 clamp(120px, 30vmin, 280px)/0.8 var(--face);
   text-shadow: var(--legible);
 }
+.countdown.words { font-size: clamp(36px, 14vmin, 130px); }
 
 .name-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .name-tag {

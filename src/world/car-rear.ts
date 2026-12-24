@@ -60,7 +60,7 @@ export const CLEAR: Dressing = { key: 'clear', declare: '', surface: '', uniform
 
 export const PLASTIC_BY_DAY = 0.58;
 
-export const ROAD_LIGHT: Readonly<Record<string, number>> = { Bumper: 8, Undertray: 6.5, Trim: 5, Graphite: 4, Slat: 3, Accent: 2, TipHousing: 1, Tyre: 0.5 };
+export const ROAD_LIGHT: Readonly<Record<string, number>> = { Bumper: 8, Undertray: 8, Trim: 5, Graphite: 4, Slat: 3, Accent: 2, TipHousing: 1, Tyre: 0.5 };
 
 export function roadLit(material: string, base: Dressing, part = 1): Dressing {
   const share = ROAD_LIGHT[material];

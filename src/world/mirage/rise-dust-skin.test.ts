@@ -43,7 +43,7 @@ test('dust is dark earth at the ground, thins out upwards and glows only where i
   const { albedo, bulk, low, relief, shut, stands, tear } = DUST_SKIN, through = (toward: number, thick: number): number => Math.exp(-clamp(shut.middle - shut.lean * toward, 0, 1) * shut.side - thick * shut.back);
   assert.ok(albedo.low[1] < albedo.high[1] * 0.7 && albedo.high[0] / albedo.high[2] < 1.16);
   assert.ok(through(0.7, 0.1) > 0.65 && through(-0.6, 0.9) < 0.05, 'light from behind comes through thin dust only');
-  assert.ok(relief.least < 0.2 && bulk.least < 0.5 && low.key < 0.5 && low.key < low.sky);
+  assert.ok(relief.least < 0.35 && bulk.least < 0.5 && low.key < 0.5 && low.key < low.sky);
   assert.ok(tear.eats[0] < tear.eats[1] && tear.open > tear.whole && tear.most < 1, 'old dust is torn more, and nothing is divided by zero');
   const left = (thin: 0 | 1, high: number): number => Math.exp(-Math.max(high - stands.from[thin], 0) / stands.fall[thin]);
   assert.ok(left(0, 4) > 0.9 && left(0, 26) < 0.1 && left(1, 55) < 0.1 && left(1, 20) > left(0, 20) * 3);

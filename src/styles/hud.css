@@ -1,6 +1,7 @@
 @import './tokens.css';
 @import './controls.css';
 @import './menu.css';
+@import './results.css';
 @import './drive.css';
 @import './touch.css';
 @import './account.css';
@@ -61,7 +62,7 @@ body:not([data-scene='shown']) #game { opacity: 0; }
 }
 
 .shade { background: linear-gradient(90deg, rgba(7, 9, 11, 0.74), rgba(7, 9, 11, 0.46) 26%, transparent 58%), linear-gradient(0deg, rgba(7, 9, 11, 0.5), transparent 46%); }
-.hud:is([data-mode='boot'], [data-mode='lobby'], [data-mode='paused']) .shade { opacity: 1; }
+.hud:is([data-mode='boot'], [data-mode='lobby'], [data-mode='paused'], [data-mode='results']) .shade { opacity: 1; }
 
 .corner-shade {
   background:

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fake, withFakeDom } from '../../test/fake-dom.ts';
-import { bestDriftText, bestText, clockText, createLapReadout, createScoreReadout, scoreMatters } from './race-readout.ts';
+import { bestDriftText, bestText, clockText, createLapReadout, createScoreReadout, lapCount, lapNow, scoreMatters } from './race-readout.ts';
 
 test('the clock drops the empty tens of minutes', () => {
   assert.equal(clockText(41.21), '0:41.210');
@@ -47,5 +47,18 @@ test('the place shows only while there are rivals to be placed against', () => {
     assert.match(place?.textContent ?? '', /\/4/);
     lap.write({ ...view, place: null });
     assert.equal(place?.classes.has('on'), false);
+  });
+});
+
+test('a race counts its laps and never past the last one', () => {
+  assert.equal(`${lapNow({ lap: 0, laps: 3 })}${lapCount({ laps: 3 })}`, '1/3');
+  assert.equal(`${lapNow({ lap: 4, laps: 3 })}${lapCount({ laps: 3 })}`, '3/3');
+  assert.equal(`${lapNow({ lap: 12, laps: null })}${lapCount({ laps: null })}`, '12');
+  withFakeDom(() => {
+    const lap = createLapReadout(), view = { lap: 2, laps: 3, lapSeconds: 5.5, lastLap: null, bestLap: null }, said = (name: string): string | undefined => fake(lap.element).byClass(name)[0]?.children.at(-1)?.textContent;
+    lap.write(view);
+    assert.deepEqual([said('lap-number'), said('lap-count')], ['2', '/3']);
+    lap.write({ ...view, laps: null });
+    assert.deepEqual([said('lap-number'), said('lap-count')], ['2', '']);
   });
 });

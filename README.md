@@ -16,7 +16,7 @@ An open source racing game where the world rebuilds itself around you while you 
 
 ## Mirage Coast
 
-The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun, its fishing fleet at anchor in the bay. You race three rivals through traffic in both directions, and close passes pay in points; pick Time trial for an empty road. Press V for the cockpit, with working dials, mirrors and wipers.
+The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun, its fishing fleet at anchor in the bay. A race is three laps against three rivals, through traffic in both directions, and close passes pay in points. It ends at the chequered line under the Arrivo gate: the clock stops, the car drives on by itself and the results show the order and the gaps. Pick Time trial for an empty road and as many laps as you like. Press V for the cockpit, with working dials, mirrors and wipers.
 
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 
@@ -67,7 +67,7 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
 | Esc or P | Pause, with resume, restart, settings and back to the lobby |
 
-To watch a race drive itself, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=lap&race=1). It does not submit scores.
+To watch a race drive itself, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=lap&race=1). It does not submit scores. A replay never ends by itself. Add `&laps=1&at=2400` for one that starts close to the line and finishes, or only `?laps=1` to race a single lap yourself.
 
 Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six short comedy breaks. ElevenLabs voices Roger, Jessica and Daniel play Vic, Jules and the announcer respectively. Radio Off is remembered across visits.
 
@@ -148,7 +148,7 @@ npm run build:playgama
 The portal build plus Playgama's Bridge SDK, in `dist-playgama/` and `rainline-playgama.zip`. Only this mode (`PORTAL_BUILDS` in `src/portal/builds.ts`) adds these:
 
 - The Bridge script from `bridge.playgama.com` is the first script in `<head>`, and `playgama-bridge-config.json` sits beside `index.html`. It is the only outside address `tools/portal-check.ts` lets through in this build.
-- `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` as soon as the lobby menu is on screen, before the world has finished loading, and asks for an interstitial when a race ends back in the lobby, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
+- `src/portal/playgama.ts` starts the Bridge, waiting 8 seconds at most; without it the game runs as in the plain portal build. It sends `game_ready` as soon as the lobby menu is on screen, before the world has finished loading, and asks for an interstitial when a race ends back in the lobby or its results are left for the next one, unless the page is hidden or the Bridge has paused the game. The Bridge decides whether an ad shows.
 - The world and the sound stop while an ad is open or the Bridge reports a pause.
 - P pauses as well as Esc in every build, because Playgama keeps Esc for leaving full screen.
 - Every build opens on Mirage Coast, including old track links and returning players.

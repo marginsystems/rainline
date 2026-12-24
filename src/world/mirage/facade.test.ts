@@ -70,6 +70,20 @@ test('a television is dim beside a lamp, and light behind closed cloth is weaker
   assert.ok(stair.home < kitchen.level && stair.office < kitchen.level);
 });
 
+test('the people in a shop are as tall as people, stand behind the goods and never reach into the next place', () => {
+  const { people, stock } = FACADE;
+  assert.ok(people.tall[0] > 1.5 && people.tall[1] < 1.9 && people.deep > stock.deep * 2);
+  assert.ok(people.stray / 2 + people.half + people.soft < people.every / 2 && people.half > people.round && people.neck > people.head * 2);
+  assert.ok(people.share < 0.5 && people.dark < 0.2);
+});
+
+test('a plaster front keeps its brightness when it takes a colour of the coast', () => {
+  for (const [red, green, blue] of FACADE.plaster) {
+    const light = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+    assert.ok(light > 0.86 && light < 1.12 && red >= green && green >= blue, `${red} ${green} ${blue}`);
+  }
+});
+
 test('a shop that is shut for the baked light is shut in the picture too', () => {
   const { shut } = FACADE.trade;
   for (let seed = 1; seed < 400; seed += 0.37) assert.equal((seed * 13.7) % 1 < shut, shopShut(seed), String(seed));

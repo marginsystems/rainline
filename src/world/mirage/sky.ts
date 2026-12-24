@@ -8,6 +8,7 @@ import type { GradeLook } from '../../render/world-grade.ts';
 import { DAY_SKY, daySkyGlsl, visibleSun } from './day-sky.ts';
 import { BLAZE_SKY, type MirageUniforms } from './finish.ts';
 import { LOOKS, lookAt } from './looks.ts';
+import { NIGHT_HILLS_GLSL, townCloud, townSky } from './night-hills.ts';
 import { TURN_GLSL } from './turning.ts';
 
 interface ActLight {
@@ -22,7 +23,7 @@ interface ActLight {
 
 export const DAY: ActLight = { sun: [0.55, 0.4, 0.73], sunColour: 0xffd9b0, sunIntensity: 4.7, environment: 0.95, fog: [0.42, 0.405, 0.385], fogDensity: 0.00088, exposure: 1 };
 export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.62, 0.45, 0.38], fogDensity: 0.00092, exposure: 1.06 };
-export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.047, 0.056, 0.074], fogDensity: 0.0013, exposure: 1.52 };
+export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.05, 0.0545, 0.068], fogDensity: 0.0013, exposure: 1.52 };
 
 export const MIRAGE_SKY = {
   domeRadius: 1450,
@@ -99,24 +100,24 @@ void main(){
 
 const FRAGMENT = `uniform sampler2D tClear; uniform sampler2D tDay; uniform sampler2D tDusk; uniform float uPhotos; uniform float uDusk; uniform vec3 uDaySun; uniform vec3 uDuskSun; uniform float uTime; uniform float uProbe; uniform vec3 uBlaze; uniform vec3 uBlazeAt;
 varying vec3 vDirection;
+vec2 skyEast, skyNorth;
+float skyPixel;
 ${TURN_GLSL}
 ${BLAZE_SKY}
 vec3 skyDecode(vec3 rgb){ return (exp2(rgb * ${SKY_PHOTO.encodeStops.toFixed(1)}) - 1.0) / ${SKY_PHOTO.encodeGain.toFixed(1)}; }
 vec2 skyAt(vec3 dir, float turn){ return vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5 + turn, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
-vec3 skyPhoto(sampler2D image, vec3 dir, float turn){
-  vec2 at = skyAt(dir, turn);
-  vec2 east = dFdx(at), north = dFdy(at);
-  east.x = fract(east.x + 0.5) - 0.5;
-  north.x = fract(north.x + 0.5) - 0.5;
-  return min(skyDecode(texture2DGradEXT(image, at, east, north).rgb), vec3(24.0));
+void skySteps(vec3 dir){
+  vec2 at = skyAt(dir, 0.0);
+  skyEast = dFdx(at);
+  skyNorth = dFdy(at);
+  skyEast.x = fract(skyEast.x + 0.5) - 0.5;
+  skyNorth.x = fract(skyNorth.x + 0.5) - 0.5;
+  skyPixel = max(length(dFdx(dir)), length(dFdy(dir)));
 }
+vec3 skyPhoto(sampler2D image, vec3 dir, float turn){ return min(skyDecode(texture2DGradEXT(image, skyAt(dir, turn), skyEast, skyNorth).rgb), vec3(24.0)); }
 float skyLuma(vec3 rgb){ return dot(rgb, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 skyShot(sampler2D image, vec3 dir, float turn){
-  vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5 + turn, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-  vec2 east = dFdx(at), north = dFdy(at);
-  east.x = fract(east.x + 0.5) - 0.5;
-  north.x = fract(north.x + 0.5) - 0.5;
-  return (exp2(texture2DGradEXT(image, at, east, north).rgb * ${SKY_SHOT.encodeStops.toFixed(1)}) - 1.0) / ${SKY_SHOT.encodeGain.toFixed(1)};
+  return (exp2(texture2DGradEXT(image, skyAt(dir, turn), skyEast, skyNorth).rgb * ${SKY_SHOT.encodeStops.toFixed(1)}) - 1.0) / ${SKY_SHOT.encodeGain.toFixed(1)};
 }
 vec3 photoLook(sampler2D image, vec3 dir, vec3 sunWay, float turn, vec3 tint, vec3 near, vec3 far, float fall, float share){
   vec3 photo = skyShot(image, dir, turn) * tint;
@@ -129,15 +130,18 @@ vec3 photoLook(sampler2D image, vec3 dir, vec3 sunWay, float turn, vec3 tint, ve
 vec3 dayLook(vec3 dir){ return photoLook(tDay, dir, uDaySun, ${skyTurn.day.toFixed(4)}, ${triple(SKY_SHOT.day.tint, SKY_SHOT.day.gain)}, ${triple(SKY_SHOT.dayHaze.near)}, ${triple(SKY_SHOT.dayHaze.far)}, ${SKY_SHOT.dayHaze.fall.toFixed(1)}, ${SKY_SHOT.dayHaze.share}); }
 vec3 duskLook(vec3 dir){ return photoLook(tDusk, dir, uDuskSun, ${skyTurn.dusk.toFixed(4)}, ${triple(SKY_SHOT.dusk.tint, SKY_SHOT.dusk.gain)}, ${triple(SKY_SHOT.duskHaze.near)}, ${triple(SKY_SHOT.duskHaze.far)}, ${SKY_SHOT.duskHaze.fall.toFixed(1)}, ${SKY_SHOT.duskHaze.share}); }
 ${daySkyGlsl(DAY.sun)}
+${NIGHT_HILLS_GLSL}
 vec3 openLook(vec3 dir){ return uProbe > 0.5 ? dayLook(dir) : viewLook(dir); }
 vec3 nightLook(vec3 dir){
-  float low = 1.0 - clamp(dir.y, 0.0, 1.0);
+  float low = 1.0 - clamp(dir.y, 0.0, 1.0), inTown = uProbe > 0.5 ? 0.0 : townShare(cameraPosition);
   float low4 = low * low; low4 *= low4;
   vec3 colour = mix(${triple(NIGHT_SKY.high)}, ${triple(NIGHT_SKY.low)}, low4);
   colour += ${triple(NIGHT_SKY.city)} * low4 * low4 * low4;
+  colour = ${townSky('colour', 'low4', 'dir.y')};
   vec3 photo = skyPhoto(tClear, dir, ${NIGHT_SKY.turn.toFixed(2)}), broad = skyDecode(textureLod(tClear, skyAt(dir, ${NIGHT_SKY.turn.toFixed(2)}), ${NIGHT_SKY.edge.broadMip.toFixed(1)}).rgb);
   float cloud = smoothstep(${NIGHT_SKY.edge.from.toFixed(2)}, ${NIGHT_SKY.edge.to.toFixed(2)}, mix(broad.r / max(broad.b, 0.001), photo.r / max(photo.b, 0.001), ${NIGHT_SKY.edge.share.toFixed(2)})) * uPhotos;
-  colour = mix(colour, ${triple(NIGHT_SKY.cloud)} + ${triple(NIGHT_SKY.cloudGlow)} * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
+  colour = mix(colour, mix(${triple(NIGHT_SKY.cloud)}, vec3(0.0), inTown) + ${townCloud} + ${triple(NIGHT_SKY.cloudGlow)} * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
+  if (inTown > 0.0) colour = hillCity(dir, colour, inTown, skyPixel);
   if (uBlaze.r <= 0.0) return colour;
   float calm = skyLuma(skyDecode(textureLod(tClear, skyAt(dir, ${NIGHT_SKY.turn.toFixed(2)}), ${NIGHT_SKY.form.mip.toFixed(1)}).rgb));
   float form = clamp(skyLuma(photo) / max(calm, ${NIGHT_SKY.form.floor.toFixed(3)}), ${NIGHT_SKY.form.least.toFixed(2)}, ${NIGHT_SKY.form.most.toFixed(2)});
@@ -147,6 +151,7 @@ vec3 nightLook(vec3 dir){
 }
 void main(){
   vec3 dir = normalize(vDirection);
+  skySteps(dir);
   float night = nightAt(dir), left = 1.0 - night;
   vec3 light = night >= 1.0 ? vec3(0.0) : uDusk <= 0.0 ? openLook(dir) : uDusk >= 1.0 ? duskLook(dir) : mix(openLook(dir), duskLook(dir), uDusk);
   vec3 colour = night <= 0.0 ? light : light * left * left + nightLook(dir) * night;

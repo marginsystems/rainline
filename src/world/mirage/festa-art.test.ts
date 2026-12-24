@@ -4,7 +4,7 @@ import { BOARD_SHEET, CLOTH_SHEET, paintBoards, paintCloth, type Cell, type Pen 
 
 const apart = (a: Cell, b: Cell): boolean => a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1];
 const SHEETS: readonly { readonly size: readonly [number, number]; readonly cells: readonly Cell[] }[] = [
-  { size: CLOTH_SHEET.size, cells: [CLOTH_SHEET.start, CLOTH_SHEET.town, ...CLOTH_SHEET.banners, ...CLOTH_SHEET.flags, ...CLOTH_SHEET.swatches] },
+  { size: CLOTH_SHEET.size, cells: [CLOTH_SHEET.start, CLOTH_SHEET.town, ...CLOTH_SHEET.banners, ...CLOTH_SHEET.flags, ...CLOTH_SHEET.swatches, CLOTH_SHEET.arrivo] },
   { size: BOARD_SHEET.size, cells: [BOARD_SHEET.board, BOARD_SHEET.timber, ...BOARD_SHEET.posters] },
 ];
 
@@ -37,6 +37,6 @@ test('the cloths and boards tell of the launch of the Aurora tonight', () => {
     assert.ok(numbers.length > 1000 && numbers.every(Number.isFinite));
     assert.equal(open, 0);
   }
-  for (const word of ['AURORA', 'STASERA IL LANCIO', 'VIVA AURORA', 'STASERA']) assert.ok(cloth.words.includes(word), word);
+  for (const word of ['AURORA', 'STASERA IL LANCIO', 'VIVA AURORA', 'STASERA', 'ARRIVO']) assert.ok(cloth.words.includes(word), word);
   for (const word of ['LANCIO', 'AURORA', 'VIVA AURORA']) assert.ok(boards.words.includes(word), word);
 });

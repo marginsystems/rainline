@@ -5,7 +5,7 @@ import { loadModel } from '../../render/models.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { dressStreet, openStreetCar, streetMaterial, streetUniforms, type StreetPart } from '../street-car.ts';
-import { GROUND_SHADOW, groundShadowTexture } from '../ground-shadow.ts';
+import { groundPlane, GROUND_SHADOW, groundShadowTexture } from '../ground-shadow.ts';
 import { loadRigSheets } from '../rig-dress.ts';
 import { isRig, openRig, rigIdentity, rigPaint } from '../rig-fleet.ts';
 import { dressRig, rigMaterial, rigUniforms, type RigCoat } from '../rig-skin.ts';
@@ -26,7 +26,6 @@ export const PARKED = {
   close: 38,
   paints: [0xc9cbc8, 0x9aa0a5, 0x3f444b, 0x15171a, 0x1c2c45, 0x5d1a1a, 0x8c7d62, 0x2c3a33, 0xb9b2a2, 0x55585c],
   light: [0.36, 0.28, 0.2],
-  shadow: [1.86, 4.6],
   seed: 377,
   along: 0.7,
   dust: 1.7,
@@ -67,7 +66,7 @@ export interface ParkedCars {
 }
 
 export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCars {
-  const group = new THREE.Group(), slots = planParking(), paints = PARKED.paints.map((hex) => new THREE.Color(hex)), { light, shadow } = PARKED;
+  const group = new THREE.Group(), slots = planParking(), paints = PARKED.paints.map((hex) => new THREE.Color(hex)), { light } = PARKED;
   const night = { world: 'night', fade: 'metres' } as const, colours = new Float32Array(slots.length * 3).fill(1), states = new Float32Array(slots.length * 4), herds = createHerds(shared, 'metres'), spots = createSpots(slots.length, (row, into) => {
     const slot = slots[row];
     if (!slot) return;
@@ -111,7 +110,7 @@ export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCar
     show('parked', rows, [...part('fitted'), ...part('glass')], [rig]);
   };
   const under = finish(new THREE.MeshStandardMaterial({ map: groundShadowTexture(), color: 0x000000, transparent: true, opacity: GROUND_SHADOW.opacity, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), shared, 'parked-shadow', night);
-  show('flora', slots.map((_, row) => row), [{ geometry: new THREE.PlaneGeometry(shadow[0] * GROUND_SHADOW.spread[0], shadow[1] * GROUND_SHADOW.spread[1]).rotateX(-Math.PI / 2), material: under }]);
+  show('flora', slots.map((_, row) => row), [{ geometry: groundPlane(GROUND_SHADOW.parked), material: under }]);
   if (typeof window !== 'undefined') void Promise.all(PARKED.models.map(load)).catch(console.error);
   return { group, update: (station) => herds.update(alongTrack(track, station, shared)) };
 }

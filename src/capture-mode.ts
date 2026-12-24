@@ -1,4 +1,4 @@
-import { IDLE_INPUT, type CarInput, type CarState } from '../sim/car.ts';
+import { IDLE_INPUT, moveAlongTrack, type CarInput, type CarState } from '../sim/car.ts';
 import { createKeyboardDriver } from '../sim/circuit-driver.ts';
 import type { Track } from '../sim/track.ts';
 import { seededRandom } from './world/random.ts';
@@ -16,6 +16,7 @@ export const CAPTURE = {
   cruiseHeadingGain: 1.6,
   maxStartKmh: 280,
   hitAfterSeconds: 1.5,
+  gridMetres: 30,
 } as const;
 
 export const DRIFT_LAP = { seed: 5, reactionSeconds: 0.2, pace: 0.78, drifts: true, tapSeconds: 0.25, tapPastMetres: 0, stopSpeed: 0.5 } as const;
@@ -45,13 +46,36 @@ export function captureStartKmh(search: string): number {
   return Number.isFinite(speed) && speed > 0 ? Math.min(speed, CAPTURE.maxStartKmh) : 0;
 }
 
+export function captureLead(search: string): number {
+  const metres = Number(new URLSearchParams(search).get('lead'));
+  return captureModeOf(search) !== null && Number.isFinite(metres) && metres > 0 ? metres : 0;
+}
+
+export function askedLaps(search: string): number | null {
+  const laps = Math.floor(Number(new URLSearchParams(search).get('laps')));
+  return laps > 0 && Number.isFinite(laps) ? laps : null;
+}
+
+export const raceLaps = (search: string, standard: number): number | null => askedLaps(search) ?? (captureModeOf(search) === null ? standard : null);
+
+export function startAlong(car: CarState, track: Track, metres: number, search: string): void {
+  const finishes = askedLaps(search) !== null;
+  moveAlongTrack(car, track, finishes ? Math.min(metres, track.length - CAPTURE.gridMetres) : metres);
+  if (finishes) car.distance += track.length;
+}
+
+export function startWhereAsked(car: CarState, track: Track, search: string): void {
+  const metres = captureStartMetres(search);
+  if (captureModeOf(search) === null && askedLaps(search) !== null && metres > 0) startAlong(car, track, metres, search);
+}
+
 export interface RoadCast {
   readonly traffic: boolean;
   readonly rivals: boolean;
 }
 
 export function roadCast(search: string, racing: boolean): RoadCast {
-  const query = new URLSearchParams(search), wanted = query.get('race'), all = wanted === '1' || (wanted !== '0' && racing);
+  const query = new URLSearchParams(search), wanted = query.get('race'), all = wanted === '1' || (wanted !== '0' && (racing || askedLaps(search) !== null));
   const read = (name: string): boolean => query.get(name) === '1' || (query.get(name) !== '0' && all);
   return { traffic: read('traffic'), rivals: read('rivals') };
 }

@@ -64,7 +64,7 @@ function drawText(context: CanvasRenderingContext2D, { box, text, lean }: Cell):
   context.restore();
 }
 
-export async function loadMarks(): Promise<THREE.DataTexture> {
+export async function loadMarks(number: string = MARK_CELLS.number.text): Promise<THREE.DataTexture> {
   const canvas = document.createElement('canvas');
   canvas.width = MARKS.width;
   canvas.height = MARKS.height;
@@ -76,7 +76,7 @@ export async function loadMarks(): Promise<THREE.DataTexture> {
     context.textAlign = 'left';
     context.textBaseline = 'alphabetic';
     for (const cell of Object.values(MARK_CELLS)) {
-      if (cell.text) drawText(context, cell);
+      if (cell.text) drawText(context, cell === MARK_CELLS.number ? { ...cell, text: number } : cell);
       else drawChevrons(context, cell.box);
     }
     const { data } = context.getImageData(0, 0, MARKS.width, MARKS.height);

@@ -1,6 +1,6 @@
 # Remix Rainline
 
-Rainline is an arcade racing game: you drive the Strada, an orange and teal supercar, against three rivals and through traffic on Mirage Coast, a lap that turns from vineyards into a night city with a broken bridge to jump. You win places, drift, pass close and spin rivals out for points; the race has no last lap, so there is no game over. It is built with TypeScript, Vite, Three.js and Rapier physics, runs in the browser and needs no server.
+Rainline is an arcade racing game: you drive the Strada, an orange and teal supercar, against three rivals and through traffic on Mirage Coast, a lap that turns from vineyards into a night city with a broken bridge to jump. You win places, drift, pass close and spin rivals out for points; a race is three laps, then the results show the order and the gaps. A crash or a fall into the water costs time, it never ends the race. It is built with TypeScript, Vite, Three.js and Rapier physics, runs in the browser and needs no server.
 
 ## Start here
 
@@ -53,6 +53,7 @@ There is no single config file. Each value lives in a named constant at the top 
 | `STRADA.tune.gripScale`, `STRADA.tune.slideGripScale` | `sim/coastline/garage.ts` | Grip in a bend and in a slide; lower is more slippery | 0.8 to 1.6, 0.5 to 1.2 |
 | `CAR.boostDrain`, `CAR.boostRechargeBase`, `CAR.boostDriftGain` | `sim/coastline/drive.ts` | How fast nitro runs out, refills, and fills in a drift | 0.1 to 0.6, 0.05 to 0.4, 0.1 to 0.8 |
 | `RIVALS.form.range`, `RIVALS.form.start` | `sim/mirage/rivals.ts` | How hard the race is. The rivals follow your pace; `range` is how slow and how fast they may get, as a share of a clean lap, `start` is where they begin | `[0.5, 0.7]` and 0.6 easy, `[0.9, 1.35]` and 1 hard |
+| `RACE.laps` | `sim/mirage/race-end.ts` | Laps in a race. The time trial has no last lap | 1 to 10 |
 | `RIVALS.grid` | `sim/mirage/rivals.ts` | One line for each rival: metres ahead at the start, lane, and in `wish` the lead over you it tries to hold, so higher is harder. Keep three | `wish` -60 to 60 |
 | `RIVALS.accel`, `RIVALS.mass`, `RIVALS.hitCap` | `sim/mirage/rivals.ts` | Their start, how heavy they feel, the hardest shove | 8 to 12, 700 to 4000, 6 to 20 |
 | `ROAD_TRAFFIC.sameWayGap`, `ROAD_TRAFFIC.oncomingGap`, `ROAD_TRAFFIC.count` | `sim/mirage/road-traffic.ts` | Traffic. Metres between cars, least and most, and how many cars exist. For a busy road halve both gaps and set `count` to 34; a higher `count` alone empties the oncoming lane | `[25, 55]` to `[200, 400]`, `count` 0 to 34 |
@@ -278,8 +279,8 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 ## Check your remix
 
 1. `npm run typecheck`, `npm test`, then the build and pack command from the top.
-2. `npx vite preview --outDir dist/remix --port 5391`, open `http://localhost:5391/?mute=1` and press **Race**. Your rivals wait ahead of you. Drive with WASD, Space drifts, Shift is nitro. Catch one, bump its rear corner, jump the bridge at 110 mph. The console shows no errors.
-3. Without hands: `?mute=1&capture=lap&race=1` drives a whole race by itself, `?mute=1&capture=cruise&race=1&traffic=0&hit=ahead&hitseat=0&hitat=0` keeps rival 0 (or 1, 2) a few metres ahead, a little to the side, and `?mute=1&capture=cruise&race=1&at=900&kmh=150` starts in the night city.
+2. `npx vite preview --outDir dist/remix --port 5391`, open `http://localhost:5391/?mute=1` and press **Race**. Your rivals wait ahead of you. Drive with WASD, Space drifts, Shift is nitro. Catch one, bump its rear corner, jump the bridge at 110 mph. Add `&laps=1` to the address to reach the finish after one lap. The console shows no errors.
+3. Without hands: `?mute=1&capture=lap&race=1` drives lap after lap by itself and never ends (add `&laps=1&at=2400` for a race that starts close to the line and finishes), `?mute=1&capture=cruise&race=1&traffic=0&hit=ahead&hitseat=0&hitat=0` keeps rival 0 (or 1, 2) a few metres ahead, a little to the side, and `?mute=1&capture=cruise&race=1&at=900&kmh=150` starts in the night city.
 4. An agent without a screen can take a picture with Playwright. Set it up outside the repository (`npm init -y && npm i playwright && npx playwright install chromium`, if it is not there yet) and save the code below there as `shot.mjs`. Without a graphics card the first picture takes a minute or two and the game runs in slow motion, so use a small window and the lowest graphics (`4`), and wait for things to happen instead of counting seconds.
 
 ```js

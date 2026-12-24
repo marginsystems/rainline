@@ -5,6 +5,7 @@ import { buildTrack } from '../track.ts';
 import { pastWall } from '../world/car-contact.ts';
 import { carHull } from '../world/car-hull.ts';
 import { MIRAGE_COAST, STATION } from './course.ts';
+import { paradeSpeed } from './race-end.ts';
 import { createRivals, placeOf, RIVALS, roomOf } from './rivals.ts';
 
 const track = buildTrack(MIRAGE_COAST), STEP = 1 / 120, field = createRivals(track), TOUCH = 0.0005;
@@ -165,4 +166,32 @@ test('a rival that spins on the ramp misses the far deck, falls, and comes back 
     assert.ok(lowest < -5 && past < TOUCH, `${station}: ${lowest} ${past}`);
     assert.ok(behind > 120 && after > 30, `${station}: ${behind} m behind at ${after} m/s`);
   }
+});
+
+test('when the player is home the others race on to the line, ease off behind it and keep their distance', () => {
+  field.reset(track.length - 400, 50);
+  for (const rival of field.rivals) rival.distance += [-80, 0, -140][rival.seat] ?? 0;
+  const goal = track.length, rider = { distance: goal - 400, lateral: -4.6, speed: 50 }, crossing = new Map<number, number>();
+  while (rider.distance < goal) {
+    rider.distance += rider.speed * STEP;
+    field.step(rider, null, STEP);
+  }
+  field.retire(goal);
+  let hardest = 0, nearest = 999;
+  for (let i = 0; i < 40 / STEP; i++) {
+    const before = field.rivals.map(({ speed }) => speed), at = mod(rider.distance, track.length);
+    rider.speed = Math.max(paradeSpeed(at), rider.speed - 3.4 * STEP);
+    rider.distance += rider.speed * STEP;
+    field.step(rider, null, STEP);
+    for (const [seat, rival] of field.rivals.entries()) {
+      if (rival.distance > goal && !crossing.has(seat)) crossing.set(seat, rival.speed);
+      if (i * STEP > 1 && at < 1000) hardest = Math.max(hardest, ((before[seat] ?? 0) - rival.speed) / STEP);
+      if (i * STEP > 25) nearest = Math.min(nearest, Math.abs(rival.distance - rider.distance));
+      assert.ok(rival.speed > 20, `${seat} stands at ${mod(rival.distance, track.length)}`);
+    }
+  }
+  assert.ok([...crossing.values()].every((speed) => speed > 38) && crossing.size === 3, `${[...crossing.values()]}`);
+  assert.ok(hardest < 8 && nearest > 30, `${hardest} m/s2, ${nearest} m`);
+  field.reset(-14, 0);
+  assert.ok(field.rivals.every(({ retired }) => retired === 0));
 });

@@ -49,7 +49,7 @@ function makeStubSpan(): StubSpan {
   return node;
 }
 
-test('rapid createSwapText updates prune stale leaving spans instead of stacking them', () => {
+function withStubPage(run: (scheduled: Map<number, () => void>) => void): void {
   const scheduled = new Map<number, () => void>();
   let nextId = 1;
   const originalDocument = globalThis.document;
@@ -72,6 +72,15 @@ test('rapid createSwapText updates prune stale leaving spans instead of stacking
     },
   });
   try {
+    run(scheduled);
+  } finally {
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: originalDocument });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
+  }
+}
+
+test('rapid createSwapText updates prune stale leaving spans instead of stacking them', () => {
+  withStubPage((scheduled) => {
     const swap = createSwapText('toast', 'Initial');
     const root = swap.element as unknown as StubSpan;
     assert.equal(root.children.length, 1);
@@ -94,8 +103,21 @@ test('rapid createSwapText updates prune stale leaving spans instead of stacking
     for (const flush of [...scheduled.values()]) flush();
     assert.equal(root.children.length, 1);
     assert.equal(root.children[0]?.textContent, 'Rain');
-  } finally {
-    Object.defineProperty(globalThis, 'document', { configurable: true, value: originalDocument });
-    Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
-  }
+  });
+});
+
+test('a text that is still fading out goes on fading when the next one follows an empty one', () => {
+  withStubPage((scheduled) => {
+    const swap = createSwapText('countdown'), root = swap.element as unknown as StubSpan;
+    swap.set('3');
+    assert.deepEqual(root.children.map((child) => child.textContent), ['3']);
+
+    swap.set('');
+    swap.set('2');
+    assert.deepEqual(root.children.map((child) => [child.textContent, child.classList.contains('after')]), [['3', true], ['2', false]]);
+    assert.equal(scheduled.size, 1);
+
+    for (const flush of [...scheduled.values()]) flush();
+    assert.deepEqual(root.children.map((child) => child.textContent), ['2']);
+  });
 });

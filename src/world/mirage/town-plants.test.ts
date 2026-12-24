@@ -18,7 +18,7 @@ import { TOWN_PLANTS, townPlants, withTownPlants } from './town-plants.ts';
 
 await MeshoptDecoder.ready;
 
-const MOST_TRIANGLES = 150_000, CLEAR = { wall: 0.7, road: 16, ground: 0.06 } as const, DRIVE = { from: 1500, to: 2110, step: 10, behind: 7, high: 3 } as const, KINDS = ['cypress', 'olive', 'scrub'] as const satisfies readonly SpeciesName[];
+const MOST_TRIANGLES = 150_000, CLEAR = { wall: 0.7, road: 16, ground: 0.06, sea: 0 } as const, DRIVE = { step: 10, behind: 7, high: 3 } as const, KINDS = ['cypress', 'umbrella', 'olive', 'scrub'] as const satisfies readonly SpeciesName[];
 
 function open<Note>(path: string): Pack<Note> {
   const file = readFileSync(`public/${path}`);
@@ -37,12 +37,12 @@ function kitOf(name: SpeciesName): Kit {
   return shapes;
 }
 
-test('the green between the houses never sends more triangles than it was given, wherever the car is', () => {
+test('the green between the houses never sends more triangles than it was given, wherever the car is on the lap', () => {
   const shared = createMirageUniforms(), map = new THREE.Texture(), sheets = new Map(KINDS.flatMap((kind) => FLORA.species[kind].sheets.map((sheet) => [`${kind}-${sheet}`, { map, normalMap: map }] as const)));
   const flora = buildFlora({ kits: new Map(KINDS.map((kind): [SpeciesName, Kit] => [kind, kitOf(kind)])), sheets }, { ...dress, plants }, shared), camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 2000);
   camera.layers.enable(UNREFLECTED_LAYER);
   let most = 0;
-  for (let station: number = DRIVE.from; station <= DRIVE.to; station += DRIVE.step) {
+  for (let station = 0; station < track.length; station += DRIVE.step) {
     const { x, z, tx, tz } = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
     camera.position.set(x - tx * DRIVE.behind, DRIVE.high, z - tz * DRIVE.behind);
     camera.lookAt(x + tx, DRIVE.high, z + tz);
@@ -81,7 +81,7 @@ test('every plant stands on the land', () => {
   const land = open<LandNote>('mirage/coast/land.bin'), { half, cells, low, high } = land.note, corners = land.part('vertices'), metres = half * 2 / cells, key = (x: number, z: number): number => Math.round(x * 10) * 1e5 + Math.round(z * 10);
   const levels = new Map(places.map(({ x, z }): [number, number[]] => [key(x, z), []]));
   for (let at = 0; at < corners.length; at += 4) levels.get(key((corners[at] ?? 0) * metres - half, (corners[at + 2] ?? 0) * metres - half))?.push(low + (corners[at + 1] ?? 0) / 65535 * (high - low));
-  for (const { kind, x, y, z } of places) assert.ok(levels.get(key(x, z))?.some((level) => Math.abs(level - y) < CLEAR.ground), `${kind} at ${x}, ${z} is off the land`);
+  for (const { kind, x, y, z } of places) assert.ok(y > CLEAR.sea && levels.get(key(x, z))?.some((level) => Math.abs(level - y) < CLEAR.ground), `${kind} at ${x}, ${z} is off the land`);
 });
 
 test('the plants that were there stay as they are, and only kinds that already grow here are added', () => {

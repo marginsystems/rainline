@@ -15,7 +15,7 @@ import { EdgeWeightsPass, SMOOTH_READ, smoothOutput } from './edge-smoothing.ts'
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { createRest, type Rest } from './gpu-rest.ts';
 import { clearsNearby, InsideView } from './inside-view.ts';
-import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_NEAR_FOCUS, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
@@ -181,7 +181,7 @@ export interface Stage {
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
-  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4): void;
+  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4, streaks?: number): void;
   setMovers(movers: readonly Mover[]): void;
   accompany(mover: Mover): void;
   setLensDrops(amount: number, speed: number): void;
@@ -406,12 +406,13 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
     resetShutter() { shutter.reset(); },
-    setLens(rush, boosting, forwardSpeed, vehicle, seconds, treads) {
+    setLens(hurry, boosting, speed, vehicle, seconds, treads, streaks = 1) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
       shutter.shine(coastalSun?.direction, coastalSun?.strength ?? 0);
-      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier), treads), surge = heat.boost(boosting, seconds);
+      const shutterScale = shutter.update(camera, vehicle, seconds, speed, tierShutter(tier), treads), rush = hurry * streaks, forwardSpeed = speed * streaks, surge = heat.boost(boosting, seconds) * streaks;
       setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
       setLensUniform('uSwing', shutter.swinging);
+      setLensUniform(LENS_NEAR_FOCUS, inside.focus);
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
       setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge));
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + RENDER.nitroAberration * surge);

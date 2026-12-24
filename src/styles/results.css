@@ -1,0 +1,59 @@
+.menu.results { --row: 28px; width: 304px; }
+.hud[data-mode='results'] .results {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity var(--fade), transform var(--move);
+}
+.result-facts { display: flex; justify-content: space-between; margin: 12px 0 0; }
+.result-facts dt { color: var(--dim); }
+.result-facts dd { margin: 0; font: 800 22px/1.1 var(--face); }
+
+.result-order { position: relative; height: calc(var(--field, 4) * var(--row)); margin-top: 12px; line-height: var(--row); }
+.result-spots { position: relative; z-index: 1; display: grid; width: 28px; text-align: center; color: var(--dim); }
+.result-cars { position: absolute; inset: 0; }
+.result-row { position: absolute; inset: 0 0 auto; height: var(--row); transform: translateY(calc(var(--at) * 100%)); transition: transform var(--move); }
+.result-car {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 10px 0 32px;
+  border-radius: var(--radius);
+  opacity: 0;
+  transform: translateX(-16px);
+  transition: opacity var(--fade), transform var(--move);
+}
+.result-row.mine .result-car { background: var(--fill); }
+.hud[data-mode='results'] .result-car { opacity: 1; transform: none; transition-delay: calc(var(--late) * var(--spring-snappy-ms) / 6); }
+.result-chip { height: 14px; border-radius: 3px; background: linear-gradient(165deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.1) 58%, transparent), var(--paint); }
+.result-gap { justify-items: end; transition: color var(--fade); }
+.result-row.due .result-gap { color: var(--dim); }
+
+.result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.result-actions :is(.primary, .secondary) { height: 32px; padding: 0 8px; white-space: nowrap; }
+.hud .result-actions .primary { font-size: 20px; }
+.menu.results .keys { margin-top: 12px; }
+
+@media (max-width: 760px), (pointer: coarse) {
+  .menu.results { width: min(304px, 64vw); }
+  .result-facts dd { font-size: 20px; }
+}
+
+@media (pointer: coarse) {
+  .result-actions :is(.primary, .secondary) { height: 44px; }
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .menu.results { width: auto; right: 18px; max-width: 420px; }
+}
+
+@media (max-height: 300px) {
+  .menu.results { --row: 18px; }
+  .result-facts, .result-order, .result-actions { margin-top: 6px; }
+  .result-chip { height: 11px; }
+  .result-actions :is(.primary, .secondary) { height: 36px; }
+}

@@ -18,18 +18,21 @@ export function createSwapText(className: string, initial = ''): SwapText {
     element,
     set(text) {
       if (text === shown) return;
+      const retiring = current, empty = shown === '';
       shown = text;
-      if (leaving) {
-        window.clearTimeout(clearTimer);
-        leaving.remove();
+      if (empty) retiring.remove();
+      else {
+        if (leaving) {
+          window.clearTimeout(clearTimer);
+          leaving.remove();
+        }
+        leaving = retiring;
+        retiring.classList.add('after');
+        clearTimer = window.setTimeout(() => {
+          retiring.remove();
+          if (leaving === retiring) leaving = null;
+        }, springSeconds(UI_SPRINGS.bouncy) * 1000);
       }
-      const retiring = current;
-      leaving = retiring;
-      retiring.classList.add('after');
-      clearTimer = window.setTimeout(() => {
-        retiring.remove();
-        if (leaving === retiring) leaving = null;
-      }, springSeconds(UI_SPRINGS.bouncy) * 1000);
       const entering = document.createElement('span');
       entering.textContent = text;
       entering.classList.add('before');

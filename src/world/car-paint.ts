@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createWrapUniforms, LIVERIES, loadWrap, wrapGlsl, type LiveryId } from './car-livery.ts';
+import { createWrapUniforms, LIVERIES, loadWrap, wrapGlsl, type Livery, type LiveryId } from './car-livery.ts';
 import { createMarkUniforms, MARKS_GLSL, placeMarks } from './car-marks.ts';
 import type { Dressing } from './car-coat.ts';
 
@@ -47,6 +47,7 @@ export interface PlainPaint {
   readonly metalness: number;
   readonly roughness: number;
   readonly livery?: LiveryId;
+  readonly wrap?: Livery;
 }
 
 export interface PaintShop {
@@ -59,7 +60,7 @@ export function createPaintShop(marks: THREE.Texture | null): PaintShop {
   return {
     dressing: { key: 'paint', declare: `${wrapGlsl()}\n${MARKS_GLSL}\n${FLAKE_GLSL}`, surface: SURFACE, uniforms: { ...wrap, ...stamps }, spill: true },
     spray(paint) {
-      const livery = paint.livery ? LIVERIES[paint.livery] : null;
+      const livery = paint.wrap ?? (paint.livery ? LIVERIES[paint.livery] : null);
       loadWrap(wrap, livery, { colour: paint.colour, metalness: paint.metalness, roughness: paint.roughness, tone: 0 });
       placeMarks(stamps, livery?.marks ?? []);
     },

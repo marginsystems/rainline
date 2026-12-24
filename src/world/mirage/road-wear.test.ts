@@ -6,7 +6,7 @@ import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { SHUTTER } from '../../render/camera-shutter.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { GROUND } from './ground.ts';
-import { FIRE_ON_ROAD, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
+import { FIRE_ON_ROAD, GOAL_SQUARE, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), line = planRoadLine(track), stations = Array.from({ length: Math.floor(track.length / 10) }, (_, i) => i * 10);
 const bendAt = (station: number): number => Math.abs(sampleAt(track, Math.round(station / track.spacing)).curvature);
@@ -191,4 +191,14 @@ test('what daylight does to the road costs the night nothing', () => {
   const from = ROAD_WEAR_BODY.indexOf('if (wearDry > 0.0)');
   assert.ok(from > 0);
   for (const name of ['sunTone', 'sheenFlat', 'polish', 'mended', 'tyres']) assert.ok(!ROAD_WEAR_BODY.slice(0, from).includes(name) && ROAD_WEAR_BODY.slice(from).includes(name), name);
+});
+
+test('the chequered line lies on the finish between the edge lines, clear of the dashes, and fades to an even grey far away', () => {
+  const { goal } = ROAD_WEAR, half = goal.rows * GOAL_SQUARE / 2, from = STATION.shoreFrom, [painted, every] = GROUND.dash;
+  assert.ok(Math.abs(goal.at - track.length) < 0.01, `${track.length}`);
+  assert.ok(goal.half <= GROUND.lineLateral - (GROUND.lineWidth + GROUND.lineBolderByDay) / 2 + 1e-9 && goal.across % 2 === 0 && goal.rows % 2 === 0);
+  for (const edge of [goal.at - half, goal.at, goal.at + half]) assert.ok((edge - from) % every > painted, `${edge}`);
+  assert.ok(ROAD_WEAR_BODY.includes(`goalAt = vec2(wearAt.x, wearAt.y - ${goal.at})`) && ROAD_WEAR_BODY.includes('goalOver.x * goalOver.y * wearDry'));
+  const grey = (cell: number, soft: number): number => 2 * (Math.abs((cell - soft / 2) / 2 - Math.floor((cell - soft / 2) / 2) - 0.5) - Math.abs((cell + soft / 2) / 2 - Math.floor((cell + soft / 2) / 2) - 0.5)) / soft;
+  assert.ok(Math.abs(Math.abs(grey(0.5, 0.01)) - 1) < 1e-6 && Math.abs(grey(0.3, 40)) < 0.06);
 });

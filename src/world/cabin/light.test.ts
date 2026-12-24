@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { skipUnlitDirectLights } from '../../render/direct-lights.ts';
+import { smoothstep } from '../../../sim/math.ts';
 import { STATION } from '../../../sim/mirage/course.ts';
 import { CAR_LAMPS, lampNear } from '../mirage/lamps.ts';
 import { cabinDeclare, cabinFragment, CABIN_LIGHT, CabinLight, cabinLights, cabinVertex, passing, streetLamps } from './light.ts';
@@ -58,6 +59,19 @@ test('a street lamp reaches the front edge of the dash whole and the depth of th
   assert.ok(text.includes(`cabinDepth = mix(${least}, 1.0, smoothstep(`) && declare.includes(' * cabinDepth; }') && declare.split('cabinDepth').length === 3);
   assert.ok(calm.share > 0 && calm.share < 1 && calm.day[0] > calm.day[1] && calm.day[1] > calm.day[2] && calm.night[0] < calm.night[1] && calm.night[1] < calm.night[2]);
   assert.ok(text.indexOf('cabinFill = mix(cabinFill, ') < text.indexOf('cabinFill += uCabinGauge * cabinGlow('));
+});
+
+test('the light comes in at the front and fades towards the driver, the roof keeps its own', () => {
+  const { falls: { ahead, above, windows, bounce, sun } } = CABIN_LIGHT, reach = (y: number, z: number): number => Math.max(smoothstep(...ahead, -z), smoothstep(...above, y)), kept = (y: number, z: number): number => windows + (1 - windows) * reach(y, z);
+  const dash = kept(-0.24, -1), glove = kept(-0.25, -0.6), wrist = kept(-0.27, -0.5), elbow = kept(-0.24, -0.38);
+  assert.ok(dash === 1 && dash > glove && glove > wrist && wrist > elbow && glove > 0.85, `${dash} ${glove} ${wrist} ${elbow}`);
+  assert.ok(Math.log2(dash / elbow) > 1.2 && Math.log2(dash / elbow) < 2, `${Math.log2(dash / elbow)} stops`);
+  assert.equal(reach(0.15, -0.3), 1);
+  for (const share of [windows, bounce, sun]) assert.ok(share > 0.2 && share < 0.6, 'the dark end keeps its shape');
+  for (let z = -0.8; z < -0.2; z += 0.005) assert.ok(Math.abs(kept(-0.25, z) - kept(-0.25, z + 0.005)) < 0.02, `a hand that turns the wheel does not flash at ${z}`);
+  const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' }), order = ['cabinReach = max(', `cabinFill *= mix(${windows}, 1.0, cabinReach);`, `* mix(${bounce}, 1.0, cabinReach) + `, 'cabinFill = mix(cabinFill, '].map((part) => text.indexOf(part));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), `${order}`);
+  assert.ok(text.includes(`seen *= mix(${sun}, 1.0, cabinReach) * cabinRim(`));
 });
 
 test('suede swallows most of the glare that smooth trim gives back', () => {

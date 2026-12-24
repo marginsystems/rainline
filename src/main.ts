@@ -1,6 +1,6 @@
 import { soundLocked } from './audio/silent.ts';
 import * as THREE from 'three';
-import { BOOST_FULL, CAR, createCar, IDLE_INPUT, moveAlongTrack, repairCar, resetToTrack, type CarInput } from '../sim/car.ts';
+import { CAR, createCar, IDLE_INPUT, repairCar, resetToTrack, type CarInput } from '../sim/car.ts';
 import { createJumpMeter } from '../sim/mirage/jump-meter.ts';
 import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
@@ -13,9 +13,11 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput } from './capture-mode.ts';
+import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
+import { createCoolDown } from './cool-down.ts';
 import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
+import { createWreckSmoke, wheelPuff } from './fx/car-puffs.ts';
 import { Debris } from './fx/debris.ts';
 import { strikeLanding } from './fx/landing.ts';
 import { createPlunge } from './fx/plunge.ts';
@@ -45,6 +47,7 @@ import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.t
 import { tooSlowText } from './jump-speed.ts';
 import { lengthText, UNITS } from './units.ts';
 import { createRidePose } from './ride-pose.ts';
+import { createRaceFinish } from './race-finish.ts';
 import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
 import { START_FILES } from './start-files.ts';
 import { createVenueChange } from './venue-change.ts';
@@ -55,7 +58,6 @@ import { createWaterSpray, SPRAY } from './fx/water-spray.ts';
 import { createRoadRace } from './world/road-race.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
-import { between } from './world/random.ts';
 import { chooseVenue, VENUE_STORAGE_KEY, venueInfo, VENUES, type VenueId, type VenueInfo } from './world/venue.ts';
 import { treeDetailMetres } from './render/quality/tree-detail-metres.ts';
 import { applyQualityTier } from './apply-quality.ts';
@@ -74,10 +76,6 @@ const SETTLING_MS = 20_000;
 const ROAD = { dryVenues: ['city', 'mirage'] as readonly string[], circuitWetness: 0 } as const;
 const FX = {
   sparkStreakSeconds: 0.02,
-  wreckSmokePerSecond: 22,
-  wreckSmokeFromDamage: 0.45,
-  wreckColour: [0.06, 0.06, 0.07],
-  wreckAlpha: 0.4,
   impactSoundFrom: 1.5,
   heavyImpact: 12,
   mediumImpact: 5,
@@ -107,7 +105,7 @@ async function boot(): Promise<void> {
   const audio = createAudio();
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2, nearFade: PARTICLE.nearFade, clearOfCar: { tile: VAPOUR_TILE.spray, left: SPRAY.overCar } });
-  const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff));
+  const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff)), wreckSmoke = createWreckSmoke((puff) => smoke.spawn(puff), CAR_LOOK.hood);
   const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
   const waterSpray = createWaterSpray((puff) => smoke.spawn(puff));
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
@@ -197,6 +195,7 @@ async function boot(): Promise<void> {
     position.z -= sample.nz * side * over;
     return over;
   };
+  camera.floor = (x, z) => debrisFloor(active.track, car.trackIndex)(x, z) + road.roofAt(x, z, car);
 
   function applyQuality(): void {
     applyQualityTier(stage, active, tierAt(governor.level));
@@ -227,7 +226,7 @@ async function boot(): Promise<void> {
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
   const ridePose = createRidePose();
-  const jumpMeter = createJumpMeter(), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); hud.toast(tooSlowText(UNITS.current), 'bad'); } });
+  const jumpMeter = createJumpMeter(), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); if (!finish.over) hud.toast(tooSlowText(UNITS.current), 'bad'); } });
   const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
   let accumulator = 0;
   let countdown = 0;
@@ -259,7 +258,6 @@ async function boot(): Promise<void> {
   road.mount(active);
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
-  let wreckDebt = 0;
   let nextSmokeWheel = 0;
   let wrongWaySeconds = 0;
   let perfDue = 0;
@@ -279,12 +277,15 @@ async function boot(): Promise<void> {
     car = createCar(active.track);
     active.venue.fixtures?.reset();
     active.roam?.spawn(car);
+    startWhereAsked(car, active.track, window.location.search);
+    finish.reset();
     race = createRace();
     drift = createDriftScore();
     previous = { x: car.x, z: car.z, yaw: car.yaw };
     accumulator = 0;
     playerExhaust.clear();
-    smokeDebt = wreckDebt = 0;
+    wreckSmoke.clear();
+    smokeDebt = 0;
     tyreSmoke.clear();
     waterSpray.clear();
     mend();
@@ -316,16 +317,25 @@ async function boot(): Promise<void> {
   };
 
   hud.onStart(advance);
-  const pause = createRunPause(hud, controls, {
-    mode: () => mode,
+  const leaving = {
     click: () => audio.play('ui-click', MIX.uiClick),
-    fade: () => new Promise((resolve) => window.setTimeout(resolve, SCENE_FADE_MS)),
-    leave(restart) {
+    fade: () => new Promise<void>((resolve) => window.setTimeout(resolve, SCENE_FADE_MS)),
+    leave(restart: boolean) {
+      const ended = !restart || finish.over;
       enterLobby();
       if (restart) startCountdown();
-      else portal.raceEnded();
+      if (ended) portal.raceEnded();
       camera.snapAfterRespawn(car);
     },
+  };
+  const pause = createRunPause(hud, controls, { mode: () => (finish.over ? 'finished' : mode), ...leaving });
+  const finish = createRaceFinish(hud, controls, road, {
+    play: (sound, volume) => audio.play(sound, volume),
+    crossed() {
+      camera.setMode('finish', car);
+      return createCoolDown(active.track, () => road.others, () => hud.behindVeil(() => { if (finish.over) putBack(); }));
+    },
+    ...leaving,
   });
   hud.onCamera((view) => { hud.setCamera(camera.chooseView(view)); stage.resetShutter(); pause.settleCamera(); });
   const setRain = (next: number | null): void => { rainTarget = next; hud.setWeather(next === null ? null : next === 1); };
@@ -380,7 +390,7 @@ async function boot(): Promise<void> {
     hud.setMode('racing');
     const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
     const startKmh = captureStartKmh(window.location.search);
-    if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { moveAlongTrack(car, active.track, startMetres); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; road.reset(car, drive.ride); }
+    if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { startAlong(car, active.track, startMetres, window.location.search); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; road.reset(car, drive.ride); }
     ridePose.reset(drive.ride);
     camera.setMode('chase', car);
   }
@@ -402,6 +412,11 @@ async function boot(): Promise<void> {
     stage.resetShutter();
     wrongWaySeconds = 0;
     previous = { x: car.x, z: car.z, yaw: car.yaw };
+  }
+
+  function putBack(): void {
+    if (active.roam) active.roam.respawn(car); else { resetToTrack(car, active.track); drive.reset(car); }
+    backOnTrack();
   }
 
   function crash(): void {
@@ -429,7 +444,8 @@ async function boot(): Promise<void> {
     road.step(car, STEP);
     plunge.step(drive.ride, car);
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
-    if (jumped !== null) hud.toast(`Jump  ${lengthText(UNITS.current, strikeLanding(sparks, car, groundHeight(), jumped))}`, 'best');
+    const flown = jumped === null ? null : strikeLanding(sparks, car, groundHeight(), jumped);
+    if (flown !== null && !finish.over) hud.toast(`Jump  ${lengthText(UNITS.current, flown)}`, 'best');
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
       const contact = bodyContact(car, car.wallNx, car.wallNz);
@@ -458,7 +474,7 @@ async function boot(): Promise<void> {
     wasOnRoad = car.onRoad;
 
     const grounded = !active.roam ? drive.ride.grounded : (!active.roam.air.airborne && active.roam.air.surface !== 'water');
-    const driftEvent = stepDriftScore(drift, { slip: car.slip, speed: car.speed, onRoad: car.onRoad, grounded, impact: car.impact }, STEP);
+    const driftEvent = finish.over ? null : stepDriftScore(drift, { slip: car.slip, speed: car.speed, onRoad: car.onRoad, grounded, impact: car.impact }, STEP);
     if (driftEvent?.kind === 'start') playVaried('chirp', ['tyre-chirp'], SFX_PACE.chirpCooldown, 0.42);
     if (driftEvent?.kind === 'combo') audio.play('combo-up', 0.6, 0.9 + driftEvent.multiplier * 0.1);
     if (driftEvent?.kind === 'bank' && driftEvent.points > 0) {
@@ -475,7 +491,8 @@ async function boot(): Promise<void> {
     }
 
     const raceEvent = active.roam ? null : stepRace(race, car.distance, active.track.length, STEP);
-    if (raceEvent?.kind === 'lap') {
+    finish.step({ car, race, drift, lapMetres: active.track.length }, STEP);
+    if (raceEvent?.kind === 'lap' && !finish.over) {
       if (road.counts) active.arcade.lap(raceEvent.seconds, 0);
       const repaired = car.damage > 0 || debris.count > 0;
       mend();
@@ -515,29 +532,9 @@ async function boot(): Promise<void> {
         tyreSmoke.puff({ x: point.x - car.vx * trailing, y: point.y, z: point.z - car.vz * trailing, vx: car.vx, vz: car.vz, ground: point.y - above, thick: push.thick * lerp(1, VAPOUR.wetOpacityShare, wetness), late: trailing, car: 0 });
         continue;
       }
-      smoke.spawn({
-        x: point.x - car.vx * trailing, y: point.y, z: point.z - car.vz * trailing,
-        vx: car.vx * VAPOUR.tyreCarry + between(Math.random, -VAPOUR.tyreJitter, VAPOUR.tyreJitter),
-        vy: between(Math.random, ...VAPOUR.tyreRise),
-        vz: car.vz * VAPOUR.tyreCarry + between(Math.random, -VAPOUR.tyreJitter, VAPOUR.tyreJitter),
-        life: between(Math.random, ...VAPOUR.tyreLife) * (rubber ? 1 : VAPOUR.dustLifeShare),
-        startSize: between(Math.random, ...VAPOUR.tyreStartSize),
-        endSize: between(Math.random, ...VAPOUR.tyreEndSize) * (rubber ? 1 : VAPOUR.dustSizeShare),
-        colour: rubber ? VAPOUR.smokeColour : VAPOUR.dustColour,
-        alpha: rubber ? VAPOUR.smokeAlpha * lerp(1, VAPOUR.wetOpacityShare, wetness) : VAPOUR.dustAlpha,
-        tile: rubber ? VAPOUR_TILE.rubber : VAPOUR_TILE.dust,
-      });
+      smoke.spawn(wheelPuff(point, car, trailing, rubber, wetness));
     }
-    wreckDebt += (car.damage > FX.wreckSmokeFromDamage ? car.damage * FX.wreckSmokePerSecond : 0) * dt;
-    while (wreckDebt >= 1) {
-      wreckDebt -= 1;
-      active.carVisual.localToWorld(CAR_LOOK.hood[0] + (Math.random() - 0.5) * 0.8, CAR_LOOK.hood[1], CAR_LOOK.hood[2], point);
-      smoke.spawn({
-        x: point.x, y: point.y, z: point.z,
-        vx: car.vx * 0.4 + (Math.random() - 0.5), vy: 1.4 + Math.random() * 1.4, vz: car.vz * 0.4 + (Math.random() - 0.5),
-        life: 1 + Math.random() * 0.8, startSize: 0.7, endSize: 3.2, colour: FX.wreckColour, alpha: FX.wreckAlpha, tile: VAPOUR_TILE.dust,
-      });
-    }
+    wreckSmoke.emit(car, active.carVisual, dt);
     playerExhaust.emit(car, active.carVisual, input.throttle, rain, dt);
     waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain : 0, slide: slideShare(car) }, active.rearWheels, active.carVisual, dt);
   }
@@ -587,29 +584,27 @@ async function boot(): Promise<void> {
     const parked = capture === 'wreck' && seconds > CAPTURE.wreckParkSeconds;
     if (parked) camera.setMode('orbit', car);
     let input: CarInput;
-    if (driftLap) input = scripted;
+    if (driftLap || finish.over) input = scripted;
     else if (parked) input = { ...IDLE_INPUT, brake: car.forwardSpeed > 0.5 ? 1 : 0 };
     else if (capture === 'cruise') {
       const tangent = sampleAt(active.track, car.trackIndex);
       input = cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(tangent.tx, tangent.tz)));
     } else input = capture ? captureInput(seconds) : controls.read();
+    finish.frame(dt);
+    const racing = mode === 'racing' && !finish.over;
     if (controls.consume('Enter') && !hud.settingsOpen) advance();
     const escape = controls.consume('Escape'), menu = controls.consume('KeyP');
     if ((escape || menu) && !hud.closeSettings()) pause.pause();
     settingKeys();
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
-    if (controls.consume('KeyV') && mode === 'racing') { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
+    if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
     const tuneKey = controls.consume('KeyQ'), skipKey = controls.consume('KeyE');
-    if (!active.rider && (mode === 'racing' || mode === 'countdown')) { if (tuneKey) tuneRadio(); if (skipKey) skipRadio(); }
+    if (!active.rider && (racing || mode === 'countdown')) { if (tuneKey) tuneRadio(); if (skipKey) skipRadio(); }
     if (controls.consume('KeyT')) {
       setRain(active.openWorld ? (rainTarget === null ? 1 : rainTarget === 1 ? 0 : null) : (rainTarget === 1 ? 0 : 1));
       hud.toast(rainTarget === null ? 'Changing weather' : rainTarget === 1 ? 'Rain on' : 'Rain off', 'good');
     }
-    if (controls.consume('KeyR') && mode === 'racing') {
-      if (active.roam) active.roam.respawn(car);
-      else { resetToTrack(car, active.track); drive.reset(car); }
-      backOnTrack();
-    }
+    if (controls.consume('KeyR') && racing) putBack();
 
     if (mode === 'countdown') {
       countdown -= dt;
@@ -634,7 +629,8 @@ async function boot(): Promise<void> {
       let steps = 0;
       while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
         if (endMetres !== null && car.distance - captureFrom >= endMetres) { accumulator = 0; break; }
-        if (driftLap) driving = scripted = driftLap(car, STEP);
+        const self = finish.driver ?? driftLap;
+        if (self) driving = scripted = self(car, STEP);
         simulate(driving);
         accumulator -= STEP;
         steps++;
@@ -684,8 +680,8 @@ async function boot(): Promise<void> {
     stage.setBloomCeiling(active.sky.bloomCeiling ?? null);
     stage.setLensDrops(exposedRain, car.speed);
     const looking = controls.look();
-    if (mode === 'racing') camera.turn(looking.pixelsX, looking.pixelsY);
-    camera.lookBack(mode === 'racing' && (looking.back || (!active.rider && looking.backKey)));
+    if (racing) camera.turn(looking.pixelsX, looking.pixelsY);
+    camera.lookBack(racing && (looking.back || (!active.rider && looking.backKey)));
     active.cockpit?.setNight(1 - daylight);
     drawnAt = { x, z, yaw };
     aim(dt, dt);
@@ -695,10 +691,10 @@ async function boot(): Promise<void> {
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
-    stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt, active.carVisual.treads);
+    stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt, active.carVisual.treads, 1 - camera.aside);
 
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
-    wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
+    wrongWaySeconds = !active.roam && racing && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
 
     const effectsTier = tierAt(governor.level);
     nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, trafficExhaustMetres(effectsTier));
@@ -739,6 +735,7 @@ async function boot(): Promise<void> {
       bestDrift: drift.best,
       wrongWay: wrongWaySeconds > WRONG_WAY_DELAY_SECONDS,
       courseShare: beside.s / active.track.length,
+      laps: finish.laps, ...finish.view,
     }, dt);
 
     audio.frame({

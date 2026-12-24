@@ -1,5 +1,6 @@
 import type { LoopSound } from '../audio/sounds.ts';
 import type { LampLine } from './car-coat.ts';
+import type { Ink, Livery } from './car-livery.ts';
 import type { PlainPaint } from './car-paint.ts';
 import type { FinCut } from './rival-fins.ts';
 
@@ -12,6 +13,23 @@ export interface FleetCar {
   readonly fins?: FinCut;
 }
 
+export const START_NUMBER = '27';
+
+const SILVER: Ink = { colour: 0xb0b1b2, metalness: 0.3, roughness: 0.42, tone: 0 };
+const COAL: Ink = { colour: 0x121315, metalness: 0.2, roughness: 0.26, tone: 0 };
+
+const RACE_SILVER: Livery = {
+  seed: 0,
+  grain: 1,
+  inks: [SILVER, COAL, COAL, COAL, COAL],
+  layers: [],
+  marks: [
+    { mark: 'number', face: 'side', centre: [0.16, 0.545], width: 0.4, turn: 0, ink: 1 },
+    { mark: 'olio', face: 'side', centre: [-2, 0.66], width: 0.34, turn: 0, ink: 1 },
+    { mark: 'number', face: 'deck', centre: [0.44, 1.18], width: 0.25, turn: Math.PI, ink: 1 },
+  ],
+};
+
 const STRADA: FleetCar = { id: 'strada', file: 'models/rival.bin', paint: null, engine: 'far-rival-ostro-loop' };
 
 const OSTRO: FleetCar = {
@@ -21,7 +39,7 @@ const OSTRO: FleetCar = {
 };
 
 const PONENTE: FleetCar = {
-  id: 'ponente', file: 'models/rival-ponente.bin', paint: { colour: 0xcdd1d6, metalness: 0.05, roughness: 0.22 },
+  id: 'ponente', file: 'models/rival-ponente.bin', paint: { ...SILVER, wrap: RACE_SILVER },
   engine: 'far-rival-ponente-loop', tail: { from: [0, 0.785, -2.36], to: [0.73, 0.74, -2.33] },
 };
 

@@ -11,18 +11,18 @@ import { posterCell, STREET, type Furniture } from './street.ts';
 import { Solid, type Triple } from './solid.ts';
 
 export const SHOPFRONT = {
-  glow: { box: 0.15, board: 0.12, letters: 0.3 } satisfies Readonly<Record<SignKind, number>>,
-  hours: { open: 1, display: 0.6, shutter: 0 } satisfies Readonly<Record<ShopNight, number>>,
-  light: [1, 0.86, 0.68],
+  glow: { box: 0.23, board: 0.2, letters: 0.34 } satisfies Readonly<Record<SignKind, number>>,
+  hours: { open: 1, display: 0.75, shutter: 0 } satisfies Readonly<Record<ShopNight, number>>,
+  light: [1, 0.86, 0.66],
   aspect: SHOP_SHEET.width / SHOP_SHEET.height,
   steel: [0.07, 0.07, 0.072],
-  cloth: { rough: 0.95, wet: 0.62, through: [0.12, 0.09, 0.06] },
+  cloth: { rough: 0.95, wet: 0.62, through: [0.4, 0.25, 0.12] },
   base: 0.16,
 } as const;
 
-interface Quads { readonly positions: number[]; readonly normals: number[]; readonly uvs: number[]; readonly glows: number[] }
+export interface Quads { readonly positions: number[]; readonly normals: number[]; readonly uvs: number[]; readonly glows: number[] }
 
-function addQuad(into: Quads, corners: readonly Triple[], uvs: readonly (readonly [number, number])[], normal: Triple, glow: number): void {
+export function addQuad(into: Quads, corners: readonly Triple[], uvs: readonly (readonly [number, number])[], normal: Triple, glow: number): void {
   for (const i of [0, 1, 2, 0, 2, 3]) {
     into.positions.push(...(corners[i] ?? normal));
     into.uvs.push(...(uvs[i] ?? [0, 0]));
@@ -82,7 +82,7 @@ function awning(cloth: Solid, metal: Part[], front: ShopFront): void {
   metal.push(front.stand.part(front.across, front.front + reach, base + low, [wide, 0.045, 0.045], steel));
 }
 
-function sheetGeometry(quads: Quads): THREE.BufferGeometry {
+export function sheetGeometry(quads: Quads): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(quads.positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(quads.normals, 3));
@@ -143,7 +143,7 @@ export function buildShopfronts(street: StreetPlan, shared: MirageUniforms, shee
   for (const blade of street.blades) bladeSign(quads, metal, blade);
   const fabric = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SHOPFRONT.cloth.rough, side: THREE.DoubleSide }), shared, 'awning', {
     world: 'night', fragment: `${WET}
-totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(SHOPFRONT.cloth.through)};`,
+totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(SHOPFRONT.cloth.through)} * uTurn * uTurn;`,
   });
   return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, sheet, 'shop-sign')), new THREE.Mesh(cloth.geometry(), fabric)], metal };
 }

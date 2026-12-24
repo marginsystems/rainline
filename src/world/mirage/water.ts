@@ -30,6 +30,7 @@ export const WATER = {
   margin: 0.75,
   smear: [0.016, 0.044],
   mips: [1.1, 2.6],
+  brightest: { day: 1.6, night: 14 },
   sharp: 8,
   swell: [[47, 0.6, 0.62, 1], [29, 1.25, 0.83, 0.7], [17.5, 0.1, 1.1, 0.46]],
   swellSlope: 0.085,
@@ -143,7 +144,7 @@ void main(){
   #include <fog_vertex>
 }`;
 
-const FRAGMENT = `#include <common>
+export const FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uTime;
 uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk;
@@ -164,7 +165,7 @@ ${WATER.swell.map(([metres, spin, pace, weight]) => `  { vec2 way = vec2(${glsl(
 vec3 mirrored(vec3 way, float least, float mip){
   vec4 seen = uMirror * vec4(vPlace + vec3(way.x, max(way.y, least), way.z) * ${glsl(WATER.reachMetres)}, 1.0);
   vec2 at = seen.xy / max(seen.w, 0.0001) - vec2(0.0, exp2(mip) * ${glsl(WATER.margin)} / float(textureSize(tMirror, 0).y));
-  return min(textureLod(tMirror, clamp(at, vec2(0.004), vec2(0.996)), mip).rgb, vec3(14.0));
+  return min(textureLod(tMirror, clamp(at, vec2(0.004), vec2(0.996)), mip).rgb, vec3(mix(${glsl(WATER.brightest.night)}, ${glsl(WATER.brightest.day)}, uCoastal)));
 }
 void main(){
   vec3 toEye = cameraPosition - vPlace;

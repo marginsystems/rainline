@@ -1,5 +1,6 @@
 import { BAKE } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
+import { streetLight } from './street-light.ts';
 
 export const FACADE_LIGHT = {
   nightfall: [0.32, 0.92],
@@ -75,7 +76,7 @@ vec3 lampTone = mix(mix(${glslVector(low)}, ${glslVector(high)}, smoothstep(${sp
   irradiance = mix(irradiance, mix(irradiance, vec3(dot(irradiance, vec3(0.2126, 0.7152, 0.0722))), ${glslNumber(plain)}) * lampTone, bakedShare * smoothstep(${span(nightfall)}, uTurn));
 #endif`;
 
-export const eveningWall = (near: string): string => `float eveningShare = bakedShare * (1.0 - uTurn) * (1.0 - uTurn), eveningSun = mix(1.0, mix(vBakeDay.a, vBakeNight.a, uDusk), bakedShare * (1.0 - smoothstep(${span(BAKE.sunGone)}, uTurn)));
+export const eveningWall = (near: string, seat: string): string => `float eveningShare = bakedShare * (1.0 - uTurn) * (1.0 - uTurn), eveningSun = mix(1.0, mix(vBakeDay.a, vBakeNight.a, uDusk), bakedShare * (1.0 - smoothstep(${span(BAKE.sunGone)}, uTurn)));
 vec3 eveningWay = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 vec3 eveningLight = bakedDay * mix(${glslVector(side.cool)}, ${glslVector(side.warm)}, 0.5 + 0.5 * dot(eveningWay.xz, normalize(uDayWay.xz + vec2(0.0001))));
 float openNight = clamp(dot(bakedNight, ${glslVector(open.weights)}) * ${glslNumber(open.night)}, ${glslNumber(open.least)}, 1.0), openDay = clamp(dot(bakedDay, ${glslVector(open.weights)}), ${glslNumber(open.least)}, 1.0);
@@ -92,9 +93,10 @@ ${lampSplit(split)}
   float darkShare = bakedShare * smoothstep(${span(nightfall)}, uTurn);
   irradiance *= mix(1.0, mix(${glslNumber(climb.left)}, 1.0, exp(-max(vMirage.y - ${glslNumber(climb.level)}, 0.0) / ${glslNumber(climb.fall)})), darkShare * ${near});
   irradiance += PI * darkShare * mix(${glslNumber(city.shut)}, 1.0, openNight) * (${glslVector(city.sky)} * (${glslNumber(1 - city.lift)} + ${glslNumber(city.lift)} * eveningWay.y) + ${glslVector(city.up)} * exp(-max(vMirage.y, 0.0) / ${glslNumber(city.upFall)}) + ${glslVector(city.street)} * exp(-max(vMirage.y - ${glslNumber(city.level)}, 0.0) / ${glslNumber(city.fall)}));
+  ${streetLight(near, seat)}
 #endif`;
 
-export const facadeLit = (near: string): string => `${eveningWall(near)}
+export const facadeLit = (near: string, seat: string): string => `${eveningWall(near, seat)}
 #if defined( RE_IndirectSpecular )
   radiance *= mix(vec3(1.0), facadeSky * (1.0 - nightfall), facadeGlass);
 #endif`;

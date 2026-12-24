@@ -2,21 +2,21 @@ import * as THREE from 'three';
 
 export const TOWN_PAINT = {
   washes: [
-    { name: 'chalk', colour: [0.72, 0.695, 0.675], share: 0.07 },
-    { name: 'shell', colour: [0.65, 0.515, 0.475], share: 0.16 },
-    { name: 'rose', colour: [0.582, 0.405, 0.382], share: 0.16 },
-    { name: 'salmon', colour: [0.555, 0.37, 0.328], share: 0.13 },
-    { name: 'terracotta', colour: [0.452, 0.275, 0.237], share: 0.075 },
-    { name: 'brick', colour: [0.31, 0.172, 0.146], share: 0.015 },
-    { name: 'straw', colour: [0.65, 0.565, 0.475], share: 0.09 },
-    { name: 'ochre', colour: [0.565, 0.44, 0.33], share: 0.055 },
-    { name: 'ash', colour: [0.55, 0.535, 0.53], share: 0.09 },
-    { name: 'dove', colour: [0.4, 0.385, 0.375], share: 0.05 },
-    { name: 'stone', colour: [0.45, 0.432, 0.412], share: 0.06 },
-    { name: 'sage', colour: [0.42, 0.45, 0.405], share: 0.02 },
+    { name: 'chalk', colour: [0.75, 0.695, 0.665], share: 0.1 },
+    { name: 'cream', colour: [0.735, 0.59, 0.51], share: 0.15 },
+    { name: 'shell', colour: [0.695, 0.505, 0.475], share: 0.17 },
+    { name: 'rose', colour: [0.645, 0.39, 0.385], share: 0.19 },
+    { name: 'salmon', colour: [0.62, 0.365, 0.33], share: 0.13 },
+    { name: 'terracotta', colour: [0.485, 0.27, 0.232], share: 0.05 },
+    { name: 'brick', colour: [0.31, 0.172, 0.146], share: 0.01 },
+    { name: 'straw', colour: [0.69, 0.545, 0.43], share: 0.05 },
+    { name: 'ochre', colour: [0.615, 0.415, 0.285], share: 0.055 },
+    { name: 'ash', colour: [0.55, 0.515, 0.49], share: 0.02 },
+    { name: 'stone', colour: [0.47, 0.42, 0.385], share: 0.02 },
+    { name: 'sage', colour: [0.42, 0.475, 0.405], share: 0.045 },
     { name: 'sea', colour: [0.37, 0.41, 0.43], share: 0.01 },
   ],
-  spread: 13.7,
+  spread: 13.46,
   golden: 0.6180339887,
   tries: 13,
   near: 21,
@@ -26,6 +26,7 @@ export const TOWN_PAINT = {
   agedBy: 5.9,
   old: 0.08,
   light: 0.45,
+  shutters: { spread: 7.31, near: 21, closest: 3 },
 } as const;
 
 export type Spot = readonly [number, number];
@@ -63,6 +64,21 @@ export function washHouses(places: readonly Spot[], seeds: readonly number[], pa
       best = wash;
       least = clash;
     }
+    picked.push(best);
+  });
+  return picked;
+}
+
+export function shutterHues(places: readonly Spot[], seeds: readonly number[], hues: number): number[] {
+  const { spread, near, closest } = TOWN_PAINT.shutters, picked: number[] = [];
+  places.forEach(([x, z], row) => {
+    const first = Math.floor((((seeds[row] ?? 0) * spread) % 1) * hues), worn = new Array<number>(hues).fill(0);
+    picked.forEach((hue, other) => {
+      const place = places[other], away = place ? Math.hypot(place[0] - x, place[1] - z) : near;
+      if (away < near) worn[hue] = (worn[hue] ?? 0) + 1 / Math.max(closest, away);
+    });
+    let best = first;
+    for (let k = 1; k < hues; k++) if ((worn[(first + k) % hues] ?? 0) < (worn[best] ?? 0)) best = (first + k) % hues;
     picked.push(best);
   });
   return picked;

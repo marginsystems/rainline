@@ -29,7 +29,7 @@ export const LAUNCH_DAY = {
   avenue: { hill: [[20, 0], [36, 1], [52, 2], [68, 3], [84, 0], [100, 1]], bay: [[28, 2], [60, 3], [76, 1]] },
   town: { hill: [[1829, 1], [1843, 0], [1857, 2], [1867, 3]], bay: [[1821, 0], [1829, 3], [1843, 2], [1857, 1], [1870, 0]] },
   overhead: [
-    { station: 2, high: 8.7, wide: 20, sag: 0.5, picture: 'start' },
+    { station: 168, high: 8.7, wide: 20, sag: 0.5, picture: 'start' },
     { station: 1836, high: 8.9, wide: 10, sag: 0.8, picture: 'town' },
   ],
   bunting: [{ station: 1850, high: 8.5, sag: 1.2 }, { station: 1864, high: 8.6, sag: 1.3 }],

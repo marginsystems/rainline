@@ -6,8 +6,11 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { BARE, COAT, coatFragment, coatVertex, createCoatUniforms } from './car-coat.ts';
+import { MARKS, markAspect } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
 import { openPack } from './mirage/pack.ts';
+import { CAR_SEAMS } from './car-seams.ts';
+import { WEAR } from './car-wear.ts';
 import { coatsFor, dressingsFor, lacquer, LIGHT_BAR, PANE, RIVAL_FINISH, rivalPaint, styleOf, WELL, type RivalCut } from './rival-finish.ts';
 import { FLEET } from './rival-fleet.ts';
 import { RIVAL_PACK, type RivalNote } from './rival-pack.ts';
@@ -39,12 +42,61 @@ test('from behind, where the roof mirrors the bright sky, red stays red and gree
   }
 });
 
-test('the white car is pearl: cooler along its outline and under the warm lamps, and the coloured cars keep their colour', () => {
-  const { edge, night } = styleOf('ponente').pearl;
-  for (const [red, green, blue] of [edge, night]) assert.ok(red < green && green < blue && blue / red < 1.6);
-  for (const id of ['libeccio', 'ostro', 'strada']) assert.deepEqual(styleOf(id).pearl, { edge: [1, 1, 1], night: [1, 1, 1] }, id);
+test('the silver car is a neutral mid grey metal that darkens where it turns away, and the coloured cars keep their colour', () => {
+  const { tint: { edge, night }, flop } = styleOf('ponente'), paint = FLEET.find(({ id }) => id === 'ponente')?.paint, spread = (tones: readonly number[]): number => Math.max(...tones) / Math.min(...tones);
+  assert.ok(paint);
+  const silver = new THREE.Color(paint.colour).toArray();
+  assert.ok(Math.min(...silver) > 0.3 && Math.max(...silver) < 0.55 && spread(silver) < 1.06, silver.join(' '));
+  assert.ok(paint.metalness > 0.2 && paint.metalness < 0.45 && paint.roughness > 0.35, 'more metal or more polish turns silver into chrome');
+  assert.ok(flop > 0.4 && flop < 0.7 && spread(edge) < 1.1 && spread(night) < 1.3 && night[0] < night[2]);
+  for (const id of ['libeccio', 'ostro', 'strada']) assert.deepEqual(styleOf(id).tint, { edge: [1, 1, 1], night: [1, 1, 1] }, id);
   const { uniforms } = dressingsFor(styleOf('ponente'), BARE)('Paint');
-  assert.deepEqual([uniforms['uPearlEdge']?.value.toArray(), uniforms['uPearlNight']?.value.toArray()], [[...edge], [...night]]);
+  assert.deepEqual([uniforms['uTintEdge']?.value.toArray(), uniforms['uTintNight']?.value.toArray()], [[...edge], [...night]]);
+});
+
+test('two dark stripes run along the silver car, clear of its number, and only along that car', () => {
+  const { stripes } = styleOf('ponente'), [wide, thin] = stripes, wrap = FLEET.find(({ id }) => id === 'ponente')?.paint?.wrap, bonnet = wrap?.marks.find(({ face }) => face === 'deck');
+  assert.ok(wrap && bonnet && wide[0] > 0 && wide[0] < wide[1] && wide[1] < thin[0] && thin[0] < thin[1]);
+  assert.ok(Math.abs(bonnet.centre[0]) - bonnet.width / 2 > thin[1]);
+  const [paint, dark] = wrap.inks.map(({ colour }) => new THREE.Color(colour).g);
+  assert.ok(paint && dark && dark < paint / 20);
+  assert.deepEqual(rivalPaint(BARE, styleOf('ponente')).uniforms['uStripes']?.value.toArray(), [...wide, ...thin]);
+  for (const id of ['libeccio', 'ostro', 'strada']) assert.deepEqual(rivalPaint(BARE, styleOf(id)).uniforms['uStripes']?.value.toArray(), [0, 0, 0, 0], id);
+  const cover = (at: number, pixel: number, [from, to]: readonly [number, number]): number => (Math.min(Math.max(at + pixel / 2, from), to) - Math.min(Math.max(at - pixel / 2, from), to)) / pixel;
+  for (const [seen, wanted] of [[cover(0.15, 0.01, wide), 1], [cover(0.4, 0.01, wide), 0], [cover(0.2, 0.01, [0, 0]), 0], [cover(0.275, 0.1, thin), (thin[1] - thin[0]) / 0.1]] as const) assert.ok(Math.abs(seen - wanted) < 1e-9, `${seen} ${wanted}`);
+});
+
+test('no sun reaches the bottom of a gap, and the gaps are black without ever going below it', () => {
+  const { open: [from, to], least, deep } = RIVAL_FINISH.gap, { surface, settled } = rivalPaint(BARE, styleOf('ostro'));
+  assert.ok(GAPS.dark > from && GAPS.dark < to && least < 0.1 && deep > 1 && deep * CAR_SEAMS.dark < 1);
+  assert.ok(surface.includes(`float finishOpen = smoothstep(${from}, ${to}, vShade);`) && settled?.includes('material.clearcoat *= finishOpen * '));
+});
+
+test('the number on the engine cover lies on the black cover of the silver car, clear of the haunch in front of it', async () => {
+  const car = FLEET.find(({ id }) => id === 'ponente'), { lettering } = styleOf('ponente'), [mark] = lettering?.marks ?? [];
+  assert.ok(car && lettering && mark);
+  const pack = await openCar(car.file), [z, y] = mark.centre, tall = mark.width * markAspect(mark.mark), box = { from: z - mark.width / 2, to: z + mark.width / 2, low: y - tall / 2, high: y + tall / 2 };
+  const highest = new Map<string, number>();
+  for (const { name, material } of pack.note.pieces) {
+    if (material !== lettering.on && material !== 'Paint') continue;
+    const place = pack.part(`${name}-place`), way = pack.part(`${name}-way`);
+    for (let i = 0; i < place.length; i += 4) {
+      const [x = 0, up = 0, along = 0] = [place[i], place[i + 1], place[i + 2]].map((value) => (value ?? 0) * RIVAL_PACK.metresPerUnit), facing = Math.abs(way[i] ?? 0) / Math.hypot(way[i] ?? 0, way[i + 1] ?? 0, way[i + 2] ?? 1);
+      if (x > 0.4 && along > box.from && along < box.to && facing > MARKS.facing) highest.set(material, Math.max(highest.get(material) ?? 0, up));
+    }
+  }
+  assert.ok((highest.get(lettering.on) ?? 0) > box.high - GAPS.near && (highest.get('Paint') ?? 1) < box.low + GAPS.near, JSON.stringify([box, ...highest]));
+});
+
+test('the lettered cover fits the current shader, shares the lettering of its car and brings no name twice', () => {
+  const { dressing } = createPaintShop(new THREE.Texture()), pick = dressingsFor(styleOf('ponente'), dressing), cover = pick('Graphite'), source = coatFragment(fragmentShader, cover);
+  assert.ok(cover.key.includes('lettered') && source.includes(cover.surface) && source.includes('stampMarks(vRest, dFdx(vRest), dFdy(vRest)'));
+  assert.equal(cover.uniforms['tMarks'], dressing.uniforms['tMarks']);
+  assert.equal(cover.uniforms['uMarks']?.value, styleOf('ponente').lettering?.marks.length);
+  const names = [...source.matchAll(/^\s*uniform \w+ (\w+)/gm)].map(([, name]) => name);
+  assert.equal(new Set(names).size, names.length);
+  for (const name of Object.keys(cover.uniforms)) assert.ok(names.includes(name), name);
+  for (const id of ['libeccio', 'ostro']) assert.ok(!dressingsFor(styleOf(id), dressing)('Graphite').key.includes('lettered'), id);
 });
 
 test('the lid of the white car stays black and its windows stay glass, and both share all other light with the car', () => {
@@ -114,16 +166,16 @@ test('the spokes of every rival lie on the outer side of the wheel, where the ar
 });
 
 test('the cuts of a car reach its paint, sides first, and too many are refused', () => {
-  const { side, top, flop, pearl, marks } = styleOf('ponente'), { uniforms, key } = rivalPaint(BARE, { side, top, flop, pearl, marks }), points = (lines: readonly RivalCut[]): number => lines.reduce((sum, line) => sum + line.length, 0);
+  const style = styleOf('ponente'), { side, top, flop, grime, marks } = style, { uniforms, key } = rivalPaint(BARE, style), points = (lines: readonly RivalCut[]): number => lines.reduce((sum, line) => sum + line.length, 0);
   const seams: readonly THREE.Vector4[] = uniforms['uSeams']?.value, [first, second] = side[0] ?? [], over = top[0]?.[0];
   assert.ok(first && second && over && key !== BARE.key);
   assert.equal(seams.length, RIVAL_FINISH.seams.most);
   assert.deepEqual([seams[0]?.toArray(), seams[1]?.toArray()], [[0, first[1], first[0], 1], [0, second[1], second[0], 0]]);
   assert.deepEqual(seams[points(side)]?.toArray(), [over[0], 0, over[1], 1]);
-  assert.deepEqual(uniforms['uPaintwork']?.value.toArray(), [points(side), points(side) + points(top), flop]);
+  assert.deepEqual(uniforms['uPaintwork']?.value.toArray(), [points(side), points(side) + points(top), flop, grime]);
   const line: RivalCut = Array.from({ length: RIVAL_FINISH.seams.most + 1 }, (_, i) => [i, 0]);
-  assert.throws(() => rivalPaint(BARE, { side: [line], top: [], flop: 1, pearl, marks: [] }), /the paint draws/);
-  assert.throws(() => rivalPaint(BARE, { side: [], top: [], flop: 1, pearl, marks: [...marks, ...marks] }), /marks, the paint draws/);
+  assert.throws(() => rivalPaint(BARE, { ...style, side: [line], top: [], marks: [] }), /the paint draws/);
+  assert.throws(() => rivalPaint(BARE, { ...style, side: [], top: [], marks: [...marks, ...marks] }), /marks, the paint draws/);
 });
 
 test('every finish of a rival fits the current shader', () => {
@@ -142,10 +194,36 @@ test('every finish of a rival fits the current shader', () => {
 });
 
 test('a rival carries road dirt low on its body and shade along its gaps, by day only, and both leave the roof clean', () => {
-  const { grime, crease } = RIVAL_FINISH, { surface, settled } = rivalPaint(BARE, styleOf('ponente')), day = surface.slice(surface.indexOf('if (uCarNight < 1.0) {'));
-  assert.ok(grime.most < 0.5 && grime.low.height[1] + grime.uneven.tall < 0.62 && crease.shade < 0.6);
-  assert.ok(day.includes('finishGrime = ') && day.includes('* (1.0 - uCarNight) * max(grimeBeside, grimeBehind);') && day.includes('* (1.0 - uCarNight) * seamShow * exp('));
-  assert.ok(surface.includes('float finishGrime = 0.0;') && settled?.includes('material.clearcoat *= 1.0 - finishGrime'));
+  const { grime, crease } = RIVAL_FINISH, { surface, settled } = rivalPaint(BARE, styleOf('ponente')), strongest = Math.max(...FLEET.map(({ id }) => styleOf(id).grime)), day = surface.slice(surface.indexOf('if (uCarNight < 1.0) {'));
+  assert.ok(grime.most * strongest <= grime.limit && grime.limit < 0.9 && grime.low.height[1] + grime.uneven.tall < 0.62 && crease.shade < 0.6);
+  assert.ok(day.includes('finishGrime = min(') && day.includes(`, ${grime.limit}) * (1.0 - uCarNight);`) && day.includes('* (1.0 - uCarNight) * seamShow * exp('));
+  assert.ok(surface.includes('float finishGrime = 0.0;') && settled?.includes('(1.0 - finishGrime * '));
+});
+
+test('road dirt is darker than a light paint and lighter than a dark one, and its streaks melt away before they get finer than a pixel', () => {
+  const { onLight: { dark, from, to }, streaks: { fine, sharp, range, fade } } = RIVAL_FINISH.grime, luma = (tone: readonly number[]): number => (tone[0] ?? 0) * 0.2126 + (tone[1] ?? 0) * 0.7152 + (tone[2] ?? 0) * 0.0722, dust = luma(WEAR.dust.colour);
+  for (const { id, paint } of FLEET) {
+    assert.ok(paint, id);
+    const own = luma(new THREE.Color(paint.colour).toArray()), light = THREE.MathUtils.smoothstep(own, from, to), dirt = dust * (1 + (dark - 1) * light);
+    assert.ok(id === 'ponente' ? dirt < own / 2 : light === 0 && dirt > own, `${id} ${own} ${dirt}`);
+  }
+  assert.ok(Math.abs(range[0] + range[1] - 2) < 1e-9 && Math.abs(sharp[0] + sharp[1] - 1) < 1e-9 && fade[1] < 2 / Math.max(...fine) && rivalPaint(BARE, styleOf('ponente')).surface.includes(`if (seamPixel < ${fade[1]}) grimeStreak = `));
+});
+
+test('only the silver car drops the painted shade low on its body, and only by day, because metal and dirt darken it already', () => {
+  for (const { id } of FLEET) {
+    const { surface, uniforms } = rivalPaint(BARE, styleOf(id));
+    assert.equal(uniforms.uSkirt?.value, id === 'ponente' ? styleOf(id).skirt : RIVAL_FINISH.skirt.least, id);
+    assert.ok(surface.includes(`mix(uSkirt, ${RIVAL_FINISH.skirt.least}, uCarNight)`));
+  }
+  assert.ok(styleOf('ponente').skirt > RIVAL_FINISH.skirt.least && styleOf('ponente').skirt <= 1);
+});
+
+test('the bonnet gap runs in a round curve without a visible corner, also where its two halves meet', () => {
+  const bonnet = styleOf('ponente').top.find((line) => line.at(-1)?.[0] === 0) ?? [], whole = [...bonnet, ...bonnet.slice(0, -1).reverse().map(([x, z]) => [-x, z] as const)];
+  const ways = whole.slice(1).map(([x, z], i) => Math.atan2(z - (whole[i]?.[1] ?? 0), x - (whole[i]?.[0] ?? 0)));
+  const corners = ways.slice(1).map((way, i) => Math.abs(THREE.MathUtils.radToDeg(Math.asin(Math.sin(way - (ways[i] ?? 0))))));
+  assert.ok(bonnet.length > 8 && Math.max(...corners) < 12, String(corners));
 });
 
 test('the cuts and outlines bring no name the paint already uses', () => {

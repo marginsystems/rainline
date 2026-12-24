@@ -5,7 +5,7 @@ import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityH
 import { TAIL_LAMP } from '../world/car-rear.ts';
 import { SHUTTER } from './camera-shutter.ts';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
+import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_NEAR_FOCUS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
 import { MOTION_FRAGMENT } from './pixel-motion.ts';
 import { speedLines } from './quality/speed-lines.ts';
 import { RENDER } from './stage.ts';
@@ -172,6 +172,14 @@ test('colour fringes add only what the shift changes, so blurred edges keep thei
   const fragment = createLensShader().fragmentShader;
   assert.ok(fragment.includes('vec3 straight = lensTap(source);'));
   for (const channel of ['r', 'b']) assert.ok(new RegExp(`colour\\.${channel} \\+ \\(lensTap\\(source [+-] shift\\)\\.${channel} - straight\\.${channel}\\)`).test(fragment), channel);
+});
+
+test('what is close to the eye goes soft over the finished road behind it, and outside the car nothing is asked', () => {
+  const { fragmentShader, uniforms } = createLensShader(), main = fragmentShader.slice(fragmentShader.indexOf('void main()'));
+  assert.equal(uniforms[LENS_NEAR_FOCUS]?.value, 0);
+  const steps = ['colour = shutterBlur(', 'colour = swungCar(', 'colour += coastalScatter(source);', `if(${LENS_NEAR_FOCUS} > 0.0) colour = nearFocus(source, colour);`, 'float luma = dot(colour, '].map((step) => main.indexOf(step));
+  assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
+  assert.equal(fragmentShader.split('nearFocus(').length, 3);
 });
 
 test('nearby cars carry their own motion through the blur, and none are read when none are given', () => {

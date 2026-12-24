@@ -67,10 +67,10 @@ export const paintById = (id: string | null): CarPaint => CAR_PAINTS.find((paint
 export const CAR_LOOK = {
   url: 'models/strada.glb',
   anisotropy: 16,
-  steerAngle: 0.52,
+  steerAngle: 0.46,
   wheelspinSpeed: 15,
   environmentScale: 0.83,
-  gloss: { face: 0.095, graze: 0.6, blaze: 0.34, spill: 1 },
+  gloss: { face: 0.095, graze: 0.6, blaze: 0.34, spill: 0.5 },
   lacquer: { rough: 0.14, under: 0.3 },
   metal: { clear: 0.6, hue: 0.45, lift: 3 },
   glassReflection: 1.18,

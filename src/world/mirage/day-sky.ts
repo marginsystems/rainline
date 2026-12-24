@@ -13,8 +13,8 @@ export const DAY_SKY = {
   calmMip: 6.4,
   calmFloor: 0.02,
   tone: { bend: 1.02, knee: 0.74, most: 1.12 },
-  detail: 1.62,
-  detailMost: 2.2,
+  detail: 1.25,
+  detailMost: 1.9,
   sun: { disc: [0.9992, 0.99988], bright: 4.2, glow: [1, 0.8, 0.56], tight: 420, wide: 22, tightGain: 0.4, wideGain: 0.05 },
   rays: { taps: 12, reach: 0.9, mip: 3.2, from: 1.1, to: 5, cone: [0.52, 0.93], colour: [1, 0.86, 0.68], gain: 0.25, fade: 0.9, power: 1.7 },
   haze: { near: [0.75, 0.64, 0.545], far: [0.52, 0.535, 0.55], fall: 15, share: 0.84, curve: 3 },
@@ -50,10 +50,8 @@ float viewRays(vec3 dir, float toward){
   return pow(max(sum / total, 0.0), ${glsl(rays.power)}) * cone;
 }
 vec3 viewLook(vec3 dir){
-  vec2 at = viewAt(dir), east = dFdx(at), north = dFdy(at);
-  east.x = fract(east.x + 0.5) - 0.5;
-  north.x = fract(north.x + 0.5) - 0.5;
-  vec3 photo = viewDecode(texture2DGradEXT(tView, at, east, north).rgb) * ${triple(DAY_SKY.tint)};
+  vec2 at = viewAt(dir);
+  vec3 photo = viewDecode(texture2DGradEXT(tView, at, skyEast, skyNorth).rgb) * ${triple(DAY_SKY.tint)};
   float calm = max(viewLuma(viewDecode(textureLod(tView, at, ${glsl(DAY_SKY.calmMip)}).rgb)), ${glsl(DAY_SKY.calmFloor)}), bright = max(viewLuma(photo), 0.0001);
   float base = calm * ${glsl(DAY_SKY.gain)} / (1.0 + calm * ${glsl(DAY_SKY.gain)} * ${glsl(tone.bend)});
   float detail = min(pow(max(bright / calm, 0.0), ${glsl(DAY_SKY.detail)}), ${glsl(DAY_SKY.detailMost)});

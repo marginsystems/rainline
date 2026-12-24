@@ -11,7 +11,7 @@ import type { Mover } from '../render/camera-shutter.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
-import { GROUND_SHADOW, groundShadowTexture } from './ground-shadow.ts';
+import { createGroundShadows, footOf, type Foot } from './ground-shadow.ts';
 import { loadRigSheets } from './rig-dress.ts';
 import { createRigFleet, isRig, type RigFleet } from './rig-fleet.ts';
 import { RIG_SKIN } from './rig-skin.ts';
@@ -36,7 +36,6 @@ export const TRAFFIC_LOOK = {
     0xb5b1a6, 0x9399a0, 0x4b515a, 0x181b20, 0x1b2f50, 0x274764,
     0x203c32, 0x6a1a1c, 0x97835f, 0x5c6d7e, 0x6b422b, 0x353942,
   ],
-  shadowHeight: 0.004,
   beamHeight: 0.005,
   beamWidth: 5.4,
   beamLength: 14,
@@ -47,7 +46,6 @@ export const TRAFFIC_LOOK = {
   tailBrakeColour: [1.82, 0.062, 0.024],
   tailBrakeScale: 1.18,
   ownLampsByDay: 0.12,
-  rigGlareByDay: 0.32,
   nightTail: 2.6,
   nightLampScale: 1.5,
   moverFoot: 0.1,
@@ -104,6 +102,7 @@ interface VehicleModel {
   readonly rearZ: number;
   readonly top: number;
   readonly pipe: Tailpipe;
+  readonly foot: Foot;
   readonly parts: THREE.InstancedMesh[];
   painted: THREE.InstancedMesh | null;
   readonly street: StreetFleet | null;
@@ -169,7 +168,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
       const halfWidth = Math.max(0.75, (bounds.max.x - bounds.min.x) / 2);
       const frontZ = Math.max(1.5, bounds.max.z);
       const rearZ = Math.min(-1.5, bounds.min.z);
-      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), parts: [], painted: null, street, loaded: street && isStreetModel(name) ? name : null, rig, count: 0, previousCount: 0 };
+      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), foot: footOf(gltf.scene), parts: [], painted: null, street, loaded: street && isStreetModel(name) ? name : null, rig, count: 0, previousCount: 0 };
       if (own) show(own, rig ? RIG_SKIN.reflection : STREET_CAR.reflection);
       for (const [material, geometry] of merged) {
         if (material.name === TRAFFIC_FINISH.interior) {
@@ -196,11 +195,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
   const setEnvironmentLight = coastMap ? vehicleReflections(coastMap, finishes).setEnvironmentLight : null;
   const maxLights = TRAFFIC.count * 2;
   const maxStrobes = maxLights * 2;
-  const shadowMesh = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: groundShadowTexture(), transparent: true, opacity: GROUND_SHADOW.opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
-    TRAFFIC.count,
-  );
+  const shadows = createGroundShadows(TRAFFIC.count);
   const beamMesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(TRAFFIC_LOOK.beamWidth, TRAFFIC_LOOK.beamLength).rotateX(-Math.PI / 2).rotateY(Math.PI),
     new THREE.MeshBasicMaterial({ map: headlightBeamTexture(), color: new THREE.Color().setRGB(...TRAFFIC_LOOK.beamColour), transparent: true, opacity: TRAFFIC_LOOK.beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
@@ -221,13 +216,12 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
     new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
     maxStrobes,
   );
-  for (const overlay of [shadowMesh, beamMesh, headLampMesh, tailLampMesh, strobeMesh]) {
+  for (const overlay of [shadows.mesh, beamMesh, headLampMesh, tailLampMesh, strobeMesh]) {
     overlay.frustumCulled = false;
     overlay.count = 0;
     group.add(overlay);
     overlays.push(overlay);
   }
-  shadowMesh.layers.set(UNREFLECTED_LAYER);
   beamMesh.layers.set(UNREFLECTED_LAYER);
 
   const paints = TRAFFIC_LOOK.paints.map((colour) => new THREE.Color(colour));
@@ -249,7 +243,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
   const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   let night = 1;
   const tailTint = new THREE.Color();
-  let previousShadow = 0, previousBeam = 0, previousHead = 0, previousTail = 0, previousStrobe = 0;
+  let previousBeam = 0, previousHead = 0, previousTail = 0, previousStrobe = 0;
 
   const placeStrobe = (lens: readonly [number, number, number, number, number], facing: THREE.Quaternion, leftColour: THREE.Color, rightColour: THREE.Color, at: number): number => {
     const [x, y, z, width, height] = lens;
@@ -291,6 +285,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
       beamMaterial.opacity = TRAFFIC_LOOK.beamOpacity * headlightShare(day, HEADLIGHT_DAY.beamShare);
       headLampMaterial.opacity = headlightShare(day, HEADLIGHT_DAY.glareShare);
       night = 1 - Math.min(1, Math.max(0, day));
+      shadows.setDay(1 - night);
     },
     update(traffic, track, alpha, seconds = 0, exhaust) {
       for (const models of looks.values()) for (const model of models) {
@@ -298,8 +293,9 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
         (model?.street ?? model?.rig)?.begin(seconds, night);
       }
       loads.begin();
+      shadows.begin();
       movers.length = 0;
-      let shadowCount = 0, beamCount = 0, headCount = 0, tailCount = 0, strobeCount = 0;
+      let beamCount = 0, headCount = 0, tailCount = 0, strobeCount = 0;
 
       for (const vehicle of traffic.vehicles) {
         if (vehicle.hidden) continue;
@@ -346,13 +342,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
           exhaust(vehicle, { x: position.x, y: position.y, z: position.z, yaw: facing, speed: vehicle.speed }, model.pipe);
         }
 
-        if (shadowCount < TRAFFIC.count) {
-          auxScale.set(model.halfWidth * 2 * GROUND_SHADOW.spread[0], 1, (model.frontZ - model.rearZ) * GROUND_SHADOW.spread[1]);
-          localPoint.set(0, TRAFFIC_LOOK.shadowHeight, 0).applyQuaternion(groundRotation).add(position);
-          auxMatrix.compose(localPoint, groundRotation, auxScale);
-          shadowMesh.setMatrixAt(shadowCount, auxMatrix);
-          shadowCount += 1;
-        }
+        shadows.put(position, groundRotation, model.foot);
         if (beamCount < TRAFFIC.count) {
           const reach = model.frontZ + TRAFFIC_LOOK.beamLength / 2, beamAt = base.z + reach * vehicle.direction;
           localPoint.set(0, 0, reach).applyQuaternion(groundRotation).add(position);
@@ -366,8 +356,8 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
 
         const [headX, headY, headZ, headWidth, headHeight] = model.lamps.head;
         const [tailX, tailY, tailZ, tailWidth, tailHeight] = model.lamps.tail;
-        const spread = 1 + (TRAFFIC_LOOK.nightLampScale - 1) * night, glare = model.rig ? spread * (TRAFFIC_LOOK.rigGlareByDay + (1 - TRAFFIC_LOOK.rigGlareByDay) * night) : spread, brake = (vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1) * spread;
-        tailTint.copy(vehicle.braking ? tailBrake : tailIdle).multiplyScalar((1 + (TRAFFIC_LOOK.nightTail - 1) * night) * (model.street || model.rig ? TRAFFIC_LOOK.ownLampsByDay + (1 - TRAFFIC_LOOK.ownLampsByDay) * night : 1));
+        const spread = 1 + (TRAFFIC_LOOK.nightLampScale - 1) * night, ownLamps = model.street !== null || model.rig !== null, glare = ownLamps ? spread * night : spread, brake = (vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1) * spread;
+        tailTint.copy(vehicle.braking ? tailBrake : tailIdle).multiplyScalar((1 + (TRAFFIC_LOOK.nightTail - 1) * night) * (ownLamps ? TRAFFIC_LOOK.ownLampsByDay + (1 - TRAFFIC_LOOK.ownLampsByDay) * night : 1));
         flip.copy(rotation).multiply(flipY);
         for (const side of SIDES) {
           if (headCount < maxLights) {
@@ -412,9 +402,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
         }
       }
       loads.end();
-      shadowMesh.count = shadowCount;
-      if (shouldUploadInstances(shadowCount, previousShadow)) shadowMesh.instanceMatrix.needsUpdate = true;
-      previousShadow = shadowCount;
+      shadows.end();
       beamMesh.count = beamCount;
       if (shouldUploadInstances(beamCount, previousBeam)) beamMesh.instanceMatrix.needsUpdate = true;
       previousBeam = beamCount;

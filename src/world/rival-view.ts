@@ -14,7 +14,7 @@ import { fadeReflections } from '../render/vehicle-probe.ts';
 import { COAT, coat, createCoatUniforms, type CoatUniforms, type Dressing } from './car-coat.ts';
 import { softenGlints } from './car-glint.ts';
 import { leanAboutTheDoors } from './car-lean.ts';
-import { loadMarks, MARK_CELLS, MARKS } from './car-marks.ts';
+import { loadMarks } from './car-marks.ts';
 import { CAR_LOOK, paintById } from './car-model.ts';
 import { createPaintShop, type PaintShop } from './car-paint.ts';
 import { TAIL_LAMP } from './car-rear.ts';
@@ -24,7 +24,7 @@ import { createWear, wear, wearKind, type Wear } from './rival-damage.ts';
 import { coatsFor, dressingsFor, lacquer, styleOf, type RivalStyle } from './rival-finish.ts';
 import { createRivalAir, type RivalAir } from './rival-air.ts';
 import { FINS, liftFins, type FinCut } from './rival-fins.ts';
-import { fleetCar, type FleetCar } from './rival-fleet.ts';
+import { fleetCar, START_NUMBER, type FleetCar } from './rival-fleet.ts';
 import type { WheelPlace } from './rival-fx.ts';
 import { RIVAL_PACK, type RivalFinish, type RivalNote, type RivalShape } from './rival-pack.ts';
 import { footMaterial, footShadow, FOOT_SHADOW, type FootMaterial } from './rival-shadow.ts';
@@ -178,13 +178,6 @@ async function loadShapes(file: string, fins?: FinCut): Promise<RivalModel> {
   return { note: pack.note, shapes };
 }
 
-async function plainMarks(): Promise<THREE.DataTexture> {
-  const marks = await loadMarks(), [left, top, width, height] = MARK_CELLS.number.box, { data } = marks.image;
-  if (data) for (let row = top; row < top + height; row++) data.fill(0, row * MARKS.width + left, row * MARKS.width + left + width);
-  marks.needsUpdate = true;
-  return marks;
-}
-
 function materialsOf(source: THREE.Object3D): ReadonlyMap<string, THREE.MeshStandardMaterial> {
   const found = new Map<string, THREE.MeshStandardMaterial>();
   source.traverse((child) => {
@@ -206,7 +199,7 @@ function pool(material: THREE.MeshBasicMaterial, size: readonly [number, number]
 
 export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> {
   const seats = RIVALS.grid.map((_, seat) => fleetCar(seat)), files = [...new Set(seats.map(({ file }) => file))];
-  const [marks, ...loaded] = await Promise.all([plainMarks(), ...files.map((file) => loadShapes(file, seats.find((seat) => seat.file === file)?.fins))]);
+  const [marks, ...loaded] = await Promise.all([loadMarks(START_NUMBER), ...files.map((file) => loadShapes(file, seats.find((seat) => seat.file === file)?.fins))]);
   const originals = materialsOf(source), group = new THREE.Group(), overlays: THREE.Object3D[] = [], pilot = new THREE.Group();
   const tracked: { readonly from: THREE.MeshStandardMaterial; readonly to: THREE.MeshStandardMaterial; readonly kept: boolean }[] = [], paint = originals.get('Paint');
   const beamMap = headlightBeamTexture(), splashMap = tailGlowTexture();

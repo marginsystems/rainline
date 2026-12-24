@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../sim/car.ts';
 import { createCircuitDrive } from '../sim/coastline/race.ts';
 import { buildTrack, driftEntries, MIDNIGHT_LOOP } from '../sim/track.ts';
-import { CAPTURE, captureEndMetres, captureInput, captureModeOf, captureStartKmh, createDriftLap, roadCast, stagedHit } from './capture-mode.ts';
+import { askedLaps, CAPTURE, captureEndMetres, captureInput, captureLead, captureModeOf, captureStartKmh, createDriftLap, raceLaps, roadCast, stagedHit, startAlong, startWhereAsked } from './capture-mode.ts';
 
 const REPLAY = { limitSeconds: 110, restSpeed: 0.5 } as const;
 
@@ -23,6 +23,26 @@ test('the address turns rivals and traffic on or off for filming, one at a time 
   assert.deepEqual(roadCast('?race=0', true), { traffic: false, rivals: false });
   assert.deepEqual(roadCast('?race=1&traffic=0', false), { traffic: false, rivals: true });
   assert.deepEqual(roadCast('?traffic=1', false), { traffic: true, rivals: false });
+});
+
+test('a filmed run never ends by itself, a race has its laps, and the address can shorten either', () => {
+  assert.equal(raceLaps('', 3), 3);
+  assert.equal(raceLaps('?capture=lap&at=2400', 3), null);
+  assert.equal(raceLaps('?capture=drive&laps=1', 3), 1);
+  assert.equal(raceLaps('?laps=2', 3), 2);
+  for (const odd of ['0', '-2', 'many', 'Infinity', '']) assert.equal(askedLaps(`?laps=${odd}`), null);
+  assert.deepEqual(roadCast('?capture=drive&laps=1', false), { traffic: true, rivals: true });
+  assert.deepEqual(roadCast('?capture=drive&laps=1&traffic=0', false), { traffic: false, rivals: true });
+});
+
+test('a run that is to finish starts on its first lap, with room for the rivals before the line', () => {
+  const track = buildTrack(MIDNIGHT_LOOP), car = createCar(track);
+  startAlong(car, track, 400, '?capture=lap');
+  assert.ok(Math.abs(car.distance - (400 - track.length)) < 1);
+  startAlong(car, track, 400, '?capture=lap&laps=1');
+  assert.ok(Math.abs(car.distance - 400) < 1);
+  startAlong(car, track, track.length + 50, '?laps=1');
+  assert.ok(car.distance < track.length - 25 && car.distance > track.length - 35);
 });
 
 test('the address stages one hit on a rival, once or again and again', () => {
@@ -70,4 +90,22 @@ test('a capture can start at speed and stop after a set distance', () => {
   assert.equal(captureEndMetres('?for=120'), 120);
   assert.equal(captureEndMetres(''), null);
   assert.equal(captureEndMetres('?for=-4'), null);
+});
+
+test('a player only starts further along when the page asks for a short race as well', () => {
+  const track = buildTrack(MIDNIGHT_LOOP), startedAt = (search: string): number => {
+    const car = createCar(track);
+    startWhereAsked(car, track, search);
+    return car.distance;
+  };
+  const grid = createCar(track).distance;
+  assert.equal(startedAt(''), grid);
+  assert.equal(startedAt('?at=400'), grid);
+  assert.equal(startedAt('?laps=1'), grid);
+  assert.equal(startedAt('?laps=1&at=400&capture=lap'), grid);
+  assert.ok(Math.abs(startedAt('?laps=1&at=400') - 400) < 1);
+});
+
+test('only a film can start in front of the other cars', () => {
+  assert.deepEqual(['?capture=lap&lead=32', '?lead=32', '?capture=lap&lead=-4', '?capture=lap&lead=far', '?capture=lap'].map(captureLead), [32, 0, 0, 0, 0]);
 });

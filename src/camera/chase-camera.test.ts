@@ -279,3 +279,20 @@ test('only the cockpit view boards the car, the hood view stays outside', () => 
   rig.update(camera, car, car.x, car.z, car.yaw, DT);
   assert.equal(rig.boarding, true);
 });
+
+test('shakes come back with the camera as it leaves the finish view, not in one frame', () => {
+  const car = createCar(track), pair = [settledCamera(car), settledCamera(car)] as const, [shaken, still] = pair;
+  const apart = (): number => {
+    for (const { rig, camera } of pair) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    return shaken.camera.position.distanceTo(still.camera.position);
+  };
+  for (const { rig } of pair) rig.setMode('finish', car);
+  for (let i = 0; i < 300; i++) apart();
+  for (const { rig } of pair) rig.setMode('chase', car);
+  shaken.rig.shake(1);
+  const first = apart();
+  for (let i = 0; i < CHASE.blendSeconds / DT; i++) apart();
+  shaken.rig.shake(1);
+  const later = apart();
+  assert.ok(first > 0 && first < later * 0.1, `${first} ${later}`);
+});

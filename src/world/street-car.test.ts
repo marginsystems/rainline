@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createMirageUniforms, finish } from './mirage/finish.ts';
-import { axlesOf, dressStreet, openStreetCar, standingStreetCar, STREET_CAR, streetFragment, streetMaterial, streetUniforms, streetVertex } from './street-car.ts';
+import { axlesOf, closeRims, dressStreet, lensLine, markLamps, openStreetCar, standingStreetCar, STREET_CAR, streetFragment, streetMaterial, streetUniforms, streetVertex } from './street-car.ts';
 
-const { kinds, parts } = STREET_CAR;
+const { kinds, lamp, parts, wheel: { back, cap, hub, disc, lip, gap } } = STREET_CAR;
 
 function part(name: string, places: readonly (readonly [number, number, number])[], kind: number): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();
@@ -53,6 +53,58 @@ test('each part is drawn by a shader of its own, and a shader that lost its hook
   assert.match(streetVertex(vertexShader), /attribute vec4 _look;/);
   assert.throws(() => streetVertex('void main(){}'));
   assert.throws(() => streetFragment('#include <common>', 'Trim'));
+});
+
+function lenses(centres: readonly (readonly [number, number])[], [rough, metal]: readonly [number, number]): THREE.BufferGeometry {
+  const places = centres.flatMap(([x, y]) => [[x - 0.02, y, 2], [x + 0.02, y, 2], [x, y - 0.02, 2], [x, y + 0.02, 2], [-x, y, 2]]), geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(places.flat(), 3));
+  geometry.setAttribute('_look', new THREE.BufferAttribute(Uint8Array.from(places.flatMap(() => [Math.round(rough * 255), Math.round(metal * 255), 255, 0])), 4, true));
+  return geometry;
+}
+
+test('the far lamp knows where the three lenses of the near lamp sit', () => {
+  const line = lensLine(lenses([[0.55, 0.7], [0.63, 0.71], [0.71, 0.72]], lamp.lens));
+  assert.ok(line && line[0].distanceTo(new THREE.Vector2(0.55, 0.7)) < 1e-6 && line[1].distanceTo(new THREE.Vector2(0.71, 0.72)) < 1e-6);
+  assert.equal(lensLine(lenses([[0.55, 0.7]], [0.4, 0])), null);
+  assert.equal(lensLine(undefined), null);
+  const far = part('Far', [[0.55, 0.7, 2], [-0.55, 0.7, 2], [-0.71, 0.72, 2], [0.63, 0.75, 2]], kinds.day).geometry, plate = part('Far', [[0.1, 0.5, 2]], kinds.plate).geometry;
+  const at = (row: number): THREE.Vector2 => new THREE.Vector2(far.getAttribute('uv').getX(row), far.getAttribute('uv').getY(row));
+  markLamps(far, line);
+  assert.ok(at(0).length() < 1e-6 && at(1).length() < 1e-6 && at(2).distanceTo(new THREE.Vector2(2, 0)) < 1e-6);
+  assert.ok(Math.abs(at(3).y) > lamp.radius);
+  plate.setAttribute('uv', new THREE.Float32BufferAttribute([0.25, 0.75], 2));
+  markLamps(plate, line);
+  assert.deepEqual([...plate.getAttribute('uv').array], [0.25, 0.75]);
+  markLamps(far, null);
+  assert.ok(Math.abs(at(0).y) > lamp.radius);
+  assert.doesNotThrow(() => markLamps(undefined, line));
+});
+
+test('rims and lamps are worked out on the parts that hold them, dark by day and with rings in order', () => {
+  const drawn = (name: (typeof parts)[number]): string => streetFragment(THREE.ShaderLib.physical.fragmentShader, name);
+  for (const name of ['Trim', 'Far'] as const) assert.ok(drawn(name).includes('rimTone = streetRing(') && /lampCore = [^0]/.test(drawn(name)), name);
+  for (const name of ['Body', 'Glass'] as const) assert.ok(!drawn(name).includes('rimTone') && !drawn(name).includes('lampCore'), name);
+  assert.ok(drawn('Trim').includes('rimSide * vEye.x'), 'a wheel seen from behind or below keeps its own tyre');
+  assert.ok(cap < hub && hub < disc[0] && disc[0] < disc[1] && disc[1] < lip && lip < gap[0] && gap[0] < gap[1] && gap[1] < 1);
+  assert.ok(lamp.bowl < 0.15 && lamp.clear < 0.15 && lamp.day < lamp.dusk);
+});
+
+test('the plate behind the spokes of a driving car closes the wheel for the passes that never roll it', () => {
+  const axles = new THREE.Vector3(0.33, 1.3, -1.3), spots = [[0.87, 0.33, 1.52, 51, 255, kinds.front], [0.8, 0.52, 1.3, 204, 0, kinds.front], [-0.8, 0.33, -1.1, 204, 0, kinds.rear], [0.7, 0, 1.3, 204, 0, kinds.frontTyre]] as const, trim = new THREE.BufferGeometry();
+  trim.setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap(([x, y, z]) => [x, y, z]), 3));
+  trim.setAttribute('_look', new THREE.BufferAttribute(Uint8Array.from(spots.flatMap(([, , , rough, metal, kind]) => [rough, metal, 255, kind])), 4, true));
+  trim.setAttribute('uv', new THREE.Float32BufferAttribute(spots.flatMap(() => [0.25, 0.75]), 2));
+  closeRims(trim, axles);
+  const rows = (name: string): number[][] => spots.map((_, row) => trim.getAttribute(name).array.slice(row * trim.getAttribute(name).itemSize, (row + 1) * trim.getAttribute(name).itemSize)).map((row) => [...row]), like = (got: readonly number[] | undefined, wanted: readonly number[]): void => assert.ok(got?.every((value, at) => Math.abs(value - (wanted[at] ?? NaN)) < 1e-6), `${got} ${wanted}`);
+  const [spoke, front, rear, tyre] = rows('position'), marks = rows('uv');
+  like(spoke, [0.87, 0.33, 1.52]);
+  like(front, [0.87 - back.under, 0.33 + 0.19 * back.reach, 1.3]);
+  like(rear, [back.under - 0.87, 0.33, -1.3 + 0.2 * back.reach]);
+  like(tyre, [0.7, 0, 1.3]);
+  for (const [row, wanted] of [[0.87, 1], [0.8, back.grow / back.reach], [-0.8, back.grow / back.reach], [0.25, 0.75]].entries()) like(marks[row], wanted);
+  assert.doesNotThrow(() => closeRims(undefined, axles));
+  const { vertexShader } = THREE.ShaderLib.physical;
+  assert.ok(streetVertex(vertexShader, 'Trim').includes('rimClosed') && !streetVertex(vertexShader, 'Far').includes('rimClosed'));
 });
 
 test('paint is a clear coat over a colour that is hardly metal, and only glass is seen through', () => {

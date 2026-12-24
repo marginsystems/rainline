@@ -21,6 +21,8 @@ import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { planRetaining, RETAINING, retainingMaterial } from './retaining.ts';
 import { buildShopfronts, streetSigns, wetCloth } from './shopfront.ts';
 import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
+import { buildFlags } from './street-flags.ts';
+import { streetSeats } from './street-seats.ts';
 import { buildStreetTrees } from './street-trees.ts';
 import { jumpBoardMaterial } from './jump-board.ts';
 import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
@@ -153,7 +155,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   ground(extrude(track, NIGHT.from, STATION.rampFrom + 4, 4, [{ lateral: -12.9, y: 0.04 }, { lateral: -15.4, y: 0.04 }, { lateral: -15.6, y: -0.3 }, { lateral: -15.7, y: -9 }]), NIGHT.quay, 'quay', 3.2);
   ground(extrude(track, NIGHT.plazaTo - 4, STATION.rampFrom + 4, 4, [{ lateral: 12.6, y: 0.04 }, { lateral: 15.4, y: 0.04 }, { lateral: 15.7, y: -9 }]), NIGHT.quay, 'pier', 3.2);
 
-  const plan = planCity(track), retaining = planRetaining(track, plan.walls), furniture = planFurniture(track, plan.street), sheet = shopSigns(), shops = buildShopfronts(plan.street, shared, sheet), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint);
+  const plan = planCity(track), retaining = planRetaining(track, plan.walls), furniture = planFurniture(track, plan.street), sheet = shopSigns(), shops = buildShopfronts(plan.street, shared, sheet), maps = surfaceMaps('concrete', 1 / 4), paint = new THREE.Color().setScalar(FACADE.paint), seats = streetSeats(track, plan.street.shops);
+  const seated = (geometry: THREE.BufferGeometry, places = new Float32Array(geometry.getAttribute('position').count * 3)): THREE.BufferGeometry => geometry.setAttribute('aSeat', new THREE.BufferAttribute(places, 3));
   const show = (mesh: THREE.Mesh, reflected = true): void => {
     mesh.frustumCulled = false;
     if (reflected) mesh.layers.enable(WATER_LAYER);
@@ -161,20 +164,20 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     group.add(mesh);
     glowing.push(mesh);
   };
-  const towers = takesLight(new THREE.Mesh(plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
-  const footings = borrowsLight(new THREE.Mesh(solid.geometry(), towers.material), { of: towers, from, share });
+  const towers = takesLight(new THREE.Mesh(seated(plan.walls.geometry(), seats.walls(plan.walls)), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
+  const footings = borrowsLight(new THREE.Mesh(seated(solid.geometry()), towers.material), { of: towers, from, share });
   footings.name = FOOTING.name;
   show(towers);
   show(footings);
-  show(takesLight(new THREE.Mesh(plan.trim.geometry(), towers.material), { key: 'trim' }));
+  show(takesLight(new THREE.Mesh(seated(plan.trim.geometry()), towers.material), { key: 'trim' }));
   const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
-  show(partField(plan.stone, masonry, boxShape(), 'trim'));
-  show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal'), false);
-  show(partField(plan.round, ironwork, roundShape(), 'part-metal'), false);
+  show(partField(plan.stone, masonry, boxShape(), 'trim', seats.part));
+  show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal', seats.part), false);
+  show(partField(plan.round, ironwork, roundShape(), 'part-metal', seats.part), false);
   const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
-  show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim'));
-  show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal'), false);
-  show(partField(furniture.round, nearMetal, roundShape(), 'part-metal'), false);
+  show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim', seats.part));
+  show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal', seats.part), false);
+  show(partField(furniture.round, nearMetal, roundShape(), 'part-metal', seats.part), false);
   show(partField(furniture.cones, wetCloth(partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true })), coneShape(), 'plaster'));
   show(takesLight(new THREE.Mesh(retaining.stone.geometry(), retainingMaterial(shared)), { key: 'bank' }));
   const late: { readonly mesh: THREE.InstancedMesh; readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [];
@@ -187,7 +190,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   retaining.lamps.forEach((lamp, i) => lanterns.setMatrixAt(i, partMatrix(lamp)));
   givesLight(lanterns, { candela: RETAINING.lamp.candela, colour: NIGHT.streetLight });
   show(lanterns);
-  for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared, sheet)]) show(mesh);
+  for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared, sheet), buildFlags(plan.street.shops, shared)]) show(mesh);
   const cars = buildParkedCars(track, shared), trees = buildStreetTrees(track, mirageAssets().flora, shared);
   group.add(cars.group, trees.group);
   glowing.push(cars.group, trees.group);

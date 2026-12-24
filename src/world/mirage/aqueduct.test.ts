@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MIRAGE_COAST, roadLift, WIDTH } from '../../../sim/mirage/course.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
-import { AQUEDUCT, coreSheet, ownBeds, ruinPlace, ruinPlants, type RuinNote } from './aqueduct.ts';
+import { AQUEDUCT, coreSheet, mayArrive, ownBeds, ruinPlace, ruinPlants, type RuinNote } from './aqueduct.ts';
 import { RUIN_WEAR, wear } from './aqueduct-wear.ts';
 import { DRESS, PLANT_ROW, type Dress, type DressNote } from './dress.ts';
 import type { FloraAssets, SpeciesName } from './flora.ts';
@@ -38,6 +38,19 @@ test('the piers stand outside the walls the car slides along, and no stone hangs
     if (y >= CAR_SPACE && y < tall) assert.ok(side > WIDTH.wall, where);
     if (y > low && side < over) assert.ok(y > tall, where);
   }
+});
+
+test('the ruin joins the road only where it lies behind the driver, never in view', () => {
+  const spot = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }, ruin = { ...frameAlong(track, AQUEDUCT.station, { ...spot }) }, wide = Math.cos(70 * Math.PI / 180);
+  let metres = 0;
+  for (let station = 0; station < track.length; station += 5) {
+    if (!mayArrive(station)) continue;
+    metres += 5;
+    const car = frameAlong(track, station, { ...spot }), x = ruin.x - car.x, z = ruin.z - car.z;
+    assert.ok((x * car.tx + z * car.tz) / Math.hypot(x, z) < wide, `in view from ${station}`);
+  }
+  assert.ok(metres > 1000, String(metres));
+  for (const station of [1200, 1500, 1900, 2100, 2200]) assert.ok(!mayArrive(station), String(station));
 });
 
 test('the ruin fades in within a second even while the clock stands still', () => {

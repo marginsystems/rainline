@@ -17,11 +17,11 @@ export const STREET_LOADS = {
   finishes: { leather: [0.62, 0], cloth: [0.94, 0], wood: [0.84, 0], metal: [0.34, 0.8], strap: [0.8, 0] },
   tones: {
     tan: [0.092, 0.056, 0.032], green: [0.03, 0.041, 0.033], maroon: [0.05, 0.022, 0.02], strap: [0.055, 0.045, 0.03], brass: [0.3, 0.24, 0.13],
-    ticking: [0.31, 0.29, 0.245], stripe: [0.085, 0.115, 0.17], wood: [0.14, 0.092, 0.052], pale: [0.2, 0.148, 0.092], carpet: [0.13, 0.04, 0.03], backing: [0.15, 0.12, 0.082], blanket: [0.1, 0.11, 0.095], hollow: [0.02, 0.014, 0.009], alloy: [0.42, 0.42, 0.4],
+    ticking: [0.31, 0.29, 0.245], stripe: [0.085, 0.115, 0.17], wood: [0.14, 0.092, 0.052], pale: [0.2, 0.148, 0.092], carpet: [0.082, 0.029, 0.025], backing: [0.15, 0.12, 0.082], blanket: [0.1, 0.11, 0.095], hollow: [0.02, 0.014, 0.009], grey: [0.135, 0.122, 0.102], faded: [0.052, 0.076, 0.066], worn: [0.082, 0.096, 0.082],
   },
   mattress: { wide: 1.02, thick: 0.15, long: 1.72, stripes: 17, steps: 6, sag: 0.05, puff: 0.014, rim: 0.8, round: 0.55, bulge: 0.035, strap: 0.012 },
   ladder: { apart: 0.36, rail: [0.026, 0.066], long: 2.5, rungs: 9, rung: 0.015, at: [-0.33, 0.05] },
-  carpet: { radius: 0.115, long: 1.95, sides: 18, at: [0.36, 0.115], twist: 3 },
+  carpet: { radius: 0.115, long: 1.95, sides: 18, rows: 26, at: [0.36, 0.115], twist: 3, line: [0.74, 0.8], hem: 0.94 },
   crate: { size: [0.36, 0.24, 0.5], slats: 3, slat: 0.058, thick: 0.012, post: 0.028 },
   shade: { low: 0.55, high: 0.32 },
   cabin: 0.3,
@@ -109,11 +109,11 @@ function mattressPieces(): THREE.BufferGeometry[] {
   return [...rackPieces(), body, ...straps];
 }
 
-function crate([x, y, z]: Spot): THREE.BufferGeometry[] {
+function crate([x, y, z]: Spot, [light, dark]: readonly [Tone, Tone]): THREE.BufferGeometry[] {
   const { size: [wide, high, long], slats, slat, thick, post } = STREET_LOADS.crate, pieces = [block([wide - thick * 2, high * 0.72, long - thick * 2], [x, y + high * 0.36, z], tones.hollow, finishes.wood)];
-  for (const across of [-1, 1]) for (const along of [-1, 1]) pieces.push(block([post, high, post], [x + across * (wide / 2 - post / 2 - thick), y + high / 2, z + along * (long / 2 - post / 2 - thick)], tones.wood, finishes.wood));
+  for (const across of [-1, 1]) for (const along of [-1, 1]) pieces.push(block([post, high, post], [x + across * (wide / 2 - post / 2 - thick), y + high / 2, z + along * (long / 2 - post / 2 - thick)], dark, finishes.wood));
   for (let row = 0; row < slats; row++) {
-    const level = y + slat / 2 + row * (high - slat) / (slats - 1), tone = row % 2 === 0 ? tones.pale : tones.wood;
+    const level = y + slat / 2 + row * (high - slat) / (slats - 1), tone = row % 2 === 0 ? light : dark;
     for (const side of [-1, 1]) pieces.push(block([thick, slat, long], [x + side * (wide / 2 - thick / 2), level, z], tone, finishes.wood), block([wide, slat, thick], [x, level, z + side * (long / 2 - thick / 2)], tone, finishes.wood));
   }
   return pieces;
@@ -121,11 +121,16 @@ function crate([x, y, z]: Spot): THREE.BufferGeometry[] {
 
 function ladderPieces(): THREE.BufferGeometry[] {
   const { ladder, carpet } = STREET_LOADS, floor = rack.high + rack.tube, [middle, lift] = ladder.at, pieces = rackPieces();
-  for (const side of [-1, 1]) pieces.push(block([ladder.rail[0], ladder.rail[1], ladder.long], [middle + side * ladder.apart / 2, floor + lift, 0], tones.pale, finishes.wood));
+  for (const side of [-1, 1]) pieces.push(block([ladder.rail[0], ladder.rail[1], ladder.long], [middle + side * ladder.apart / 2, floor + lift, 0], tones.grey, finishes.wood));
   for (let rung = 0; rung < ladder.rungs; rung++) pieces.push(painted(new THREE.CylinderGeometry(ladder.rung, ladder.rung, ladder.apart, 7).rotateZ(Math.PI / 2).translate(middle, floor + lift, (rung / (ladder.rungs - 1) - 0.5) * ladder.long * 0.88), tones.wood, finishes.wood));
-  const roll = new THREE.CylinderGeometry(carpet.radius, carpet.radius, carpet.long, carpet.sides, 8).rotateX(Math.PI / 2).translate(carpet.at[0], floor + carpet.at[1], 0.05), end = carpet.long / 2 - 0.01;
-  pieces.push(painted(roll, (x, y, z) => (Math.abs(z - 0.05) > end ? (Math.sin(Math.hypot(x - carpet.at[0], y - floor - carpet.at[1]) / carpet.radius * Math.PI * carpet.twist) > 0 ? tones.carpet : tones.backing) : Math.abs(Math.abs(z - 0.05) - 0.62) < 0.13 ? tones.strap : tones.backing), finishes.cloth));
-  return [...pieces, ...crate([middle, floor + lift + ladder.rail[1] / 2, -0.28]), ...crate([middle + 0.02, floor + lift + ladder.rail[1] / 2, 0.29])];
+  const roll = new THREE.CylinderGeometry(carpet.radius, carpet.radius, carpet.long, carpet.sides, carpet.rows).rotateX(Math.PI / 2).translate(carpet.at[0], floor + carpet.at[1], 0.05), end = carpet.long / 2 - 0.01;
+  pieces.push(painted(roll, (x, y, z) => {
+    const out = Math.abs(z - 0.05), share = out * 2 / carpet.long;
+    if (out > end) return Math.sin(Math.hypot(x - carpet.at[0], y - floor - carpet.at[1]) / carpet.radius * Math.PI * carpet.twist) > 0 ? tones.carpet : tones.backing;
+    return share > carpet.hem || (share > carpet.line[0] && share < carpet.line[1]) ? tones.backing : tones.carpet;
+  }, finishes.cloth));
+  for (const along of [-0.5, 0.5]) pieces.push(painted(new THREE.CylinderGeometry(carpet.radius + 0.006, carpet.radius + 0.006, 0.03, carpet.sides, 1, true).rotateX(Math.PI / 2).translate(carpet.at[0], floor + carpet.at[1], 0.05 + along), tones.strap, finishes.strap));
+  return [...pieces, ...crate([middle, floor + lift + ladder.rail[1] / 2, -0.28], [tones.pale, tones.wood]), ...crate([middle + 0.02, floor + lift + ladder.rail[1] / 2, 0.29], [tones.worn, tones.faded])];
 }
 
 const LOADS: Readonly<Record<LoadKind, () => THREE.BufferGeometry[]>> = { cases: casesPieces, mattress: mattressPieces, ladder: ladderPieces };

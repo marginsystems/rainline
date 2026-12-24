@@ -24,7 +24,7 @@ export interface ShotPose {
 }
 
 const TURN = Math.PI * 2;
-const quintic = (share: number): number => { const t = clamp(share, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+export const quintic = (share: number): number => { const t = clamp(share, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
 
 export function sweepTurn(from: number): number {
   const away = mod(Math.PI - from, TURN);

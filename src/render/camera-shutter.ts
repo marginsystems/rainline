@@ -48,6 +48,67 @@ export const SHUTTER = {
   leastTravel: 0.000001,
 } as const;
 
+export const FOCUS = {
+  limit: 0.94,
+  blur: 3.5,
+  most: 4,
+  lines: 1080,
+  taps: 16,
+  turn: 2.39996,
+  ring: 0.9,
+  even: 0.35,
+  least: 0.1,
+  nearer: 0.25,
+  eyeLevel: { away: 0.6, from: 0.99, to: 1.045 },
+} as const;
+
+export const nearBlur = (metres: number): number => clamp((1 / metres - 1 / FOCUS.limit) * FOCUS.blur, 0, FOCUS.most);
+
+const told = (value: number): string => value.toFixed(6);
+
+export const NEAR_FOCUS_GLSL = `uniform float uNearFocus;
+float nearBlur(vec2 spot){
+  float depth = texelFetch(uHeatDepth, ivec2(clamp(spot, vec2(0.0), uScreenSize - 1.0)), 0).x;
+  return clamp((mix(1.0 / uHeatClip.x, 1.0 / uHeatClip.y, depth) - ${told(1 / FOCUS.limit)}) * ${told(FOCUS.blur)}, 0.0, ${told(FOCUS.most)});
+}
+vec3 nearFocus(vec2 uv, vec3 colour){
+  const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+  float height = vehiclePlace(uv, viewZToPerspectiveDepth(-${told(FOCUS.eyeLevel.away)}, uHeatClip.x, uHeatClip.y)).y;
+  float scale = uNearFocus * uScreenSize.y * ${told(1 / FOCUS.lines)} * (1.0 - smoothstep(${told(FOCUS.eyeLevel.from)}, ${told(FOCUS.eyeLevel.to)}, height));
+  if(scale <= 0.0) return colour;
+  vec2 spot = uv * uScreenSize, ring = vec2(${told(FOCUS.most * FOCUS.ring)}, -${told(FOCUS.most * FOCUS.ring)}) * scale;
+  float own = nearBlur(spot) * scale;
+  vec4 around = vec4(nearBlur(spot + ring.xx), nearBlur(spot + ring.yy), nearBlur(spot + ring.xy), nearBlur(spot + ring.yx)) * scale;
+  float reach = max(own, max(max(around.x, around.y), max(around.z, around.w)));
+  float least = min(own, min(min(around.x, around.y), min(around.z, around.w)));
+  if(reach <= ${told(FOCUS.least)}) return colour;
+  bool even = reach - least < ${told(FOCUS.even)};
+  float share = reach * reach * ${told(Math.PI / FOCUS.taps)}, kept = 1.0, covered = 0.0, whole = 0.0;
+  vec4 mine = vec4(colour, 1.0) / (1.0 + dot(colour, weights)), before = vec4(0.0);
+  vec2 arm = vec2(reach, 0.0);
+  for(int i = 0; i < ${FOCUS.taps}; i++){
+    float part = sqrt((float(i) + 0.5) * ${told(1 / FOCUS.taps)});
+    float away = part * reach;
+    vec2 at = spot + arm * part;
+    vec3 tap = lensTap(at / uScreenSize);
+    float blur = own;
+    if(!even) blur = nearBlur(at) * scale;
+    float nearer = clamp((blur - own - ${told(FOCUS.nearer)}) * 2.0, 0.0, 1.0);
+    float inside = clamp(own - away + 0.5, 0.0, 1.0) * min(own * 2.0, 1.0) * share * (1.0 - nearer);
+    float over = clamp(blur - away + 0.5, 0.0, 1.0) * reach * reach / max(blur * blur, 0.25) * nearer;
+    vec4 seen = vec4(tap, 1.0) / (1.0 + dot(tap, weights));
+    mine += seen * inside;
+    before += seen * over;
+    kept += inside;
+    covered += over;
+    whole += clamp(reach - away + 0.5, 0.0, 1.0);
+    arm = mat2(${told(Math.cos(FOCUS.turn))}, ${told(Math.sin(FOCUS.turn))}, ${told(-Math.sin(FOCUS.turn))}, ${told(Math.cos(FOCUS.turn))}) * arm;
+  }
+  float front = min(covered / whole, 1.0);
+  vec4 both = mine * ((1.0 - front) / kept) + before * (front / max(covered, 0.0001));
+  return both.rgb / both.a;
+}`;
+
 export interface Rolling {
   readonly wheels: THREE.Vector4;
   readonly rates: THREE.Vector2;

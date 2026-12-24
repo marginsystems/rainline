@@ -7,6 +7,7 @@ import { buildTrack } from '../../../sim/track.ts';
 import { buildGlimmer, GLIMMER, lampShare, planGlimmer, type Slope } from './glimmer.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
 import { RISE_DUST } from './rise-dust.ts';
+import { planBulbs, STREET_BULBS } from './street-bulbs.ts';
 
 const WIDE = 800, STEP = 40, RISE = 9, track = buildTrack(MIRAGE_COAST), locate = coarseLocator(track);
 
@@ -79,6 +80,14 @@ test('the hill lights only come on when it is dark, one after another and none i
     assert.ok(started < wakes.length * 0.08, `${started} lamps start at ${night.toFixed(3)}`);
     assert.ok(now.every((share, i) => (next[i] ?? 0) - share < 0.08), `a lamp jumps at ${night.toFixed(3)}`);
   }
+});
+
+test('the strings of bulbs in the street share the draw of the hill lights and keep their own small size', () => {
+  const { geometry } = buildGlimmer(track, new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)).setIndex([0, 1, 2]), () => 1080).points, sizes = [...geometry.getAttribute('aSize').array], strung = planBulbs(track).length;
+  assert.equal(sizes.length, geometry.getAttribute('position').count);
+  assert.equal(sizes.length, geometry.getAttribute('aTone').count);
+  assert.equal(sizes.filter((metres) => Math.abs(metres - STREET_BULBS.metres) < 1e-6).length, strung);
+  assert.ok(STREET_BULBS.metres < 1 && GLIMMER.metres >= 1, 'only the hill lights fade away close to the car');
 });
 
 test('the hill lights are out by day and are drawn before the dust, so a cloud in front of them hides them', () => {

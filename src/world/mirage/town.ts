@@ -9,9 +9,9 @@ import { createHerds, createSpots, HERD, measure, patchesOf, shellOf } from './h
 import { loadKit, type Kit } from './kit.ts';
 import { plainTexture } from './land.ts';
 import { baySheet } from './town-bays.ts';
-import { washed, washHouses } from './town-paint.ts';
+import { shutterHues, washed, washHouses } from './town-paint.ts';
 import { TOWN_SHADE_GLSL, townShade, type TownShade } from './town-shade.ts';
-import { TOWN_LIGHT, TOWN_NORMAL, TOWN_PARS, TOWN_VERTEX, townFragment } from './town-skin.ts';
+import { TOWN_LIGHT, TOWN_NORMAL, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townFragment } from './town-skin.ts';
 
 export const TOWN = {
   folder: 'mirage/houses',
@@ -69,12 +69,12 @@ export function loneHouses(houses: Float32Array): boolean[] {
 export function buildTown(assets: TownAssets, dress: Dress, shared: MirageUniforms): TownView {
   const group = new THREE.Group(), wide = Object.keys(HOUSE_ROW).length, { houses, note } = dress, count = houses.length / wide, read = (row: number, field: keyof typeof HOUSE_ROW): number => houses[row * wide + HOUSE_ROW[field]] ?? 0;
   const up = new THREE.Vector3(0, 1, 0), paint = new THREE.Color(), tints = new Float32Array(count * 4), kinds = new Float32Array(count), byPiece = note.houses.map((): number[] => []), lone = loneHouses(houses), order = Array.from({ length: count }, (_, row) => row);
-  const shapes = (level: Level): (THREE.BufferGeometry | undefined)[] => note.houses.map((name) => assets.kit.get(`${name}-${level}`)?.[0]?.geometry), bays = baySheet(shapes('near'), shapes('far')), shade = townShade(dress, shapes('far')), washes = washHouses(order.map((row) => [read(row, 'x'), read(row, 'z')]), order.map((row) => read(row, 'seed')), order.map((row) => TOWN.churches.some((name) => name === note.houses[read(row, 'piece')])));
+  const shapes = (level: Level): (THREE.BufferGeometry | undefined)[] => note.houses.map((name) => assets.kit.get(`${name}-${level}`)?.[0]?.geometry), bays = baySheet(shapes('near'), shapes('far')), shade = townShade(dress, shapes('far')), places = order.map((row): readonly [number, number] => [read(row, 'x'), read(row, 'z')]), seeds = order.map((row) => read(row, 'seed')), { steps, colours } = TOWN_SKIN.shutters, hues = shutterHues(places, seeds, colours.length), washes = washHouses(places, seeds, order.map((row) => TOWN.churches.some((name) => name === note.houses[read(row, 'piece')])));
   const spots = createSpots(count, (row, into) => { into.makeRotationAxis(up, read(row, 'yaw')).setPosition(read(row, 'x'), read(row, 'y'), read(row, 'z')); });
   for (let row = 0; row < count; row++) {
     const { r, g, b } = washed(washes[row] ?? 0, paint.set(note.paints[read(row, 'paint')] ?? '#ffffff'), read(row, 'seed'));
     tints.set([r, g, b, read(row, 'seed')], row * 4);
-    kinds[row] = read(row, 'piece');
+    kinds[row] = read(row, 'piece') + (hues[row] ?? 0) / steps;
     spots.cut[row] = lone[row] ? -1 : 0;
     byPiece[read(row, 'piece')]?.push(row);
   }

@@ -47,3 +47,15 @@ test('wrong way takes the place of the drift callout', () => {
     assert.equal(root.byClass('wrong-way')[0]?.classes.has('on'), true);
   });
 });
+
+test('the call of the last lap has its own words beside the countdown and goes with everything else', () => {
+  withFakeDom(() => {
+    const callouts = createCallouts(false), said = fake(callouts.announceElement), counted = fake(callouts.countdownElement);
+    callouts.announce('Final lap');
+    assert.equal(said.children.at(-1)?.textContent, 'Final lap');
+    assert.equal(counted.textContent, '');
+    callouts.countdown('2nd', 6);
+    callouts.clear();
+    assert.deepEqual([said, counted].map((element) => element.children.at(-1)?.textContent), ['', '']);
+  });
+});
