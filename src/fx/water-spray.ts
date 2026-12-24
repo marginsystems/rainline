@@ -11,7 +11,7 @@ export const SPRAY = {
   colour: [0.5, 0.54, 0.6],
   height: 0.12,
   behind: 0.25,
-  roll: { rate: 64, alpha: 0.17, loose: 1.4, carry: [0.6, 0.9], rise: [0.6, 2.1], life: [0.42, 0.8], start: [0.35, 0.6], end: [1.8, 3.2] },
+  roll: { rate: 120, alpha: 0.1, loose: 1.4, carry: [0.35, 0.8], rise: [0.6, 1.9], life: [0.36, 0.7], start: [0.25, 0.45], end: [1.2, 2.3] },
   slide: { rate: 210, alpha: 0.36, loose: 3.2, carry: [0.74, 0.98], rise: [1.2, 4.6], life: [0.5, 0.95], start: [0.6, 1.1], end: [3, 5.2] },
 } as const;
 

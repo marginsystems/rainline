@@ -54,11 +54,11 @@ export function contactShadowTexture(): THREE.CanvasTexture {
 
 const TAIL_SPILL = {
   size: 128,
-  centres: [0.31, 0.69],
+  centres: [0.36, 0.64],
   centreY: 0.39,
   reach: 0.36,
   stretch: 1.62,
-  width: 0.59,
+  width: 1,
 } as const;
 
 export function tailGlowTexture(): THREE.CanvasTexture {
