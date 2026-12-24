@@ -2,7 +2,7 @@ from __future__ import annotations
 from math import pi, radians, tan
 import numpy as np
 from ostro_kit import Mesh, Skin, both, ease, joined, outward, rounded, shell, slab
-from ostro_rear import FENCE, FIN, FINS, FLAP, LIP, PLATE, RAIN, STAND, STAND_FOOT, THIRD, TRAY, WING, Part, bar, facing
+from ostro_rear import BEZEL, FENCE, FIN, FINS, FLAP, LIP, PLATE, RAIN, STAND, STAND_FOOT, THIRD, TIP, TRAY, WING, Part, bar, facing
 
 EDGE_X = [0, .113, .253, .392, .506, .550]
 EDGE_Y = [.2325, .2520, .2780, .3050, .3300, .3300]
@@ -38,16 +38,17 @@ def diffuser() -> list[Part]:
         z = np.linspace(FIN['front'], float(back) + .030, 8)
         side = [(FIN['front'], FIN['foot']), *((float(k), float(roof_at(place, k)) + .004) for k in z), (float(back) - .006, float(high) - .040), (float(back) - .034, FIN['foot'] + .050), (float(back) - .034, FIN['foot'] + .014), (float(back) - .022, FIN['foot'])]
         fins.append(slab(side, -FIN['thick'] / 2, FIN['thick'] / 2, .0018, lambda spots, level: np.stack([np.full(len(spots), place + level), spots[:, 1], spots[:, 0]], 1)))
-    return [('Tray', 'Undertray', tray), ('Fences', 'Undertray', both(fence)), ('Fins', 'Undertray', both(joined(fins))), *rain_light()]
+    return [('Tray', 'Undertray', tray), ('Fences', 'Undertray', both(fence)), ('Fins', 'Undertray', both(joined(fins)))]
 
 
 def rain_light() -> list[Part]:
-    half, low, high, back = RAIN['half'], RAIN['low'], RAIN['high'], RAIN['back']
-    corners = rounded([(-half - .008, high + .02, .004), (half + .008, high + .02, .004), (half + .003, low, .008), (-half - .003, low, .008)])
-    case = slab(corners, back, back + RAIN['deep'], .0025, lambda spots, level: np.stack([spots[:, 0], spots[:, 1], np.full(len(spots), level)], 1))
+    half, low, high, turn = RAIN['half'], RAIN['low'], RAIN['high'], RAIN['round']
+    back = lambda y: BEZEL['face'] - RAIN['proud'] - (y - TIP['at'][1]) * TIP['shear'] * BEZEL['shear']
+    corners = rounded([(-half - RAIN['side'], high, turn), (half + RAIN['side'], high, turn), (half + RAIN['slim'], low, turn), (-half - RAIN['slim'], low, turn)])
+    case = slab(corners, 0, RAIN['deep'], .0025, lambda spots, level: np.column_stack([spots, back(spots[:, 1]) + level]))
     x = np.linspace(-half, half, 3)
-    cores = [bar(np.stack([x, np.full(3, y), np.full(3, back)], 1), [(.0012, 0), (.0006, .0030), (-.004, .0030), (-.004, -.0030), (.0006, -.0030)]) for y in RAIN['rows']]
-    lens = [bar(np.stack([x * 1.03, np.full(3, y), np.full(3, back)], 1), [(.0002, .0058), (-.004, .0058), (-.004, -.0058), (.0002, -.0058)]) for y in RAIN['rows']]
+    cores = [bar(np.stack([x, np.full(3, y), np.full(3, back(y))], 1), [(.0012, 0), (.0006, .0030), (-.004, .0030), (-.004, -.0030), (.0006, -.0030)]) for y in RAIN['rows']]
+    lens = [bar(np.stack([x * 1.03, np.full(3, y), np.full(3, back(y))], 1), [(.0002, .0058), (-.004, .0058), (-.004, -.0058), (.0002, -.0058)]) for y in RAIN['rows']]
     return [('RainCase', 'Shell', case), ('RainCores', 'TailCore', joined(cores)), ('RainLens', 'Taillight', joined(lens))]
 
 

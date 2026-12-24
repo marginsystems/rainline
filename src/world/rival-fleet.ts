@@ -29,7 +29,7 @@ const LIBECCIO: FleetCar = {
   id: 'libeccio', file: 'models/rival-libeccio.bin', paint: { colour: 0x8a0a10, metalness: 0.52, roughness: 0.21 },
   engine: 'far-rival-libeccio-loop', tail: { from: [0.46, 0.78, -2.09], to: [0.74, 0.78, -2.04] },
   fins: {
-    wide: 0.5, along: [-1.46, -2.15], low: 0.12, high: [0.346, 0], bend: 1.45, keel: { half: 0.02, foot: 0.25 }, side: 0.42,
+    wide: 0.5, along: [-1.46, -2.15], low: 0.12, high: [0.346, 0], bend: 1.45, side: 0.42,
     outside: { edge: [[-1.7, 0.125], [-1.9, 0.152], [-2.04, 0.172]], back: -2.03 },
   },
 };

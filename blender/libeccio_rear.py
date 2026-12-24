@@ -36,6 +36,7 @@ FIN = [(-1.56, .116, 0), (-1.60, .098, .01), (-2.08, .098, .03), (-2.176, .170, 
 KEEL_FIN = [(-1.56, .116, 0), (-1.60, .098, .01), (-2.08, .098, .03), (-2.168, .160, .04), (-2.172, .214, .02), (-2.08, .226, .02), (-1.86, .220, 0)]
 WALL = [(-1.47, .122, 0), (-1.52, .098, .01), (-2.08, .098, .03), (-2.166, .165, .04), (-2.178, .300, .03), (-2.158, .345, 0), (-1.95, .268, .3), (-1.70, .170, .3)]
 FINS, SILL = (0, .140, .280), -1.702
+RAIN = dict(y=.418, half=.052, tall=.030, round=.008, proud=.004, deep=.040, edge=.012, bar=.0055, rows=(-.0165, 0, .0165))
 
 
 def onto(x: Array, y: Array) -> tuple[Array, Array]:
@@ -187,13 +188,17 @@ def diffuser() -> list[Mesh]:
 
 
 def rain_light() -> list[Mesh]:
-    box = outline([(-.052, -.030, .008), (.052, -.030, .008), (.052, .030, .008), (-.052, .030, .008)], 5)
-    at = np.array([0, .268, -2.186])
-    out = [plate('Rain light housing', 'LampHousing', box, .040, .003, lambda row, level: np.column_stack([row, np.full(len(row), level)]) + at + np.array([0, 0, .020]))]
-    for k in range(3):
-        bar = outline([(-.040, -.0055, .002), (.040, -.0055, .002), (.040, .0055, .002), (-.040, .0055, .002)], 3)
-        out.append(plate('Rain light', 'BrakeLens', bar, .008, .0015, lambda row, level, k=k: np.column_stack([row[:, 0], row[:, 1] + (k - 1) * .0165, np.full(len(row), level)]) + at))
-    return out
+    half, tall = RAIN['half'], RAIN['tall']
+    points, _ = onto(np.zeros(3), RAIN['y'] + tall * np.array([-1, 0, 1]))
+    at = np.array([0, RAIN['y'], points[:, 2].min() + SUNK['apron'] - RAIN['proud']])
+    flat = lambda row, level, rise=0.: np.column_stack([row[:, 0], row[:, 1] + rise, np.full(len(row), level)]) + at
+    out = [plate('Rain light housing', 'LampHousing', oblong(half, tall, RAIN['round'], 5), RAIN['deep'], .003, lambda row, level: flat(row, level + RAIN['deep'] / 2))]
+    bar = oblong(half - RAIN['edge'], RAIN['bar'], .002, 3)
+    return out + [plate('Rain light', 'BrakeLens', bar, .008, .0015, lambda row, level, rise=rise: flat(row, level, rise)) for rise in RAIN['rows']]
+
+
+def oblong(half: float, tall: float, corner: float, steps: int) -> Array:
+    return outline([(-half, -tall, corner), (half, -tall, corner), (half, tall, corner), (-half, tall, corner)], steps)
 
 
 def outlet(hole: Mesh) -> list[Mesh]:

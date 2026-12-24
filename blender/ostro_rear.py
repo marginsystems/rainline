@@ -38,7 +38,7 @@ TRAY = dict(half=.548, front=-1.46, floor=.103, drop=.010, rows=9)
 FENCE = dict(thick=.0075, foot=.098, front=-1.50, behind=.026)
 FINS = [.105, .262, .412]
 FIN = dict(thick=.007, foot=.106, front=-1.62, behind=.050)
-RAIN = dict(half=.044, low=.140, high=.208, back=-2.150, deep=.05, rows=(.156, .174, .192))
+RAIN = dict(half=.036, side=.007, slim=.004, low=.367, high=.425, round=.006, proud=.007, deep=.020, rows=(.381, .396, .411))
 LIP = dict(rise=.022, back=.021, thick=.0048, half=.872, end=.855, steps=45, calm=.042, taper=.26, least=.12)
 WING = dict(half=.872, y=1.088, z=-2.035, chord=.262, tip=.224, lift=8.5, thick=.115, camber=.052, bow=.018, steps=25, around=16)
 FLAP = dict(tall=.013, thick=.0035)

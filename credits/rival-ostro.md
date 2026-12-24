@@ -10,7 +10,7 @@ The body is adapted from [Fictional supercar - V12 Goblin](https://sketchfab.com
 
 - Scaled the body to 4.6 m, made it 1.5 % narrower and brought its lower edge nearer to the road.
 - Took out the emblems, the number plate, the parking sensors, the tail lamps, the exhaust, the diffuser, the ducktail, the seats and the wheels. The textures are not used; the picture that told gloss from paint only sorts the triangles into finishes.
-- Built new tail lamps with three stacked light blades over a honeycomb, a centred pair of exhaust tips in a machined housing, a diffuser with six fins between two fences and a rain light, two bumper vents, a carbon wing on swan neck stands, honeycomb nets for every opening, carbon sills, a carbon chin and carbon mirror caps, and new wheels with ten spokes, slotted discs, calipers and tyres.
+- Built new tail lamps with three stacked light blades over a honeycomb, a centred pair of exhaust tips in a machined housing with the rain light between them, a diffuser with six fins between two fences, two bumper vents, a carbon wing on swan neck stands, honeycomb nets for every opening, carbon sills, a carbon chin and carbon mirror caps, and new wheels with ten spokes, slotted discs, calipers and tyres.
 - Baked contact shade into the `_AO` vertex attribute and left out every triangle that nothing outside the car can see.
 
 ## Rebuild

@@ -1,7 +1,7 @@
 from __future__ import annotations
 from pathlib import Path
 import numpy as np
-from ostro_aero import deck_lip, diffuser, wing
+from ostro_aero import deck_lip, diffuser, rain_light, wing
 from ostro_body import Donor, body_parts, merged
 from ostro_front import carbon_bands, front_parts
 from ostro_kit import Mesh, Skin, both
@@ -20,7 +20,7 @@ def body_of(sorted_parts: list[Part]) -> list[Part]:
     fresh = {name for name, _, _ in front}
     kept = [(name, material, skin if name == 'Skin' else seals if name == 'Seals' else mesh) for name, material, mesh in sorted_parts if name not in fresh]
     brakes = [(f'{name.capitalize()}Caliper', 'Caliper', both(caliper(name))) for name in WHEELS]
-    return [*kept, *front, *tail, ('Bands', 'Accent', bands), *tail_lamp(), *centre_bay(), *diffuser(), *deck_lip(whole), *wing(whole), *brakes]
+    return [*kept, *front, *tail, ('Bands', 'Accent', bands), *tail_lamp(), *centre_bay(), *rain_light(), *diffuser(), *deck_lip(whole), *wing(whole), *brakes]
 
 
 def car_of(donor: Path) -> tuple[list[Part], dict[str, list[Part]]]:

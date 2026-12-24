@@ -10,7 +10,6 @@ export interface FinCut {
   readonly low: number;
   readonly high: readonly [middle: number, outwards: number];
   readonly bend: number;
-  readonly keel?: { readonly half: number; readonly foot: number };
   readonly side?: number;
   readonly outside?: { readonly edge: FinEdge; readonly back: number };
 }
@@ -25,12 +24,11 @@ function edgeAt(edge: FinEdge, z: number): number {
   return last[1];
 }
 
-export function finFloor({ wide, along: [front, back], low, high: [middle, outwards], bend, keel, outside }: FinCut, x: number, z: number): number {
+export function finFloor({ wide, along: [front, back], low, high: [middle, outwards], bend, outside }: FinCut, x: number, z: number): number {
   const aside = Math.abs(x);
   if (aside >= wide) return outside ? edgeAt(outside.edge, z) : 0;
   if (z >= front) return 0;
-  const roof = low + (middle + outwards * aside - low) * clamp((front - z) / (front - back), 0, 1) ** bend;
-  return keel && aside < keel.half ? Math.min(roof, keel.foot) : roof;
+  return low + (middle + outwards * aside - low) * clamp((front - z) / (front - back), 0, 1) ** bend;
 }
 
 export function liftFins(place: Float32Array, cut: FinCut): void {
