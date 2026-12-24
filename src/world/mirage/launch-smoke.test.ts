@@ -42,12 +42,43 @@ test('steam starts crisp and softens with age, and the vapour of the tanks stays
   assert.ok(blur[0] < blur[1] && over[0] < over[1] && rim < SMOKE.soft.rim[0]);
   assert.ok(vertexShader.includes(`smoothstep(${over[0].toFixed(1)}, ${over[1].toFixed(1)}, age)`));
   assert.ok(fragmentShader.includes(`uSoft > 0.5 ? ${SMOKE.soft.blur} : mix(${blur.join(', ')}, vFireWay.w)`));
-  assert.equal(fragmentShader.split('texture2D(').length - 1, 2);
+  assert.equal(fragmentShader.split('texture2D(').length - 1, 4);
 });
 
-test('the fire lights the billows from below their crowns, so the folds near the ground stay dark', () => {
-  const { fold, high, even, near, far } = SMOKE.fire, { vertexShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material;
-  assert.ok(fold[0] < 0.5 && fold[1] === 1 && high[0] < high[1] && even < 0.25);
-  assert.ok(vertexShader.includes(`mix(${fold[0]}, 1.0, smoothstep(${high.map((metres) => metres.toFixed(1)).join(', ')}, real.y - ground))`));
-  for (const [red, green, blue] of [near, far]) assert.ok(red > green && green > blue);
+test('the crisp picture of the smoke stays near the fire, further out and later the soft one takes over without a step', () => {
+  const { fragmentShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material, { away, share } = SMOKE.soft.sheet;
+  assert.ok(away[1] > away[0] * 2 && share[0] < 0.5 && share[1] > share[0] * 1.5 && share[1] < 1);
+  assert.ok(fragmentShader.includes(`mix(${share.join(', ')}, max(vFireWay.w, smoothstep(${away.map((metres) => metres.toFixed(1)).join(', ')}, fireMetres)))`));
+});
+
+test('the fire lights the billows from below their crowns: white-hot at the flame, orange beside it, then grey, so nothing turns brown', () => {
+  const { fold, high, hot, warm, pale, warms, pales } = SMOKE.fire, { fragmentShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material;
+  assert.ok(fold[0] < 0.7 && fold[1] === 1 && high[0] < high[1]);
+  assert.ok(fragmentShader.includes(`mix(${fold[0]}, 1.0, smoothstep(${high.map((metres) => metres.toFixed(1)).join(', ')}, vReal.y - uPad))`));
+  for (const [red, green, blue] of [hot, warm, pale]) assert.ok(red > green && green > blue);
+  assert.ok(warm[2] < hot[2] / 3 && warm[2] < pale[2] / 3 && warms[1] <= pales[0]);
+});
+
+test('steam beside the flame glows from all sides, further away the cloud has a lit side and a cool dark one', () => {
+  const { deep, even, behind } = SMOKE.fire, [red, green, blue] = SMOKE.nightAir, { vertexShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material;
+  assert.ok(even[0] > even[1] * 2 && behind[0] < 0.5 && deep[0] < deep[1]);
+  assert.ok(blue > green && green > red && SMOKE.nightTop > 0.5);
+  assert.ok(vertexShader.includes('uLamps / (1.0 + uFire * '));
+});
+
+test('a tint colours the light on the puffs but not the glow of the fire, and without one the smoke stays as it is', () => {
+  const shared = createMirageUniforms(), plain = buildSmoke('steam', planGround(), light, shared, 0).mesh.material, dust = buildSmoke('dust', planGround(), light, shared, 0, false, [0.6, 0.45, 0.3]).mesh.material;
+  assert.deepEqual([plain.uniforms.uTint?.value, dust.uniforms.uTint?.value], [new THREE.Vector3(1, 1, 1), new THREE.Vector3(0.6, 0.45, 0.3)]);
+  assert.equal(plain.fragmentShader, dust.fragmentShader);
+  assert.ok(plain.fragmentShader.includes('mix(day, dark, night) * uTint + tint * glow'));
+});
+
+test('the sky lights every puff from above however the puff is turned, so the cloud is shaded as one body', () => {
+  const { vertexShader, fragmentShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material;
+  assert.ok(vertexShader.includes('vOver = vec3(c * seen[1].x + s * seen[1].y, c * seen[1].y - s * seen[1].x, seen[1].z);'));
+  assert.ok(fragmentShader.includes('over = sixWay(vOver, near.rgb, far), under = sixWay(-vOver, near.rgb, far)'));
+  assert.ok(!fragmentShader.includes('shade.g *') && !fragmentShader.includes('near.g *'));
+  assert.ok(SMOKE.hazier[1] < SMOKE.hazier[0] * 0.5 && fragmentShader.includes(`* mix(${SMOKE.hazier.map((share) => share.toFixed(1)).join(', ')}, night), haze =`));
+  const { share, over } = SMOKE.nightRise;
+  assert.ok(share[1] > share[0] * 2 && fragmentShader.includes(`mix(${share.join(', ')}, smoothstep(${over.map((metres) => metres.toFixed(1)).join(', ')}, vReal.y - uPad))`));
 });

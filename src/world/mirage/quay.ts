@@ -1,5 +1,6 @@
 import { glslNumber as number, glslVector as vector } from './glsl.ts';
 import { LAND } from './ground-plan.ts';
+import { TOWN_SKIN } from './town-skin.ts';
 
 export const QUAY = {
   brick: [0.58, 0.27],
@@ -15,13 +16,20 @@ export const QUAY = {
   shade: { under: 0.5, soft: 1.5 },
   coping: { deep: 0.42, colour: [0.62, 0.59, 0.54] },
   streaks: { metres: [0.9, 5.2], from: 0.55, share: 0.42, colour: [0.24, 0.2, 0.15] },
+  above: 0.1,
 } as const;
+
+export interface Terrace {
+  readonly foot: number;
+  readonly top: number;
+}
 
 export interface QuayWall {
   readonly along: readonly [number, number];
   readonly inland: readonly [number, number];
   readonly start: number;
   readonly top: number;
+  readonly terraces: readonly Terrace[];
 }
 
 export function archEdge(across: number, up: number): number {
@@ -29,7 +37,9 @@ export function archEdge(across: number, up: number): number {
   return Math.max(high > 0 ? Math.hypot(across, high) - half : Math.abs(across) - half, sill - up);
 }
 
-const { arch, brick, doors, vault, shade, coping, streaks, tide } = QUAY;
+const { arch, brick, doors, vault, shade, coping, streaks, tide } = QUAY, { lamp, street, sky } = TOWN_SKIN.night;
+
+const terraceFoot = (terraces: readonly Terrace[]): string => terraces.reduceRight((above, { foot, top }) => `vMirage.y < ${number(top + QUAY.above)} ? ${number(foot)} : ${above}`, number(terraces.at(-1)?.top ?? 0));
 
 export const QUAY_PARS = `float quayArch(vec2 at){
   float high = at.y - ${number(arch.spring)};
@@ -41,7 +51,7 @@ float quayNoise(vec2 at){
   return mix(mix(shardHash(cell), shardHash(cell + vec2(1.0, 0.0)), inside.x), mix(shardHash(cell + vec2(0.0, 1.0)), shardHash(cell + vec2(1.0, 1.0)), inside.x), inside.y);
 }`;
 
-export function quayFragment({ along, inland, start, top }: QuayWall): string {
+export function quayFragment({ along, inland, start, top, terraces }: QuayWall): string {
   return `vec2 quayBrick = vec2(vMirage.x + vMirage.z, vMirage.y) / ${vector(brick)};
 quayBrick.x += 0.5 * mod(floor(quayBrick.y), 2.0);
 vec2 quayJoint = min(fract(quayBrick), 1.0 - fract(quayBrick)) * ${vector(brick)}, quayBlur = vec2(max(fwidth(vMirage.y), 0.01));
@@ -74,5 +84,7 @@ if (-dot(quayWay.xz, ${vector(inland)}) > ${number(QUAY.faces)} && vMirage.y < $
     roughnessFactor = mix(roughnessFactor, 0.85, quayInside);
   }
 }
-diffuseColor.rgb *= mix(${vector(QUAY.algae)}, vec3(1.0), smoothstep(${tide.map(number).join(', ')}, quayUp));`;
+diffuseColor.rgb *= mix(${vector(QUAY.algae)}, vec3(1.0), smoothstep(${tide.map(number).join(', ')}, quayUp));
+float quayStreet = vMirage.y > ${number(top + QUAY.above)} ? exp(-max(vMirage.y - (${terraceFoot(terraces)}), 0.0) / ${number(street.metres)}) * ${number(street.bright)} : 0.0;
+totalEmissiveRadiance += diffuseColor.rgb * uTurn * (${vector(lamp.colour)} * quayStreet + ${vector(sky.wall)});`;
 }

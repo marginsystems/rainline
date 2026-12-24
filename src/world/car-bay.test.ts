@@ -110,3 +110,14 @@ test('the clock of the shimmer wraps after whole waves', () => {
 test('the bright edge is never thinner than a pixel', () => {
   assert.ok(PANE.rim.pixels > 1 && PANE.rim.width < PANE.rim.inner);
 });
+
+test('by day a filter keeps the bright sky from covering the engine, at night every light shows in full', () => {
+  const { filter, both } = PANE, seen = (light: number, night: number): number => {
+    const kept = light * both * (filter.share + (1 - filter.share) * night);
+    return kept / (1 + kept * (1 - night) / filter.most);
+  };
+  for (const light of [0.05, 0.4, 3]) assert.equal(seen(light, 1), light * both);
+  assert.ok(seen(3, 0) < filter.most && seen(0.4, 0) < 0.4 * both * 0.3 && seen(0.4, 0) > seen(0.05, 0) * 3);
+  const text = paneDressing(createBayUniforms()).finish ?? '';
+  assert.ok(text.includes(`* ${both} * mix(${filter.share}, 1.0, uCarNight)`) && text.includes(`(1.0 - uCarNight) / ${filter.most}`));
+});

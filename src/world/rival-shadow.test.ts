@@ -3,16 +3,25 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
-import { FOOT_BY_DAY, footMaterial, footShade, FOOT_SHADOW, footShadow } from './rival-shadow.ts';
+import { FOOT_BY_DAY, FOOT_BY_NIGHT, footMaterial, footShade, FOOT_SHADOW, footShadow } from './rival-shadow.ts';
 
 const HUBS = { front: [-0.853, 0.35, 1.36], rear: [-0.846, 0.362, -1.36] } as const, HULL = carHull('ponente');
 const at = (x: number, z: number): number => footShade(x, z, HULL, HUBS);
 
 test('the ground is dark under a rival, darkest at its tyres, and light again an arm away', () => {
-  assert.ok(at(0, 0) > 0.95 && at(0.85, -1.36) > 0.95);
-  assert.ok(at(HULL.halfWidth, 0) > 0.4 && at(HULL.halfWidth, 0) < 0.65);
+  assert.ok(at(0, 0) > 0.75 && at(0, 0) < 0.85 && at(0.85, -1.36) > 0.95);
+  assert.ok(at(HULL.halfWidth, 0) > 0.35 && at(HULL.halfWidth, 0) < 0.65);
   assert.ok(at(HULL.halfWidth + 0.02, -1.36) > at(HULL.halfWidth + 0.02, 0) + 0.1);
   assert.ok(at(HULL.halfWidth + 0.4, 0) < 0.16);
+});
+
+test('each tyre stands on a small dark print with a crisp end inside the wide shade', () => {
+  for (const [x, , z] of [HUBS.front, HUBS.rear]) {
+    for (const side of [-1, 1]) {
+      const print = at(x * side, z), behind = at(x * side, z - 0.3);
+      assert.ok(print > 0.96 && print > behind + 0.12, `${x * side} ${z}: ${print} ${behind}`);
+    }
+  }
 });
 
 test('all four corners of the car stand on their shadow', () => {
@@ -40,19 +49,21 @@ test('the first row of the picture is the nose, as the plane on the ground lies'
 });
 
 test('by day the contact is dark but never pitch black under the car and keeps close to its sills', () => {
-  const byDay = (shade: number): number => smoothstep(...FOOT_BY_DAY.curve, shade * 0.88);
-  const [middle, sill, beside, far] = [0, HULL.halfWidth - 0.1, HULL.halfWidth + 0.1, HULL.halfWidth + 0.4].map((x) => byDay(at(x, 0)));
-  assert.ok(middle !== undefined && middle > 0.8 && middle < 0.95, `${middle}`);
-  assert.ok(sill !== undefined && sill > 0.5 && sill < middle, `${sill}`);
-  assert.ok(beside !== undefined && beside < at(HULL.halfWidth + 0.1, 0) * 0.88 / 2, `${beside}`);
-  assert.equal(far, 0);
+  const { wide, shade, print, core } = FOOT_BY_DAY, byDay = (seen: number): number => smoothstep(...wide, seen * 0.88) * shade + smoothstep(...print, seen * 0.88) * core;
+  const [middle, sill, beside, far] = [0, HULL.halfWidth - 0.1, HULL.halfWidth + 0.1, HULL.halfWidth + 0.5].map((x) => byDay(at(x, 0)));
+  assert.ok(middle !== undefined && middle > 0.55 && middle < 0.7, `${middle}`);
+  assert.ok(sill !== undefined && sill > 0.45 && sill < middle + 0.01, `${sill}`);
+  assert.ok(beside !== undefined && beside < sill * 0.7, `${beside}`);
+  assert.ok(far !== undefined && far < 0.01, `${far}`);
+  assert.ok(byDay(at(HUBS.rear[0], HUBS.rear[2])) > middle + 0.25, 'the tyres can be told from the shade under the car');
+  assert.ok(shade + core < 1 && at(0, 0) * 0.88 * FOOT_BY_NIGHT > 0.8, 'at night the ground under the car stays dark');
 });
 
-test('the shadow keeps its shape at speed by day and is untouched at night', () => {
+test('the shadow keeps its shape at speed by day and only at day', () => {
   const { material, setDay } = footMaterial(new THREE.Texture(), 0.88);
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
-  assert.ok(shader.fragmentShader.includes(`diffuseColor.a = mix(diffuseColor.a, smoothstep(${FOOT_BY_DAY.curve.join(', ')}, diffuseColor.a), uFootDay)`));
+  assert.ok(shader.fragmentShader.includes(`diffuseColor.a = mix(min(diffuseColor.a * ${FOOT_BY_NIGHT}, opacity), smoothstep(${FOOT_BY_DAY.wide.join(', ')}, diffuseColor.a) * `));
   setDay(0);
   assert.equal(material.blending, THREE.NormalBlending);
   assert.deepEqual(shader.uniforms, { uFootDay: { value: 0 } });

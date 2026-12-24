@@ -29,6 +29,7 @@ import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
 import { FOOT_SHADOW, footMaterial, footShadow } from './rival-shadow.ts';
 import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
+import { headlightOnRoad } from './road-water.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
 import { rubber, SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
 
@@ -476,7 +477,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       beam.visible = beamLengthScale > CAR_LOOK.beamHideThreshold;
       beam.scale.z = beamLengthScale;
       beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
-      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel;
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share;
       const showCones = coneLengthScale > CAR_LOOK.beamHideThreshold;
       for (const cone of cones) {
         cone.visible = showCones;

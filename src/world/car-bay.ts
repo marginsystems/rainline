@@ -41,6 +41,7 @@ export const BAY = {
 export const PANE = {
   bare: 0.04,
   both: 1.42,
+  filter: { share: 0.5, most: 0.24 },
   pass: 0.86,
   flank: { x: 0.2525, z: -0.597, spread: 0.09965, slant: 0.995 },
   border: { inset: 0.024, front: -0.64, rear: -1.58, round: 0.02 },
@@ -153,7 +154,9 @@ float paneDot = smoothstep(-0.12, 0.12, sqrt(paneShare / PI) * 1.25 - length(pan
 float paneBlack = max(1.0 - smoothstep(-paneInStep, paneInStep, paneIn), mix(paneDot, paneShare, smoothstep(0.2, 0.55, paneDotStep)));
 float paneWide = max(${glsl(PANE.rim.width)}, paneStep * ${glsl(PANE.rim.pixels)}), paneRim = 1.0 - smoothstep(paneWide * 0.45, paneWide, vBay.x), paneGround = 1.0 - smoothstep(0.0, max(0.0016, paneStep), abs(vBay.x - ${glsl(PANE.rim.inner)}));
 vec3 paneAround = (irradiance + iblIrradiance) * RECIPROCAL_PI;
-vec3 paneLight = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * ${glsl(PANE.both)} + reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+vec3 paneSeen = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * ${glsl(PANE.both)} * mix(${glsl(PANE.filter.share)}, 1.0, uCarNight);
+paneSeen /= 1.0 + dot(paneSeen, vec3(0.2126, 0.7152, 0.0722)) * (1.0 - uCarNight) / ${glsl(PANE.filter.most)};
+vec3 paneLight = paneSeen + reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
 paneLight += paneAround * ${vec3(PANE.rim.colour)} * ${glsl(PANE.rim.gain)} * (paneRim + paneGround * ${glsl(PANE.rim.second)});
 gl_FragColor = vec4(paneLight, clamp(1.0 - panePass * (1.0 - paneBlack) * (1.0 - paneDust), 0.0, 1.0));`;
 

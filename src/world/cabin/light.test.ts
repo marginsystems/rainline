@@ -40,6 +40,15 @@ test('the shaders carry the light of three windows and the glow of the gauges', 
   assert.doesNotMatch(cabinVertex(standard.vertexShader), /uOpen|wristTurned/);
 });
 
+test('suede swallows most of the glare that smooth trim gives back', () => {
+  const parts = { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { sun, sky } = CABIN_LIGHT.felt;
+  const soft = cabinFragment(standard.fragmentShader, parts, { key: 'test', nap: 'vNap' }), smooth = cabinFragment(standard.fragmentShader, parts, { key: 'test' });
+  const swallow = `reflectedLight.directSpecular *= mix(1.0, ${sun}, vNap);`;
+  assert.ok(soft.includes(swallow) && soft.includes(`radiance *= mix(1.0, ${sky}, vNap);`));
+  assert.ok(soft.indexOf(swallow) < soft.indexOf('reflectedLight.directSpecular /= '));
+  assert.ok(sun < 0.5 && sky < 0.6 && !smooth.includes(', vNap)'));
+});
+
 test('a street lamp lights the seats through the window it stands at, and only while it is near', () => {
   const world = new THREE.Scene(), car = new THREE.Group(), holder = new THREE.Group(), lamp = new THREE.PointLight(0xffffff, 900, 0, 2), own = new THREE.PointLight(0xffffff, 900), light = new CabinLight(panes, wheel);
   holder.rotation.y = Math.PI;

@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { clashOf, TOWN_PAINT, washAt, washed, washHouses, type Spot } from './town-paint.ts';
+
+const ROWS = 40, STEP = 12, GOLDEN = 0.6180339887, count = ROWS * ROWS;
+const places = Array.from({ length: count }, (_, row): Spot => [(row % ROWS) * STEP, Math.floor(row / ROWS) * STEP]), seeds = Array.from({ length: count }, (_, row) => (row * GOLDEN * 0.731) % 1);
+const luma = ({ r, g, b }: THREE.Color): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+test('houses beside each other never wear the same wash', () => {
+  const washes = washHouses(places, seeds);
+  washes.forEach((wash, row) => {
+    if (row % ROWS > 0) assert.notEqual(washes[row - 1], wash, `house ${row} repeats the house beside it`);
+    if (row >= ROWS) assert.notEqual(washes[row - ROWS], wash, `house ${row} repeats the house behind it`);
+  });
+});
+
+test('every wash of the old town is somewhere, and none takes it over', () => {
+  const washes = washHouses(places, seeds);
+  for (const [wash, { name }] of TOWN_PAINT.washes.entries()) {
+    const share = washes.filter((other) => other === wash).length / count;
+    assert.ok(share > 0 && share < 0.3, `${name} has ${(share * 100).toFixed(1)}% of the houses`);
+  }
+});
+
+test('the washes reach from chalk white to dark brick without glowing', () => {
+  const colours = TOWN_PAINT.washes.flatMap((_, wash) => seeds.slice(0, 40).map((seed) => washed(wash, new THREE.Color('#f2c9a8'), seed)));
+  for (const colour of colours) assert.ok(Math.max(colour.r, colour.g, colour.b) <= 1);
+  assert.ok(Math.max(...colours.map(luma)) > Math.min(...colours.map(luma)) * 3.5);
+});
+
+test('a town washed twice looks the same twice', () => {
+  assert.deepEqual(washHouses(places, seeds), washHouses(places, seeds));
+  assert.deepEqual(washed(3, new THREE.Color('#e4b3a9'), 0.37).toArray(), washed(3, new THREE.Color('#e4b3a9'), 0.37).toArray());
+});
+
+test('a pick walks through all washes and two alike ones clash less than two equal ones', () => {
+  assert.equal(washAt(0), 0);
+  assert.equal(washAt(0.9999), TOWN_PAINT.washes.length - 1);
+  assert.equal(clashOf(2, 2), TOWN_PAINT.clash.same);
+  assert.equal(clashOf(0, TOWN_PAINT.washes.findIndex(({ name }) => name === 'brick')), 0);
+});
+
+test('a church only wears a light wash', () => {
+  const churches = places.map((_, row) => row % 7 === 0), washes = washHouses(places, seeds, churches);
+  washes.forEach((wash, row) => {
+    const [red = 0, green = 0, blue = 0] = TOWN_PAINT.washes[wash]?.colour ?? [];
+    if (churches[row]) assert.ok(luma(new THREE.Color().setRGB(red, green, blue)) >= TOWN_PAINT.light, `church ${row} is ${TOWN_PAINT.washes[wash]?.name}`);
+  });
+});

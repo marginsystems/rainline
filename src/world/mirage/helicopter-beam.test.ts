@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { mod } from '../../../sim/math.ts';
+import { mod, smoothstep } from '../../../sim/math.ts';
 import { courseHeight, MIRAGE_COAST, STATION, VOID } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { coarseLocator } from './ground-plan.ts';
@@ -49,4 +49,14 @@ test('the pool lies on the asphalt, breaks off over the gap and is gone by day',
   assert.deepEqual([open > 0, light.power, light.shaft.visible, light.pool.visible], [true, 1, true, true]);
   lit(light, 1900, 0, 0);
   assert.deepEqual([light.power, light.shaft.visible, light.pool.visible], [0, false, false]);
+});
+
+test('the shaft dies out on its way down, has no edge and never burns out what stands behind it', () => {
+  const { shaft } = buildSearchlight(track), { ends, falls, dies } = SEARCH.shaft, material = shaft.material;
+  assert.ok(material instanceof THREE.ShaderMaterial);
+  assert.deepEqual([material.blending, material.blendSrc, material.blendDst], [THREE.CustomBlending, THREE.OneMinusDstColorFactor, THREE.OneFactor]);
+  assert.ok(ends[1] < 1, 'nothing is left where it meets the road');
+  assert.ok(Math.exp(-dies / 2) * (1 - smoothstep(...ends, 0.5)) < 0.4, 'half way down most of it is gone');
+  assert.ok(Math.exp(-falls) < 0.05);
+  assert.deepEqual(material.fragmentShader.match(/(?:[(,]|[-+*/<>?:])\s*-?\d+(?![\d.eE])\b/g), null);
 });

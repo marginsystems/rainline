@@ -10,7 +10,8 @@ export const CABIN_LIGHT = {
   inner: 0.12,
   shaded: [0.012, 0.075],
   relief: [0.3, 0.7],
-  nap: 0.85,
+  nap: 0.5,
+  felt: { sun: 0.22, sky: 0.4 },
   glint: 0.55,
   aside: 2.8,
   unseen: 0.0005,
@@ -93,7 +94,7 @@ export function cabinLights(chunk: string): string {
 export const paneWay = ({ outward, middle }: Pane): THREE.Vector3 => outward.clone().add(middle.clone().normalize()).normalize();
 
 function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
-  const [flat, steep] = CABIN_LIGHT.relief, { dial } = CABIN_LIGHT, { shine, rough } = OPENINGS.soft;
+  const [flat, steep] = CABIN_LIGHT.relief, { dial, felt } = CABIN_LIGHT, { shine, rough } = OPENINGS.soft;
   const facing = (normal: string, way: string): string => `(${glsl(flat)} + ${glsl(steep)} * max(dot(${normal}, ${way}), 0.0))`;
   const fills = panes.map((pane, i) => {
     const way = vector(paneWay(pane).toArray());
@@ -116,8 +117,10 @@ cabinFill += uCabinGauge * (max(dot(cabinNormal, cabinDial) * ${glsl(1 - dial.wr
   #ifdef USE_ENVMAP
     vec3 cabinBounce = cabinWay(reflect(-geometryViewDir, geometryNormal));
     radiance = mix(radiance, getIBLRadiance(geometryViewDir, geometryNormal, material.roughness), cabinSeen(cabinBounce, ${glsl(shine)} + ${glsl(rough)} * material.roughness * material.roughness));
-  #endif
-#endif
+  #endif${nap ? `
+  radiance *= mix(1.0, ${glsl(felt.sky)}, ${nap});` : ''}
+#endif${nap ? `
+reflectedLight.directSpecular *= mix(1.0, ${glsl(felt.sun)}, ${nap});` : ''}
 reflectedLight.directSpecular /= 1.0 + dot(reflectedLight.directSpecular, ${LUMA}) / ${glsl(CABIN_LIGHT.glint)};`;
 }
 

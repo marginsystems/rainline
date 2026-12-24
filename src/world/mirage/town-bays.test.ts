@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { bayCells, baysOf, baySheet, sideOf, TOWN_BAYS } from './town-bays.ts';
+
+interface Plate {
+  readonly low: number;
+  readonly high: number;
+  readonly foot: number;
+  readonly top: number;
+  readonly glass: boolean;
+}
+
+const SHUTTER = [0.3, 0.87] as const, WALL = [0.3, 0.2] as const;
+
+function house(plates: readonly Plate[], uvs: readonly (readonly [number, number])[]): THREE.BufferGeometry {
+  const made = new THREE.BufferGeometry(), index = plates.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((corner) => i * 4 + corner));
+  made.setAttribute('position', new THREE.Float32BufferAttribute(plates.flatMap(({ low, high, foot, top }) => [low, foot, 4, high, foot, 4, high, top, 4, low, top, 4]), 3));
+  made.setAttribute('normal', new THREE.Float32BufferAttribute(plates.flatMap(() => [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+  made.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.flatMap((uv) => [...uv, ...uv, ...uv, ...uv]), 2));
+  made.setAttribute('color', new THREE.Float32BufferAttribute(plates.flatMap(({ glass }) => Array.from({ length: 4 }, () => [0, 1, glass ? 1 : 0, 1]).flat()), 4));
+  made.setIndex(index);
+  return made;
+}
+
+const pane: Plate = { low: -1, high: -0.1, foot: 4.1, top: 5.56, glass: true };
+const leaves: Plate[] = [{ low: 1, high: 1.46, foot: 4.1, top: 5.5, glass: false }, { low: 1.47, high: 1.93, foot: 4.1, top: 5.5, glass: false }];
+const ajar: Plate = { low: 3.3, high: 3.7, foot: 4.1, top: 5.5, glass: false };
+const front = house([pane, ...leaves, ajar], [WALL, SHUTTER, SHUTTER, SHUTTER]);
+
+test('windows and closed shutters of a house are found where they stand', () => {
+  const [open, shut, ...more] = baysOf(front);
+  assert.equal(more.length, 0);
+  assert.ok(open && !open.shut && open.side === 0 && open.storey === 1);
+  assert.ok(Math.abs(open.low + 1) < 1e-6 && Math.abs(open.high + 0.1) < 1e-6);
+  assert.ok(Math.abs(open.sill - 1) < 1e-6 && Math.abs(open.head - 2.46) < 1e-6);
+  assert.ok(shut?.shut && Math.abs(shut.low - 1) < 1e-6 && Math.abs(shut.high - 1.93) < 1e-6);
+});
+
+test('every spot of a wall knows its nearest window', () => {
+  const { bins, half, storeys, sides, widest, storey } = TOWN_BAYS, cells = bayCells([[], baysOf(front)]), at = (u: number, floor: number): number[] => [...cells.slice(((sides * storeys + floor) * bins + Math.floor((u + half) / half / 2 * bins)) * 4).slice(0, 4)];
+  const [middle = 0, wide = 0, sill = 0, head = 0] = at(-1.6, 1), [, shut = 0] = at(1.7, 1);
+  assert.ok(Math.abs(middle / 255 * half * 2 - half + 0.55) < 0.05);
+  assert.ok(Math.abs(wide / 127 * widest - 0.45) < 0.02);
+  assert.ok(Math.abs(sill / 255 * storey - 1) < 0.02 && Math.abs(head / 255 * storey - 2.46) < 0.02);
+  assert.ok(shut > 128);
+  assert.deepEqual(at(0, 3), [0, 0, 0, 0]);
+});
+
+test('the sheet has one row for every storey of every wall', () => {
+  const sheet = baySheet([front, undefined]);
+  assert.equal(sheet.image.width, TOWN_BAYS.bins);
+  assert.equal(sheet.image.height, 2 * TOWN_BAYS.sides * TOWN_BAYS.storeys);
+});
+
+test('a wall is named by the way it looks', () => {
+  assert.deepEqual([sideOf(0, 1), sideOf(0, -1), sideOf(1, 0), sideOf(-1, 0)], [0, 1, 2, 3]);
+});

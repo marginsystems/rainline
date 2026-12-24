@@ -51,10 +51,13 @@ test('the wheel tracks are only a little darker and shinier than the road betwee
   assert.ok(slow > 0 && fast < 0 && 1 + fast > 0.5, 'the grain is strongest on a slow road and never turns inside out');
 });
 
-test('water lies in patches of the ground, not in the wheel tracks', () => {
-  const { wide, pool, small, broad, wheel, rubber, from } = ROAD_WEAR.film;
-  assert.ok((wide + pool + small) / 2 + broad > (wheel + rubber) * 4);
-  assert.ok(from[1] - from[0] >= 0.25, 'a patch ends softly');
+test('water lies in the wheel tracks and the hollows, the crowns between them stay damp, and the ground breaks both up', () => {
+  const { wide, pool, small, broad, track, rubber, crown, from } = ROAD_WEAR.film, middle = (from[0] + from[1]) / 2, ground = (wide + pool + small) / 2;
+  assert.ok(track - crown > middle + 0.1 && -crown < middle - 0.1, 'a track is wet and a crown damp on level ground');
+  assert.ok(ground + broad > track && ground - broad > crown + middle, 'hollows fill the crowns and rises leave the tracks');
+  assert.ok(rubber < track / 4 && from[1] - from[0] >= 0.2, 'a patch ends softly');
+  const { film: { share, dark }, shine: { wet, damp } } = ROAD_WEAR;
+  assert.ok(1 - share * dark > 0.6 && (1 - wet) / (1 - wet * damp) > 0.35, 'a pool is no dark stain on the damp stone');
   for (const name of ['resurfacing', 'drainage', 'aggregate']) assert.ok(ROAD_WET_BODY.includes(name) && !ROAD_WEAR_BODY.includes(name), `${name} is unknown to the loose plates`);
 });
 
@@ -98,7 +101,7 @@ test('a far fire costs the road nothing while it is out and never blinds it whil
 
 test('by day tracks, oil line and paver strips give the asphalt soft bands, and none is a stripe', () => {
   const { strip, track: { dark, wide }, oil } = ROAD_WEAR.sun, lightest = 1 + strip / 2, darkest = (1 - strip / 2) * (1 - Math.max(dark, oil.dark));
-  assert.ok(lightest / darkest > 1.1 && lightest / darkest < 1.3, `${lightest / darkest}`);
+  assert.ok(lightest / darkest > 1.2 && lightest / darkest < 1.4, `${lightest / darkest}`);
   assert.ok(wide > 0.4 && oil.wide > 0.4);
 });
 
@@ -106,7 +109,20 @@ test('the short streaks of a fast dry road bridge the gaps between two looks of 
   const { size: [wide, long], most } = ROAD_WEAR.sun.streak, across = wide / SOFT_GRAIN.texels, along = long / SOFT_GRAIN.texels;
   assert.ok(along > 60 * SHUTTER.exposureSeconds / SHUTTER.velocitySamples, `${along}`);
   assert.ok(across < 0.01 && along / across < 15, `${across} ${along}`);
-  assert.ok(most <= 0.2);
+  assert.ok(most <= 0.3);
+});
+
+test('at speed the stones break up what a wet road mirrors, in the same thin streaks as by day', () => {
+  const { size, wet, most } = ROAD_WEAR.sun.streak, look = `textureLod(map, wearAt / vec2(${size[0]}, ${size[1]}.0)`;
+  assert.ok(ROAD_WET_BODY.includes(look) && ROAD_WEAR_BODY.includes(look));
+  assert.ok(wet[1] > most && wet[1] <= 0.6 && /roadBroken = clamp\(.*\) \* \(uGrain \/ .*\) \* uWetness;/.test(ROAD_WET_BODY));
+});
+
+test('in the evening the sky lies on the polished tracks and on the stones, not over the whole road', () => {
+  const { dusk, sun, shine, grain } = ROAD_WEAR;
+  for (const k of [0, 1] as const) assert.ok(dusk.far[k] > dusk.near[k] && 1 + (0 - sun.sheen.away) * dusk.gain[k] > 0.5);
+  assert.ok(dusk.near[1] < shine.rough[1] * 0.65, 'close to the car the sky is no veil');
+  assert.ok(1 + grain.range[0] * dusk.grit > 0.4 && 1 + grain.range[1] * dusk.grit < 2);
 });
 
 test('the low sun shines along the polished tracks, faint from above and strong towards the horizon', () => {
@@ -124,8 +140,8 @@ test('a seam by day wanders, breaks off and is thinner and paler than at night',
   for (const share of [seam.keep, seam.thin, seam.pale, crack.thin, crack.pale, marks]) assert.ok(share > 0 && share < 0.8, `${share}`);
 });
 
-test('what the sun does to the road stays behind the day', () => {
-  const from = ROAD_WEAR_BODY.indexOf('if (wearDay > 0.0)');
+test('what daylight does to the road costs the night nothing', () => {
+  const from = ROAD_WEAR_BODY.indexOf('if (wearDry > 0.0)');
   assert.ok(from > 0);
   for (const name of ['sunTone', 'sheenFlat', 'polish']) assert.ok(!ROAD_WEAR_BODY.slice(0, from).includes(name) && ROAD_WEAR_BODY.slice(from).includes(name), name);
 });

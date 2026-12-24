@@ -32,3 +32,11 @@ test('the road mirror draws no more than half of each side of the screen, and sa
   assert.deepEqual(sizeAt(0.5), [1440, 860, 0]);
   assert.deepEqual(sizeAt(0.25), [720, 430, 0]);
 });
+
+test('a smeared mirror asks the card for long looks and builds its picture anew only once', () => {
+  const road = new PlanarReflection();
+  let rebuilt = 0;
+  road.target.addEventListener('dispose', () => { rebuilt++; });
+  for (const probes of [8, 8]) road.smear(probes);
+  assert.deepEqual([road.target.texture.anisotropy, rebuilt], [8, 1]);
+});

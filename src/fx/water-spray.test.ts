@@ -18,11 +18,12 @@ test('tyres throw water up behind a car on a soaked road, more the faster it goe
   assert.ok(slow > 5 && fast > slow * 2 && Math.abs(fast - SPRAY.roll.rate) <= 1, `${slow} ${fast}`);
 });
 
-test('a slide on a soaked road throws a thicker, wider and higher sheet that travels with the car', () => {
+test('a slide on a soaked road throws a wider and higher sheet that travels with the car, as a thin dark mist behind the drops', () => {
   const rolling = second({}), sliding = second({ slide: 1 }), mean = (puffs: readonly ParticleSpawn[], read: (puff: ParticleSpawn) => number): number => puffs.reduce((sum, puff) => sum + read(puff), 0) / puffs.length;
   const water = (puffs: readonly ParticleSpawn[]): number => puffs.length * mean(puffs, ({ alpha, endSize }) => alpha * endSize ** 2);
-  assert.ok(sliding.length > rolling.length * 1.5 && water(sliding) > water(rolling) * 8, `${water(sliding)} ${water(rolling)}`);
+  assert.ok(sliding.length > rolling.length * 1.5 && water(sliding) > water(rolling) * 5, `${water(sliding)} ${water(rolling)}`);
   assert.ok(mean(sliding, ({ endSize }) => endSize) > mean(rolling, ({ endSize }) => endSize) + 0.8 && mean(sliding, ({ vy }) => vy) > mean(rolling, ({ vy }) => vy) * 1.5);
+  assert.ok(sliding.every(({ alpha, colour }) => alpha < 0.25 && colour[0] < (rolling[0]?.colour[0] ?? 0) && colour[2] < colour[0]));
   for (const { x, y, vz, vy } of sliding) assert.ok(Math.abs(x) === 0.9 && y === 3 + SPRAY.height && vy > 0 && vz > 50 * SPRAY.slide.carry[0] - SPRAY.slide.loose && vz < 50 * SPRAY.slide.carry[1] + SPRAY.slide.loose);
 });
 

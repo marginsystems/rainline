@@ -1,0 +1,91 @@
+import * as THREE from 'three';
+import { glslNumber } from './glsl.ts';
+
+export const TOWN_BAYS = {
+  storey: 3.1,
+  storeys: 8,
+  sides: 4,
+  bins: 72,
+  half: 9,
+  widest: 1.25,
+  shutters: { u: [-0.001, 0.657], v: [0.827, 0.911] },
+  joins: 0.12,
+  least: 0.25,
+  pair: 0.6,
+  upright: 0.5,
+  glass: 0.5,
+} as const;
+
+export interface Bay {
+  readonly side: number;
+  readonly storey: number;
+  readonly low: number;
+  readonly high: number;
+  readonly sill: number;
+  readonly head: number;
+  readonly shut: boolean;
+}
+
+export const sideOf = (x: number, z: number): number => (Math.abs(x) > Math.abs(z) ? (x > 0 ? 2 : 3) : z > 0 ? 0 : 1);
+
+const rowOf = (side: number, storey: number): number => side * TOWN_BAYS.storeys + storey;
+
+function joined(bays: readonly Bay[], gap: number): Bay[] {
+  const out: Bay[] = [];
+  for (const bay of [...bays].sort((a, b) => rowOf(a.side, a.storey) - rowOf(b.side, b.storey) || a.low - b.low)) {
+    const last = out.at(-1);
+    if (last && last.side === bay.side && last.storey === bay.storey && bay.low <= last.high + gap) out[out.length - 1] = { ...last, high: Math.max(last.high, bay.high), sill: Math.min(last.sill, bay.sill), head: Math.max(last.head, bay.head) };
+    else out.push(bay);
+  }
+  return out;
+}
+
+export function baysOf(geometry: THREE.BufferGeometry): Bay[] {
+  const { storey: tall, storeys, shutters, joins, least, pair, upright, glass } = TOWN_BAYS, index = geometry.getIndex();
+  const [position, normal, uv, tone] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv'), geometry.getAttribute('color')], panes: Bay[] = [], leaves: Bay[] = [];
+  if (!index || !tone) return [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)], first = corners[0] ?? 0;
+    if (Math.abs(normal.getY(first)) > upright) continue;
+    const pane = corners.every((v) => tone.getZ(v) > glass), leaf = !pane && corners.every((v) => uv.getX(v) > shutters.u[0] && uv.getX(v) < shutters.u[1] && uv.getY(v) > shutters.v[0] && uv.getY(v) < shutters.v[1]);
+    if (!pane && !leaf) continue;
+    const side = sideOf(normal.getX(first), normal.getZ(first)), across = corners.map((v) => (side < 2 ? position.getX(v) : position.getZ(v))), up = corners.map((v) => position.getY(v));
+    const low = Math.min(...across), high = Math.max(...across), foot = Math.min(...up), top = Math.max(...up), storey = Math.min(storeys - 1, Math.max(0, Math.floor((foot + top) / 2 / tall)));
+    if (high - low < least || top < 0) continue;
+    (pane ? panes : leaves).push({ side, storey, low, high, sill: foot - storey * tall, head: top - storey * tall, shut: leaf });
+  }
+  const open = joined(panes, 0), shut = joined(leaves, joins).filter((leaf) => leaf.high - leaf.low > pair && !open.some((pane) => pane.side === leaf.side && pane.storey === leaf.storey && pane.low < leaf.high + joins && pane.high > leaf.low - joins));
+  return [...open, ...shut];
+}
+
+const share = (value: number, most: number, steps: number): number => Math.round(Math.min(1, Math.max(0, value / most)) * steps);
+
+export function bayCells(houses: readonly (readonly Bay[])[]): Uint8Array<ArrayBuffer> {
+  const { bins, half, sides, storeys, storey: tall, widest } = TOWN_BAYS, cells = new Uint8Array(bins * houses.length * sides * storeys * 4);
+  houses.forEach((bays, house) => {
+    const rows = new Map<number, Bay[]>();
+    for (const bay of bays) rows.set(rowOf(bay.side, bay.storey), [...rows.get(rowOf(bay.side, bay.storey)) ?? [], bay]);
+    for (const [row, held] of rows) for (let bin = 0; bin < bins; bin++) {
+      const at = (bin + 0.5) / bins * 2 * half - half, away = ({ low, high }: Bay): number => Math.max(low - at, at - high), nearest = held.reduce((best, bay) => (away(bay) < away(best) ? bay : best));
+      cells.set([share((nearest.low + nearest.high) / 2 + half, half * 2, 255), share((nearest.high - nearest.low) / 2, widest, 127) + (nearest.shut ? 128 : 0), share(nearest.sill, tall, 255), share(nearest.head, tall, 255)], ((house * sides * storeys + row) * bins + bin) * 4);
+    }
+  });
+  return cells;
+}
+
+export function baySheet(geometries: readonly (THREE.BufferGeometry | undefined)[]): THREE.DataTexture {
+  const { bins, sides, storeys } = TOWN_BAYS, sheet = new THREE.DataTexture(bayCells(geometries.map((geometry) => (geometry ? baysOf(geometry) : []))), bins, geometries.length * sides * storeys);
+  sheet.needsUpdate = true;
+  return sheet;
+}
+
+const { storey, storeys, sides, bins, half, widest } = TOWN_BAYS, n = glslNumber;
+
+export const BAY_PARS = 'uniform sampler2D tTownBays;';
+
+export const BAY_GLSL = `bool townAcross = abs(vTownWay.x) > abs(vTownWay.z);
+float townU = townAcross ? vTownSpot.z : vTownSpot.x, townY = vTownSpot.y, townFace = townAcross ? (vTownWay.x > 0.0 ? 2.0 : 3.0) : (vTownWay.z > 0.0 ? 0.0 : 1.0);
+float townStorey = clamp(floor(townY / ${n(storey)}), 0.0, ${n(storeys - 1)}), townRise = townY - townStorey * ${n(storey)};
+vec4 townBay = texelFetch(tTownBays, ivec2(int(clamp((townU + ${n(half)}) * ${n(bins / half / 2)}, 0.0, ${n(bins - 1)})), int((floor(vTownSpot.w + 0.5) * ${n(sides)} + townFace) * ${n(storeys)} + townStorey)), 0);
+float townShut = step(0.501, townBay.g), townHalf = (townBay.g * 255.0 - townShut * 128.0) * ${n(widest)} / 127.0;
+float townMiddle = townBay.r * ${n(half * 2)} - ${n(half)}, townOff = townU - townMiddle, townSill = townBay.b * ${n(storey)}, townHead = townBay.a * ${n(storey)}, townFound = step(0.01, townBay.a);`;

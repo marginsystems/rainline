@@ -3,7 +3,7 @@ import { SHUTTER } from '../render/camera-shutter.ts';
 import { finiteRgb } from '../render/lens-pass.ts';
 import type { PlanarReflection } from '../render/reflection.ts';
 import { WAKE, WAKE_SHADER, WheelWake } from './wheel-wake.ts';
-import { standingWater } from './road-water.ts';
+import { headlightOnRoad, headlightShareOn, standingWater } from './road-water.ts';
 import { damp, lerp } from '../../sim/math.ts';
 import { surfaceMaps } from './surfaces.ts';
 
@@ -47,20 +47,30 @@ export const TAR_SNAKES = {
 } as const;
 
 export const STREAK = {
-  spread: [0.078, 0.007],
-  height: 0.85,
-  below: 0.65,
-  taps: [[-0.8, 0.3], [0.3, 0.32], [1.35, 0.24], [2.6, 0.14]],
-  grit: 0.8,
+  probes: 8,
+  lean: [0.15, 0.07],
+  reach: 22,
+  rise: 0.64,
+  above: 0.6,
+  taps: [[-0.74, 0.26], [-0.24, 0.34], [0.22, 0.26], [0.72, 0.14]],
+  box: 0.52,
+  finest: 1.5,
+  grit: 0.35,
   gritMiddle: 0.228,
   gritRange: [-0.7, 1.1],
-  matte: [0.25, 0.34],
-  roll: { from: 0.6, most: 1 },
+  sparkle: 0.8,
+  ripple: [0.033, 0.003],
+  matte: 0.25,
   basin: [0.36, 0.2],
   still: 0.72,
+  stillDamp: 0.7,
 } as const;
 
-export const WET_PAINT = { film: [0.76, 0.96], smooth: 0.6 } as const;
+export const WET_SHARE = { water: 0.045, most: [0.42, 0.64], gain: [0.5, 1.15] } as const;
+
+export const LAMP_PULL = { middle: 0.09, curve: 0.5, range: [0.55, 3.6] } as const;
+
+export const WET_PAINT = { film: [0.25, 0.75], keep: 0.8 } as const;
 
 export const SOFT_GRAIN = { texels: 1024, most: 3.2, rate: 5, flat: 0.24 } as const;
 
@@ -73,8 +83,9 @@ export const TAIL_ON_ROAD = {
   fade: 0.5,
   seen: [0.1, 0.6],
   colour: [1, 0.04, 0.014],
-  gain: 0.12,
+  gain: 0.085,
   matte: 0.62,
+  broken: 0.9,
 } as const;
 
 export const grainBlur = (speed: number): number =>
@@ -132,9 +143,31 @@ varying vec4 vReflectionCoord;
 varying vec3 vRoadWorld;
 ${ROAD_NOISE}`;
 
+const mirrorTap = ([at, share]: readonly [number, number]): string => {
+  const span = at < 0 ? 'low' : 'high', box = `${span} * ${glsl(STREAK.box)}`;
+  return `textureGrad(tReflection, vec2(at.x, at.y - max(${glsl(at)} * ${span} + shift, -rise)), vec2(max(side, ${box} * size.y / uMirrorStretch) / size.x, 0.0), vec2(0.0, max(${box}, side / size.y))).rgb * ${glsl(share)}`;
+};
+
+export const WET_MIRROR = `uniform float uMirrorStretch;
+float roadLamps = 1.0, roadBroken = 0.0;
+float wetShare(vec3 eye, float film){
+  float steep = clamp(eye.y / max(length(eye), 0.01), 0.0, 1.0), most = mix(${WET_SHARE.most.map(glsl).join(', ')}, film);
+  return most * (1.0 - exp(-(${glsl(WET_SHARE.water)} + ${glsl(1 - WET_SHARE.water)} * pow(max(1.0 - steep, 0.0), 5.0)) * uMirrorGain * mix(${WET_SHARE.gain.map(glsl).join(', ')}, film) / most));
+}
+vec3 wetMirror(vec2 at, vec3 eye, float ahead, float film, float grit){
+  vec2 size = vec2(textureSize(tReflection, 0));
+  float away = max(length(eye), 0.01), lean = mix(${STREAK.lean.map(glsl).join(', ')}, film) * ${glsl(STREAK.reach)} / (${glsl(STREAK.reach)} + away);
+  float rise = max(eye.y, 0.0) / max(ahead, 0.0001) * ${glsl(STREAK.rise)}, low = min(lean, rise), high = lean * ${glsl(STREAK.above)}, shift = grit * lean * ${glsl(STREAK.grit)};
+  float side = max(lean * 2.0 * clamp(eye.y / away, 0.0, 1.0) * size.y, max(length(fwidth(at) * size), ${glsl(STREAK.finest)}));
+  vec3 seen = ${STREAK.taps.map(mirrorTap).join('\n    + ')};
+  float bright = dot(seen, vec3(0.2126, 0.7152, 0.0722));
+  return seen * mix(1.0, clamp(pow(max(bright / ${glsl(LAMP_PULL.middle)}, 0.0), ${glsl(LAMP_PULL.curve)}), ${LAMP_PULL.range.map(glsl).join(', ')}), roadLamps) * (1.0 + grit * ${glsl(STREAK.sparkle)});
+}`;
+
 const SOFT_PARS = `
 uniform float uGrain;
-uniform vec4 uTail;`;
+uniform vec4 uTail;
+${WET_MIRROR}`;
 
 const soften = (chunk: string, look: string): string => chunk.replace(look, look.replace(' )', ', uGrain )'));
 
@@ -197,22 +230,16 @@ const ONE_SAMPLE = 'vec3 roadSample = textureLod(tReflection, roadUv, max(surfac
 const MIRROR_VIEW = `vec3 roadView = normalize(cameraPosition - vRoadWorld);
   float roadFresnel = 0.025 + 0.975 * pow(max(1.0 - roadView.y, 0.0), 5.0);`;
 
-export const MIRROR_ROLL = `float roadGlance = roadFresnel * uMirrorGain;
-  roadGlance = min(roadGlance, ${glsl(STREAK.roll.from)}) + ${glsl(STREAK.roll.most - STREAK.roll.from)} * (1.0 - exp(min(${glsl(STREAK.roll.from)} - roadGlance, 0.0) / ${glsl(STREAK.roll.most - STREAK.roll.from)}));`;
+const MIRROR_BORDER = 'vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));';
 
-const MIRROR_BLUR = `vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));
+const MIRROR_BLUR = `${MIRROR_BORDER}
   vec2 roadTexels = fwidth(roadUv) * vec2(textureSize(tReflection, 0));
   float footprintMip = log2(max(1.0, length(roadTexels)));
   float puddleMip = mix(${ROAD.puddleMip.join(', ')}, distanceFilter);
   float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle) + uMirrorLevel;`;
 
-const MIRROR_SPREAD = `float roadSpread = mix(${STREAK.spread.join(', ')}, puddle), roadRise = max(cameraPosition.y - vRoadWorld.y, 0.0) / max(vReflectionCoord.w, 0.0001) * ${glsl(STREAK.below)};`;
-
-const mirrorTaps = (grit: string): string => `vec3 roadSample = ${STREAK.taps.map(([at, share]) => `textureLod(tReflection, roadUv - vec2(0.0, max((${glsl(at)}${grit}) * roadSpread, -roadRise) * ${glsl(STREAK.height)}), roadMip).rgb * ${glsl(share)}`).join('\n    + ')};`;
-
-const STREAKED = `${MIRROR_SPREAD}
-  float roadGrit = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')}) * ${glsl(STREAK.grit)} * (1.0 - distanceFilter), roadMip = max(surfaceMip, footprintMip);
-  ${mirrorTaps(' + roadGrit')}`;
+const STREAKED = `float roadGrit = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')}) * (1.0 - distanceFilter) + roadBroken;
+  vec3 roadSample = wetMirror(roadUv, roadEye, vReflectionCoord.w, puddle, roadGrit);`;
 
 const TAIL_SHEEN = `
 if (uWetness > 0.0) {
@@ -224,35 +251,33 @@ if (uWetness > 0.0) {
   float tailApart = ${glsl(TAIL_ON_ROAD.apart)} * abs(dot(tailSide, vec2(uTail.w, -uTail.z))) * (1.0 - clamp(tailRun / tailFar, 0.0, 1.0));
   float tailWide = (abs(dot(tailAway, tailSide)) - tailApart) / (${glsl(TAIL_ON_ROAD.wide[0])} + max(tailRun, 0.0) * ${glsl(TAIL_ON_ROAD.wide[1])});
   float tailLight = smoothstep(${glsl(TAIL_ON_ROAD.begin)}, max(tailMirror, 0.1), tailRun) * exp(-tailWide * tailWide - max(tailRun - tailMirror, 0.0) * ${glsl(TAIL_ON_ROAD.fade)}) * smoothstep(${TAIL_ON_ROAD.seen.map(glsl).join(', ')}, -dot(tailWay, uTail.zw));
-  outgoingLight += vec3(${TAIL_ON_ROAD.colour.map(glsl).join(', ')}) * tailLight * mix(${glsl(TAIL_ON_ROAD.matte)}, 1.0, puddle) * uWetness * ${glsl(TAIL_ON_ROAD.gain)};
+  outgoingLight += vec3(${TAIL_ON_ROAD.colour.map(glsl).join(', ')}) * tailLight * mix(${glsl(TAIL_ON_ROAD.matte)}, 1.0, puddle) * uWetness * ${glsl(TAIL_ON_ROAD.gain)} * (1.0 + roadBroken * ${glsl(TAIL_ON_ROAD.broken)});
 }`;
 
 const roadReflection = (retained: boolean, streaked: boolean): string => `if (uMirror > 0.0) {
-  ${MIRROR_VIEW}
-  vec2 roadRipple = ${streaked ? 'mapN.xy' : '(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0)'} * mix(0.033, 0.003, puddle) * (1.0 - distanceFilter);
+  ${streaked ? 'vec3 roadEye = cameraPosition - vRoadWorld;' : MIRROR_VIEW}
+  vec2 roadRipple = ${streaked ? 'mapN.xy * vec2(clamp(roadEye.y / max(length(roadEye), 0.01), 0.0, 1.0), 1.0)' : '(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0)'} * mix(${STREAK.ripple.join(', ')}, puddle) * (1.0 - distanceFilter);
   vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001) + roadRipple + tireSlope * ${WAKE.distortion};
-  ${MIRROR_BLUR}
-  ${streaked ? `${STREAKED}\n  ${MIRROR_ROLL}` : ONE_SAMPLE}
+  ${streaked ? `${MIRROR_BORDER}\n  ${STREAKED}` : `${MIRROR_BLUR}\n  ${ONE_SAMPLE}`}
   vec3 roadMirror = ${finiteRgb('roadSample')};
   if (vReflectionCoord.w > 0.0) {
-    outgoingLight += roadMirror * ${streaked ? `roadGlance * mix(${glsl(STREAK.matte[1])}, 1.0, puddle)` : `roadFresnel * mix(${glsl(STREAK.matte[0])}, 1.04, puddle)`} * ${retained ? 'max(damp, puddle)' : 'damp'} * uMirror${streaked ? '' : ' * uMirrorGain'} * roadBorder.x * roadBorder.y;
+    outgoingLight += roadMirror * ${streaked ? 'wetShare(roadEye, puddle)' : `roadFresnel * mix(${glsl(STREAK.matte)}, 1.04, puddle)`} * ${retained ? 'max(damp, puddle)' : 'damp'} * uMirror${streaked ? '' : ' * uMirrorGain'} * roadBorder.x * roadBorder.y;
   }
 }${streaked ? TAIL_SHEEN : ''}`;
 
 const PAINT_MIRROR = `if (uMirror * uWetness > 0.0) {
-  float puddle = ${glsl(WET_PAINT.smooth)}, distanceFilter = smoothstep(${ROAD.rippleFootprint.join(', ')}, paintFootprint);
-  ${MIRROR_VIEW}
+  float paintFilm = mix(${WET_PAINT.film.join(', ')}, paintWeather);
+  vec3 roadEye = cameraPosition - vRoadWorld;
   vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001);
-  ${MIRROR_BLUR}
-  ${MIRROR_SPREAD}
-  float roadMip = max(surfaceMip, footprintMip);
-  ${mirrorTaps('')}
-  ${MIRROR_ROLL}
+  ${MIRROR_BORDER}
+  vec3 roadSample = wetMirror(roadUv, roadEye, vReflectionCoord.w, paintFilm, 0.0);
   vec3 roadMirror = ${finiteRgb('roadSample')};
   if (vReflectionCoord.w > 0.0) {
-    outgoingLight += roadMirror * roadGlance * mix(${WET_PAINT.film.join(', ')}, paintWeather) * uWetness * uMirror * roadBorder.x * roadBorder.y;
+    outgoingLight += roadMirror * wetShare(roadEye, paintFilm) * ${glsl(WET_PAINT.keep)} * uWetness * uMirror * roadBorder.x * roadBorder.y;
   }
 }`;
+
+const stretchOf = (renderer: THREE.WebGLRenderer | null): THREE.IUniform<number> => ({ value: Math.max(1, Math.min(STREAK.probes, renderer?.capabilities.getMaxAnisotropy() ?? 1)) });
 
 export interface RoadSurface {
   readonly material: THREE.MeshStandardMaterial;
@@ -276,6 +301,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
   const tarSeal: THREE.IUniform<number> = { value: 1 };
   const wake = new WheelWake();
   const retained = { value: 0 };
+  if (streaked) reflection.smear(STREAK.probes);
   let initialRain = !wornMalibu;
   const worn = wornMalibu ? surfaceMaps('worn_asphalt') : null;
   const wornReady = { value: 0 };
@@ -288,7 +314,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     envMapIntensity: ROAD.environmentIntensity,
   });
   material.customProgramCacheKey = () => wornMalibu ? 'malibu-worn-asphalt' : streaked ? 'pbr-streaked-road' : 'pbr-wet-road';
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
     const profile = wornMalibu ? '\nvarying vec2 vRoadProfile;' : '';
     const profileAttribute = wornMalibu ? '\nattribute vec2 aRoadProfile;' : '';
     const assignProfile = wornMalibu ? '\nvRoadProfile = aRoadProfile;' : '';
@@ -303,7 +329,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.uniforms['uMirrorGain'] = { value: mirrorGain };
     shader.uniforms['uLaneWidth'] = { value: laneWidth };
     shader.uniforms['uRoadEdge'] = { value: edge };
-    if (streaked) Object.assign(shader.uniforms, { uGrain: grain, uTail: tail });
+    if (streaked) Object.assign(shader.uniforms, { uGrain: grain, uTail: tail, uMirrorStretch: stretchOf(renderer) });
     if (worn) {
       shader.uniforms.tWornColour = { value: worn.map };
       shader.uniforms.tWornNormal = { value: worn.normalMap };
@@ -326,12 +352,13 @@ roughnessFactor = clamp(mix(roughnessFactor * mix(1.0, 0.72, damp) + shoulder * 
 vec3 glint = reflectedLight.directSpecular;
 float peak = max(glint.r, max(glint.g, glint.b));
 reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0.65, puddle) * 2.2;`)
-      .replace('#include <opaque_fragment>', `${roadReflection(wornMalibu, streaked)}\n#include <opaque_fragment>${streaked ? `\ngl_FragColor.a = 1.0 - puddle * uWetness * ${glsl(STREAK.still)};` : ''}`);
+      .replace('#include <opaque_fragment>', `${roadReflection(wornMalibu, streaked)}\n#include <opaque_fragment>${streaked ? `\ngl_FragColor.a = 1.0 - mix(${glsl(STREAK.stillDamp)}, 1.0, puddle) * uWetness * ${glsl(STREAK.still)};` : ''}`);
   };
   return { material, wetness, tarSeal, wake, updateRain(rain, seconds) {
     wake.step(seconds);
     const amount = Math.max(0, Math.min(1, rain));
     wetness.value = THREE.MathUtils.lerp(ROAD.dryWetness, 1, amount);
+    headlightOnRoad.share = 1;
     retained.value = initialRain ? amount : standingWater(retained.value, amount, seconds);
     initialRain = false;
     if (worn && worn.map.image && worn.normalMap.image && worn.roughnessMap.image) {
@@ -341,6 +368,7 @@ reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0
     const ahead = Math.sin(yaw), side = Math.cos(yaw);
     grain.value = damp(grain.value, grainBlur(speed), SOFT_GRAIN.rate, dt);
     tail.value.set(x - ahead * TAIL_ON_ROAD.behind, z - side * TAIL_ON_ROAD.behind, ahead, side);
+    headlightOnRoad.share = headlightShareOn(wetness.value);
   } };
 }
 
@@ -350,16 +378,16 @@ export interface WetPaint {
   readonly gain: number;
 }
 
-function mirrorPaint(shader: Parameters<THREE.Material['onBeforeCompile']>[0], { reflection, wetness, gain }: WetPaint): void {
+function mirrorPaint(shader: Parameters<THREE.Material['onBeforeCompile']>[0], renderer: THREE.WebGLRenderer | null, { reflection, wetness, gain }: WetPaint): void {
   Object.assign(shader.uniforms, {
     tReflection: { value: reflection.target.texture }, uReflectionMatrix: { value: reflection.textureMatrix },
-    uWetness: wetness, uMirror: reflection.strength, uMirrorLevel: reflection.level, uMirrorGain: { value: gain },
+    uWetness: wetness, uMirror: reflection.strength, uMirrorGain: { value: gain }, uMirrorStretch: stretchOf(renderer),
   });
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nuniform mat4 uReflectionMatrix;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;')
     .replace('vPaintAcross = uv.x;', 'vPaintAcross = uv.x;\nvRoadWorld = (modelMatrix * paintPosition).xyz;\nvReflectionCoord = uReflectionMatrix * vec4(vRoadWorld, 1.0);');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform sampler2D tReflection;\nuniform float uWetness;\nuniform float uMirror;\nuniform float uMirrorLevel;\nuniform float uMirrorGain;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;')
+    .replace('#include <common>', '#include <common>\nuniform sampler2D tReflection;\nuniform float uWetness;\nuniform float uMirror;\nuniform float uMirrorGain;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;\n' + WET_MIRROR)
     .replace('#include <opaque_fragment>', `${PAINT_MIRROR}\n#include <opaque_fragment>`);
 }
 
@@ -367,7 +395,7 @@ export function roadPaint(colour: number, roughness: number, wet?: WetPaint): TH
   const material = new THREE.MeshStandardMaterial({
     color: colour, roughness, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPaintWorld;\nvarying float vPaintAcross;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -387,7 +415,7 @@ float paintWeather = filteredRoadNoise(vPaintWorld * 3.6, paintFootprint * 3.6);
 float edgeDistance = min(vPaintAcross, 1.0 - vPaintAcross);
 float chipped = smoothstep(0.56, 0.82, flecks * 0.66 + paintWeather * 0.34 - edgeDistance * 0.32);
 diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.2 * paintWeather), vec3(0.078, 0.079, 0.081), chipped * nearPaint * 0.85);`);
-    if (wet) mirrorPaint(shader, wet);
+    if (wet) mirrorPaint(shader, renderer, wet);
   };
   if (wet) material.customProgramCacheKey = () => 'wet-road-paint';
   return material;

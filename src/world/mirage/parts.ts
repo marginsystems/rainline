@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SIDE_FACES, takesLight } from './baked.ts';
+import { EVENING_WALL } from './facade-light.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import type { Triple } from './solid.ts';
@@ -48,7 +49,7 @@ export const boxShape = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 
 export const roundShape = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.5, 0.5, 1, PARTS.round);
 
 export function partMaterial(shared: MirageUniforms, key: string, base: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-  return finish(new THREE.MeshStandardMaterial(base), shared, key, { world: 'night', baked: true, boxed: true, slim: true, vertex: VERTEX, declare: VERTEX.declare, fragment: FRAGMENT });
+  return finish(new THREE.MeshStandardMaterial(base), shared, key, { world: 'night', baked: true, boxed: true, slim: true, vertex: VERTEX, declare: VERTEX.declare, fragment: FRAGMENT, lit: EVENING_WALL });
 }
 
 export function partMatrix(part: Part, into: THREE.Matrix4 = new THREE.Matrix4()): THREE.Matrix4 {

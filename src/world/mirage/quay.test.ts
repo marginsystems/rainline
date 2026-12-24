@@ -4,6 +4,7 @@ import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { HARBOUR, harbourPlace, quayTop, quayWall } from './harbour.ts';
 import { LAND } from './ground-plan.ts';
+import { glslNumber } from './glsl.ts';
 import { archEdge, QUAY, QUAY_PARS, quayFragment } from './quay.ts';
 
 const wall = quayWall(buildTrack(MIRAGE_COAST));
@@ -24,4 +25,15 @@ test('the wall counts its arches from its end beside the road and looks out to s
 
 test('the shader of the wall holds plain numbers only', () => {
   for (const source of [QUAY_PARS, quayFragment(wall)]) assert.doesNotMatch(source, /undefined|NaN|Infinity|\[object/);
+});
+
+test('at night the street in front of every terrace lights its wall from the foot up', () => {
+  const source = quayFragment(wall);
+  assert.equal(wall.terraces.length, HARBOUR.rows.length - 1);
+  wall.terraces.forEach(({ foot, top }, i) => {
+    const below = i === 0 ? wall.top : wall.terraces[i - 1]?.top ?? 0;
+    assert.ok(top - foot > 4 && Math.abs(foot - below) < 0.5, `${i}: ${foot} to ${top}, the one below ends at ${below}`);
+    assert.ok(source.includes(`vMirage.y < ${glslNumber(top + QUAY.above)} ? ${glslNumber(foot)}`));
+  });
+  assert.match(source, /uTurn \* \(vec3/);
 });

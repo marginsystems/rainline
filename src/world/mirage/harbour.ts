@@ -50,7 +50,7 @@ export function quaySolid(track: Track): Solid {
 
 export function quayWall(track: Track): QuayWall {
   const { place } = harbourPlace(track), [x, z] = place(0, 0), [nx, nz] = place(1, 0), [bx, bz] = place(0, 1), along = [nx - x, nz - z] as const;
-  return { along, inland: [bx - x, bz - z], start: x * along[0] + z * along[1] + HARBOUR.lateral[0], top: quayTop(0) };
+  return { along, inland: [bx - x, bz - z], start: x * along[0] + z * along[1] + HARBOUR.lateral[0], top: quayTop(0), terraces: HARBOUR.rows.slice(1).map((_, below) => ({ foot: HARBOUR.rows[below]?.lift ?? 0, top: quayTop(below + 1) })) };
 }
 
 export function buildHarbour(track: Track, shared: MirageUniforms): HarbourView {

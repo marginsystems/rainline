@@ -10,6 +10,7 @@ export const TRIM = {
   loose: 1.6,
   rough: [0.07, 1],
   kinds: { nap: 1, lamp: 2, needle: 3, paint: 4, sleeve: 5 },
+  pile: [0.56, 0.49, 0.44],
   close: 0.36,
   lamps: { colours: [[1, 0.5, 0.1], [1, 0.4, 0.06], [1, 0.17, 0.03], [1, 0.05, 0.02]], off: 0.004, cap: 0.35 },
   lifted: { factor: -1, units: -4 },
@@ -96,7 +97,7 @@ if (vCell.z > 0.0) {
 }
 float bump = vFinish.z * sheetNear, loose = max(1.0 - length(relief), 0.0) * bump * bump;
 relief.xy *= vec2(bump, -bump);
-diffuseColor = vec4(vTone * (sheet.r * sheet.r), diffuseColor.a * sheet.b);`,
+diffuseColor = vec4(vTone * (sheet.r * sheet.r) * mix(vec3(1.0), ${vector(TRIM.pile)}, vFinish.w), diffuseColor.a * sheet.b);`,
   '#include <roughnessmap_fragment>': `
 float roughnessFactor = vFinish.x * sheet.g;
 roughnessFactor *= roughnessFactor;

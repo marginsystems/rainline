@@ -8,12 +8,12 @@ type Span = readonly [from: number, to: number];
 export const SPRAY = {
   wet: [0.04, 0.4],
   speed: [12, 48],
-  colour: [0.5, 0.54, 0.6],
+  colour: { roll: [0.5, 0.54, 0.6], slide: [0.24, 0.226, 0.2] },
   height: 0.12,
   overCar: 0.18,
   behind: 0.25,
   roll: { rate: 120, alpha: 0.1, loose: 1.4, carry: [0.35, 0.8], rise: [0.6, 1.9], life: [0.36, 0.7], start: [0.25, 0.45], end: [1.2, 2.3] },
-  slide: { rate: 210, alpha: 0.36, loose: 3.2, carry: [0.74, 0.98], rise: [1.2, 4.6], life: [0.5, 0.95], start: [0.6, 1.1], end: [3, 5.2] },
+  slide: { rate: 200, alpha: 0.19, loose: 3.2, carry: [0.74, 0.98], rise: [1.2, 4.6], life: [0.5, 0.95], start: [0.5, 1], end: [2.4, 4.4] },
 } as const;
 
 export interface SprayingCar {
@@ -47,7 +47,7 @@ export function createWaterSpray(spawn: (puff: ParticleSpawn) => void) {
     emit(car: SprayingCar, wheels: readonly SprayWheel[], body: PlacedBody, dt: number): void {
       const rate = sprayRate(car), { vx, vz, slide } = car;
       const between = (gentle: Span, hard: Span): number => lerp(lerp(gentle[0], hard[0], slide), lerp(gentle[1], hard[1], slide), Math.random());
-      const loose = lerp(roll.loose, sheet.loose, slide), alpha = lerp(roll.alpha, sheet.alpha, slide);
+      const loose = lerp(roll.loose, sheet.loose, slide), alpha = lerp(roll.alpha, sheet.alpha, slide), colour = [0, 1, 2].map((i) => lerp(SPRAY.colour.roll[i] ?? 0, SPRAY.colour.slide[i] ?? 0, slide)), [red = 0, green = 0, blue = 0] = colour;
       debt = rate > 0 ? debt + rate * dt : 0;
       for (; debt >= 1; debt--) {
         const wheel = wheels[next++ % wheels.length];
@@ -58,7 +58,7 @@ export function createWaterSpray(spawn: (puff: ParticleSpawn) => void) {
           x: point.x - vx * late, y: point.y, z: point.z - vz * late,
           vx: vx * carry + (Math.random() * 2 - 1) * loose, vy: between(roll.rise, sheet.rise), vz: vz * carry + (Math.random() * 2 - 1) * loose,
           life: between(roll.life, sheet.life), startSize: between(roll.start, sheet.start), endSize: between(roll.end, sheet.end),
-          colour: SPRAY.colour, alpha, tile: VAPOUR_TILE.spray,
+          colour: [red, green, blue], alpha, tile: VAPOUR_TILE.spray,
         });
       }
     },

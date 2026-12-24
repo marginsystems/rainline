@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { fillLater } from '../../render/pictures.ts';
 import { toneOf } from '../surface-tones.ts';
-import { glslNumber } from './glsl.ts';
+import { glslNumber, glslVector } from './glsl.ts';
 
 export const ROOMS = {
   file: 'mirage/city/rooms.webp',
@@ -13,6 +13,8 @@ export const ROOMS = {
   calm: 0.55,
   office: [14, 15],
   home: [9, 10, 11, 12, 13],
+  shade: { floor: 0.52, ceiling: 1.22 },
+  ceiling: { from: [0.975, 0.998], plain: 0.2, lamp: 1.5, colour: [1, 0.96, 0.88], every: [2.4, 1.9], half: [0.6, 0.16], soft: 0.015, melts: [0.22, 0.85], dimsBehind: 0.4, stretch: 12 },
 } as const;
 
 export function roomSheet(): THREE.Texture {
@@ -25,13 +27,21 @@ export function roomSheet(): THREE.Texture {
 }
 
 const TURN = 0.31830989;
+const { ceiling: CEILING, shade: SHADE } = ROOMS;
+export const lampCover = CEILING.half.map((half, axis) => half * 2 / (CEILING.every[axis] ?? 1));
 
 export const ROOM_GLSL = `uniform sampler2D tRooms;
+vec3 officeCeiling(vec2 spot, float behind, vec2 footprint){
+  vec2 every = ${glslVector(CEILING.every)}, tube = ${glslVector(CEILING.half)}, away = abs(fract(spot / every) - 0.5) * every, blur = footprint + ${glslNumber(CEILING.soft)};
+  vec2 lamp = mix(1.0 - smoothstep(tube - blur, tube + blur, away), ${glslVector(lampCover)}, smoothstep(vec2(${glslNumber(CEILING.melts[0])}), vec2(${glslNumber(CEILING.melts[1])}), blur / every));
+  return ${glslVector(CEILING.colour)} * (${glslNumber(CEILING.plain)} + ${glslNumber(CEILING.lamp)} * lamp.x * lamp.y) * (1.0 - ${glslNumber(CEILING.dimsBehind)} * behind);
+}
 float roomReach(float edge, float way){ return edge / (abs(way) < 0.0001 ? 0.0001 : way); }
 vec3 roomSeen(vec3 from, vec3 way, vec3 size, float tile, float mirrored, float footprint){
   vec3 reach = vec3(roomReach(step(0.0, way.x) * size.x - from.x, way.x), roomReach(step(0.0, way.y) * size.y - from.y, way.y), size.z / max(way.z, 0.02));
   float hit = max(min(min(reach.x, reach.y), reach.z), 0.0);
-  vec3 toward = normalize(from + way * hit - vec3(size.x * 0.5, size.y * ${glslNumber(ROOMS.eye)}, -${glslNumber(ROOMS.stand)}));
+  vec3 spot = from + way * hit;
+  vec3 toward = normalize(spot - vec3(size.x * 0.5, size.y * ${glslNumber(ROOMS.eye)}, -${glslNumber(ROOMS.stand)}));
   vec2 dome = vec2(atan(toward.x, max(toward.z, 0.001)), asin(clamp(toward.y, -1.0, 1.0))) * ${glslNumber(TURN)} + 0.5;
   dome.x = mix(dome.x, 1.0 - dome.x, mirrored);
   dome = clamp(dome, ${glslNumber(ROOMS.pad)}, ${glslNumber(1 - ROOMS.pad)});
@@ -40,5 +50,8 @@ vec3 roomSeen(vec3 from, vec3 way, vec3 size, float tile, float mirrored, float 
   vec3 seen = textureLod(tRooms, place, level).rgb;
   float bright = dot(seen, vec3(0.2126, 0.7152, 0.0722));
   seen = mix(seen, vec3(1.0, 0.9, 0.76) * bright, ${glslNumber(ROOMS.calm)});
-  return seen * (1.0 + ${glslNumber(ROOMS.lampGain)} * bright * bright);
+  float high = clamp(spot.y / size.y, 0.0, 1.0);
+  seen *= (1.0 + ${glslNumber(ROOMS.lampGain)} * bright * bright) * mix(${glslNumber(SHADE.floor)}, ${glslNumber(SHADE.ceiling)}, high);
+  if (tile < ${glslNumber(ROOMS.office[0] - 0.5)}) return seen;
+  return mix(seen, officeCeiling(spot.xz, spot.z / size.z, footprint * vec2(1.0, clamp(way.z / max(way.y, 0.05), 1.0, ${glslNumber(CEILING.stretch)}))), smoothstep(${CEILING.from.map(glslNumber).join(', ')}, high));
 }`;

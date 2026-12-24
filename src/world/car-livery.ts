@@ -77,7 +77,6 @@ export const LIVERIES: Readonly<Record<LiveryId, Livery>> = {
       { ink: 1, from: beyond(SILL, -0.22), to: ALWAYS, spread: 0.06, share: 1, mirrored: true },
       { ink: 2, from: beyond(FAULT, 1), to: ALWAYS, spread: 0.02, share: 1, mirrored: true },
       { ink: 1, from: beyond(FAULT, 1.16), to: ALWAYS, spread: 0.14, share: 1, mirrored: true },
-      { ink: 3, from: beyond(FAULT, 1.36), to: ALWAYS, spread: 0.3, share: 0.42, mirrored: true },
       PANEL,
       CANOPY,
     ],

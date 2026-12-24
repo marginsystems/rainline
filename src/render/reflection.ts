@@ -43,6 +43,13 @@ export class PlanarReflection {
     this.target.setSize(Math.max(2, Math.floor(width * this.drawn)), Math.max(2, Math.floor(height * this.drawn)));
   }
 
+  smear(probes: number): void {
+    const { texture } = this.target;
+    if (texture.anisotropy === probes) return;
+    texture.anisotropy = probes;
+    this.target.dispose();
+  }
+
   update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     if (!this.enabled || this.eye.y <= this.height) return;

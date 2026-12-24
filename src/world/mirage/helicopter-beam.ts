@@ -14,7 +14,10 @@ export const SEARCH = {
   lens: 0.13,
   spread: 0.068,
   tint: [0.94, 0.97, 1],
-  shaft: { pieces: 24, strength: 0.3, soft: 0.35, ends: [0.84, 1], clear: [2, 9], order: 4 },
+  shaft: {
+    pieces: 24, strength: 0.33, soft: 0.62, halo: 1.8, falls: 3.6, heart: { tight: 15, share: 0.45, dies: 6 }, dies: 1.9, ends: [0.4, 0.98], clear: [3, 16], order: 4,
+    mist: { metres: [0.42, 0.62], drift: [0.55, 0.17], finer: 2.7, weight: 0.42, soft: [0.15, 0.85], range: [0.68, 1.3] },
+  },
   pool: { rows: 30, columns: 14, long: 32, half: 8.6, lift: 0.03, edge: [0.62, 1.04], from: 58, most: 1.3, add: 0.2, gain: 1.1, order: 1 },
 } as const;
 
@@ -48,7 +51,7 @@ void main(){
   axis /= metres;
   vec3 side = cross(axis, cameraPosition - uLens);
   side /= max(length(side), 0.01);
-  float along = aSpot.y * metres, girth = ${float(SEARCH.lens)} + along * ${float(SEARCH.spread)};
+  float along = aSpot.y * metres, girth = (${float(SEARCH.lens)} + along * ${float(SEARCH.spread)}) * ${float(SHAFT.halo)};
   vPlace = uLens + axis * along + side * aSpot.x * girth;
   vAcross = vec2(aSpot.x * girth, girth);
   vShare = aSpot.y;
@@ -59,13 +62,14 @@ const SHAFT_FRAGMENT = `uniform float uPower; uniform float uTime;
 varying vec2 vAcross; varying float vShare; varying vec3 vPlace;
 ${NOISE}
 void main(){
-  float across = min(abs(vAcross.x) / max(vAcross.y, 0.001), 1.0), body = max(1.0 - across * across, 0.0);
-  float light = uPower * ${float(SHAFT.strength)} * body * sqrt(body) / (vAcross.y + ${float(SHAFT.soft)});
+  float across = min(abs(vAcross.x) / max(vAcross.y, 0.001), 1.0), rim = ${float(Math.exp(-SHAFT.falls))};
+  float body = (exp(-across * across * ${float(SHAFT.falls)}) - rim) / (1.0 - rim), heart = exp(-across * across * ${float(SHAFT.heart.tight)} - vShare * ${float(SHAFT.heart.dies)}) * ${float(SHAFT.heart.share)};
+  float light = uPower * ${float(SHAFT.strength)} * (body + heart * (1.0 - across)) * exp(-vShare * ${float(SHAFT.dies)}) / (vAcross.y / ${float(SHAFT.halo)} + ${float(SHAFT.soft)});
   light *= (1.0 - smoothstep(${floats(SHAFT.ends)}, vShare)) * smoothstep(${floats(SHAFT.clear)}, length(vPlace - cameraPosition));
-  float level = vPlace.x * 0.8 + vPlace.z * 0.6;
-  float mist = 0.62 + 0.76 * beamNoise(vec2(level * 0.33 + uTime * 0.7, vPlace.y * 0.45 + uTime * 0.21));
-  float rain = 0.86 + 0.6 * smoothstep(0.66, 0.96, beamNoise(vec2(level * 9.0, vPlace.y * 0.9 + uTime * 8.5)));
-  gl_FragColor = vec4(vec3(${floats(SEARCH.tint)}) * light * mist * rain, 1.0);
+  vec2 drift = vec2(vPlace.x * 0.8 + vPlace.z * 0.6, vPlace.y) * vec2(${floats(SHAFT.mist.metres)}) + uTime * vec2(${floats(SHAFT.mist.drift)});
+  float wisp = mix(beamNoise(drift), beamNoise(drift * ${float(SHAFT.mist.finer)} + 7.3), ${float(SHAFT.mist.weight)});
+  light *= mix(${floats(SHAFT.mist.range)}, smoothstep(${floats(SHAFT.mist.soft)}, wisp));
+  gl_FragColor = vec4(min(vec3(${floats(SEARCH.tint)}) * light, vec3(0.95)), 1.0);
 }`;
 
 const POOL_VERTEX = `attribute float aSolid;
@@ -131,7 +135,10 @@ export interface Searchlight {
 
 export function buildSearchlight(track: Track): Searchlight {
   const uniforms = { uLens: { value: new THREE.Vector3(0, 1, 0) }, uAim: { value: new THREE.Vector3() }, uPower: { value: 0 }, uTime: { value: 0 } };
-  const shaft = new THREE.Mesh(shaftGeometry(), new THREE.ShaderMaterial({ uniforms, vertexShader: SHAFT_VERTEX, fragmentShader: SHAFT_FRAGMENT, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
+  const shaft = new THREE.Mesh(shaftGeometry(), new THREE.ShaderMaterial({
+    uniforms, vertexShader: SHAFT_VERTEX, fragmentShader: SHAFT_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  }));
   const pool = new THREE.Mesh(poolGeometry(), new THREE.ShaderMaterial({
     uniforms, vertexShader: POOL_VERTEX, fragmentShader: POOL_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,

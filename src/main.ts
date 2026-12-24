@@ -715,7 +715,7 @@ async function boot(): Promise<void> {
     }
     nearbyExhaust.emit(dt, exposedRain);
     smoke.update(dt, active.carVisual.root.matrixWorld);
-    tyreSmoke.update(dt, { car: active.carVisual.root.matrixWorld, vx: car.vx, vz: car.vz, daylight, braking: driving.handbrake ? 1 : driving.brake });
+    tyreSmoke.update(dt, { car: active.carVisual.root.matrixWorld, vx: car.vx, vz: car.vz, daylight, wet: exposedRain, braking: driving.handbrake ? 1 : driving.brake });
     hud.update({
       speedKmh: car.speed * METRES_PER_SECOND_TO_KMH,
       gear: car.gear,
