@@ -83,7 +83,7 @@ class SceneAoPass extends GTAOPass {
   }
 }
 
-class MultisampledScenePass extends Pass {
+export class MultisampledScenePass extends Pass {
   readonly target: THREE.WebGLRenderTarget;
   readonly depth: THREE.DepthTexture;
   private readonly scene: THREE.Scene;
@@ -121,12 +121,12 @@ class MultisampledScenePass extends Pass {
 
   override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
     const autoClear = renderer.autoClear;
-    renderer.autoClear = false;
     renderer.setRenderTarget(this.target);
     inspectFramebuffer(renderer, this.target, 'scene');
-    renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
     renderer.shadowMap.needsUpdate = true;
+    renderer.autoClear = true;
     renderer.render(this.scene, this.camera);
+    renderer.autoClear = false;
     this.source.value = this.target.texture;
     renderer.setRenderTarget(readBuffer);
     this.copy.render(renderer);
