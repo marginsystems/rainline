@@ -51,6 +51,13 @@ export interface Guided {
   readonly closing: number;
 }
 
+export const GRADE = { ledge: 0.9 } as const;
+
+export function gradeOf(behind: number, here: number, ahead: number, reach: number): number {
+  const rise = ahead - here, run = here - behind, up = Math.abs(rise) < GRADE.ledge, down = Math.abs(run) < GRADE.ledge;
+  return (up && down ? rise + run : up ? rise * 2 : down ? run * 2 : 0) / (reach * 2);
+}
+
 export function railOffset(track: Track, relief: Relief, station: number): number {
   const { rails } = relief;
   for (let i = 0; i < rails.length - 1; i++) {

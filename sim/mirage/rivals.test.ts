@@ -54,6 +54,26 @@ test('the race stays close from 150 to 235 km/h, and every rival lands its jump 
   }
 });
 
+test('a rival leaves the open bridge nose up and never snaps to another tilt', () => {
+  const from = STATION.rampFrom - 100, tilt = { perStep: 0.01, down: 0.1, up: -0.09 };
+  for (const pace of [50, 65]) {
+    field.reset(from, pace);
+    const rider = { distance: from, lateral: 0, speed: pace }, flown = new Map<number, number>();
+    while (rider.distance < STATION.spanTo) {
+      const before = field.rivals.map(({ pitch }) => pitch);
+      rider.distance += pace * STEP;
+      field.step(rider, null, STEP);
+      for (const [seat, rival] of field.rivals.entries()) {
+        const turned = Math.abs(rival.pitch - (before[seat] ?? 0));
+        assert.ok(turned < tilt.perStep && rival.pitch < tilt.down, `${pace}: rival ${seat} turns ${turned} to ${rival.pitch} at ${rival.distance}`);
+        if (rival.airborne) flown.set(seat, Math.min(flown.get(seat) ?? 0, rival.pitch));
+      }
+    }
+    assert.equal(flown.size, field.rivals.length);
+    for (const steepest of flown.values()) assert.ok(steepest < tilt.up, `${pace}: ${steepest}`);
+  }
+});
+
 test('a rival beside the player keeps its side instead of cutting across', () => {
   field.reset(300, 45);
   for (const rival of field.rivals) rival.distance = 900 + rival.seat * 60;

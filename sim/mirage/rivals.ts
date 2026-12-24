@@ -1,5 +1,5 @@
 import { clamp, damp, lerp, mod, smoothstep, wrapAngle } from '../math.ts';
-import { launch, type Relief } from '../relief.ts';
+import { gradeOf, launch, type Relief } from '../relief.ts';
 import { frameAlong, sampleAt, type Track } from '../track.ts';
 import { vehicleBox, type Traffic } from '../traffic.ts';
 import { keepInside, type Corridor, type RoadBody } from '../world/car-contact.ts';
@@ -171,6 +171,7 @@ export function roomOf(hull: CarHull, yaw: number): Pick<Rival, 'halfWidth' | 'h
 export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, models: readonly string[] = []) {
   const line = planRaceLine(track), frame = blankFrame();
   const heightAt = (distance: number, lateral: number): number => relief.height(mod(distance, track.length), lateral, 0);
+  const slopeAt = (distance: number, lateral: number): number => gradeOf(heightAt(distance - RIVALS.pitchReach, lateral), heightAt(distance, lateral), heightAt(distance + RIVALS.pitchReach, lateral), RIVALS.pitchReach);
   const seatOf = (rival: Rival): (typeof RIVALS.grid)[number] => RIVALS.grid[rival.seat] ?? RIVALS.grid[0];
   const grazes: (Graze & { readonly rival: Rival })[] = [];
   let aimDue = 0, form: number = RIVALS.form.start;
@@ -206,7 +207,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
       rival.speed = riderSpeed;
       rival.latVel = rival.yaw = rival.spin = rival.spinRate = rival.roll = rival.stagger = 0;
       rival.braking = false;
-      rival.pitch = -Math.atan(heightAt(rival.distance + 1, rival.lateral) - heightAt(rival.distance, rival.lateral));
+      rival.pitch = -Math.atan(slopeAt(rival.distance, rival.lateral));
       rival.halfWidth = RIVALS.halfWidth;
       rival.halfLength = RIVALS.halfLength;
       rival.loose = null;
@@ -335,7 +336,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
         rival.climb = 0;
       }
     }
-    const nose = -Math.atan2(rival.climb, Math.max(rival.speed, RIVALS.noseSpeed)), slope = (heightAt(rival.distance + RIVALS.pitchReach, rival.lateral) - heightAt(rival.distance - RIVALS.pitchReach, rival.lateral)) / (RIVALS.pitchReach * 2), facing = rival.loose ? Math.cos(rival.yaw) : 1;
+    const nose = -Math.atan2(rival.climb, Math.max(rival.speed, RIVALS.noseSpeed)), slope = slopeAt(rival.distance, rival.lateral), facing = rival.loose ? Math.cos(rival.yaw) : 1;
     rival.pitch = damp(rival.pitch, rival.airborne ? nose * RIVALS.airNose * facing : -Math.atan(slope * facing), rival.airborne ? RIVALS.pitchRate * RIVALS.airPitchShare : RIVALS.pitchRate, dt);
     rival.bank = damp(rival.bank, rival.loose && !rival.airborne && Math.abs(slope) < 1 ? -Math.atan(slope * Math.sin(rival.yaw)) : 0, RIVALS.pitchRate, dt);
     if (!Number.isFinite(rival.pitch) || Math.abs(rival.pitch) > RIVALS.pitchMax) rival.pitch = nose;

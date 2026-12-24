@@ -4,8 +4,8 @@ import { createCar, IDLE_INPUT, moveAlongTrack } from './car.ts';
 import { Fixtures } from './coastline/fixtures.ts';
 import { createCircuitDrive } from './coastline/race.ts';
 import { VEHICLE_PHYS } from './coastline/spec.ts';
-import { JUMP, MIRAGE_COAST, SPAN, STATION, WIDTH } from './mirage/course.ts';
-import { deckStruck, guideAlongRails, launch, railOffset, rescueAt } from './relief.ts';
+import { JUMP, MIRAGE_COAST, SPAN, STATION, VOID, WIDTH } from './mirage/course.ts';
+import { deckStruck, gradeOf, guideAlongRails, launch, railOffset, rescueAt } from './relief.ts';
 import { buildTrack, sampleAt } from './track.ts';
 
 const track = buildTrack(MIRAGE_COAST), relief = track.relief;
@@ -16,6 +16,14 @@ test('the rails narrow onto the bridge and open again on the shore', () => {
   assert.equal(railOffset(track, relief, 200), WIDTH.wall);
   for (const station of [STATION.rampFrom, 1600, STATION.shoreFrom]) assert.equal(railOffset(track, relief, station), SPAN.halfWidth);
   assert.equal(railOffset(track, relief, STATION.shoreFrom + 60), WIDTH.wall);
+});
+
+test('the grade under a car ignores the drop beyond the edge of a deck', () => {
+  const near = (grade: number, wanted: number): void => assert.ok(Math.abs(grade - wanted) < 1e-9, `${grade} instead of ${wanted}`);
+  near(gradeOf(1, 1.1, 1.3, 1), 0.15);
+  near(gradeOf(1, 1.1, VOID, 1), 0.1);
+  near(gradeOf(VOID, 1.1, 1.3, 1), 0.2);
+  near(gradeOf(VOID, 1.1, VOID, 1), 0);
 });
 
 test('a rail pushes the car back inside and takes away only the outward speed', () => {

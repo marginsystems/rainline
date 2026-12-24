@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
 import { buildTrack } from '../../sim/track.ts';
 import { groundPitch, groundUnder, shouldUploadInstances, trafficGroundYaw } from './traffic-view.ts';
 
@@ -23,6 +23,7 @@ test('cars stand on the climbs with their nose along the slope, whichever way th
   assert.equal(groundUnder(track, climb + lap, 4), groundUnder(track, climb, 4));
   assert.ok(groundPitch(track, climb, -4, 1) < -0.05);
   assert.ok(Math.abs(groundPitch(track, climb, 4, -1) + groundPitch(track, climb, 4, 1)) < 1e-9);
+  assert.ok(Math.abs(groundPitch(track, STATION.rampTo - 0.5, 4, 1) - groundPitch(track, STATION.rampTo - 2, 4, 1)) < 0.05);
   const flat = { ...track };
   delete (flat as { relief?: unknown }).relief;
   assert.equal(groundUnder(flat, climb, 4), 0);

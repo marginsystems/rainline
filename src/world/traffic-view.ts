@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { baseOf, poseAt, vec, type Pose } from '../../sim/body.ts';
 import { mod } from '../../sim/math.ts';
+import { gradeOf } from '../../sim/relief.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
 import { TRAFFIC, type Traffic, type Vehicle, type VehicleKind } from '../../sim/traffic.ts';
 import { trafficTailpipe, type OfferExhaust, type Tailpipe } from '../fx/near-exhaust.ts';
@@ -76,7 +77,7 @@ export function groundUnder(track: Track, along: number, lateral: number): numbe
 export function groundPitch(track: Track, along: number, lateral: number, direction: number): number {
   if (!track.relief) return 0;
   const probe = TRAFFIC_LOOK.gradeProbe;
-  return -Math.atan((groundUnder(track, along + probe, lateral) - groundUnder(track, along - probe, lateral)) / (2 * probe)) * Math.sign(direction || 1);
+  return -Math.atan(gradeOf(groundUnder(track, along - probe, lateral), groundUnder(track, along, lateral), groundUnder(track, along + probe, lateral), probe)) * Math.sign(direction || 1);
 }
 
 export function shouldUploadInstances(count: number, previousCount: number): boolean {
