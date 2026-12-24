@@ -57,6 +57,16 @@ test('stones lie side by side over the whole length, each with its own piece of 
   }
 });
 
+test('a course ends at its last stone, however the browser rounds its length', () => {
+  const course = coursesOf(0, 3, seededRandom(4))[2];
+  assert.ok(course);
+  for (let i = 0; i < 4000; i++) {
+    const long = 0.7 + i * 0.00731, laid = layStones(course.stones, long, seededRandom(i)), nudged = layStones(course.stones, long * (1 + 4e-15), seededRandom(i));
+    assert.equal(nudged.length, laid.length, `${long} m`);
+    for (const { from, to } of laid) assert.ok(to - from > 0.01, `a sliver at ${from} of ${long} m`);
+  }
+});
+
 test('a wall stops close to the curve below it and every stone has one tint', () => {
   const stone = new Masonry(), random = seededRandom(2), near = 0.45;
   let shade = 0;

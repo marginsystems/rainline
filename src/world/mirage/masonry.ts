@@ -97,7 +97,7 @@ export interface Laid {
 export function layStones(stones: Course['stones'], long: number, random: Random): Laid[] {
   const laid: Laid[] = [];
   let at = 0, last = -1;
-  while (at < long) {
+  while (long - at > FINISH.tie) {
     const picked = stones.length > 1 ? (last + 1 + Math.floor(random() * (stones.length - 1))) % stones.length : 0, stone = stones[picked];
     if (!stone) break;
     const wide = stone.wide * (1 + (random() - 0.5) * 2 * FINISH.stretch), begun = at === 0 ? random() * 0.6 : 0, whole = wide * (1 - begun), rest = long - at, seen = rest - whole < FINISH.leastEnd ? rest : whole, share = Math.min(1, begun + seen / wide);
