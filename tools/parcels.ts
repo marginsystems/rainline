@@ -11,8 +11,9 @@ export const PARCELS = {
   ways: ['NORMAL', 'TANGENT'],
 } as const;
 
-const GLB = { mark: 0x46546c67, version: 2, json: 0x4e4f534a, body: 0x004e4942, header: 12, chunk: 8, align: 4 } as const;
-const SQUEEZE = 'EXT_meshopt_compression', FLOAT = 5126, TRIANGLES = 4, INDEX = 'index';
+export const GLB = { mark: 0x46546c67, version: 2, json: 0x4e4f534a, body: 0x004e4942, header: 12, chunk: 8, align: 4 } as const;
+export const GL = { byte: 5121, short: 5123, long: 5125, float: 5126, rows: 34962, corners: 34963, shortMost: 65536 } as const;
+const SQUEEZE = 'EXT_meshopt_compression', FLOAT = GL.float, TRIANGLES = 4, INDEX = 'index';
 const WIDE: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const BYTES: Readonly<Record<number, number>> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 

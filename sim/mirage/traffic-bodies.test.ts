@@ -20,12 +20,14 @@ interface Meeting {
   readonly speed?: number;
   readonly side?: number;
   readonly aside?: number;
+  readonly palette?: number;
 }
 
-function meet({ kind = 'car', direction = 1, ahead = 9, speed = 55, side = 0, aside = 0 }: Meeting) {
+function meet({ kind = 'car', direction = 1, ahead = 9, speed = 55, side = 0, aside = 0, palette = 0 }: Meeting) {
   const car = createCar(track), road = createRoadTraffic(track, () => 0.4), traffic = road.fill(-2000), lane = -ROAD_TRAFFIC.lane * direction, bodies = createTrafficBodies(track, COURSE_RELIEF), hull = carHull('player');
   moveAlongTrack(car, track, 300);
   const vehicle = createVehicle(kind, car.distance + ahead, lane, 20, direction), { nx, nz, tx, tz } = sampleAt(track, car.trackIndex);
+  vehicle.palette = palette;
   traffic.vehicles.splice(0, traffic.vehicles.length, vehicle);
   Object.assign(car, { x: car.x + nx * (lane + side), z: car.z + nz * (lane + side), vx: tx * speed + nx * aside, vz: tz * speed + nz * aside, speed });
   followTrack(car, track, car.trackIndex);
@@ -68,17 +70,19 @@ test('a wreck that lies on its side is met at the slice that is on the ground', 
 });
 
 test('a light touch leaves traffic driving, a hard one turns it into a wreck, and nothing sinks in', () => {
-  const lights: readonly Meeting[] = [{ speed: 24, ahead: 8 }, { ahead: 0, side: 2.6, aside: -2, speed: 20 }], hards: readonly Meeting[] = [{}, { ahead: 0, side: 3.2, aside: -11, speed: 20 }, { direction: -1, ahead: 14 }];
-  for (const light of lights) {
-    const { deepest, hardest, wrecked, pace } = meet(light);
-    assert.ok(hardest > 0.5 && !wrecked && pace > 18, `${hardest} ${pace}`);
-    assert.ok(deepest < DEEPEST, `${deepest}`);
-  }
-  for (const hard of hards) {
-    const { deepest, hardest, wrecked } = meet(hard);
-    assert.ok(hardest > 9 && wrecked, `${hardest}`);
-    assert.ok(deepest < DEEPEST, `${deepest}`);
-  }
+  const lights: readonly Meeting[] = [{ speed: 24, ahead: 7.5 }, { ahead: 0, side: 2.6, aside: -2, speed: 20 }, { ahead: 0, side: 3.2, aside: -9, speed: 20 }], hards: readonly Meeting[] = [{}, { ahead: 0, side: 3.2, aside: -13, speed: 20 }, { direction: -1, ahead: 14 }];
+  TRAFFIC_BODIES.models.car.forEach((name, palette) => {
+    for (const light of lights) {
+      const { deepest, hardest, wrecked, pace } = meet({ ...light, palette });
+      assert.ok(hardest > 0.5 && !wrecked && pace > 18, `${name} ${hardest} ${pace}`);
+      assert.ok(deepest < DEEPEST, `${name} ${deepest}`);
+    }
+    for (const hard of hards) {
+      const { deepest, hardest, wrecked } = meet({ ...hard, palette });
+      assert.ok(hardest > TRAFFIC_BODIES.wreckFrom.side && wrecked, `${name} ${hardest}`);
+      assert.ok(deepest < DEEPEST, `${name} ${deepest}`);
+    }
+  });
 });
 
 test('the heavier the vehicle, the more speed a hit costs', () => {

@@ -11,14 +11,17 @@ import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { contactShadowTexture, headlightBeamTexture, radialGlowTexture } from './textures.ts';
+import { createStreetFleet, type StreetFleet } from './street-fleet.ts';
+import { STREET_CAR } from './street-car.ts';
 import { TRAFFIC_LAMPS, type TrafficLamps, type TrafficModelName } from './traffic-lamps.ts';
 import { dustPaint } from './traffic-dust.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from './traffic-materials.ts';
+import { PLATES } from './traffic-plates.ts';
 
 export const TRAFFIC_LOOK = {
   directory: 'models/traffic',
   models: {
-    car: ['sedan', 'wagon', 'hatch', 'pickup', 'taxi', 'police', 'compact'],
+    car: ['corte', 'corte-estate', 'lido', 'pickup', 'taxi', 'police', 'lido-cross'],
     van: ['van', 'ambulance'],
     truck: ['truck'],
     bus: ['bus'],
@@ -40,6 +43,7 @@ export const TRAFFIC_LOOK = {
   tailIdleColour: [0.62, 0.025, 0.012],
   tailBrakeColour: [1.82, 0.062, 0.024],
   tailBrakeScale: 1.18,
+  ownLampsByDay: 0.12,
   nightTail: 2.6,
   nightLampScale: 1.5,
   moverFoot: 0.1,
@@ -55,6 +59,11 @@ export const TRAFFIC_LOOK = {
 } as const;
 
 const SIDES: readonly number[] = [-1, 1];
+
+export function roadModels(cars: readonly number[]): ReadonlySet<TrafficModelName> {
+  const { car, van, truck, bus } = TRAFFIC_LOOK.models;
+  return new Set<TrafficModelName>([...cars.flatMap((index) => car[index] ?? []), van[0], ...truck, ...bus]);
+}
 
 export function trafficGroundYaw(trackYaw: number, direction: number, steerYaw: number): number {
   return trackYaw + (direction < 0 ? Math.PI : 0) + steerYaw;
@@ -93,6 +102,7 @@ interface VehicleModel {
   readonly pipe: Tailpipe;
   readonly parts: THREE.InstancedMesh[];
   painted: THREE.InstancedMesh | null;
+  readonly street: StreetFleet | null;
   count: number;
   previousCount: number;
 }
@@ -127,23 +137,29 @@ function instanced(geometry: THREE.BufferGeometry, material: THREE.Material): TH
   return mesh;
 }
 
-export async function loadTrafficView(coastReflections = false): Promise<TrafficView> {
+export async function loadTrafficView(coastReflections = false, wanted?: ReadonlySet<TrafficModelName>): Promise<TrafficView> {
   const coastMap = coastReflections ? loadCoastReflectionMap() : null;
   const group = new THREE.Group();
   const kinds: VehicleKind[] = ['car', 'van', 'truck', 'bus'];
-  const looks = new Map<VehicleKind, VehicleModel[]>();
+  const looks = new Map<VehicleKind, (VehicleModel | null)[]>();
   const glass: THREE.Object3D[] = [];
   const overlays: THREE.Object3D[] = [];
   const finishes: { material: THREE.MeshStandardMaterial; strength: number }[] = [];
-  const files = await Promise.all(kinds.map((kind) => Promise.all(TRAFFIC_LOOK.models[kind].map((name: TrafficModelName) => loadModel(`${TRAFFIC_LOOK.directory}/${name}.glb`).then((gltf) => ({ name, gltf }))))));
+  const files = await Promise.all(kinds.map((kind) => Promise.all(TRAFFIC_LOOK.models[kind].map((name: TrafficModelName) => (wanted && !wanted.has(name) ? null : loadModel(`${TRAFFIC_LOOK.directory}/${name}.glb`).then((gltf) => ({ name, gltf })))))));
   for (const [at, kind] of kinds.entries()) {
     const loaded = files[at] ?? [];
-    looks.set(kind, loaded.map(({ name, gltf }) => {
-      const { merged, bounds } = partsByMaterial(gltf.scene);
+    looks.set(kind, loaded.map((file) => {
+      if (!file) return null;
+      const { name, gltf } = file, street = createStreetFleet(gltf.scene, TRAFFIC.count), { merged, bounds } = street ? { merged: new Map<THREE.Material, THREE.BufferGeometry>(), bounds: street.bounds } : partsByMaterial(gltf.scene);
       const halfWidth = Math.max(0.75, (bounds.max.x - bounds.min.x) / 2);
       const frontZ = Math.max(1.5, bounds.max.z);
       const rearZ = Math.min(-1.5, bounds.min.z);
-      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), parts: [], painted: null, count: 0, previousCount: 0 };
+      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), parts: [], painted: null, street, count: 0, previousCount: 0 };
+      for (const mesh of street?.meshes ?? []) {
+        group.add(mesh);
+        if (mesh.material instanceof THREE.MeshStandardMaterial) finishes.push({ material: mesh.material, strength: STREET_CAR.reflection });
+      }
+      for (const pane of street?.glass ?? []) overlays.push(pane);
       for (const [material, geometry] of merged) {
         if (material.name === TRAFFIC_FINISH.interior) {
           geometry.dispose();
@@ -236,6 +252,13 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
     return at + 2;
   };
 
+  const plateOfVehicle = new WeakMap<Vehicle, number>();
+  let platesGiven = 0;
+  const plateOf = (vehicle: Vehicle): number => {
+    const known = plateOfVehicle.get(vehicle) ?? platesGiven++ % PLATES.numbers.length;
+    plateOfVehicle.set(vehicle, known);
+    return known;
+  };
   const movers: Mover[] = [], moverOf = new WeakMap<Vehicle, Mover>();
   const followed = (vehicle: Vehicle, { halfWidth, frontZ, rearZ, top }: VehicleModel): Mover => {
     const known = moverOf.get(vehicle), { moverFoot, moverRoom } = TRAFFIC_LOOK, half: readonly [number, number, number] = [halfWidth + moverRoom, (top - moverFoot + moverRoom) / 2, Math.max(frontZ, -rearZ) + moverRoom];
@@ -257,7 +280,10 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
       night = 1 - Math.min(1, Math.max(0, day));
     },
     update(traffic, track, alpha, seconds = 0, exhaust) {
-      for (const models of looks.values()) for (const model of models) model.count = 0;
+      for (const models of looks.values()) for (const model of models) {
+        if (model) model.count = 0;
+        model?.street?.begin(seconds, night);
+      }
       movers.length = 0;
       let shadowCount = 0, beamCount = 0, headCount = 0, tailCount = 0, strobeCount = 0;
 
@@ -294,6 +320,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
         movers.push(mover);
         const paint = paints[Math.floor(vehicle.palette / models.length) % paints.length];
         if (model.painted && paint) model.painted.setColorAt(model.count, paint);
+        if (model.street && paint) model.street.put(matrix, paint, { key: vehicle, ahead: base.z - traffic.riderDistance, speed: vehicle.speed, braking: vehicle.braking, hurt: vehicle.wreckSeconds > 0, plate: plateOf(vehicle) });
         model.count += 1;
 
         if (vehicle.flying) continue;
@@ -322,7 +349,7 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
         const [headX, headY, headZ, headWidth, headHeight] = model.lamps.head;
         const [tailX, tailY, tailZ, tailWidth, tailHeight] = model.lamps.tail;
         const spread = 1 + (TRAFFIC_LOOK.nightLampScale - 1) * night, brake = (vehicle.braking ? TRAFFIC_LOOK.tailBrakeScale : 1) * spread;
-        tailTint.copy(vehicle.braking ? tailBrake : tailIdle).multiplyScalar(1 + (TRAFFIC_LOOK.nightTail - 1) * night);
+        tailTint.copy(vehicle.braking ? tailBrake : tailIdle).multiplyScalar((1 + (TRAFFIC_LOOK.nightTail - 1) * night) * (model.street ? TRAFFIC_LOOK.ownLampsByDay + (1 - TRAFFIC_LOOK.ownLampsByDay) * night : 1));
         flip.copy(rotation).multiply(flipY);
         for (const side of SIDES) {
           if (headCount < maxLights) {
@@ -354,6 +381,8 @@ export async function loadTrafficView(coastReflections = false): Promise<Traffic
 
       for (const models of looks.values()) {
         for (const model of models) {
+          if (!model) continue;
+          model.street?.end();
           if (shouldUploadInstances(model.count, model.previousCount)) {
             for (const part of model.parts) {
               part.count = model.count;

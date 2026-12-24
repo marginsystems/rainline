@@ -1,4 +1,4 @@
-import { COMPACT_LENGTH } from './traffic-lamps.ts';
+import { PARKED_CAR } from './traffic-lamps.ts';
 import type { TowerBox } from './skyline.ts';
 import type { SceneryPlacement } from './scenery-models.ts';
 import type { BoxPlacement } from './coast/ribbon.ts';
@@ -7,7 +7,7 @@ const LOT = {
   every: 3, yardShare: 0.67, rearMargin: 0.6, groundY: -0.04, slabHeight: 0.06,
   widthLimit: { 'night-building': 17, 'brick-shop': 12, 'abandoned-building': 15, 'brno-saucer': 7 },
   cycle: ['brick-shop', 'night-building', 'abandoned-building', 'night-building'] as const,
-  sculptureIndex: 3, frontMargin: 1.65, parkingLength: COMPACT_LENGTH, parkingOffset: 0.15,
+  sculptureIndex: 3, frontMargin: 1.65, parkingLength: PARKED_CAR.length, parkingOffset: 0.15,
   boxWidth: 0.63, binWidth: 0.63, coneWidth: 0.43, fixtureInset: 0.75,
 };
 

@@ -14,7 +14,7 @@ function meshes(scene: THREE.Object3D): THREE.Mesh[] {
 }
 
 test('a packed model loads as the same meshes, in plain arrays the car code can write to', async () => {
-  for (const name of ['models/cockpit', 'circuit/axle', 'models/traffic/compact']) {
+  for (const name of ['models/cockpit', 'circuit/axle', 'models/traffic/lido']) {
     const file = readFileSync(`public/${name}.glb`), [plain, packed] = await Promise.all([readModel(loose(file), ''), readModel(loose(await packModel(file)), '')]);
     const before = meshes(plain.scene), after = meshes(packed.scene);
     assert.ok(before.length > 0);

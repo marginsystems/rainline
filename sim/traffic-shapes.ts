@@ -24,13 +24,13 @@ export const VEHICLES: Record<VehicleKind, VehicleShape> = {
 
 export const VEHICLE_MODELS: Record<VehicleKind, readonly ModelBox[]> = {
   car: [
-    { width: 1.83, height: 1.35, length: 5.0 },
-    { width: 1.85, height: 1.4, length: 5.02 },
-    { width: 1.76, height: 1.32, length: 4.31 },
+    { width: 2.1, height: 1.43, length: 4.72 },
+    { width: 2.1, height: 1.45, length: 4.72 },
+    { width: 2.06, height: 1.48, length: 4.26 },
     { width: 1.74, height: 1.39, length: 4.7 },
     { width: 2.13, height: 1.83, length: 5.3 },
     { width: 1.83, height: 1.57, length: 5.08 },
-    { width: 2.06, height: 1.54, length: 4.43 },
+    { width: 2.06, height: 1.54, length: 4.26 },
   ],
   van: [
     { width: 2.35, height: 1.93, length: 4.9 },

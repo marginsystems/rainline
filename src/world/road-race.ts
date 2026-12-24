@@ -22,7 +22,7 @@ import { fleetCar } from './rival-fleet.ts';
 import { createRivalFx, rivalPools, type RivalFx, type RivalPools } from './rival-fx.ts';
 import { loadRivalView, type RivalView } from './rival-view.ts';
 import { createStagedHits, type StagedHits } from './staged-hits.ts';
-import { loadTrafficView, type TrafficView } from './traffic-view.ts';
+import { loadTrafficView, roadModels, type TrafficView } from './traffic-view.ts';
 
 export const ROAD_RACE = {
   venue: 'mirage',
@@ -77,7 +77,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
     stage.scene.add(group);
   };
   const loadCars = (): void => {
-    carsLoading ??= loadTrafficView().then(async (loaded) => {
+    carsLoading ??= loadTrafficView(false, roadModels(ROAD_TRAFFIC.cars)).then(async (loaded) => {
       await show(loaded.group);
       cars = loaded;
     }).catch((error: unknown) => {

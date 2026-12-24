@@ -5,9 +5,11 @@ import type { Track } from '../../../sim/track.ts';
 import { loadModel } from '../../render/models.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import type { Stage } from '../../render/stage.ts';
+import { dressStreet, openStreetCar, streetMaterial, streetUniforms, type StreetCar, type StreetPart } from '../street-car.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { contactShadowTexture } from '../textures.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from '../traffic-materials.ts';
+import { PLATES } from '../traffic-plates.ts';
 import { DAY_FILL_GLSL } from './day-fill.ts';
 import { CLOTH_SHEET } from './festa-art.ts';
 import { onSheet, wavy } from './festa-cloth.ts';
@@ -18,7 +20,7 @@ import { partsOf } from './parked.ts';
 import { extrude } from './place.ts';
 import type { Triple } from './solid.ts';
 
-export type GuestCar = 'compact' | 'van' | 'wagon';
+export type GuestCar = 'lido' | 'van' | 'corte-estate';
 
 export const VISITORS = {
   folder: 'models/traffic',
@@ -26,12 +28,13 @@ export const VISITORS = {
   fadeSeconds: 1.2,
   lampsOff: 0.03,
   reach: [440, 540],
+  close: [84, 94],
   layby: { profile: [[-18.9, -3.4], [-17.8, -1.3], [-17.3, -0.46], [-16.95, -0.24], [-16.4, -0.15], [-14.9, -0.11], [-13.6, -0.1], [-13.3, -0.24], [-12.95, -0.74]], step: 1, ends: 4, sink: 1.5, metres: 2.6, tint: [1.5, 1.24, 0.94] },
   cars: [
     { model: 'van', station: 2332.4, lateral: -14.9, turn: 0.03, paint: [0.62, 0.55, 0.42] },
-    { model: 'wagon', station: 2343.2, lateral: -14.75, turn: Math.PI - 0.04, paint: [0.09, 0.2, 0.22] },
-    { model: 'compact', station: 2353.4, lateral: -14.6, turn: 0.05, paint: [1.1, 0.26, 0.2] },
-    { model: 'compact', station: 2366.3, lateral: -14.7, turn: Math.PI + 0.03, paint: [1.9, 1.52, 1.16] },
+    { model: 'corte-estate', station: 2343.2, lateral: -14.75, turn: Math.PI - 0.04, paint: [0.09, 0.2, 0.22] },
+    { model: 'lido', station: 2353.4, lateral: -14.6, turn: 0.05, paint: [0.4, 0.026, 0.017] },
+    { model: 'lido', station: 2366.3, lateral: -14.7, turn: Math.PI + 0.03, paint: [0.7, 0.64, 0.53] },
   ],
   chairs: [[2336.6, -15.7, 1.22, 0], [2337.8, -16, 0.98, 1], [2339.3, -15.9, 0.7, 0], [2347.7, -15.7, 0.92, 2], [2348.9, -15.95, 0.62, 3], [2357.4, -15.9, 1.1, 1], [2358.6, -16.1, 0.84, 2], [2361.5, -15.8, 0.52, 0]],
   tables: [[2338.4, -14.9, 0.1], [2359.9, -15.1, -0.2]],
@@ -125,6 +128,24 @@ export function layby(track: Track): THREE.BufferGeometry {
   });
 }
 
+interface Guest {
+  readonly stand: THREE.Matrix4;
+  readonly paint: Triple;
+}
+
+export function streetGuests({ parts, axles }: StreetCar, guests: readonly Guest[], dressed: (material: THREE.MeshStandardMaterial, part: StreetPart) => THREE.MeshStandardMaterial): Map<StreetPart, THREE.InstancedMesh> {
+  const uniforms = streetUniforms(axles, false), states = new THREE.InstancedBufferAttribute(new Float32Array(guests.flatMap((_, row) => [(row * 5 + 2) % PLATES.numbers.length, 0, 0, row * 1.3])), 4), colour = new THREE.Color();
+  return new Map([...parts].map(([part, geometry]) => {
+    const mesh = new THREE.InstancedMesh(geometry, dressStreet(dressed(streetMaterial(part), part), part, uniforms), guests.length);
+    geometry.setAttribute('aCar', states);
+    guests.forEach(({ stand, paint }, row) => {
+      mesh.setMatrixAt(row, stand);
+      if (part === 'Body' || part === 'Far') mesh.setColorAt(row, colour.setRGB(...paint));
+    });
+    return [part, mesh];
+  }));
+}
+
 export interface VisitorView {
   readonly group: THREE.Group;
   readonly overlays: readonly THREE.Object3D[];
@@ -154,22 +175,33 @@ ${DAY_FILL_GLSL}`,
   const under = finish(new THREE.MeshStandardMaterial({ map: contactShadowTexture(), color: 0x000000, transparent: true, opacity: shadow.opacity, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), shared, 'festa-shadow', { ...fade(parked), fragment: 'diffuseColor.a *= uShown;' });
   const shadows = VISITORS.cars.map((car) => new THREE.Mesh(new THREE.PlaneGeometry(...shadow.size).rotateX(-Math.PI / 2).translate(0, shadow.over, 0).applyMatrix4(place(car)), under));
   for (const flat of shadows) show(cars, flat, 'flora', false);
+  const nearby: THREE.Object3D[] = [], distant: THREE.Object3D[] = [];
   const load = async (): Promise<void> => {
-    const names = [...new Set(VISITORS.cars.map(({ model }) => model))], models = new Map(await Promise.all(names.map(async (name) => [name, partsOf((await loadModel(`${VISITORS.folder}/${name}.glb`)).scene)] as const)));
-    for (const car of VISITORS.cars) for (const [source, geometry] of models.get(car.model) ?? []) {
-      if (source.name === TRAFFIC_FINISH.interior || !(source instanceof THREE.MeshStandardMaterial)) continue;
-      const material = source.clone(), { painted: enamel } = tuneTrafficMaterial(material);
-      material.emissiveIntensity = VISITORS.lampsOff;
-      if (enamel || car.model === 'compact') material.color.setRGB(car.paint[0], car.paint[1], car.paint[2]);
-      const mesh = new THREE.Mesh(geometry, finish(material, shared, `festa-${car.model}-${source.name}`, { ...fade(parked), probes: true, fragment: `${arrive}\n${DAY_FILL_GLSL}` }));
-      mesh.applyMatrix4(place(car));
-      show(cars, mesh, 'festa-car', true);
-    }
+    const names = [...new Set(VISITORS.cars.map(({ model }) => model))], lit = { ...fade(parked), probes: true, fragment: `${arrive}\n${DAY_FILL_GLSL}` };
+    await Promise.all(names.map(async (name) => {
+      const { scene } = await loadModel(`${VISITORS.folder}/${name}.glb`), street = openStreetCar(scene), guests = VISITORS.cars.filter(({ model }) => model === name);
+      if (street) {
+        for (const [part, mesh] of streetGuests(street, guests.map((car) => ({ stand: place(car), paint: car.paint })), (material, of) => finish(material, shared, `festa-${name}-${of}`, lit))) {
+          show(cars, mesh, 'festa-car', part !== 'Glass');
+          (part === 'Far' ? distant : nearby).push(mesh);
+        }
+        return;
+      }
+      for (const car of guests) for (const [source, geometry] of partsOf(scene)) {
+        if (source.name === TRAFFIC_FINISH.interior || !(source instanceof THREE.MeshStandardMaterial)) continue;
+        const material = source.clone(), { painted: enamel } = tuneTrafficMaterial(material), [red, green, blue] = car.paint;
+        material.emissiveIntensity = VISITORS.lampsOff;
+        if (enamel) material.color.setRGB(red, green, blue);
+        const mesh = new THREE.Mesh(geometry, finish(material, shared, `festa-${name}-${source.name}`, lit));
+        mesh.applyMatrix4(place(car));
+        show(cars, mesh, 'festa-car', true);
+      }
+    }));
     cars.updateMatrixWorld(true);
     await stage.compile(cars);
     group.add(cars);
   };
-  let frames = 0, arrived = 0;
+  let frames = 0, arrived = 0, close = false;
   return {
     group,
     overlays: shadows,
@@ -177,7 +209,11 @@ ${DAY_FILL_GLSL}`,
       frames++;
       if (frames === VISITORS.waitFrames) void load().catch((error: unknown) => console.error(error));
       if (cars.parent) arrived = Math.min(1, arrived + dt / VISITORS.fadeSeconds);
-      here.value = 1 - smoothstep(near, far, Math.hypot(eye.x - middle.x, eye.z - middle.z));
+      const away = Math.hypot(eye.x - middle.x, eye.z - middle.z);
+      close = away < VISITORS.close[close ? 1 : 0];
+      for (const mesh of nearby) mesh.visible = close;
+      for (const mesh of distant) mesh.visible = !close;
+      here.value = 1 - smoothstep(near, far, away);
       parked.value = here.value * arrived;
       group.visible = here.value > 0;
     },

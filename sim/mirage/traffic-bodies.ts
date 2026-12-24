@@ -9,7 +9,7 @@ import { blankFrame, corridorAt, headingAt, nearTurn, spotOf } from './road-plac
 
 export const TRAFFIC_BODIES = {
   models: {
-    car: ['sedan', 'wagon', 'hatch', 'pickup', 'taxi', 'police', 'compact'],
+    car: ['corte', 'corte-estate', 'lido', 'pickup', 'taxi', 'police', 'lido-cross'],
     van: ['van', 'ambulance'],
     truck: ['truck'],
     bus: ['bus'],

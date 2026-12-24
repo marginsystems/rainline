@@ -35,7 +35,7 @@ export const ROAD_TRAFFIC = {
   oncomingCrawl: 7,
   oncomingDodge: 2.4,
   hazard: { sight: 110, room: 0.7, brake: 6.5, behind: 3 },
-  cars: [0, 0, 1, 1, 2, 2, 3, 6, 6, 4],
+  cars: [0, 0, 1, 1, 2, 2, 6, 6, 6, 2],
   paints: 12,
   railDepth: 1.1,
   railTop: 0.95,

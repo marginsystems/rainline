@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { COMPACT_LENGTH, COMPACT_URL } from './traffic-lamps.ts';
+import { standingStreetCar } from './street-car.ts';
+import { PARKED_CAR } from './traffic-lamps.ts';
 import { loadModel as loadFile } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 
@@ -54,11 +55,11 @@ const assets = new Map<SceneryModel, Promise<THREE.Group>>();
 function loadModel(model: SceneryModel): Promise<THREE.Group> {
   const existing = assets.get(model);
   if (existing) return existing;
-  const url = model === 'parked-sedan' ? COMPACT_URL : `models/scenery/${model}.glb`;
+  const url = model === 'parked-sedan' ? PARKED_CAR.url : `models/scenery/${model}.glb`;
   const loading = loadFile(url).then(({ scene }) => {
     scene.updateMatrixWorld(true);
     if (CUTOUT_MODELS.has(model)) scene.traverse((part) => { if (part instanceof THREE.Mesh) cutOut(part.material); });
-    return scene;
+    return model === 'parked-sedan' ? standingStreetCar(scene, PARKED_CAR.paint) : scene;
   }).catch((error: unknown) => {
     assets.delete(model);
     throw error;
@@ -84,7 +85,7 @@ export function sceneryModels(placements: readonly SceneryPlacement[], castsShad
     cells.set(key, spots);
   }
   for (const [model, cells] of models) {
-    const sourceWidth = model === 'parked-sedan' ? COMPACT_LENGTH : 1;
+    const sourceWidth = model === 'parked-sedan' ? PARKED_CAR.length : 1;
     void loadModel(model).then((scene) => {
       for (const spots of cells.values()) {
         const first = spots[0];

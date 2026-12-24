@@ -7,7 +7,7 @@ import { LAUNCH_DAY } from './festa-plan.ts';
 import { canopy, chair, layby, laybyAt, planFurniture, telescope, VISITORS, visitorCloth, type GuestCar } from './festa-visitors.ts';
 import { coarseLocator } from './ground-plan.ts';
 
-const track = buildTrack(MIRAGE_COAST), locate = coarseLocator(track), LENGTH: Readonly<Record<GuestCar, number>> = { compact: 4.3, van: 4.9, wagon: 5.02 };
+const track = buildTrack(MIRAGE_COAST), locate = coarseLocator(track), LENGTH: Readonly<Record<GuestCar, number>> = { lido: 4.3, van: 4.9, 'corte-estate': 4.8 };
 const seats: readonly (readonly [station: number, lateral: number])[] = [...VISITORS.chairs, ...VISITORS.tables].map(([station, lateral]) => [station, lateral]);
 const lateralOf = (x: number, z: number): number => {
   const road = frameAlong(track, locate(x, z).station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
