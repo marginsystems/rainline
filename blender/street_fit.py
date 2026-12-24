@@ -2,7 +2,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 import numpy as np
-from street_kernel import Array, Block, Mesh, blocks, box, cast, clip, fan, lathe, moved, netted, outline, quads, refined, rounded, settle, shaped, solid, spaced, swept, turned, unit
+from street_kernel import Array, Mesh, box, cast, clip, fan, lathe, moved, netted, outline, quads, refined, rounded, settle, shaped, solid, spaced, swept, turned, unit
 from street_skin import DIVE, VIEWS, Loop, Skin, edged, inside, parted, pushed, relief, shifted
 
 PLATE = dict(width=.52, height=.112, corner=.008, steps=4, frame=1.022, edge=.005, face=.0065, rear=.018, rear_far=-.002, front=-.004, root=.045)
@@ -20,9 +20,7 @@ RECESS = dict(low=(-1, .3, -9), high=(2, 1.2), deep=.020)
 REFLECTOR = dict(low=(.3, .25, -9), high=(2, .6), behind=.3, deep=.0005, walls=.002)
 FLUSH = dict(far=2.9, reach=1.6)
 WORD = dict(size=.030, stroke=.0042, wide=.95, gap=.42, step=.012, lift=.0005, shoulder=.0022, top=.0032, ridge=.25, touch=1e-9)
-BADGE = dict(radius=.036, lift=.001, wide=1.28, steps=26, ring=((0, 0), (.0055, -.0010), (.0060, -.0055), (.0035, -.008)), crease=.6, crown=.0045, smooth=1.2)
-BAR = dict(size=(.0035, .0075), long=1.62, ahead=.0060, apart=.0105, lean=.42, bevel=.001)
-STEM = Block('Gloss', (.024, .030, .030), (-.0095, 0, 0), .003)
+BADGE = dict(size=(.012, .054, .015), ahead=-.0015, apart=.0130, lean=.42, bevel=.0018)
 WIPERS = ((.50, .62, .02), (-.12, .02, -.60))
 BLADE = dict(above=1.75, reach=1.4, rows=9, ahead=(-.022, -.070), lift=.007, crease=.6, profile=((-.004, -.007), (-.0065, .003), (-.003, .009), (.003, .009), (.0065, .003), (.004, -.007)))
 ARM = dict(rows=7, start=.040, past=.046, lift=.012, bow=.010, scale=(1.15, .55), profile=((-.008, -.004), (-.007, .004), (.007, .004), (.008, -.004)))
@@ -238,13 +236,9 @@ def lettering(skin: Skin, word: str, at: tuple[float, float]) -> list[Mesh]:
 
 
 def badge(skin: Skin, y: float, back: bool) -> list[Mesh]:
-    radius, steps = BADGE['radius'], BADGE['steps']
-    at, (across, up, out) = (lambda place, frame: (place, frame.T))(*stand(skin, y, back, BADGE['lift']))
-    frame = np.stack([out, up, across * BADGE['wide']], 1)
-    rows = [(ahead, radius + wide) for ahead, wide in BADGE['ring']]
-    ring, disc = lathe('Chrome', rows, steps, BADGE['crease']), lathe('Gloss', [rows[-1], (BADGE['crown'], 0)], steps, BADGE['smooth'])
-    bars = [box('Chrome', (*BAR['size'], radius * BAR['long']), (BAR['ahead'], k * BAR['apart'], 0), BAR['bevel'], turned(0, BAR['lean'])) for k in (-1, 1)]
-    return [moved(part, frame, at) for part in (ring, disc, *blocks([STEM]), *bars)]
+    at, (across, up, out) = (lambda place, frame: (place, frame.T))(*stand(skin, y, back))
+    lean = turned(0, BADGE['lean'] * (-1 if back else 1))
+    return [moved(box('Chrome', BADGE['size'], (BADGE['ahead'], 0, k * BADGE['apart']), BADGE['bevel'], lean), np.stack([out, up, across], 1), at) for k in (-1, 1)]
 
 
 def wipers(skin: Skin) -> list[Mesh]:
