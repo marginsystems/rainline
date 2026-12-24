@@ -19,7 +19,7 @@ import { createCoolDown } from './cool-down.ts';
 import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
 import { createWreckSmoke, wheelPuff } from './fx/car-puffs.ts';
 import { Debris } from './fx/debris.ts';
-import { strikeLanding } from './fx/landing.ts';
+import { createLanding } from './fx/landing.ts';
 import { createPlunge } from './fx/plunge.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
 import { burst, PARTICLE, Particles } from './fx/particles.ts';
@@ -226,7 +226,7 @@ async function boot(): Promise<void> {
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
   const ridePose = createRidePose();
-  const jumpMeter = createJumpMeter(), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); if (!finish.over) hud.toast(tooSlowText(UNITS.current), 'bad'); } });
+  const jumpMeter = createJumpMeter(), landing = createLanding(sparks), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); if (!finish.over) hud.toast(tooSlowText(UNITS.current), 'bad'); } });
   const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
   let accumulator = 0;
   let countdown = 0;
@@ -429,7 +429,7 @@ async function boot(): Promise<void> {
     const nz = wallLanding ? car.wallNz : car.impactNz;
     const { x, z } = bodyContact(car, nx, nz);
     point.set(x, groundHeight() + FX.impactContactHeight, z);
-    burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, [3.2, 1.6, 0.4]);
+    burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, SCRAPE.colour, car);
     if (impact <= CAR.damageFreeImpact) return;
     if (impact < FX.debrisFromImpact) return;
     const roamGround = groundHeight();
@@ -444,12 +444,12 @@ async function boot(): Promise<void> {
     road.step(car, STEP);
     plunge.step(drive.ride, car);
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
-    const flown = jumped === null ? null : strikeLanding(sparks, car, groundHeight(), jumped);
+    const flown = landing(car, groundHeight(), jumped, STEP);
     if (flown !== null && !finish.over) hud.toast(`Jump  ${lengthText(UNITS.current, flown)}`, 'best');
 
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
       const contact = bodyContact(car, car.wallNx, car.wallNz);
-      burst(sparks, contact.x, groundHeight() + FX.impactContactHeight, contact.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour);
+      burst(sparks, contact.x, groundHeight() + FX.impactContactHeight, contact.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour, car);
     }
     if (car.impact > FX.impactSoundFrom) crash();
     if (car.gear > gearBefore) {

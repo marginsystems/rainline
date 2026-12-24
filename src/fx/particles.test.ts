@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { PARTICLE, Particles } from './particles.ts';
+import { CHASE_VIEW, NATIVE_HEIGHT_PIXELS, pixelsAcross } from '../render/pixel-footprint.ts';
+import { LANDING } from './landing.ts';
+import { burst, PARTICLE, Particles, type ParticleSpawn } from './particles.ts';
 
 test('mist can fade out in front of the camera, sparks stay as they are', () => {
   const uniforms = (nearFade?: readonly [number, number]) => (new Particles({ capacity: 1, map: new THREE.Texture(), additive: false, gravity: 0, drag: 0, ...(nearFade ? { nearFade } : {}) }).object.material as THREE.ShaderMaterial).uniforms;
@@ -57,6 +59,21 @@ test('streaked sparks carry their own speed, and round puffs upload none', () =>
   assert.equal(puffs?.uploads, 0);
 });
 
+test('a spark never gets thinner than a pixel, a far one glows less instead', () => {
+  const pool = new Particles({ capacity: 1, map: new THREE.Texture(), additive: true, gravity: 0, drag: 0, streakSeconds: 0.01 }), { vertexShader, uniforms } = pool.object.material as THREE.ShaderMaterial;
+  const glsl = (name: string): string => (vertexShader.split(`float ${name} = `)[1]?.split(';')[0] ?? '').replaceAll('projectionMatrix[1][1]', 'zoom').replaceAll('-view.z', 'away').replaceAll('aShape.x', 'size');
+  const spark = new Function('size', 'away', 'zoom', 'uTall', 'uStreak', `const { max } = Math, least = ${glsl('least')}, wide = ${glsl('wide')}, held = ${glsl('held')}; return [wide, held];`) as (size: number, away: number, zoom: number, tall: number, streak: number) => [number, number];
+  const { nearMetres, farMetres, widestFovDegrees } = CHASE_VIEW, zoom = 1 / Math.tan(widestFovDegrees * Math.PI / 360);
+  for (const tall of [360, 1080, NATIVE_HEIGHT_PIXELS]) for (const away of [nearMetres, farMetres, 60]) for (const size of [...LANDING.size, PARTICLE.burstStartSize, PARTICLE.burstEndSize]) {
+    const [wide, held] = spark(size, away, zoom, tall, 0.01);
+    assert.ok(pixelsAcross(wide, away, widestFovDegrees, tall) > 1, `${size} m at ${away} m on ${tall} lines`);
+    assert.ok(wide >= size && Math.abs(wide * held - size) < 1e-9);
+  }
+  assert.deepEqual(spark(0.2, farMetres, zoom, 1080, 0), [0.2, 1]);
+  Reflect.apply(pool.object.onBeforeRender, pool.object, [{ getCurrentViewport: (into: THREE.Vector4) => into.set(0, 0, 1280, 720) }]);
+  assert.equal(uniforms['uTall']?.value, 720);
+});
+
 test('sparks bounce off the road where it is, not off sea level', () => {
   const pool = new Particles({ capacity: 2, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0 }), centres = pool.object.geometry.getAttribute('aCentre');
   pool.ground = 12;
@@ -108,4 +125,14 @@ test('spray of each rival is held against its own body and keeps its picture til
   const cars = material.uniforms['uCars']?.value as readonly THREE.Matrix4[], corner = new THREE.Vector3(hull.halfWidth, hull.tall, hull.front).applyMatrix4(root);
   assert.ok(cars.length === 3 && cars[1] && corner.applyMatrix4(cars[1]).distanceTo(new THREE.Vector3(1, 1, 1)) < 1e-6);
   assert.ok(material.vertexShader.includes('uniform mat4 uCars[3];'));
+});
+
+test('sparks of a moving car run on with it, sparks of a standing one spread where they are', () => {
+  const thrown: ParticleSpawn[] = [], pool = { spawn: (spark: ParticleSpawn) => { thrown.push(spark); } };
+  burst(pool, 0, 0, 0, 40, 4, [1, 1, 1], { vx: 0, vz: 50 });
+  assert.ok(thrown.every(({ vz }) => vz > 50 * PARTICLE.burstCarry[0] - 4 && vz < 50 * PARTICLE.burstCarry[1] + 4));
+  assert.ok(Math.max(...thrown.map(({ vz }) => vz)) - Math.min(...thrown.map(({ vz }) => vz)) > 12);
+  thrown.length = 0;
+  burst(pool, 0, 0, 0, 40, 4, [1, 1, 1]);
+  assert.ok(thrown.every(({ vx, vz }) => Math.hypot(vx, vz) <= 4 * Math.SQRT2));
 });

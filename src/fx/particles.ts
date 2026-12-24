@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lerp } from '../../sim/math.ts';
 import { besideBody, besideCar, bodyBox, type SmokedHull } from './car-box.ts';
 
 export interface ParticleSpawn {
@@ -31,6 +32,7 @@ export interface ParticleOptions {
 }
 
 const STRIDE = 17;
+const AT_REST: { readonly vx: number; readonly vz: number } = { vx: 0, vz: 0 };
 
 export const PARTICLE = {
   floorY: 0.05,
@@ -42,9 +44,11 @@ export const PARTICLE = {
   burstLift: 0.7,
   burstLifeMin: 0.25,
   burstLifeRange: 0.45,
-  burstStartSize: 0.034,
-  burstEndSize: 0.008,
+  burstStartSize: 0.016,
+  burstEndSize: 0.005,
+  burstCarry: [0.3, 0.92],
   nearFade: [0.8, 3.4],
+  streakPixels: 1.5,
   tiles: 16,
 } as const;
 
@@ -81,12 +85,13 @@ export class Particles {
     this.geometry.instanceCount = 0;
     const clear = options.clearOfCar;
     this.cars = Array.from({ length: clear?.cars ?? 1 }, () => new THREE.Matrix4());
+    const tall = { value: 1080 }, viewport = new THREE.Vector4();
     const material = new THREE.ShaderMaterial({
-      uniforms: { uCars: { value: this.cars }, uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 }, uNear: { value: new THREE.Vector2(...(options.nearFade ?? [0, 0])) } },
+      uniforms: { uCars: { value: this.cars }, uMap: { value: options.map }, uAtlas: { value: options.atlasColumns ?? 1 }, uStreak: { value: options.streakSeconds ?? 0 }, uTall: tall, uNear: { value: new THREE.Vector2(...(options.nearFade ?? [0, 0])) } },
       transparent: true,
       depthWrite: false,
       blending: options.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; attribute vec3 aDrift; uniform float uAtlas; uniform float uStreak; uniform vec2 uNear;
+      vertexShader: `attribute vec3 aCentre; attribute vec4 aColour; attribute vec3 aShape; attribute vec3 aDrift; uniform float uAtlas; uniform float uStreak; uniform float uTall; uniform vec2 uNear;
 varying vec2 vUv; varying vec4 vColour;${clear ? ` uniform mat4 uCars[${this.cars.length}]; varying vec4 vPlace; varying vec3 vAlong;` : ''}
 void main(){
   vec4 view = modelViewMatrix * vec4(aCentre, 1.0);
@@ -94,11 +99,14 @@ void main(){
   vec2 tail = (modelViewMatrix * vec4(aDrift, 0.0)).xy * uStreak;
   float trail = length(tail);
   vec2 along = trail > 0.0001 ? tail / trail : vec2(0.0, 1.0);
-  view.xy += uStreak > 0.0 ? along * position.y * (aShape.x + trail) + vec2(along.y, -along.x) * position.x * aShape.x : vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aShape.x;
+  float least = uStreak > 0.0 ? ${(PARTICLE.streakPixels * 2).toFixed(2)} * max(-view.z, 0.1) / max(projectionMatrix[1][1] * uTall, 1.0) : 0.0;
+  float wide = max(aShape.x, least);
+  float held = least > 0.0 ? aShape.x / max(wide, 0.0001) : 1.0;
+  view.xy += uStreak > 0.0 ? along * position.y * (wide + trail) + vec2(along.y, -along.x) * position.x * wide : vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aShape.x;
   gl_Position = projectionMatrix * view;
   float columns = max(1.0, uAtlas), tile = mod(aShape.z, ${PARTICLE.tiles.toFixed(1)});
   vUv = (uv + vec2(mod(tile, columns), floor(tile / columns))) / columns;
-  vColour = vec4(aColour.rgb, uNear.y > 0.0 ? aColour.a * smoothstep(uNear.x, uNear.y, -view.z) : aColour.a);
+  vColour = vec4(aColour.rgb, held * (uNear.y > 0.0 ? aColour.a * smoothstep(uNear.x, uNear.y, -view.z) : aColour.a));
   ${clear ? `vec3 seen = view.xyz * mat3(viewMatrix);
   mat4 own = uCars[int(aShape.z / ${PARTICLE.tiles.toFixed(1)})];
   vPlace = vec4((own * vec4(cameraPosition + seen, 1.0)).xyz, 1.0 - step(0.5, abs(tile - ${clear.tile.toFixed(1)})));
@@ -115,6 +123,7 @@ void main(){
     });
     this.object = new THREE.Mesh(this.geometry, material);
     this.object.frustumCulled = false;
+    if (options.streakSeconds) this.object.onBeforeRender = (renderer) => { tall.value = Math.max(1, renderer.getCurrentViewport(viewport).w); };
   }
 
   clear(): void {
@@ -224,9 +233,9 @@ void main(){
   }
 }
 
-export function burst(pool: Particles, x: number, y: number, z: number, count: number, speed: number, colour: readonly [number, number, number]): void {
+export function burst(pool: Pick<Particles, 'spawn'>, x: number, y: number, z: number, count: number, speed: number, colour: readonly [number, number, number], source = AT_REST): void {
   for (let i = 0; i < count; i++) {
-    const angle = Math.random() * Math.PI * 2, lift = Math.random();
-    pool.spawn({ x, y, z, vx: Math.cos(angle) * speed * Math.random(), vy: lift * speed * PARTICLE.burstLift, vz: Math.sin(angle) * speed * Math.random(), life: PARTICLE.burstLifeMin + Math.random() * PARTICLE.burstLifeRange, startSize: PARTICLE.burstStartSize, endSize: PARTICLE.burstEndSize, colour, alpha: 1 });
+    const angle = Math.random() * Math.PI * 2, lift = Math.random(), carry = lerp(...PARTICLE.burstCarry, Math.random());
+    pool.spawn({ x, y, z, vx: source.vx * carry + Math.cos(angle) * speed * Math.random(), vy: lift * speed * PARTICLE.burstLift, vz: source.vz * carry + Math.sin(angle) * speed * Math.random(), life: PARTICLE.burstLifeMin + Math.random() * PARTICLE.burstLifeRange, startSize: PARTICLE.burstStartSize, endSize: PARTICLE.burstEndSize, colour, alpha: 1 });
   }
 }

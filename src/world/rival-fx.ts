@@ -21,7 +21,7 @@ import { radialGlowTexture, smokeTexture } from './textures.ts';
 
 export const RIVAL_FX = {
   smoke: { capacity: 620, gravity: -0.9, drag: 1.2, rate: 78, from: 0.16, fullSlide: 13, height: 0.13, thinnest: 0.6, least: 0.01, thickShare: 0.56 },
-  sparks: { capacity: 320, gravity: 9, drag: 0.6, streak: 0.02, height: [0.36, 0.62], size: [0.034, 0.008], life: [0.22, 0.5], perForce: 2.4, most: 34, carry: [0.35, 0.95], out: 2.4, up: 3.2, along: 0.16, spread: 2.6, fromForce: 0.8, fromSlide: 5, slideApart: 0.045, always: 3, atSlide: 2, aside: 0.2, trail: [0.4, 0.1], upPerForce: 0.08 },
+  sparks: { capacity: 320, gravity: 9, drag: 0.6, streak: 0.02, height: [0.36, 0.62], size: [0.016, 0.005], life: [0.22, 0.5], perForce: 2.4, most: 34, carry: [0.35, 0.95], out: 2.4, up: 3.2, along: 0.16, spread: 2.6, fromForce: 0.8, fromSlide: 5, slideApart: 0.045, always: 3, atSlide: 2, aside: 0.2, trail: [0.4, 0.1], upPerForce: 0.08 },
   marks: { from: 0.2, full: 7 },
   steam: { rate: 15, at: [0, 0.98, -1.2], wide: 0.5, carry: 0.62, loose: 0.6, rise: [1.1, 2.1], size: [0.4, 2.5], life: [0.9, 1.7], light: [0.56, 0.57, 0.59], dark: [0.12, 0.12, 0.13], alpha: 0.26, burn: [0.82, 1] },
   splash: { level: -6.6, count: 70, up: [5, 15], out: 6, size: [0.5, 3.6], life: [0.7, 1.5], colour: [0.72, 0.77, 0.8], alpha: 0.5 },

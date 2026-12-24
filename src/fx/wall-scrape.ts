@@ -9,7 +9,7 @@ export const SCRAPE = {
   fastInterval: 0.055,
   count: 2,
   scatter: 3.6,
-  colour: [3.2, 1.6, 0.4],
+  colour: [2.9, 1.08, 0.2],
 } as const;
 
 export function bodyContact(car: CarState, nx: number, nz: number): { x: number; z: number; sideways: number; forwards: number } {
