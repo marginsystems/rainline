@@ -59,6 +59,8 @@ export const RENDER = {
 } as const;
 
 class SceneAoPass extends GTAOPass {
+  override readonly needsSwap = false;
+  override readonly output = GTAOPass.OUTPUT.Off;
   readonly hidden: THREE.Object3D[] = [];
   private readonly toggled: THREE.Object3D[] = [];
 
@@ -88,9 +90,6 @@ export class MultisampledScenePass extends Pass {
   readonly depth: THREE.DepthTexture;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
-  private readonly source: THREE.IUniform<THREE.Texture | null> = { value: null };
-  private readonly copyMaterial: THREE.ShaderMaterial;
-  private readonly copy: FullScreenQuad;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
     super();
@@ -99,14 +98,6 @@ export class MultisampledScenePass extends Pass {
     this.needsSwap = false;
     this.depth = new THREE.DepthTexture(2, 2);
     this.target = new THREE.WebGLRenderTarget(2, 2, { depthTexture: this.depth, resolveStencilBuffer: false, type: THREE.HalfFloatType, samples, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.copyMaterial = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: this.source, opacity: { value: 1 } },
-      vertexShader: CopyShader.vertexShader,
-      fragmentShader: CopyShader.fragmentShader,
-      depthTest: false,
-      depthWrite: false,
-    });
-    this.copy = new FullScreenQuad(this.copyMaterial);
   }
 
   setSamples(samples: number): void {
@@ -119,24 +110,54 @@ export class MultisampledScenePass extends Pass {
     this.target.setSize(width, height);
   }
 
-  override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+  override render(renderer: THREE.WebGLRenderer): void {
     const autoClear = renderer.autoClear;
     renderer.setRenderTarget(this.target);
     inspectFramebuffer(renderer, this.target, 'scene');
     renderer.shadowMap.needsUpdate = true;
     renderer.autoClear = true;
     renderer.render(this.scene, this.camera);
-    renderer.autoClear = false;
-    this.source.value = this.target.texture;
-    renderer.setRenderTarget(readBuffer);
-    this.copy.render(renderer);
     renderer.autoClear = autoClear;
   }
 
   override dispose(): void {
     this.target.dispose();
-    this.copyMaterial.dispose();
-    this.copy.dispose();
+  }
+}
+
+export class ShadedCopyPass extends Pass {
+  private readonly shade: THREE.IUniform<number> = { value: 0 };
+  private readonly ao: Pick<GTAOPass, 'enabled' | 'blendIntensity' | 'pdRenderTarget'>;
+  private readonly material: THREE.ShaderMaterial;
+  private readonly quad: FullScreenQuad;
+
+  constructor(picture: THREE.Texture, ao: Pick<GTAOPass, 'enabled' | 'blendIntensity' | 'pdRenderTarget'>) {
+    super();
+    this.needsSwap = false;
+    this.ao = ao;
+    this.material = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: picture }, tShade: { value: ao.pdRenderTarget.texture }, uShade: this.shade },
+      vertexShader: CopyShader.vertexShader,
+      fragmentShader: `uniform sampler2D tDiffuse, tShade; uniform float uShade; varying vec2 vUv;
+void main(){
+  gl_FragColor = texture2D(tDiffuse, vUv);
+  if(uShade > 0.0) gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rgb, uShade);
+}`,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.quad = new FullScreenQuad(this.material);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    this.shade.value = this.ao.enabled ? this.ao.blendIntensity : 0;
+    renderer.setRenderTarget(readBuffer);
+    this.quad.render(renderer);
+  }
+
+  override dispose(): void {
+    this.material.dispose();
+    this.quad.dispose();
   }
 }
 
@@ -207,6 +228,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: RENDER.aoDenoiseSamples });
   clearsNearby(ao.gtaoMaterial, inside);
   composer.addPass(ao);
+  composer.addPass(new ShadedCopyPass(scenePass.target.texture, ao));
   const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
   bloom.materialHighPassFilter.fragmentShader = guardedHighPass(bloom.materialHighPassFilter.fragmentShader);
   bloom.materialHighPassFilter.uniforms[BLOOM_CEILING] = { value: HDR_CEILING };
