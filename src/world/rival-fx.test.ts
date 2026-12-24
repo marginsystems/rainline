@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { mod } from '../../sim/math.ts';
 import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
 import { hurt } from '../../sim/mirage/rival-harm.ts';
@@ -7,6 +8,7 @@ import type { RoadHit } from '../../sim/mirage/road-contacts.ts';
 import { createRivals } from '../../sim/mirage/rivals.ts';
 import { tunnelShelter } from '../../sim/mirage/world.ts';
 import { buildTrack } from '../../sim/track.ts';
+import { TYRE_SMOKE, type TyrePuff } from '../fx/tyre-smoke.ts';
 import { SPRAY } from '../fx/water-spray.ts';
 import { createRivalFx, RIVAL_FX, wheelSlides, type RivalPools } from './rival-fx.ts';
 import { createRivalVoices } from './rival-voices.ts';
@@ -79,6 +81,27 @@ test('a rival that spins smokes, paints black marks with its own wheels and sque
   assert.ok((voices.skids[1]?.loud ?? 1) === 0);
   fx.update(field.rivals, { track, skids, dt: 0 });
   assert.equal(voices.skids[0]?.loud, 0);
+});
+
+test('a rival that spins throws the thick smoke of the player from the foot of its own wheels', () => {
+  const { field, smoke, skids, fx } = stage(), [rival] = field.rivals, rider = { distance: 260, lateral: 4, speed: 45 }, puffs: TyrePuff[] = [], followed = new Set<number>(), bodies = field.rivals.map(() => ({ matrix: new THREE.Matrix4() }));
+  assert.ok(rival);
+  field.letLoose(rival, 1.4, true);
+  rival.body.turn += 2.6;
+  for (let i = 0; i < 60; i++) {
+    field.step(rider, null, FRAME / 2);
+    field.step(rider, null, FRAME / 2);
+    const before = puffs.length, wheels = wheelSlides(rival);
+    fx.update(field.rivals, { track, skids, dt: FRAME, bodies, tyres: { ready: true, puff: (from) => { puffs.push(from); }, follow: (car, root) => { if (bodies[car - 1]?.matrix === root) followed.add(car); } } });
+    for (const { x, y, z, ground, thick, late, car } of puffs.slice(before)) {
+      assert.ok(wheels.some((wheel) => Math.hypot(wheel.x - x, wheel.z - z) < 1.2), `${x} ${z}`);
+      assert.ok(Math.abs(y - ground - TYRE_SMOKE.contact[0]) < 1e-9 && thick > 0 && thick <= 1);
+      assert.ok(late >= 0 && late <= FRAME && car === rival.seat + 1);
+    }
+  }
+  assert.ok(puffs.length > 30 && puffs.length <= TYRE_SMOKE.rate * RIVAL_FX.smoke.thickShare + 1, `${puffs.length}`);
+  assert.equal(smoke.heights.length, 0);
+  assert.deepEqual([...followed], [1, 2, 3]);
 });
 
 test('a hit throws sparks at the point of contact by its force, and is heard once', () => {

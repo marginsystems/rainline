@@ -17,8 +17,9 @@ export const STREET_TREES = {
   light: [0.27, 0.215, 0.14],
   bark: [0.62, 0.58, 0.52],
   leafCalm: 0.4,
+  leaf: [0.42, 0.42, 0.29],
   ivy: [0.34, 0.42, 0.22],
-  ivyGain: 2.2,
+  ivyGain: 1.3,
   above: 0.4,
 } as const;
 
@@ -28,12 +29,12 @@ function leafMaterial(species: SpeciesName, sheet: string, assets: FloraAssets, 
   const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf', ivy = leafy && species === 'bougain';
   if (!maps) return null;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `street-${species}-${sheet}`, {
-    world: 'night', near: true, fade: 'metres', vertex: { declare: VERTEX, body: 'vTone = color.ra;' }, declare: `varying vec2 vTone; uniform vec3 uTreeTint; uniform float uTreeCalm;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+    world: 'night', fade: 'metres', vertex: { declare: VERTEX, body: 'vTone = color.ra;' }, declare: `varying vec2 vTone; uniform vec3 uTreeTint; uniform float uTreeCalm;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
     ...(leafy ? { cutout: LEVEL_GLSL.cut('vTone.y') } : {}),
     uniforms: {
       uLevelCut: levelCuts(species),
       uLevelHue: levelHues(species),
-      uTreeTint: { value: ivy ? new THREE.Vector3(...STREET_TREES.ivy).multiplyScalar(STREET_TREES.ivyGain) : new THREE.Vector3(...(leafy ? tint : STREET_TREES.bark)) },
+      uTreeTint: { value: ivy ? new THREE.Vector3(...STREET_TREES.ivy).multiplyScalar(STREET_TREES.ivyGain) : leafy ? new THREE.Vector3(...tint).multiply(new THREE.Vector3(...STREET_TREES.leaf)) : new THREE.Vector3(...STREET_TREES.bark) },
       uTreeCalm: { value: ivy ? 1 : STREET_TREES.leafCalm },
     },
     fragment: `${leafy ? LEVEL_GLSL.hue : ''}

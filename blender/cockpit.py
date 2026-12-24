@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cockpit_build import Cabin, Chunk, build, in_car
 from cockpit_looks import LOOKS
+from cockpit_plan import EYE
 from cockpit_shape import Floats, unit
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -23,16 +24,16 @@ FILM = {'samples': 44, 'size': (1280, 720)}
 PANES = ('Windscreen', 'SideWindow')
 OUTSIDE = ('Shell', 'Mirrors', 'Glass')
 VIEWS = (
-    ('eye', (0, 0, 0), (0, 1, -0.0229), 59, 'day'),
-    ('eye-low-sun', (0, 0, 0), (0, 1, -0.0229), 59, 'low'),
+    ('eye', EYE, (0.03, 1.09, -0.0825), 59, 'day'),
+    ('eye-low-sun', EYE, (0.03, 1.09, -0.0825), 59, 'low'),
     ('wheel', (0.02, 0.16, -0.10), (0.0, 0.66, -0.300), 44, 'day'),
     ('dials', (0.0, 0.34, -0.19), (0.0, 0.95, -0.312), 30, 'day'),
     ('console', (0.20, 0.30, -0.12), (0.40, 0.76, -0.345), 34, 'day'),
     ('hand', (0.10, 0.22, -0.06), (0.165, 0.58, -0.23), 32, 'low'),
     ('door', (0.10, 0.05, 0.02), (-0.62, 0.86, -0.28), 52, 'day'),
     ('right', (0.0, 0.0, 0.0), (0.80, 0.90, -0.16), 56, 'day'),
-    ('back', (0, 0, 0), (0, -1, -0.0229), 59, 'day'),
-    ('night', (0, 0, 0), (0, 1, -0.0229), 59, 'night'),
+    ('back', EYE, (0.03, -0.91, -0.0825), 59, 'day'),
+    ('night', EYE, (0.03, 1.09, -0.0825), 59, 'night'),
 )
 
 
@@ -279,4 +280,5 @@ def main() -> None:
     film(cabin)
 
 
-main()
+if __name__ == '__main__':
+    main()

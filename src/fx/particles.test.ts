@@ -82,3 +82,14 @@ test('sparks on the bridge and sparks on the road below it each bounce off their
   [20, 3].forEach((height, i) => assert.ok(centres.getY(i) > height + PARTICLE.floorY && centres.getY(i) < height + 0.5, `${i}: ${centres.getY(i)}`));
   assert.ok(Math.abs(centres.getY(2) - 8 - PARTICLE.floorY) < 1e-5);
 });
+
+test('spray in front of the car thins out over its body, the exhaust of the same pool stays', () => {
+  const pool = new Particles({ capacity: 2, map: new THREE.Texture(), additive: false, gravity: 0, drag: 0, clearOfCar: { tile: 2, left: 0.18 } });
+  const plain = new Particles({ capacity: 2, map: new THREE.Texture(), additive: false, gravity: 0, drag: 0 }), material = (from: Particles) => from.object.material as THREE.ShaderMaterial;
+  assert.ok(material(pool).vertexShader.includes('1.0 - step(0.5, abs(aShape.z - 2.0))'));
+  assert.ok(material(pool).fragmentShader.includes('if (vPlace.w > 0.5) gl_FragColor.a *= besideCar(vPlace.xyz);'));
+  assert.ok(!material(plain).fragmentShader.includes('besideCar') && !material(plain).vertexShader.includes('vPlace'));
+  const car = new THREE.Matrix4().makeRotationY(0.7).setPosition(4, 1, -9), held = material(pool).uniforms['uCar']?.value as THREE.Matrix4;
+  pool.update(1 / 60, car);
+  assert.ok(new THREE.Vector3(4, 1, -9).applyMatrix4(held).length() < 1e-9);
+});

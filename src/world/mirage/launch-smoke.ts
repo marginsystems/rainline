@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { SHARD_GLSL, type MirageUniforms } from './finish.ts';
+import type { MirageUniforms } from './finish.ts';
 import { glslNumber as number, glslVector as vector } from './glsl.ts';
 import { PUFF_MOTION, PUFFS, type Puff } from './launch-puffs.ts';
 import { DAY, NIGHT } from './sky.ts';
+import { TURN_GLSL } from './turning.ts';
 
 export const SMOKE = {
   white: 0.9,
   wind: [0.05, 0, 3.1],
-  fire: { reach: 37, near: [1, 0.62, 0.3], far: [1, 0.38, 0.11], over: [8, 150], even: 0.3, inner: 0.8 },
+  fire: { reach: 33, near: [1, 0.72, 0.42], far: [1, 0.52, 0.24], over: [10, 120], even: 0.15, inner: 0.8, fold: [0.26, 1], high: [2, 74] },
   spark: { glow: [8.5, 3.3, 0.85], fall: 1.9, reach: 70 },
   lamps: { reach: 44, colour: [1, 0.93, 0.8], tall: 0.45, below: 0.34, aside: 0.2, under: 0.26 },
   dayAir: [0.4, 0.47, 0.58],
@@ -21,13 +22,15 @@ export const SMOKE = {
   close: 0.52,
   wear: [1.15, 0.38, 0.16],
   wearInside: 0.8,
-  hazeMost: 0.42,
+  hazeMost: 0.6,
+  hazier: 1.3,
   thin: 4200,
   clear: 70,
   far: 1380,
   cell: 0.985,
   turn: 0.045,
-  soft: { blur: 1.5, rim: [0.84, 0.04] },
+  soft: { blur: 1.5, rim: [0.84, 0.04], steam: { blur: [1.1, 2.9], over: [0.8, 9], rim: 0.5 } },
+  bulk: { share: 0.5, lit: [0.16, 0.86], over: [-0.7, 0.9], high: 10, round: [0.3, 1, 0.5] },
   moonrise: [0.2, 0.8],
   cut: { puff: 0.004, shown: 0.002 },
   tiny: 0.001,
@@ -80,12 +83,12 @@ export function puffGeometry(puffs: readonly Puff[]): THREE.InstancedBufferGeome
 
 const VERTEX = `attribute vec4 aFrom; attribute vec4 aWay; attribute vec4 aMove; attribute vec4 aSize; attribute vec4 aLook;
 uniform float uClock; uniform float uLoop; uniform float uFire; uniform vec3 uFireFrom; uniform vec3 uFireTo; uniform float uLamps; uniform vec3 uLampsAt; uniform float uPad; uniform vec3 uDayWay; uniform float uTurn;
-varying vec2 vAt; varying vec3 vPlace; varying vec4 vPuff; varying vec3 vSunWay; varying vec3 vFireWay; varying vec3 vFire; varying vec3 vLamps;
+varying vec4 vAt; varying vec3 vPlace; varying vec4 vPuff; varying vec4 vSunWay; varying vec4 vFireWay; varying vec3 vFire; varying vec3 vLamps;
 void main(){
   float life = aWay.w, age = uLoop > 0.5 ? mod(uClock - aFrom.w, life) : uClock - aFrom.w;
   if (age <= 0.0 || age >= life) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vec2(0.0); vPlace = vec3(0.0); vPuff = vec4(0.0); vSunWay = vFireWay = vec3(0.0, 0.0, 1.0); vFire = vLamps = vec3(0.0);
+    vAt = vec4(0.0); vPlace = vec3(0.0); vPuff = vec4(0.0); vSunWay = vFireWay = vec4(0.0, 0.0, 1.0, 0.0); vFire = vLamps = vec3(0.0);
     return;
   }
   float size = mix(aSize.x, aSize.y, 1.0 - exp(-aSize.z * age));
@@ -103,48 +106,49 @@ void main(){
   vPlace = cameraPosition + (real - cameraPosition) * pull;
   gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
   float cell = aLook.x;
-  vAt = (vec2(mod(cell, 4.0), floor(cell * 0.25)) + 0.5 + vec2(turned.x, -turned.y) * ${number(0.5 * SMOKE.cell)}) * 0.25;
+  vAt = vec4((vec2(mod(cell, 4.0), floor(cell * 0.25)) + 0.5 + vec2(turned.x, -turned.y) * ${number(0.5 * SMOKE.cell)}) * 0.25, turned);
   float share = age / life;
   vPuff = vec4(share, aSize.w * smoothstep(0.0, ${number(SMOKE.open)}, age) * (1.0 - smoothstep(${number(SMOKE.close)}, 1.0, share)) * exp(-max(metres - ${number(SMOKE.far)}, 0.0) / ${number(SMOKE.thin)}), (real.y - ground) / (size * ${number(SMOKE.floor)}), aLook.z * exp(-age * ${number(SMOKE.spark.fall)}) * min(uFire, 1.0) / (1.0 + dot(uFireTo - uLampsAt, uFireTo - uLampsAt) / ${number(SMOKE.spark.reach ** 2)}));
-  vec3 sun = seen * normalize(mix(uDayWay, ${vector(new THREE.Vector3(...NIGHT.sun).normalize().toArray())}, smoothstep(${SMOKE.moonrise.map(number).join(', ')}, uTurn)));
-  vSunWay = vec3(c * sun.x + s * sun.y, c * sun.y - s * sun.x, sun.z);
+  vec3 sunny = normalize(mix(uDayWay, ${vector(new THREE.Vector3(...NIGHT.sun).normalize().toArray())}, smoothstep(${SMOKE.moonrise.map(number).join(', ')}, uTurn))), sun = seen * sunny;
+  vec3 bulk = normalize((real - uLampsAt - vec3(0.0, ${number(SMOKE.bulk.high)}, 0.0)) * ${vector(SMOKE.bulk.round)} + vec3(0.0, ${number(SMOKE.tiny)}, 0.0));
+  vSunWay = vec4(c * sun.x + s * sun.y, c * sun.y - s * sun.x, sun.z, mix(${SMOKE.bulk.lit.map(number).join(', ')}, smoothstep(${SMOKE.bulk.over.map(number).join(', ')}, dot(bulk, sunny))));
   vec3 along = uFireTo - uFireFrom, inner = place + offset * ${number(SMOKE.fire.inner)};
   vec3 fireWay = uFireFrom + along * clamp(dot(inner - uFireFrom, along) / max(dot(along, along), ${number(SMOKE.tiny)}), 0.0, 1.0) - inner;
   float fireMetres = length(fireWay);
   vec3 fire = seen * (fireWay / max(fireMetres, ${number(SMOKE.tiny)}));
-  vFireWay = vec3(c * fire.x + s * fire.y, c * fire.y - s * fire.x, fire.z);
-  vFire = uFire * mix(${vector(SMOKE.fire.near)}, ${vector(SMOKE.fire.far)}, smoothstep(${SMOKE.fire.over.map(number).join(', ')}, fireMetres)) / (1.0 + fireMetres * fireMetres / ${number(SMOKE.fire.reach ** 2)});
+  vFireWay = vec4(c * fire.x + s * fire.y, c * fire.y - s * fire.x, fire.z, smoothstep(${SMOKE.soft.steam.over.map(number).join(', ')}, age));
+  vFire = uFire * mix(${SMOKE.fire.fold.map(number).join(', ')}, smoothstep(${SMOKE.fire.high.map(number).join(', ')}, real.y - ground)) * mix(${vector(SMOKE.fire.near)}, ${vector(SMOKE.fire.far)}, smoothstep(${SMOKE.fire.over.map(number).join(', ')}, fireMetres)) / (1.0 + fireMetres * fireMetres / ${number(SMOKE.fire.reach ** 2)});
   vec3 lampWay = real - uLampsAt;
   lampWay.y *= ${number(SMOKE.lamps.tall)};
   vLamps = ${vector(SMOKE.lamps.colour)} * uLamps / (1.0 + dot(lampWay, lampWay) / ${number(SMOKE.lamps.reach ** 2)});
 }`;
 
 const FRAGMENT = `uniform sampler2D tLight; uniform sampler2D tShade; uniform float uAmount; uniform float uSoft; uniform vec3 fogColor; uniform float fogDensity;
-varying vec2 vAt; varying vec3 vPlace; varying vec4 vPuff; varying vec3 vSunWay; varying vec3 vFireWay; varying vec3 vFire; varying vec3 vLamps;
-${SHARD_GLSL}
+varying vec4 vAt; varying vec3 vPlace; varying vec4 vPuff; varying vec4 vSunWay; varying vec4 vFireWay; varying vec3 vFire; varying vec3 vLamps;
+${TURN_GLSL}
 float sixWay(vec3 way, vec3 near, vec3 far){
   vec3 up = max(way, vec3(0.0)), down = max(-way, vec3(0.0));
   return dot(up * up, near) + dot(down * down, far);
 }
 void main(){
-  float blur = uSoft * ${number(SMOKE.soft.blur)};
-  vec4 near = texture2D(tLight, vAt, blur);
-  near.a *= 1.0 - smoothstep(mix(${SMOKE.soft.rim.map(number).join(', ')}, uSoft), 1.0, length(fract(vAt * 4.0) * 2.0 - 1.0));
+  float blur = uSoft > 0.5 ? ${number(SMOKE.soft.blur)} : mix(${SMOKE.soft.steam.blur.map(number).join(', ')}, vFireWay.w), rim = uSoft > 0.5 ? ${number(SMOKE.soft.rim[1])} : mix(${number(SMOKE.soft.rim[0])}, ${number(SMOKE.soft.steam.rim)}, vFireWay.w);
+  vec4 near = texture2D(tLight, vAt.xy, blur);
+  near.a *= 1.0 - smoothstep(rim, 1.0, length(vAt.zw));
   if (near.a < ${number(SMOKE.cut.puff)}) discard;
-  vec2 shade = texture2D(tShade, vAt, blur).rg;
+  vec2 shade = texture2D(tShade, vAt.xy, blur).rg;
   vec3 far = vec3(shade, ${number(SMOKE.back.least)} + ${number(SMOKE.back.most)} * exp(-near.a * ${number(SMOKE.back.thick)}));
   float worn = vPuff.x * ${number(SMOKE.wear[0])};
   float cover = near.a * smoothstep(worn - ${number(SMOKE.wear[1])}, worn + ${number(SMOKE.wear[2])}, near.b * ${number(SMOKE.wearInside)} + near.a * ${number(share(1 - SMOKE.wearInside))});
   float alpha = cover * vPuff.y * uAmount * smoothstep(0.0, 1.0, vPuff.z);
   if (alpha < ${number(SMOKE.cut.shown)}) discard;
-  float even = (near.r + near.g + near.b + shade.r + shade.g) * ${number(1 / 5)}, sun = sixWay(vSunWay, near.rgb, far);
+  float even = (near.r + near.g + near.b + shade.r + shade.g) * ${number(1 / 5)}, sun = mix(sixWay(vSunWay.xyz, near.rgb, far), vSunWay.w, uSoft > 0.5 ? 0.0 : ${number(SMOKE.bulk.share)});
   vec3 toPlace = vPlace - cameraPosition;
-  float metres = length(toPlace), night = shardAt(toPlace / metres).x;
+  float metres = length(toPlace), night = nightAt(toPlace / metres);
   vec3 day = ${vector(sunOnWhite(DAY.sunColour, DAY.sunIntensity))} * sun + ${vector(SMOKE.dayAir)} * (near.g * ${number(SMOKE.dayTop)} + even * ${number(share(1 - SMOKE.dayTop))}) + ${vector(SMOKE.dayGround)} * shade.g;
   vec3 dark = ${vector(sunOnWhite(NIGHT.sunColour, NIGHT.sunIntensity))} * sun + ${vector(SMOKE.nightAir)} * even + vLamps * (near.b * ${number(SMOKE.lamps.below)} + (near.r + shade.r) * ${number(SMOKE.lamps.aside)} + shade.g * ${number(SMOKE.lamps.under)});
-  vec3 colour = mix(day, dark, night) + vFire * (even * ${number(SMOKE.fire.even)} + sixWay(vFireWay, near.rgb, far) * ${number(1 - SMOKE.fire.even)});
+  vec3 colour = mix(day, dark, night) + vFire * (even * ${number(SMOKE.fire.even)} + sixWay(vFireWay.xyz, near.rgb, far) * ${number(1 - SMOKE.fire.even)});
   colour += ${vector(SMOKE.spark.glow)} * vPuff.w * even;
-  float air = max(metres - ${number(SMOKE.clear)}, 0.0), haze = min(1.0 - exp(-fogDensity * fogDensity * air * air), ${number(SMOKE.hazeMost)});
+  float air = max(metres - ${number(SMOKE.clear)}, 0.0) * ${number(SMOKE.hazier)}, haze = min(1.0 - exp(-fogDensity * fogDensity * air * air), ${number(SMOKE.hazeMost)});
   gl_FragColor = vec4(mix(colour, fogColor, haze) * alpha, alpha);
 }`;
 

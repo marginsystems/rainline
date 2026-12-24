@@ -23,10 +23,36 @@ test('a sunlit road is the least a low panel can reflect, and it is gone at nigh
   const lights = coatLights(THREE.ShaderChunk.lights_fragment_maps), sun = lights.slice(lights.indexOf('bodyRoad = vec3(1.0,'), lights.indexOf('#endif', lights.indexOf('bodyRoad = vec3(1.0,')));
   assert.match(sun, /\(1\.0 - uCarNight\)/);
   assert.match(sun, /directionalLights\[0\]\.color/);
-  assert.match(lights, /\n {2}radiance = max\(radiance \* bodySheen \+ bodyLamps, bodyRoad \* mix\(1\.0, 0\.35, material\.metalness\)\);/);
+  assert.match(lights, /\n {2}radiance = max\(radiance \* bodySheen \+ bodyGlow, bodyRoad\);/);
+  assert.match(lights, /bodyRoad \*= sunlitRoad\(vRest, bodyMirror\) \* 0\.34;/);
   assert.match(lights, /clearcoatRadiance = max\(clearcoatRadiance \* bodySheen \+ bodyLamps, bodyRoad\);/);
   assert.match(lights, /- irradiance - iblIrradiance, vec3\(0\.0\)\);/);
-  assert.ok(COAT.road.share < 0.4 && COAT.road.edge[0] < COAT.road.edge[1]);
+  assert.ok(COAT.road.share * COAT.road.seen < 0.06 && COAT.road.edge[0] < COAT.road.edge[1]);
+});
+
+test('at night the wet road below takes over from the sunlit one: dim, warm, and red only behind the car', () => {
+  const lights = coatLights(THREE.ShaderChunk.lights_fragment_maps), { tint, share, matte, under, pool } = COAT.wet;
+  assert.match(lights, /bodyWet = wetRoad\(vRest, bodyMirror\)[^;]+ \* uCarNight \* smoothstep\([^;]+, coatShade\);/);
+  assert.ok(lights.indexOf('bodyRoad += bodyWet;') < lights.indexOf('radiance = max(radiance * bodySheen'));
+  assert.ok(tint[0] > tint[1] && tint[1] > tint[2] && tint[2] > 0.5);
+  assert.ok(share > COAT.road.share * COAT.road.seen && share < 0.3 && matte < share / 3 && under > 0 && under < 1);
+  assert.ok(pool.at + pool.size[1] < -1.9 && pool.strength * (1 + pool.braked) < 1);
+});
+
+test('the lamps and shop windows run over the paint for ever: after one stretch of road the row looks the same', () => {
+  const { street, shops } = COAT, panes = street.spacing / shops.pitch;
+  assert.equal(street.spacing % street.pitch, 0);
+  assert.equal(panes % 4, 0);
+  assert.ok(shops.half * 2 < shops.pitch && street.line.reach * 2 < street.pitch);
+  assert.ok(street.rows.every(([side, phase, share]) => side > 2 && phase >= 0 && phase < 1 && share > 0 && share <= 1));
+});
+
+test('a lamp on the paint is a bright line, never a neon tube, and only at night', () => {
+  const { colour, line, halo, ceiling } = COAT.street, lights = coatLights(THREE.ShaderChunk.lights_fragment_maps), night = lights.slice(lights.indexOf('if (uCarNight > 0.0) {'), lights.indexOf('bodyGlow = bodyLamps;'));
+  assert.ok(line.strength > halo.strength * 8 && line.width < halo.width / 3 && ceiling < 1);
+  assert.ok(Math.min(...colour) > 0.4 && Math.min(...COAT.shops.colour) > 0.5);
+  for (const light of ['streetLamps(vRest', 'shopWindows(vRest', 'wetRoad(vRest']) assert.equal(night.split(light).length, 2, light);
+  assert.equal(lights.split('streetLamps(').length, 2);
 });
 
 test('no light shines through the bodywork onto the parts below it, and the rest of the car is left alone', () => {
@@ -58,6 +84,22 @@ test('the glow of the tail lamps sits where the lamps of that car are', () => {
   assert.match(coatFragment(fragmentShader, BARE), /uniform vec3 uCarLampFrom;\nuniform vec3 uCarLampTo;/);
 });
 
+test('every car has its own lacquer, and one that asks for nothing keeps the usual one', () => {
+  const { face, graze, blaze, spill } = COAT.gloss, gloss = { face: 0.2, graze: 1, blaze: 2, spill: 0.1 };
+  assert.deepEqual(createCoatUniforms().uCarGloss.value.toArray(), [face, graze, blaze, spill]);
+  assert.ok(face === 0.04 && blaze === 0 && spill === 1);
+  assert.deepEqual(createCoatUniforms(undefined, gloss).uCarGloss.value.toArray(), [0.2, 1, 2, 0.1]);
+  const source = coatFragment(fragmentShader, BARE);
+  assert.match(source, /material\.clearcoatF0 = vec3\(uCarGloss\.x\);\n {2}material\.clearcoatF90 = uCarGloss\.y;/);
+  assert.ok(source.indexOf('clearcoatRadiance *= 1.0 + uCarGloss.z') < source.indexOf('clearcoatRadiance = max(') && source.includes('* uCarGloss.w * share'));
+});
+
+test('a finish may shade a part of the car, and every light on it follows', () => {
+  const source = coatFragment(fragmentShader, { ...BARE, surface: 'coatShade *= 0.5;' }), from = source.indexOf('float coatShade = vShade;');
+  assert.ok(from > 0 && from < source.indexOf('coatShade *= 0.5;'));
+  assert.equal(source.match(/vShade/g)?.length, 2);
+});
+
 test('a lamp takes no spill from itself', () => {
   assert.doesNotMatch(coatFragment(fragmentShader, { ...BARE, spill: false }), /diffuseColor\.rgb \* lampSpill/);
 });
@@ -84,4 +126,13 @@ test('the art stays where it was printed when a panel is dented', () => {
   geometry.getAttribute('position').setX(0, 9);
   assert.equal(geometry.getAttribute('aRest').getX(0), before);
   assert.equal(geometry.getAttribute('_ao').getX(0), 1);
+});
+
+test('two pieces cut from one shape share the place they were printed at', () => {
+  const whole = new THREE.BoxGeometry(), piece = new THREE.BufferGeometry(), root = new THREE.Group(), material = new THREE.MeshPhysicalMaterial();
+  piece.setAttribute('position', whole.getAttribute('position'));
+  root.add(new THREE.Mesh(whole, material), new THREE.Mesh(piece, material));
+  restBody(root);
+  assert.equal(piece.getAttribute('aRest'), whole.getAttribute('aRest'));
+  assert.notEqual(piece.getAttribute('aRest'), piece.getAttribute('position'));
 });

@@ -11,6 +11,7 @@ import { HILLSIDE_GLSL } from './hillside.ts';
 import { bored, HORIZON, Horizon, reliefOf, type Gap, type Spot } from './horizon.ts';
 import { openPack } from './pack.ts';
 import { growScrub, SCRUB_SHEET } from './scrub-sheet.ts';
+import { TURNING } from './turning.ts';
 
 export interface LandNote {
   readonly half: number;
@@ -241,6 +242,7 @@ export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: Tun
   const material = finish(new THREE.MeshStandardMaterial({ roughness: LAND_LOOK.roughness }), shared, 'land', {
     probes: true,
     world: 'both',
+    holds: `aSide > 0.0 ? min(${float(TURNING.streetLevel)} - vMirage.y, 0.0) : ${float(-TURNING.sink.metres)}`,
     vertex: { declare: 'attribute float aSide;\nvarying float vSide;', body: 'vSide = aSide;' },
     uniforms: { ...assets.ground, tLandNormal: { value: assets.normal }, tLandMask: { value: assets.mask } },
     declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}`,

@@ -1,15 +1,49 @@
 import * as THREE from 'three';
+import { smoothstep } from '../../sim/math.ts';
+import { cubeEnvironment } from './sky-environment.ts';
 
 export const DETAIL = 'detail';
 
 export const PROBE = {
   layer: 6,
-  size: 64,
+  size: 128,
   near: 0.16,
   far: 1500,
   height: 0.86,
   refreshTravel: 19,
+  fadeSeconds: 0.26,
 } as const;
+
+export const PROBE_TWIN: { readonly uProbeTwin: THREE.IUniform<THREE.Texture | null>; readonly uProbeShare: THREE.IUniform<number> } = { uProbeTwin: { value: null }, uProbeShare: { value: 0 } };
+
+const ENVMAP_CHUNK = '#include <envmap_physical_pars_fragment>', ENVMAP_READ = 'textureLod( envMap, ';
+
+export const PROBE_FADE = `uniform samplerCube uProbeTwin;
+uniform float uProbeShare;
+#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+  vec4 probeLook(vec3 way, float level){
+    vec4 here = textureLod(envMap, way, level);
+    return uProbeShare > 0.0 ? mix(here, textureLod(uProbeTwin, way, level), uProbeShare) : here;
+  }
+#endif`;
+
+export function fadeProbe(chunk: string): string {
+  if (!chunk.includes(ENVMAP_READ)) throw new Error('the reflection shader no longer reads its cube the known way');
+  return `${PROBE_FADE}\n${chunk.replaceAll(ENVMAP_READ, 'probeLook( ')}`;
+}
+
+export function fadeReflections(material: THREE.MeshStandardMaterial): void {
+  const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer);
+    if (!shader.fragmentShader.includes(ENVMAP_CHUNK)) throw new Error('the shader of a reflecting finish has no reflection part');
+    Object.assign(shader.uniforms, PROBE_TWIN);
+    shader.fragmentShader = shader.fragmentShader.replace(ENVMAP_CHUNK, fadeProbe(THREE.ShaderChunk.envmap_physical_pars_fragment));
+  };
+  material.customProgramCacheKey = () => `${key()}|probe-fade`;
+}
+
+type Prefilter = (cube: THREE.CubeTexture, into: THREE.WebGLCubeRenderTarget | null) => THREE.WebGLCubeRenderTarget;
 
 export class VehicleProbe {
   private readonly target = new THREE.WebGLCubeRenderTarget(PROBE.size, {
@@ -20,6 +54,10 @@ export class VehicleProbe {
   private readonly camera = new THREE.CubeCamera(PROBE.near, PROBE.far, this.target);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
+  private readonly prefilter: Prefilter;
+  private readonly looks: [THREE.WebGLCubeRenderTarget | null, THREE.WebGLCubeRenderTarget | null] = [null, null];
+  private goal: 0 | 1 = 0;
+  private fadeFrom = Number.NEGATIVE_INFINITY;
   private face = 0;
   private nextCapture = Number.NEGATIVE_INFINITY;
   private interval = 0;
@@ -30,8 +68,10 @@ export class VehicleProbe {
     scene: THREE.Scene,
     venue: THREE.Group,
     dome: THREE.Mesh,
+    prefilter: Prefilter = (cube, into) => cubeEnvironment(renderer, cube, into),
   ) {
     this.renderer = renderer;
+    this.prefilter = prefilter;
     this.scene = scene;
     this.camera.layers.set(PROBE.layer);
     this.camera.coordinateSystem = renderer.coordinateSystem;
@@ -61,27 +101,47 @@ export class VehicleProbe {
     this.ready = false;
   }
 
-  update(x: number, z: number, seconds: number, mirror: THREE.IUniform<number>): THREE.Texture | null {
+  update(x: number, ground: number, z: number, seconds: number, mirror: THREE.IUniform<number>): THREE.Texture | null {
+    const fading = this.fade(seconds);
     if (this.interval <= 0) return null;
     if (this.face === 0) {
       const travelled = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
-      if (this.ready && seconds < this.nextCapture && travelled < PROBE.refreshTravel) return this.target.texture;
-      this.camera.position.set(x, PROBE.height, z);
+      if (this.ready && (fading || (seconds < this.nextCapture && travelled < PROBE.refreshTravel))) return this.shown();
+      this.camera.position.set(x, ground + PROBE.height, z);
       this.camera.updateMatrixWorld(true);
     }
     do this.capture(seconds, mirror); while (!this.ready);
-    return this.target.texture;
+    return this.shown();
+  }
+
+  private shown(): THREE.Texture | null {
+    PROBE_TWIN.uProbeTwin.value = this.looks[1]?.texture ?? null;
+    return this.looks[0]?.texture ?? null;
+  }
+
+  private fade(seconds: number): boolean {
+    const share = this.interval > 0 ? smoothstep(0, PROBE.fadeSeconds, seconds - this.fadeFrom) : 1, goal = this.interval > 0 ? this.goal : 0;
+    PROBE_TWIN.uProbeShare.value = goal ? share : 1 - share;
+    return share < 1;
+  }
+
+  private develop(seconds: number): void {
+    this.goal = this.ready && this.goal === 0 ? 1 : 0;
+    this.fadeFrom = this.ready ? seconds : Number.NEGATIVE_INFINITY;
+    this.looks[this.goal] = this.prefilter(this.target.texture, this.looks[this.goal]);
+    this.nextCapture = seconds + this.interval;
+    this.ready = true;
+    this.fade(seconds);
   }
 
   private capture(seconds: number, mirror: THREE.IUniform<number>): void {
     const { face } = this, camera = this.camera.children[face];
     this.face = (face + 1) % this.camera.children.length;
-    if (this.face === 0) {
-      this.target.texture.needsPMREMUpdate = true;
-      this.nextCapture = seconds + this.interval;
-      this.ready = true;
-    }
-    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    if (camera instanceof THREE.PerspectiveCamera) this.draw(camera, face, mirror);
+    if (this.face === 0) this.develop(seconds);
+  }
+
+  private draw(camera: THREE.PerspectiveCamera, face: number, mirror: THREE.IUniform<number>): void {
     const { renderer } = this;
     const previous = renderer.getRenderTarget();
     const previousFace = renderer.getActiveCubeFace();
@@ -102,6 +162,7 @@ export class VehicleProbe {
   }
 
   dispose(): void {
+    for (const look of this.looks) look?.dispose();
     this.target.dispose();
   }
 }

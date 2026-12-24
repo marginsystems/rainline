@@ -4,6 +4,7 @@ import { SHUTTER } from './camera-shutter.ts';
 import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 import { MOTION_GLSL, PixelMotionPass } from './pixel-motion.ts';
+import { markStreak, STREAK_MARK } from './streak-weave.ts';
 
 export interface LensShader {
   readonly uniforms: { [name: string]: THREE.IUniform };
@@ -74,7 +75,9 @@ export const LENS_DROPLETS = {
   highlight: 0.035,
   centreShare: 0.08,
   presentShare: 0.32,
+  blown: [12, 34],
 } as const;
+export const dropsLeft = (speed: number): number => 1 - smoothstep(...LENS_DROPLETS.blown, Math.abs(speed));
 export const GRADE = {
   saturation: 0.94,
   grain: 0.012,
@@ -134,6 +137,12 @@ float behindFire(vec2 uv, float depth, float across){
   float high = from.y / max(from.w, 0.000001), low = to.y / max(to.w, 0.000001);
   return viewZToPerspectiveDepth(-mix(uHeatClip.x, uHeatClip.y, clamp(high / max(high - low, 0.000001), 0.0, 1.0)), uHeatClip.x, uHeatClip.y);
 }
+float flameShare(vec3 seen, vec3 behind){
+  const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+  float redder = (seen.r - seen.b) / max(seen.r, 0.0001) - (behind.r - behind.b) / max(behind.r, 0.0001);
+  float brighter = dot(seen, weights) / max(dot(behind, weights), 0.0001) - 1.0;
+  return max(smoothstep(${SHUTTER.fireRedder.map((at) => at.toFixed(2)).join(', ')}, redder), smoothstep(${SHUTTER.fireBrighter.map((at) => at.toFixed(2)).join(', ')}, brighter));
+}
 bool vehicleOnRay(vec2 uv){
   vec4 nearClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
   vec4 farClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
@@ -181,11 +190,14 @@ vec4 blurTap(vec2 tap, float away, float here, float mover, float ownRate, float
   float weight = counts ? over + (seen.w < 0.0 || seen.w == mover ? under : 0.0) : 0.0;
   return vec4(colour * weight, weight);
 }
+${STREAK_MARK}
 vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float known, float fade){
   int mover = moverAt(uv, depth);
-  vec2 own = trailOf(uv, depth, mover) * fade, trail = mover < 0 ? passingTrail(uv, own, fade) : own;
+  float solid = solidShare(texelAt(uv));
+  vec2 own = trailOf(uv, depth, mover) * fade * heldShare(solid), trail = mover < 0 ? mix(own, passingTrail(uv, own, fade), solid) : own;
   float passing = length(trail * uScreenSize), owned = length(own * uScreenSize);
   if(passing <= ${SHUTTER.multiSamplePixels}) return sharp;
+  ${markStreak('max(passing, owned)')}
   float here = sceneDistance(depth), ownRate = 2.0 / max(owned, 0.5), id = float(mover), jitter = shutterDither(gl_FragCoord.xy) * 2.0 - 0.5;
   vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5);
   for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){
@@ -301,7 +313,7 @@ void main(){
       colour /= total;
     }
   }
-  colour = fire + colour * clamp(1.0 - fire.b / max(colour.b, 0.0001), 0.0, 1.0);
+  if(known < 0.5) colour = mix(colour, fire + colour * clamp(1.0 - fire.b / max(colour.b, 0.0001), 0.0, 1.0), flameShare(fire, colour));
   if(uAberration > 0.0){
     vec2 shift = fromCentre * reach * uAberration;
     vec3 straight = lensTap(source);
@@ -317,7 +329,7 @@ void main(){
   colour = max(mix(vec3(luma), colour, uSaturation), 0.0);
   float grain = fract(sin(dot(gl_FragCoord.xy + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   colour *= 1.0 + grain * uGrain;
-  gl_FragColor = vec4(colour, 1.0);
+  gl_FragColor = vec4(colour, streaked * known);
 }`,
   };
 }

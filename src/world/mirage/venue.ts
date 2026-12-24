@@ -77,7 +77,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       water.update(moment.night, moment.dusk, sky.glintWay);
       stage.reflection.enabled = night > 0;
       stage.reflection.height = deckHeight(station);
-      ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night));
+      ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night), view);
       tunnel.update(station);
       stage.camera.getWorldDirection(ahead);
       sky.setView(ahead.x, ahead.z);

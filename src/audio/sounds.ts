@@ -18,7 +18,7 @@ export const SHOT_SOUNDS = [
   'meme-bus-horn', 'meme-horn-2', 'meme-horn-3', 'meme-horn-4', 'meme-ouch', 'meme-ouch-2', 'meme-ouch-3', 'meme-crash', 'meme-crash-2', 'meme-crash-3',
   'meme-fanfare', 'meme-fanfare-2', 'meme-record-scratch', 'meme-boing-1', 'meme-boing-2',
   'far-count-start', 'far-count-10', 'far-count-9', 'far-count-8', 'far-count-7', 'far-count-6', 'far-count-5', 'far-count-4', 'far-count-3', 'far-count-2', 'far-count-1', 'far-count-lift',
-  'far-launch',
+  'far-launch', 'far-rise', 'far-sink',
 ] as const;
 
 

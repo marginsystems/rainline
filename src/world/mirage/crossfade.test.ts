@@ -17,14 +17,10 @@ test('two versions share every pixel: one of them draws it, never both and never
   }
 });
 
-test('one number says which pixels a version draws, and which day it belongs to', () => {
+test('one number says which pixels a version draws', () => {
   for (let away = 0; away < 400; away += 0.37) for (const fade of levelsAt(away)) {
     if (fade.size === 0 || fade.to <= fade.from) continue;
-    for (const cut of [-1, 0, 1]) {
-      const sent = Math.fround(fadeSent(fade) + CROSSFADE.cutStep * cut), read = Math.floor(sent / CROSSFADE.cutStep + 0.5), kept = sent - CROSSFADE.cutStep * read;
-      assert.equal(read, cut, `at ${away}`);
-      for (let noise = 0; noise < 1; noise += 0.083) assert.equal(sentKeeps(kept, noise), fadeKeeps(fade, noise), `at ${away} with noise ${noise}`);
-    }
+    for (let noise = 0; noise < 1; noise += 0.083) assert.equal(sentKeeps(Math.fround(fadeSent(fade)), noise), fadeKeeps(fade, noise), `at ${away} with noise ${noise}`);
   }
 });
 

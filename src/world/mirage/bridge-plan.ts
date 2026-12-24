@@ -5,6 +5,7 @@ import { railOffset } from '../../../sim/relief.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { LAND } from './ground-plan.ts';
 import type { Triple } from './solid.ts';
+import { SKIN } from './steel-skin.ts';
 import { Steelwork } from './steelwork.ts';
 
 export const BRIDGE = {
@@ -31,6 +32,12 @@ export const BRIDGE = {
   anchor: { size: [4.4, 13], lateral: 13.2, tall: 11, footing: { below: 3, steps: [{ out: 2.6, rise: 0.55 }, { out: 1.3, rise: 1.35 }] } },
   abutment: { from: 1762, to: 1802, lateral: 13.4, down: 9 },
 } as const;
+
+const { plate, laced, girder, cover, tower: panelled } = SKIN;
+
+export const BRIDGE_SKINS = {
+  leg: [panelled, panelled, panelled], strip: [SKIN.plain, cover, cover], brace: [plate, panelled, panelled], crown: [plate, plate, plate], chord: [plate, cover, laced], fall: [plate, plate, plate], post: [plate, laced, laced], tie: [laced, laced, laced], beam: [cover, girder, girder],
+} as const satisfies Record<string, readonly [number, number, number]>;
 
 export const bridgeRail = (track: Track, station: number): number => (track.relief ? railOffset(track, track.relief, station) : SPAN.halfWidth);
 
@@ -80,14 +87,14 @@ function buildTower(steel: Steelwork, under: Steelwork, station: number): void {
   const { tower } = BRIDGE, base = SPAN.height, sill = deckHeight(station) - base + tower.sill, sideAt = (y: number): number => lerp(tower.spread[0], tower.spread[1], (y + base - tower.foot) / (tower.top + base - tower.foot));
   const sizeAt = (y: number, size: readonly [number, number]): number => lerp(size[0], size[1], (y + base - tower.foot) / (tower.top + base - tower.foot));
   const leg = (into: Steelwork, side: number, low: number, high: number): void => into.member([side * sideAt(low), base + low, station], [side * sideAt(high), base + high, station], {
-    wide: [sizeAt(low, tower.across), sizeAt(high, tower.across)], deep: [sizeAt(low, tower.along), sizeAt(high, tower.along)], metres: tower.segment,
+    wide: [sizeAt(low, tower.across), sizeAt(high, tower.across)], deep: [sizeAt(low, tower.along), sizeAt(high, tower.along)], metres: tower.segment, skins: BRIDGE_SKINS.leg,
   });
   const cross = (into: Steelwork, low: number, high: number): void => {
     const middle = (low + high) / 2, { neck, flare, deep } = tower.brace, { half, corner, thick } = tower.gusset;
     for (const side of [-1, 1]) for (const [end, way] of [[low, -1], [high, 1]] as const) {
       const inner = side * (sideAt(end) - sizeAt(end, tower.across) / 2), waist: Triple = [inner * 0.5, base + (middle + end) / 2, station];
-      into.member([0, base + middle, station], waist, { wide: [flare, neck], deep, metres: 3 });
-      into.member(waist, [inner, base + end, station], { wide: [neck, flare], deep, metres: 3 });
+      into.member([0, base + middle, station], waist, { wide: [flare, neck], deep, metres: 3, skins: BRIDGE_SKINS.brace });
+      into.member(waist, [inner, base + end, station], { wide: [neck, flare], deep, metres: 3, skins: BRIDGE_SKINS.brace });
       into.plate([[inner, base + end - way * corner, station], [inner - side * corner * 0.82, base + end - way * 0.5, station], [inner - side * corner * 0.55, base + end + way * 0.55, station], [inner, base + end + way * 0.7, station]], [0, 0, thick]);
     }
     into.plate([[-half, base + middle, station], [0, base + middle - half * 1.1, station], [half, base + middle, station], [0, base + middle + half * 1.1, station]], [0, 0, thick]);
@@ -98,13 +105,13 @@ function buildTower(steel: Steelwork, under: Steelwork, station: number): void {
     const [wide, tall, long] = tower.saddle, at = side * sideAt(tower.top);
     steel.member([at, base + tower.top, station], [at, base + tower.top + tall, station], { wide, deep: long });
     steel.member([at, base + tower.top + tall, station], [at, base + tower.top + tall + 0.5, station], { wide: wide * 0.7, deep: long * 0.6 });
-    for (const face of [-1, 1]) for (const [low, high] of pairs(steps(3, tower.top - 1, 5.2))) steel.member([side * sideAt(low), base + low, station + face * sizeAt(low, tower.along) / 2], [side * sideAt(high), base + high, station + face * sizeAt(high, tower.along) / 2], { wide: 0.5, deep: 0.16, caps: false });
+    for (const face of [-1, 1]) for (const [low, high] of pairs(steps(3, tower.top - 1, 5.2))) steel.member([side * sideAt(low), base + low, station + face * sizeAt(low, tower.along) / 2], [side * sideAt(high), base + high, station + face * sizeAt(high, tower.along) / 2], { wide: 0.5, deep: 0.16, caps: false, skins: BRIDGE_SKINS.strip });
   }
   for (const [low, high] of pairs(tower.crosses)) cross(steel, low, high);
   cross(under, tower.foot - base + 0.8, sill - 0.4);
-  for (const y of tower.crown) steel.member([-sideAt(y), base + y, station], [sideAt(y), base + y, station], { wide: 1.6, deep: 1.05, metres: 3 });
-  for (const x of tower.crownPosts) steel.member([x, base + tower.crown[0], station], [x, base + tower.crown[1] + 1.1, station], { wide: 0.9, deep: 1.3 });
-  under.member([-sideAt(tower.sill), base + sill, station], [sideAt(tower.sill), base + sill, station], { wide: 1.5, deep: 1.5, metres: 3 });
+  for (const y of tower.crown) steel.member([-sideAt(y), base + y, station], [sideAt(y), base + y, station], { wide: 1.6, deep: 1.05, metres: 3, skins: BRIDGE_SKINS.crown });
+  for (const x of tower.crownPosts) steel.member([x, base + tower.crown[0], station], [x, base + tower.crown[1] + 1.1, station], { wide: 0.9, deep: 1.3, skins: BRIDGE_SKINS.crown });
+  under.member([-sideAt(tower.sill), base + sill, station], [sideAt(tower.sill), base + sill, station], { wide: 1.5, deep: 1.5, metres: 3, skins: BRIDGE_SKINS.crown });
 }
 
 export interface BridgePlan {
@@ -128,17 +135,17 @@ export function planBridge(track: Track): BridgePlan {
   pairs(stops).forEach(([from, to], i) => {
     for (const side of [-1, 1]) {
       const x = side * truss.lateral;
-      under.member([x, topAt(from), from], [x, topAt(to), to], { wide: truss.chord[0], deep: truss.chord[1], up, metres: 3.7, caps: false });
-      under.member([x, bottomAt(from), from], [x, bottomAt(to), to], { wide: truss.chord[0], deep: truss.chord[1], up, metres: 3.7, caps: false });
+      under.member([x, topAt(from), from], [x, topAt(to), to], { wide: truss.chord[0], deep: truss.chord[1], up, metres: 3.7, caps: false, skins: BRIDGE_SKINS.chord });
+      under.member([x, bottomAt(from), from], [x, bottomAt(to), to], { wide: truss.chord[0], deep: truss.chord[1], up, metres: 3.7, caps: false, skins: BRIDGE_SKINS.chord });
       const falls = i % 2 === 0;
-      under.member([x, falls ? topAt(from) : bottomAt(from), from], [x, falls ? bottomAt(to) : topAt(to), to], { wide: truss.web, deep: truss.web, up: [1, 0, 0], caps: false });
-      under.member([x, bottomAt(from), from], [x, topAt(from), from], { wide: truss.web * 0.7, deep: truss.web, caps: false });
-      under.member([x, bottomAt(from), from], [-x, bottomAt(to), to], { wide: truss.tie, deep: truss.tie, up, caps: false });
+      under.member([x, falls ? topAt(from) : bottomAt(from), from], [x, falls ? bottomAt(to) : topAt(to), to], { wide: truss.web, deep: truss.web, up: [1, 0, 0], caps: false, skins: BRIDGE_SKINS.fall });
+      under.member([x, bottomAt(from), from], [x, topAt(from), from], { wide: truss.web * 0.7, deep: truss.web, caps: false, skins: BRIDGE_SKINS.post });
+      under.member([x, bottomAt(from), from], [-x, bottomAt(to), to], { wide: truss.tie, deep: truss.tie, up, caps: false, skins: BRIDGE_SKINS.tie });
     }
   });
   for (const station of stops) {
     const y = Math.min(deckHeight(station), roadOn(station) ? courseHeight(station, 0, 0) : SPAN.height) - beam.drop;
-    under.member([-beam.reach, y, station], [beam.reach, y, station], { wide: beam.wide, deep: beam.deep, metres: 3.7 });
+    under.member([-beam.reach, y, station], [beam.reach, y, station], { wide: beam.wide, deep: beam.deep, metres: 3.7, skins: BRIDGE_SKINS.beam });
   }
 
   const decks = [[STATION.rampFrom, STATION.rampTo - 0.02], [STATION.spanFrom, STATION.shoreFrom - 0.02]] as const, height = (station: number): number => courseHeight(station, 0, 0);

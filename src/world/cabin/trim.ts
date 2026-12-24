@@ -9,7 +9,8 @@ export const TRIM = {
   widest: 32 / 2176,
   loose: 1.6,
   rough: [0.07, 1],
-  kinds: { nap: 1, lamp: 2, needle: 3, paint: 4 },
+  kinds: { nap: 1, lamp: 2, needle: 3, paint: 4, sleeve: 5 },
+  close: 0.36,
   lamps: { colours: [[1, 0.5, 0.1], [1, 0.4, 0.06], [1, 0.17, 0.03], [1, 0.05, 0.02]], off: 0.004, cap: 0.35 },
   lifted: { factor: -1, units: -4 },
   code: 255,
@@ -72,7 +73,8 @@ if (${isKind('lamp')}) {
   vTone = mix(vTone, tint * ${glsl(lamps.cap)}, 0.5 + 0.5 * lit);
   vGlow = tint * mix(${glsl(lamps.off)}, uGlow.x, lit);
 }
-if (${isKind('needle')}) vGlow = vTone * uGlow.y;`,
+if (${isKind('needle')}) vGlow = vTone * uGlow.y;
+if (${isKind('sleeve')} && gl_Position.w < ${glsl(TRIM.close)}) gl_Position.z = gl_Position.w * mix(-1.0, projectionMatrix[ 3 ][ 2 ] / ${glsl(TRIM.close)} - projectionMatrix[ 2 ][ 2 ], gl_Position.w / ${glsl(TRIM.close)});`,
 });
 
 const DECLARE = `

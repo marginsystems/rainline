@@ -9,9 +9,9 @@ import { WIPERS, Wipers } from './wipers.ts';
 export const GLASS = {
   front: { wide: [1.81, 1.4], tall: 1.1 },
   side: { wide: [1.42, 1.0], tall: 0.37 },
-  band: { solid: 0.017, dots: 0.052, pitch: 0.0062, size: 0.5, black: 0.0025 },
-  sensor: { half: 0.05, tall: 0.115, slant: 0.35 },
-  shade: { from: 0.15, to: 0.035, most: 0.46 },
+  band: { solid: 0.005, dots: 0.023, pitch: 0.0019, size: 0.46, black: 0.0025 },
+  sensor: { half: 0.032, tall: 0.105, slant: 0.14 },
+  shade: { from: 0.125, to: 0.03, most: 0.4 },
   clear: 0.035,
   dust: { least: 0.3, near: 0.0038, core: 0.034, wide: 5, tight: 46 },
   lamp: { near: 0.0005, core: 0.0075, wide: 9, tight: 110 },

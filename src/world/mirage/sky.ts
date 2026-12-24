@@ -6,8 +6,9 @@ import { skyEnvironment, skyMix, snapShare } from '../../render/sky-environment.
 import { createShadowLight, type Sky } from '../../render/sky.ts';
 import type { GradeLook } from '../../render/world-grade.ts';
 import { DAY_SKY, daySkyGlsl, visibleSun } from './day-sky.ts';
-import { BLAZE_SKY, SHARD_GLSL, SHARDS, type MirageUniforms } from './finish.ts';
+import { BLAZE_SKY, type MirageUniforms } from './finish.ts';
 import { LOOKS, lookAt } from './looks.ts';
+import { TURN_GLSL } from './turning.ts';
 
 interface ActLight {
   readonly sun: readonly [number, number, number];
@@ -33,6 +34,7 @@ export const MIRAGE_SKY = {
   shelteredEnvironment: 0.09,
   indoorEnvironment: 0.05,
   shelteredExposure: 0.86,
+  turnLift: 0.42,
   shelteredFog: [0.03, 0.022, 0.016],
   switchPace: 3.2,
   nightTurn: 0.5,
@@ -40,9 +42,9 @@ export const MIRAGE_SKY = {
   moonBlend: [0.3, 0.7],
   shelteredFogShare: 0.82,
   dayTint: [1.34, 1.3, 1.26],
-  duskTint: [1.95, 1.52, 1.44],
+  duskTint: [1.92, 1.57, 1.28],
   probeDay: [1, 1, 1],
-  probeDusk: [1.72, 1.24, 1.18],
+  probeDusk: [1.66, 1.28, 1.08],
   bloomCeiling: { day: 1.35, night: 2.2 },
   probeCeiling: 1.5,
   glintCeiling: 0.34,
@@ -61,9 +63,12 @@ export const SKY_SHOT = {
 export const NIGHT_SKY = {
   high: [0.0085, 0.021, 0.062],
   low: [0.036, 0.077, 0.165],
-  city: [0.1, 0.058, 0.03],
+  city: [0.074, 0.066, 0.036],
   cloud: [0.03, 0.044, 0.078],
   cloudGlow: [0.07, 0.05, 0.036],
+  turn: 0.3,
+  edge: { broadMip: 4.5, share: 0.58, from: 0.3, to: 1.02 },
+  form: { mip: 5.5, least: 0.28, most: 1.7, curve: 1.6, step: 0.045, open: 1.3, behind: 0.42, floor: 0.001 },
 } as const;
 
 const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint), PROBE_DAY = new THREE.Color().setRGB(...MIRAGE_SKY.probeDay);
@@ -93,11 +98,12 @@ void main(){
 
 const FRAGMENT = `uniform sampler2D tClear; uniform sampler2D tDay; uniform sampler2D tDusk; uniform float uPhotos; uniform float uDusk; uniform vec3 uDaySun; uniform vec3 uDuskSun; uniform float uTime; uniform float uProbe; uniform vec3 uBlaze; uniform vec3 uBlazeAt;
 varying vec3 vDirection;
-${SHARD_GLSL}
+${TURN_GLSL}
 ${BLAZE_SKY}
 vec3 skyDecode(vec3 rgb){ return (exp2(rgb * ${SKY_PHOTO.encodeStops.toFixed(1)}) - 1.0) / ${SKY_PHOTO.encodeGain.toFixed(1)}; }
+vec2 skyAt(vec3 dir, float turn){ return vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5 + turn, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
 vec3 skyPhoto(sampler2D image, vec3 dir, float turn){
-  vec2 at = vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5 + turn, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+  vec2 at = skyAt(dir, turn);
   vec2 east = dFdx(at), north = dFdy(at);
   east.x = fract(east.x + 0.5) - 0.5;
   north.x = fract(north.x + 0.5) - 0.5;
@@ -128,26 +134,33 @@ vec3 nightLook(vec3 dir){
   float low4 = low * low; low4 *= low4;
   vec3 colour = mix(${triple(NIGHT_SKY.high)}, ${triple(NIGHT_SKY.low)}, low4);
   colour += ${triple(NIGHT_SKY.city)} * low4 * low4 * low4;
-  vec3 photo = skyPhoto(tClear, dir, 0.3);
-  float cloud = smoothstep(0.5, 0.84, photo.r / max(photo.b, 0.001)) * uPhotos;
+  vec3 photo = skyPhoto(tClear, dir, ${NIGHT_SKY.turn.toFixed(2)}), broad = skyDecode(textureLod(tClear, skyAt(dir, ${NIGHT_SKY.turn.toFixed(2)}), ${NIGHT_SKY.edge.broadMip.toFixed(1)}).rgb);
+  float cloud = smoothstep(${NIGHT_SKY.edge.from.toFixed(2)}, ${NIGHT_SKY.edge.to.toFixed(2)}, mix(broad.r / max(broad.b, 0.001), photo.r / max(photo.b, 0.001), ${NIGHT_SKY.edge.share.toFixed(2)})) * uPhotos;
   colour = mix(colour, ${triple(NIGHT_SKY.cloud)} + ${triple(NIGHT_SKY.cloudGlow)} * low4, cloud * (0.35 + 0.4 * skyLuma(photo)));
-  return colour + blazeSky(dir, cloud);
+  if (uBlaze.r <= 0.0) return colour;
+  float calm = skyLuma(skyDecode(textureLod(tClear, skyAt(dir, ${NIGHT_SKY.turn.toFixed(2)}), ${NIGHT_SKY.form.mip.toFixed(1)}).rgb));
+  float form = clamp(skyLuma(photo) / max(calm, ${NIGHT_SKY.form.floor.toFixed(3)}), ${NIGHT_SKY.form.least.toFixed(2)}, ${NIGHT_SKY.form.most.toFixed(2)});
+  vec3 nearer = skyDecode(textureLod(tClear, skyAt(normalize(mix(dir, normalize(uBlazeAt - cameraPosition), ${NIGHT_SKY.form.step.toFixed(3)})), ${NIGHT_SKY.turn.toFixed(2)}), ${NIGHT_SKY.edge.broadMip.toFixed(1)}).rgb);
+  float shaded = mix(${NIGHT_SKY.form.open.toFixed(2)}, ${NIGHT_SKY.form.behind.toFixed(2)}, smoothstep(${NIGHT_SKY.edge.from.toFixed(2)}, ${NIGHT_SKY.edge.to.toFixed(2)}, nearer.r / max(nearer.b, 0.001)));
+  return colour * blazeVeil(dir) + blazeSky(dir, cloud * pow(max(form, 0.0), ${NIGHT_SKY.form.curve.toFixed(2)}) * shaded);
 }
 void main(){
   vec3 dir = normalize(vDirection);
-  vec2 shard = shardAt(dir);
-  vec3 light = uTurn >= 1.0 ? vec3(0.0) : uDusk <= 0.0 ? openLook(dir) : uDusk >= 1.0 ? duskLook(dir) : mix(openLook(dir), duskLook(dir), uDusk);
-  vec3 colour = shard.x > 0.5 ? nightLook(dir) : light;
+  float night = nightAt(dir), left = 1.0 - night;
+  vec3 light = night >= 1.0 ? vec3(0.0) : uDusk <= 0.0 ? openLook(dir) : uDusk >= 1.0 ? duskLook(dir) : mix(openLook(dir), duskLook(dir), uDusk);
+  vec3 colour = night <= 0.0 ? light : light * left * left + nightLook(dir) * night;
   if (uProbe > 0.5) {
     vec2 block = vec2((atan(dir.z, dir.x) * 0.15915494 + 0.5) * 46.0, dir.y * 34.0);
     float skyline = 0.06 + 0.24 * shardHash(vec2(floor(block.x * 0.5), 5.0));
     float city = step(dir.y, skyline) * step(0.0, dir.y) * step(0.45, shardHash(floor(block) + 0.5));
-    vec3 ground = shard.x > 0.5 ? vec3(0.026, 0.021, 0.018) : mix(vec3(0.3, 0.27, 0.22), vec3(0.2, 0.15, 0.11), uDusk);
-    if (shard.x > 0.5) colour += vec3(1.0, 0.68, 0.4) * city * 0.62;
+    vec3 ground = night > 0.5 ? vec3(0.026, 0.021, 0.018) : mix(vec3(0.3, 0.27, 0.22), vec3(0.2, 0.15, 0.11), uDusk);
+    if (night > 0.5) colour += vec3(1.0, 0.68, 0.4) * city * 0.62;
     colour = min(mix(colour, ground, 1.0 - smoothstep(-0.12, 0.02, dir.y)), vec3(${MIRAGE_SKY.probeCeiling.toFixed(1)}));
   }
-  gl_FragColor = vec4(colour + ${`vec3(${SHARDS.edgeColour.join(', ')})`} * shard.y, 1.0);
+  gl_FragColor = vec4(colour, 1.0);
 }`;
+
+export const SKY_GLSL = { vertex: VERTEX, fragment: FRAGMENT } as const;
 
 export interface MirageSky extends Sky {
   readonly lampDay: number;
@@ -235,7 +248,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     shared.uOutdoor.value = 1 / scale;
     shared.uIndoor.value = MIRAGE_SKY.indoorEnvironment / scale;
     shared.uShade.value = shelter;
-    exposure = lerp(blend((act) => act.exposure), MIRAGE_SKY.shelteredExposure, shelter);
+    exposure = lerp(blend((act) => act.exposure) * (1 + MIRAGE_SKY.turnLift * 4 * night * (1 - night) * dusk), MIRAGE_SKY.shelteredExposure, shelter);
     const [dayColour, duskColour, nightColour] = colours, [dayFog, duskFog, nightFog] = fogs, [dayWay, duskWay, nightWay] = directions;
     if (!dayColour || !duskColour || !nightColour || !dayFog || !duskFog || !nightFog || !dayWay || !duskWay || !nightWay) return;
     sun.light.color.copy(dayColour).lerp(duskColour, dusk).lerp(nightColour, smoothstep(...MIRAGE_SKY.moonBlend, night));

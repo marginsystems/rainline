@@ -1,20 +1,21 @@
 import * as THREE from 'three';
-import { lerp } from '../../../sim/math.ts';
+import { lerp, smoothstep } from '../../../sim/math.ts';
 import { glsl, swap, vector } from './glsl.ts';
 import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
 
 export const CABIN_LIGHT = {
-  fill: { night: 2.7, day: 4.3 },
-  bounce: { night: 0.05, day: 0.13 },
+  fill: { night: 4.4, day: 5.2 },
+  bounce: { night: 0.14, day: 0.15 },
+  street: [0.122, 0.093, 0.064],
   inner: 0.12,
   shaded: [0.012, 0.075],
-  relief: [0.4, 0.6],
+  relief: [0.3, 0.7],
   nap: 0.85,
   glint: 0.55,
   aside: 2.8,
   unseen: 0.0005,
-  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], soft: 0.03, wrap: 0.25, colour: [1, 0.78, 0.52], strength: 0.0021 },
-  lamp: { share: 0.045, reach: 40, least: 1.5 },
+  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], soft: 0.03, wrap: 0.25, colour: [1, 0.78, 0.52], strength: 0.0062 },
+  lamp: { share: 0.085, reach: 40, fade: 22, least: 1.5 },
 } as const;
 
 export interface CabinUniforms {
@@ -56,7 +57,16 @@ const HAND_DECLARE = `
 attribute vec3 _open;
 attribute vec3 _pull;
 uniform float uOpen;
-uniform float uPull;`;
+uniform float uPull;
+uniform vec4 uBend;
+uniform vec3 uWrist;
+vec3 wristTurned(vec3 way) {
+  float turned = uBend.w * _light.a;
+  return mix(dot(uBend.xyz, way) * uBend.xyz, way, cos(turned)) + cross(uBend.xyz, way) * sin(turned);
+}`;
+
+const HAND_NORMAL = '#include <beginnormal_vertex>\nobjectNormal = wristTurned(objectNormal);';
+const HAND_PLACE = '#include <begin_vertex>\ntransformed += _open * uOpen + _pull * uPull;\ntransformed = uWrist + wristTurned(transformed - uWrist);';
 
 const VERTEX_PLACE = `
 vCabinShare = _light.rgb * _light.rgb;
@@ -69,7 +79,7 @@ export const SHADOW_ASIDE = `
 
 export function cabinVertex(source: string, { hand = false, vertex }: Pick<Dress, 'hand' | 'vertex'> = {}): string {
   let next = swap(source, '#include <common>', `#include <common>${VERTEX_DECLARE}${hand ? HAND_DECLARE : ''}${vertex?.declare ?? ''}`);
-  if (hand) next = swap(next, '#include <begin_vertex>', '#include <begin_vertex>\ntransformed += _open * uOpen + _pull * uPull;');
+  if (hand) next = swap(swap(next, '#include <beginnormal_vertex>', HAND_NORMAL), '#include <begin_vertex>', HAND_PLACE);
   return swap(next, '#include <shadowmap_vertex>', `#include <shadowmap_vertex>${SHADOW_ASIDE}${VERTEX_PLACE}${vertex?.place ?? ''}`);
 }
 
@@ -92,7 +102,7 @@ function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
   return `
 vec3 cabinNormal = cabinWay(geometryNormal), cabinFlat = cabinWay(nonPerturbedNormal), cabinFill = vec3(0.0);
 ${fills.join('\n')}
-cabinFill += cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y;
+cabinFill += cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y + uCabinSky[0] * uCabinFill.y;
 vec3 cabinDial = ${vector(dial.at)} - vCabinPlace;
 float cabinNear = dot(cabinDial, cabinDial);
 cabinDial /= sqrt(max(cabinNear, 0.000001));
@@ -171,6 +181,7 @@ export class CabinLight {
   private readonly declare: string;
   private readonly way = new THREE.Vector3();
   private readonly tint = new THREE.Color();
+  private readonly street = new THREE.Vector3();
   private lamps: readonly THREE.PointLight[] | null = null;
 
   constructor(panes: readonly Pane[], wheel: Parameters<typeof openingsGlsl>[1]) {
@@ -193,24 +204,26 @@ export class CabinLight {
   }
 
   setNight(night: number): void {
-    const { fill, bounce, dial: { colour, strength } } = CABIN_LIGHT;
+    const { fill, bounce, street, dial: { colour, strength } } = CABIN_LIGHT;
     this.uniforms.uCabinFill.value.set(lerp(fill.day, fill.night, night), lerp(bounce.day, bounce.night, night));
     this.uniforms.uCabinGauge.value.set(...colour).multiplyScalar(strength * night);
+    this.street.set(...street).multiplyScalar(night);
   }
 
   follow(holder: THREE.Object3D, car: THREE.Object3D): void {
-    const { uCabinFrom, uCabinTurn, uCabinSky } = this.uniforms;
+    const { uCabinFrom, uCabinTurn, uCabinSky } = this.uniforms, { share, reach, fade, least } = CABIN_LIGHT.lamp;
     holder.updateWorldMatrix(true, false);
     uCabinFrom.value.copy(holder.matrixWorld).invert();
     uCabinTurn.value.setFromMatrix4(uCabinFrom.value);
     this.lamps ??= streetLamps(car);
-    for (const sky of uCabinSky.value) sky.set(0, 0, 0);
+    for (const sky of uCabinSky.value) sky.copy(this.street);
     for (const lamp of this.lamps) {
       if (lamp.intensity <= 0) continue;
       const away = this.way.setFromMatrixPosition(lamp.matrixWorld).applyMatrix4(uCabinFrom.value).length();
-      if (away > CABIN_LIGHT.lamp.reach) continue;
-      this.way.divideScalar(Math.max(away, CABIN_LIGHT.lamp.least));
-      const { r, g, b } = this.tint.copy(lamp.color).multiplyScalar(lamp.intensity * CABIN_LIGHT.lamp.share / Math.max(away, CABIN_LIGHT.lamp.least) ** lamp.decay);
+      if (away > reach) continue;
+      const near = Math.max(away, least);
+      this.way.divideScalar(near);
+      const { r, g, b } = this.tint.copy(lamp.color).multiplyScalar(lamp.intensity * share * (1 - smoothstep(fade, reach, away)) / near ** lamp.decay);
       this.panes.forEach((pane, i) => {
         const through = Math.max(pane.outward.dot(this.way), 0), sky = uCabinSky.value[i];
         if (sky && through > 0) sky.set(sky.x + r * through, sky.y + g * through, sky.z + b * through);

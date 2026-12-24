@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { pixelsAcross } from '../../render/pixel-footprint.ts';
-import { createMirageUniforms, finish, SLIM, type FinishOptions } from './finish.ts';
+import { createMirageUniforms, finish, lampLit, LAMPS, SLIM, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
@@ -58,11 +58,22 @@ function sourcesOf(options: FinishOptions): { readonly vertex: string; readonly 
 
 test('a fading finish works out both weights and drops the pixels of the other version', () => {
   const { vertex, fragment } = sourcesOf({ fade: 'detail', world: 'both' });
-  for (const part of ['attribute vec4 aFade;', 'vFade = (fadeFrom > 0.0 ? fadeFrom : fadeTo - 1.0) + 4.0 * aFade.w;']) assert.ok(vertex.includes(part), part);
-  for (const part of ['varying float vFade;', 'fadeCut = floor(vFade / 4.0 + 0.5)', 'fadeNoise < fadeKept || fadeNoise >= 1.0 + fadeKept', 'fadeCut < -0.5']) assert.ok(fragment.includes(part), part);
+  for (const part of ['attribute vec4 aFade;', 'vFade = fadeFrom > 0.0 ? fadeFrom : fadeTo - 1.0;', 'aFade.w > 0.5 ? sinkLift(turnAway) : aFade.w < -0.5 ? riseLift(turnAway) : 0.0']) assert.ok(vertex.includes(part), part);
+  for (const part of ['varying float vFade;', 'fadeNoise < vFade || fadeNoise >= 1.0 + vFade']) assert.ok(fragment.includes(part), part);
   assert.ok(!vertex.includes('attribute float aCut;'));
   const plain = sourcesOf({ world: 'both' });
   assert.ok(plain.vertex.includes('attribute float aCut;') && !plain.vertex.includes('aFade') && !plain.fragment.includes('vFade'));
+});
+
+test('what belongs to one world is moved as a whole and never cut into pieces while the world turns', () => {
+  for (const [world, lift] of [['day', 'sinkLift(turnAway)'], ['night', 'riseLift(turnAway)']] as const) {
+    const { vertex, fragment } = sourcesOf({ world });
+    assert.ok(vertex.indexOf(`turnLift = ${lift};`) > vertex.indexOf('#include <project_vertex>'), world);
+    assert.ok(!fragment.includes('discard'), world);
+  }
+  const both = sourcesOf({ world: 'both', holds: '-3.0' });
+  assert.ok(both.vertex.includes('turnLift = max(turnLift, -3.0);') && both.fragment.includes('if (uTurn >= 1.0 ? vCut > 0.5 : uTurn <= 0.0 && vCut < -0.5) discard;'));
+  assert.ok(!sourcesOf({}).vertex.includes('turnLift'));
 });
 
 test('a thin fading thing gives up its light instead of its width', () => {
@@ -81,4 +92,19 @@ test('a plant shapes its cut before the holes are punched, its sun after the lig
   assert.ok(at('float litHere') < at('float shownHere') && at('float shownHere') < at('#include <opaque_fragment>'));
   const plain = sourcesOf({ probes: true }).fragment;
   for (const chunk of ['#include <alphatest_fragment>', '#include <opaque_fragment>']) assert.equal(plain.split(chunk).length, 2, chunk);
+});
+
+test('a road under the lamps wears its own marks before it is lit, and its sheen towards the sun stays soft', () => {
+  const material = lampLit(new THREE.MeshStandardMaterial(), createMirageUniforms(), 'probe', [0, 1], [1, 1, 1], '', { pars: '', body: 'float wornHere = 1.0;', vertex: { declare: 'attribute float aWorn;', body: 'float wornCorner = aWorn;' } });
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  const { vertexShader: vertex, fragmentShader: fragment } = shader;
+  assert.ok(vertex.indexOf('attribute float aWorn;') > 0 && vertex.indexOf('attribute float aWorn;') < vertex.indexOf('float wornCorner = aWorn;'));
+  assert.ok(fragment.indexOf('float wornHere') > 0 && fragment.indexOf('float wornHere') < fragment.indexOf('#include <lights_fragment_maps>'));
+  assert.ok(fragment.indexOf('#include <lights_fragment_maps>') < fragment.indexOf('float sheenPeak'));
+  const { from, soft } = LAMPS.sheen;
+  assert.ok(from[1] < from[0] && soft[1] > soft[0], 'a lamp just above the wet road blinds no one');
+  const greyer = fragment.indexOf('radiance = mix(vec3(dot(radiance');
+  assert.ok(greyer > 0 && greyer < fragment.indexOf('radiance *= mix(vec3(1.0)'), 'the dry road mirrors a blue sky with less of its blue');
+  assert.ok(LAMPS.sheen.skyHue > 0 && LAMPS.sheen.skyHue < 1);
 });

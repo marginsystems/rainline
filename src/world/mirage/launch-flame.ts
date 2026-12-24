@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { SHARD_GLSL, type MirageUniforms } from './finish.ts';
+import type { MirageUniforms } from './finish.ts';
 import { glslNumber as number, glslVector as vector } from './glsl.ts';
+import { TURN_GLSL } from './turning.ts';
 
 export const FLAME = {
   long: 128,
@@ -15,7 +16,7 @@ export const FLAME = {
   core: [15, 10.4, 5.4],
   knot: [9, 7.4, 5.2],
   knotEvery: 7.4,
-  halo: { metres: 175, colour: [1, 0.56, 0.23], gain: 0.62, day: 0.16, tight: 46 },
+  halo: { metres: 215, colour: [1, 0.56, 0.23], pale: [0.72, 0.62, 0.42], paleFrom: [0.12, 0.6], gain: 0.6, day: 0.16, tight: 40, wide: 0.075 },
   splash: { metres: 74, tall: 0.34, colour: [1, 0.6, 0.26], gain: 3.4 },
   far: 1380,
 } as const;
@@ -65,7 +66,7 @@ void main(){
 
 const FRAGMENT = `uniform float uTime; uniform float uLength; uniform float uBurn; uniform float uSplash; uniform float uFlameWide; uniform float fogDensity;
 varying vec4 vShape; varying vec3 vPlace;
-${SHARD_GLSL}
+${TURN_GLSL}
 float flameHash(vec2 p){ return fract(sin(dot(p, vec2(41.31, 289.17))) * 43758.5453); }
 float flameNoise(vec2 p){
   vec2 cell = floor(p), part = fract(p);
@@ -74,7 +75,7 @@ float flameNoise(vec2 p){
 }
 void main(){
   vec3 toPlace = vPlace - cameraPosition;
-  float metres = length(toPlace), night = shardAt(toPlace / metres).x;
+  float metres = length(toPlace), night = nightAt(toPlace / metres);
   vec3 colour;
   if (vShape.w < 0.5) {
     float down = max(vShape.y, 0.0), share = down / max(uLength, 1.0);
@@ -87,7 +88,7 @@ void main(){
   } else if (vShape.w < 1.5) {
     float r = length(vShape.xy);
     float soft = max(1.0 - r, 0.0);
-    colour = ${vector(FLAME.halo.colour)} * ${number(FLAME.halo.gain)} * mix(${number(FLAME.halo.day)}, 1.0, night) * (soft * soft / (1.0 + r * r * ${number(FLAME.halo.tight)}) + 0.05 * soft * soft);
+    colour = mix(${vector(FLAME.halo.colour)}, ${vector(FLAME.halo.pale)}, smoothstep(${FLAME.halo.paleFrom.map(number).join(', ')}, r)) * ${number(FLAME.halo.gain)} * mix(${number(FLAME.halo.day)}, 1.0, night) * (soft * soft / (1.0 + r * r * ${number(FLAME.halo.tight)}) + ${number(FLAME.halo.wide)} * soft * soft * soft);
   } else {
     float r = length(vShape.xy), churn = flameNoise(vShape.xy * vec2(9.0, 4.0) + vec2(-sign(vShape.x) * uTime * 5.0, -uTime * 2.0));
     colour = ${vector(FLAME.splash.colour)} * ${number(FLAME.splash.gain)} * uSplash * pow(max(1.0 - r, 0.0), 2.2) * (0.6 + 0.7 * churn);

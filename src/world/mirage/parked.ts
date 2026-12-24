@@ -68,7 +68,7 @@ export interface ParkedCars {
 
 export function buildParkedCars(track: Track, shared: MirageUniforms): ParkedCars {
   const group = new THREE.Group(), slots = planParking(), paints = PARKED.paints.map((hex) => new THREE.Color(hex)), { light, shadow } = PARKED;
-  const night = { world: 'night', near: true, fade: 'metres' } as const, colours = new Float32Array(slots.length * 3).fill(1), states = new Float32Array(slots.length * 4), herds = createHerds(shared, 'metres'), spots = createSpots(slots.length, (row, into) => {
+  const night = { world: 'night', fade: 'metres' } as const, colours = new Float32Array(slots.length * 3).fill(1), states = new Float32Array(slots.length * 4), herds = createHerds(shared, 'metres'), spots = createSpots(slots.length, (row, into) => {
     const slot = slots[row];
     if (!slot) return;
     const { stand, yaw, lift } = standBeside(track, slot.station, slot.lateral), [x, z] = stand.at(0, 0);

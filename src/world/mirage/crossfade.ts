@@ -13,7 +13,6 @@ export const CROSSFADE = {
   glidePerSecond: 0.4,
   shadowCell: 0.07,
   shadowWrap: 256,
-  cutStep: 4,
 } as const;
 
 export type FadeMeasure = 'detail' | 'metres';
@@ -78,7 +77,7 @@ const leave = (shrunk: string): string => `if (aFade.y < 0.0) {
 }
 if (fadeTo <= fadeFrom) transformed = vec3(0.0);`;
 
-const CUT_STEP = glslNumber(CROSSFADE.cutStep), SENT = 'fadeFrom > 0.0 ? fadeFrom : fadeTo - 1.0', gone = (noise: string, sent: string): string => `if (${noise} < ${sent} || ${noise} >= 1.0 + ${sent}) discard;`;
+const SENT = 'fadeFrom > 0.0 ? fadeFrom : fadeTo - 1.0', gone = (noise: string, sent: string): string => `if (${noise} < ${sent} || ${noise} >= 1.0 + ${sent}) discard;`;
 
 export const FADE_GLSL = {
   vertexPars: FADE_PARS,
@@ -86,10 +85,10 @@ export const FADE_GLSL = {
 if (cameraPosition.y < ${glslNumber(LAND.seaLevel)}) fadeTo = 1.0;
 if (aFade.w > 0.5 ? uTurn >= 1.0 : aFade.w < -0.5 && uTurn <= 0.0) fadeTo = 0.0;
 ${leave(slim ? 'vSlim' : 'transformed')}
-vFade = (${SENT}) + ${CUT_STEP} * aFade.w;`,
+vFade = ${SENT};`,
   fragmentPars: 'varying float vFade;',
-  fragment: `float fadeCut = floor(vFade / ${CUT_STEP} + 0.5), fadeKept = vFade - ${CUT_STEP} * fadeCut, fadeNoise = ${noiseGlsl('floor(gl_FragCoord.xy)')};
-${gone('fadeNoise', 'fadeKept')}`,
+  fragment: `float fadeNoise = ${noiseGlsl('floor(gl_FragCoord.xy)')};
+${gone('fadeNoise', 'vFade')}`,
 } as const;
 
 export interface ShadeOptions {

@@ -9,16 +9,18 @@ import type { Track } from '../../sim/track.ts';
 import { wheelSurface } from '../../sim/track-surface.ts';
 import { PARTICLE, Particles } from '../fx/particles.ts';
 import { SKID_WHEELS, type SkidMarks } from '../fx/skid-marks.ts';
+import { rearSmoke, TYRE_SMOKE, type TyreSmoke } from '../fx/tyre-smoke.ts';
 import { VAPOUR, VAPOUR_TILE } from '../fx/vehicle-vapour.ts';
 import { createWaterSpray } from '../fx/water-spray.ts';
 import { SCRAPE } from '../fx/wall-scrape.ts';
+import type { Mover } from '../render/camera-shutter.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { createRivalEngine } from './rival-engines.ts';
 import { RIVAL_VOICE, RIVAL_VOICES, type RivalVoices } from './rival-voices.ts';
 import { radialGlowTexture, smokeTexture } from './textures.ts';
 
 export const RIVAL_FX = {
-  smoke: { capacity: 620, gravity: -0.9, drag: 1.2, rate: 78, from: 0.16, fullSlide: 13, height: 0.13, thinnest: 0.6, least: 0.01 },
+  smoke: { capacity: 620, gravity: -0.9, drag: 1.2, rate: 78, from: 0.16, fullSlide: 13, height: 0.13, thinnest: 0.6, least: 0.01, thickShare: 0.56 },
   sparks: { capacity: 320, gravity: 9, drag: 0.6, streak: 0.02, height: [0.36, 0.62], size: [0.034, 0.008], life: [0.22, 0.5], perForce: 2.4, most: 34, carry: [0.35, 0.95], out: 2.4, up: 3.2, along: 0.16, spread: 2.6, fromForce: 0.8, fromSlide: 5, slideApart: 0.045, always: 3, atSlide: 2, aside: 0.2, trail: [0.4, 0.1], upPerForce: 0.08 },
   marks: { from: 0.2, full: 7 },
   steam: { rate: 15, at: [0, 0.98, -1.2], wide: 0.5, carry: 0.62, loose: 0.6, rise: [1.1, 2.1], size: [0.4, 2.5], life: [0.9, 1.7], light: [0.56, 0.57, 0.59], dark: [0.12, 0.12, 0.13], alpha: 0.26, burn: [0.82, 1] },
@@ -56,6 +58,8 @@ export interface FxFrame {
   readonly dt: number;
   readonly wet?: number;
   readonly wheels?: readonly (readonly WheelPlace[])[] | undefined;
+  readonly bodies?: readonly Pick<Mover, 'matrix'>[] | undefined;
+  readonly tyres?: Pick<TyreSmoke, 'ready' | 'puff' | 'follow'> | undefined;
 }
 
 const between = ([from, to]: readonly [number, number]): number => from + (to - from) * Math.random();
@@ -106,7 +110,7 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
     chosen.takes += 1;
   }
 
-  function burnRubber(rival: Rival, wheels: readonly WheelSlide[], { track, skids, dt }: FxFrame): number {
+  function burnRubber(rival: Rival, wheels: readonly WheelSlide[], { track, skids, dt, tyres }: FxFrame): number {
     const rules = RIVAL_FX.smoke, { marks } = RIVAL_FX, { seat, body } = rival, index = Math.round(mod(rival.distance, track.length) / track.spacing);
     let hardest = 0;
     RIVAL_FX.wheels.forEach((_, i) => {
@@ -118,12 +122,16 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
       hardest = Math.max(hardest, wheel.slide);
       skids.mark(mark, wheel.x, wheel.z, smoothstep(marks.from, marks.full, wheel.slide), wheelSurface(track, index, wheel.x, wheel.z));
     });
-    const strength = rival.airborne ? 0 : clamp(hardest / rules.fullSlide, 0, 1);
-    smokeDebt[seat] = strength < rules.from ? 0 : (smokeDebt[seat] ?? 0) + strength * rules.rate * dt;
+    const strength = rival.airborne ? 0 : clamp(hardest / rules.fullSlide, 0, 1), thick = tyres?.ready ? tyres : null, push = rearSmoke(strength, Math.hypot(body.vx, body.vz));
+    smokeDebt[seat] = strength < rules.from ? 0 : (smokeDebt[seat] ?? 0) + (thick ? push.rate * rules.thickShare : strength * rules.rate) * dt;
     while ((smokeDebt[seat] ?? 0) >= 1) {
       smokeDebt[seat] = (smokeDebt[seat] ?? 0) - 1;
       const wheel = wheels[Math.floor(Math.random() * wheels.length)], late = Math.random() * dt;
       if (!wheel || Math.random() > wheel.slide / Math.max(hardest, rules.least)) continue;
+      if (thick) {
+        thick.puff({ x: wheel.x - body.vx * late, y: rival.height + TYRE_SMOKE.contact[0], z: wheel.z - body.vz * late, vx: body.vx, vz: body.vz, ground: rival.height, thick: push.thick, late, car: seat + 1 });
+        continue;
+      }
       smoke.spawn({
         x: wheel.x - body.vx * late, y: rival.height + rules.height, z: wheel.z - body.vz * late,
         vx: body.vx * VAPOUR.tyreCarry + around(VAPOUR.tyreJitter), vy: between(VAPOUR.tyreRise), vz: body.vz * VAPOUR.tyreCarry + around(VAPOUR.tyreJitter),
@@ -214,7 +222,8 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
       hitDue -= dt;
       if (dt <= 0) hush();
       else for (const rival of rivals) {
-        const { seat, body } = rival, strength = burnRubber(rival, wheelSlides(rival, frame.wheels?.[seat]), frame), voice = voices.skids[seat], motor = voices.engines[seat], covered = shelter[seat] = tunnelShelter(mod(rival.distance, frame.track.length));
+        const { seat, body } = rival, strength = burnRubber(rival, wheelSlides(rival, frame.wheels?.[seat]), frame), voice = voices.skids[seat], motor = voices.engines[seat], root = frame.bodies?.[seat]?.matrix, covered = shelter[seat] = tunnelShelter(mod(rival.distance, frame.track.length));
+        if (root) frame.tyres?.follow(seat + 1, root, body.hull);
         spray(rival, strength, frame);
         steam(rival, dt);
         drag(rival, dt);

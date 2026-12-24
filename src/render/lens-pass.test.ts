@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { TAIL_LAMP } from '../world/car-rear.ts';
 import { SHUTTER } from './camera-shutter.ts';
 import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
+import { MOTION_FRAGMENT } from './pixel-motion.ts';
 import { speedLines } from './quality/speed-lines.ts';
 import { RENDER } from './stage.ts';
+import { gradeWorldOutput } from './world-grade.ts';
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -59,6 +62,16 @@ test('the lens computes its droplet layers only while drops show', () => {
   for (const at of calls) assert.ok(at > guard && at < close);
 });
 
+test('the wind blows the drops off the lens little by little', () => {
+  assert.deepEqual([0, ...LENS_DROPLETS.blown].map(dropsLeft), [1, 1, 0]);
+  let before = 1;
+  for (let speed = 0; speed <= 60; speed += 0.5) {
+    const left = dropsLeft(speed);
+    assert.ok(left <= before && before - left < 0.05, `${speed} m/s: ${before} to ${left}`);
+    before = left;
+  }
+});
+
 test('wide driving lenses bend more gently at parking FOV and stay bounded at boost', () => {
   assert.ok(barrelStrength(60) < barrelStrength(74));
   assert.equal(barrelStrength(20), barrelStrength(40));
@@ -90,10 +103,45 @@ test('exhaust fire stays as sharp as the car it comes from, and the road behind 
   assert.ok(z + long > -half && z - long < -half);
   assert.ok(Math.abs(x) + wide < side / 2 && y - tall > SHUTTER.carCentreY - SHUTTER.carHalfExtents[1]);
   assert.match(shader, /bool insideVehicle[^}]+\|\| exhaustFire\(place\);/);
-  const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'colour = shutterBlur(source, depth, colour', 'colour = fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
+  const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'colour = shutterBlur(source, depth, colour', 'if(known < 0.5) colour = mix(colour, fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
   assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
   assert.ok(shader.includes('vec3 colour = lensTexel(at);'));
   assert.ok(main.includes('known = 0.0;') && shader.includes('vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5);'));
+});
+
+function wholeNumbers(shader: string): string[] {
+  return [...shader.matchAll(/\b(?:smoothstep|clamp|mix|step|pow)\(/g)].flatMap(({ index, 0: call }) => {
+    const parts: string[] = [];
+    let depth = 0, part = '';
+    for (const sign of shader.slice(index + call.length)) {
+      if (sign === ')' && depth === 0) break;
+      depth += sign === '(' ? 1 : sign === ')' ? -1 : 0;
+      if (sign === ',' && depth === 0) {
+        parts.push(part);
+        part = '';
+      } else part += sign;
+    }
+    parts.push(part);
+    return parts.some((value) => /^\s*-?\d+\s*$/.test(value)) ? [`${call}${parts.join(',')})`] : [];
+  });
+}
+
+test('no whole number slips into the picture passes, a graphics card would refuse them and show a black screen', () => {
+  assert.deepEqual(wholeNumbers('a = smoothstep(1.20, 3, x) + pow(dot(a, b), 2) + mix(vec3(0), b, 0.5);'), ['smoothstep(1.20, 3, x)', 'pow(dot(a, b), 2)']);
+  const { material } = new OutputPass();
+  gradeWorldOutput(material);
+  for (const [name, shader] of Object.entries({ lens: createLensShader().fragmentShader, motion: MOTION_FRAGMENT, grade: material.fragmentShader })) assert.deepEqual(wholeNumbers(shader), [], name);
+});
+
+test('the road seen through the faint rim of a flame stays blurred, the flame itself stays whole', () => {
+  const [, redder, brighter, share] = /float redder = (.+);\n  float brighter = (.+);\n  return (.+);/.exec(createLensShader().fragmentShader) ?? [];
+  assert.ok(redder && brighter && share);
+  type Light = Readonly<{ r: number; g: number; b: number }>;
+  const flame = new Function('seen', 'behind', `const { max } = Math, weights = 0, dot = (light) => light.r * 0.2126 + light.g * 0.7152 + light.b * 0.0722, smoothstep = (low, high, value) => { const t = Math.min(Math.max((value - low) / (high - low), 0), 1); return t * t * (3 - 2 * t); }, redder = ${redder}, brighter = ${brighter}; return ${share};`) as (seen: Light, behind: Light) => number;
+  const road: Light = { r: 0.2, g: 0.19, b: 0.18 }, streaked: Light = { r: 0.23, g: 0.22, b: 0.21 }, lamplit: Light = { r: 0.3, g: 0.03, b: 0.03 };
+  assert.equal(flame(streaked, road), 0);
+  assert.equal(flame({ r: 0.9, g: 0.4, b: 0.1 }, road), 1);
+  assert.equal(flame({ r: 1.4, g: 0.6, b: 0.1 }, lamplit), 1);
 });
 
 test('the exhaust shimmer never drags a piece of the car over the road', () => {

@@ -60,6 +60,7 @@ export const CHASE = {
   driftLookOffset: 1.15,
   driftLookMinSpeed: 10,
   driftLookRate: 5.5,
+  driftClose: { slip: [0.1, 0.5], nearer: 0.85, lower: 0.46, wider: 4, rate: 3.4 },
   freeLookNeutralYaw: 0.05,
   fov: 56,
   fovAtSpeed: 10,
@@ -158,6 +159,7 @@ export class ChaseCamera {
   private lift = 0;
   private driftLookX = 0;
   private driftLookZ = 0;
+  private driftClose = 0;
   private lastGear = 0;
   private shiftKick = 0;
   private readonly punch = createBoostPunch();
@@ -245,6 +247,7 @@ export class ChaseCamera {
     this.bank = 0;
     this.driftLookX = 0;
     this.driftLookZ = 0;
+    this.driftClose = 0;
     this.lastGear = car.gear;
     this.shiftKick = 0;
     this.punch.reset(car.boosting);
@@ -350,14 +353,16 @@ export class ChaseCamera {
     stepFreeLook(this.look, this.lookingBack, car.speed, dt);
     const viewYaw = this.yaw + freeLookYaw(this.look);
     const sin = Math.sin(viewYaw), cos = Math.cos(viewYaw);
-    const reach = (this.distance + this.moments.distance + punch.distance) * Math.cos(this.look.pitch);
+    const { slip, nearer, lower, wider, rate } = CHASE.driftClose;
+    this.driftClose = damp(this.driftClose, car.drifting && !this.lookingBack ? smoothstep(...slip, Math.abs(car.slip)) * speedBlend : 0, rate, dt);
+    const reach = (this.distance + this.moments.distance + punch.distance - this.driftClose * nearer) * Math.cos(this.look.pitch);
     const wantCornerLag = !this.lookingBack && Math.abs(this.look.yaw) < CHASE.freeLookNeutralYaw
       ? clamp(car.latAccel * CHASE.cornerLagPerAccel, -CHASE.maxCornerLag, CHASE.maxCornerLag) * smoothstep(CHASE.cornerLagMinSpeed, CHASE.cornerLagFullSpeed, car.speed)
       : 0;
     this.cornerLag = damp(this.cornerLag, wantCornerLag, CHASE.cornerLagRate, dt);
     const heave = clamp(-car.longAccel * CHASE.heavePerAccel, -CHASE.maxHeave, CHASE.maxHeave) * speedBlend;
     this.heave = damp(this.heave, heave, CHASE.heaveRate, dt);
-    this.wanted.position.set(x - sin * reach - cos * this.cornerLag, CHASE.height + extraHeight + this.heave - punch.drop + car.speed * CHASE.heightPerSpeed + this.distance * Math.sin(this.look.pitch), z - cos * reach + sin * this.cornerLag);
+    this.wanted.position.set(x - sin * reach - cos * this.cornerLag, CHASE.height + extraHeight + this.heave - punch.drop - this.driftClose * lower + car.speed * CHASE.heightPerSpeed + this.distance * Math.sin(this.look.pitch), z - cos * reach + sin * this.cornerLag);
     const pushed = this.confine ? this.confine(this.wanted.position) : 0;
     this.lift = damp(this.lift, Math.min(CHASE.confinedLiftMax, pushed * CHASE.confinedLiftPerMetre), CHASE.liftDampRate, dt);
     this.wanted.position.y += this.lift;
@@ -376,7 +381,7 @@ export class ChaseCamera {
     const lookShare = this.lookingBack ? 0 : 1 - smoothstep(CHASE.freeLookNeutralYaw, CHASE.turnLookReleaseYaw, Math.abs(this.look.yaw));
     const aimYaw = viewYaw + this.turnLook * lookShare;
     this.wanted.target.set(x + Math.sin(aimYaw) * CHASE.lookAhead + this.driftLookX, CHASE.lookHeight, z + Math.cos(aimYaw) * CHASE.lookAhead + this.driftLookZ);
-    this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare + punch.fov * PUNCH.cabinShare : this.fov + this.moments.fov + punch.fov;
+    this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare + punch.fov * PUNCH.cabinShare : this.fov + this.moments.fov + punch.fov + this.driftClose * wider;
   }
 
   private orbit(x: number, z: number, yaw: number, upright: boolean): void {

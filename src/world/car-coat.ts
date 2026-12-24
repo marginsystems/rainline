@@ -3,17 +3,25 @@ import { sendUvOnce } from '../render/lean-vertices.ts';
 
 export const COAT = {
   mirror: 0.09,
-  graze: 0.62,
   baseGraze: 0.8,
+  gloss: { face: 0.04, graze: 0.62, blaze: 0, spill: 1 },
+  blaze: [0.5, 1.15],
   lamp: { from: [0.46, 0.8, -1.98], to: [0.88, 0.8, -1.8], colour: [1, 0.05, 0.022], strength: 0.05, soft: 0.012 },
   brakeGain: 2.6,
   dayShare: 0.25,
-  street: { height: 6.2, side: 4.6, spacing: 26, reach: 2.6, width: 0.9, colour: [1, 0.74, 0.46], strength: 2.2 },
-  road: { tint: [1, 0.94, 0.86], share: 0.16, matte: 0.35, shadow: [0.95, 2.1], edge: [-0.15, 0.75], spread: 1.6, slope: 0.15, sag: 0.6, cave: [0.08, 0.6] },
+  street: {
+    height: 6.2, rows: [[4.6, 0, 1], [11.2, 0.5, 0.75]], spacing: 26, pitch: 13, colour: [1, 0.76, 0.5], rise: [0.015, 0.09], pixel: 0.8, soft: 1.1, farthest: 60,
+    line: { width: 0.24, reach: 3.4, strength: 10 }, halo: { width: 1.1, reach: 4.6, strength: 0.9 }, ceiling: 0.85, wet: { share: 0.24, rough: 0.5 },
+  },
+  shops: { side: 11, height: [0.5, 3.2], soft: 0.35, pitch: 6.5, half: 2.35, colour: [1, 0.84, 0.6], strength: 1.5, uneven: 0.35, seen: [0.012, 0.09], nearest: 0.05 },
+  wet: { tint: [1, 0.86, 0.7], share: 0.2, matte: 0.045, under: 0.5, pool: { at: -3.5, size: [1.35, 1.5], strength: 0.24, braked: 1.6 } },
+  road: { tint: [1, 0.94, 0.86], share: 0.16, matte: 0.35, seen: 0.34, shadow: [0.95, 2.1], edge: [-0.15, 0.75], spread: 1.6, slope: 0.15, sag: 0.6, cave: [0.08, 0.6] },
   tucked: { ahead: [-0.1, 0.2], flat: [0.8, 0.97], raised: [0.4, 0.7], open: [0, 0.35] },
 } as const;
 
+const { street, shops, wet } = COAT;
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+const list = (values: readonly number[]): string => values.map(glsl).join(', ');
 const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
 
 export interface CoatUniforms {
@@ -22,6 +30,14 @@ export interface CoatUniforms {
   readonly uCarTravel: THREE.IUniform<number>;
   readonly uCarLampFrom: THREE.IUniform<THREE.Vector3>;
   readonly uCarLampTo: THREE.IUniform<THREE.Vector3>;
+  readonly uCarGloss: THREE.IUniform<THREE.Vector4>;
+}
+
+export interface Gloss {
+  readonly face: number;
+  readonly graze: number;
+  readonly blaze: number;
+  readonly spill: number;
 }
 
 export interface LampLine {
@@ -29,8 +45,9 @@ export interface LampLine {
   readonly to: readonly [number, number, number];
 }
 
-export const createCoatUniforms = ({ from, to }: LampLine = COAT.lamp): CoatUniforms => ({
+export const createCoatUniforms = ({ from, to }: LampLine = COAT.lamp, { face, graze, blaze, spill }: Gloss = COAT.gloss): CoatUniforms => ({
   uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
+  uCarGloss: { value: new THREE.Vector4(face, graze, blaze, spill) },
 });
 
 const SUN = 'getDirectionalLightInfo( directionalLight, directLight );';
@@ -63,20 +80,37 @@ uniform float uCarBrake;
 uniform float uCarTravel;
 uniform vec3 uCarLampFrom;
 uniform vec3 uCarLampTo;
+uniform vec4 uCarGloss;
 vec3 lampSpill(vec3 p, vec3 way){
   vec3 here = vec3(abs(p.x), p.yz), facing = vec3(way.x * sign(p.x), way.yz);
   vec3 along = uCarLampTo - uCarLampFrom;
   vec3 gap = uCarLampFrom + along * clamp(dot(here - uCarLampFrom, along) / dot(along, along), 0.0, 1.0) - here;
   float reach = dot(gap, gap);
   float share = max(dot(facing, gap) / sqrt(reach + 0.0001) * 0.8 + 0.2, 0.0);
-  return ${vec3(COAT.lamp.colour)} * ${glsl(COAT.lamp.strength)} * share / (reach + ${glsl(COAT.lamp.soft)}) * (1.0 + uCarBrake * ${glsl(COAT.brakeGain)}) * mix(${glsl(COAT.dayShare)}, 1.0, uCarNight);
+  return ${vec3(COAT.lamp.colour)} * ${glsl(COAT.lamp.strength)} * uCarGloss.w * share / (reach + ${glsl(COAT.lamp.soft)}) * (1.0 + uCarBrake * ${glsl(COAT.brakeGain)}) * mix(${glsl(COAT.dayShare)}, 1.0, uCarNight);
 }
-vec3 streetLamps(vec3 p, vec3 bounce){
-  if (uCarNight <= 0.0 || bounce.y <= 0.03) return vec3(0.0);
-  vec3 hit = p + bounce * ((${glsl(COAT.street.height)} - p.y) / bounce.y);
-  float along = (fract((hit.z + uCarTravel) / ${glsl(COAT.street.spacing)}) - 0.5) * ${glsl(COAT.street.spacing)} / ${glsl(COAT.street.reach)};
-  float over = (abs(hit.x) - ${glsl(COAT.street.side)}) / ${glsl(COAT.street.width)};
-  return ${vec3(COAT.street.colour)} * ${glsl(COAT.street.strength)} * uCarNight * exp(-along * along - over * over);
+float lampRow(vec2 hit, vec2 wide, float side, float phase){
+  vec2 off = vec2(abs(hit.x) - side, (fract((hit.y + uCarTravel) / ${glsl(street.pitch)} + phase) - 0.5) * ${glsl(street.pitch)}) / wide;
+  return exp(-dot(off, off));
+}
+vec2 streetLamps(vec3 p, vec3 bounce, float rough){
+  float down = step(bounce.y, 0.0), rise = abs(bounce.y), far = (${glsl(street.height)} + p.y * (2.0 * down - 1.0)) / max(rise, ${glsl(street.rise[0])});
+  vec2 hit = p.xz + bounce.xz * far, dull = vec2(max(rough, ${glsl(street.wet.rough)} * down)), soft = dull * dull * far * ${glsl(street.soft)} + min(fwidth(hit), vec2(${glsl(street.farthest)})) * ${glsl(street.pixel)};
+  vec2 slim = vec2(${glsl(street.line.width)}, ${glsl(street.line.reach)}), wide = sqrt(slim * slim + soft * soft), halo = vec2(${glsl(street.halo.width)}, ${glsl(street.halo.reach)});
+  float line = ${street.rows.map(([side, phase, share]) => `${glsl(share)} * lampRow(hit, wide, ${glsl(side)}, ${glsl(phase)})`).join(' + ')};
+  return vec2(${glsl(street.line.strength)} * sqrt(slim.x * slim.y / (wide.x * wide.y)) * line, ${glsl(street.halo.strength)} * lampRow(hit, halo, ${glsl(street.rows[0][0])}, ${glsl(street.rows[0][1])})) * smoothstep(${list(street.rise)}, rise) * mix(1.0, ${glsl(street.wet.share)}, down);
+}
+float shopWindows(vec3 p, vec3 bounce){
+  vec2 hit = p.yz + bounce.yz * ((${glsl(shops.side)} - p.x * sign(bounce.x)) / max(abs(bounce.x), ${glsl(shops.nearest)}));
+  vec2 soft = min(fwidth(hit), vec2(${glsl(street.farthest)})) * ${glsl(street.pixel)} + ${glsl(shops.soft)};
+  float place = (hit.y + uCarTravel) / ${glsl(shops.pitch)}, off = abs(fract(place) - 0.5) * ${glsl(shops.pitch)};
+  float pane = mix(1.0 - smoothstep(${glsl(shops.half)} - soft.y, ${glsl(shops.half)} + soft.y, off), ${glsl(Number((2 * shops.half / shops.pitch).toFixed(3)))}, smoothstep(${glsl(shops.half / 2)}, ${glsl(shops.half * 2)}, soft.y));
+  float tall = smoothstep(${glsl(shops.height[0])} - soft.x, ${glsl(shops.height[0])} + soft.x, hit.x) * (1.0 - smoothstep(${glsl(shops.height[1])} - soft.x, ${glsl(shops.height[1])} + soft.x, hit.x));
+  return ${glsl(shops.strength)} * pane * tall * (1.0 - ${glsl(shops.uneven)} * (0.5 - 0.5 * cos(floor(place) * 1.5707963)));
+}
+vec3 wetRoad(vec3 p, vec3 way){
+  vec2 pool = (p.xz + way.xz * (max(p.y, 0.0) / max(-way.y, ${glsl(COAT.road.slope)})) - vec2(0.0, ${glsl(wet.pool.at)})) / vec2(${list(wet.pool.size)});
+  return ${vec3(wet.tint)} * ${glsl(wet.share)} + ${vec3(COAT.lamp.colour)} * ${glsl(wet.pool.strength)} * (1.0 + uCarBrake * ${glsl(wet.pool.braked)}) * exp(-dot(pool, pool));
 }
 float tuckedFloor(float from, float to){ return smoothstep(from, to, normalize(vRestNormal).y); }
 float tuckedLight(vec3 way, float under){
@@ -102,21 +136,47 @@ export function coatLights(chunk: string, tucked?: Dressing['tucked']): string {
   const sky = tucked === 'under' ? ` * (1.0 - tuckedFloor(${COAT.tucked.flat.map(glsl).join(', ')}))` : '';
   return `${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) )`)}
 float bodyFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
-float bodySheen = clamp(pow(max(bodyFacing + vShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + vShade, 0.0, 1.0);
+float bodySheen = clamp(pow(max(bodyFacing + coatShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + coatShade, 0.0, 1.0);
 vec3 bodyWay = normalize(vRestNormal), bodyMirror = reflect(-normalize(vRestView), bodyWay);
-vec3 bodyLamps = streetLamps(vRest, bodyMirror) * vShade, bodyRoad = vec3(0.0);
+vec3 bodyLamps = vec3(0.0), bodyGlow = vec3(0.0), bodyRoad = vec3(0.0), bodyWet = vec3(0.0);
 #if NUM_DIR_LIGHTS > 0
-  bodyRoad = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share)} * (1.0 - uCarNight) * smoothstep(${COAT.road.cave.map(glsl).join(', ')}, vShade) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
+  bodyRoad = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share)} * (1.0 - uCarNight) * smoothstep(${COAT.road.cave.map(glsl).join(', ')}, coatShade) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
+#endif
+if (uCarNight > 0.0) {
+  float bodyRough = material.roughness, bodyShine = 1.0;
+  vec3 bodySeen = vec3(0.0);
+  #if defined( RE_IndirectSpecular )
+    bodySeen = radiance;
+  #endif
+  #ifdef USE_CLEARCOAT
+    float bodyRim = 1.0 - bodyFacing;
+    bodyRough = material.clearcoatRoughness;
+    bodyShine = mix(uCarGloss.x, uCarGloss.y, bodyRim * bodyRim * bodyRim * bodyRim * bodyRim);
+    #if defined( RE_IndirectSpecular )
+      bodySeen = clearcoatRadiance;
+    #endif
+  #endif
+  vec2 bodyStreet = streetLamps(vRest, bodyMirror, bodyRough);
+  float bodyLine = bodyStreet.x / (1.0 + bodyStreet.x * bodyShine / ${glsl(street.ceiling)});
+  bodyGlow = ${vec3(street.colour)} * bodyStreet.y * uCarNight * coatShade;
+  bodyLamps = bodyGlow + (${vec3(street.colour)} * bodyLine + ${vec3(shops.colour)} * shopWindows(vRest, bodyMirror) * smoothstep(${list(shops.seen)}, dot(bodySeen, vec3(0.2126, 0.7152, 0.0722)))) * uCarNight * coatShade;
+  bodyWet = wetRoad(vRest, bodyMirror) * mix(${glsl(wet.under)}, 1.0, sunlitRoad(vRest, bodyMirror)) * clamp(0.5 - bodyMirror.y * ${glsl(COAT.road.spread)}, 0.0, 1.0) * uCarNight * smoothstep(${list(COAT.road.cave)}, coatShade);
+}
+#ifndef USE_CLEARCOAT
+  bodyGlow = bodyLamps;
 #endif
 #if defined( RE_IndirectDiffuse )
-  irradiance *= vShade;
-  iblIrradiance *= vShade;
+  irradiance *= coatShade;
+  iblIrradiance *= coatShade;
+  irradiance += ${vec3(wet.tint)} * ${glsl(wet.matte)} * PI * (0.5 - 0.5 * bodyWay.y) * uCarNight * smoothstep(${list(COAT.road.cave)}, coatShade);
   irradiance += max(bodyRoad * PI * ${glsl(COAT.road.matte)} * (0.5 - 0.5 * bodyWay.y) * sunlitRoad(vRest, normalize(bodyWay - vec3(0.0, ${glsl(COAT.road.sag)}, 0.0))) - irradiance - iblIrradiance, vec3(0.0));
 #endif
-bodyRoad *= sunlitRoad(vRest, bodyMirror);
+bodyRoad *= sunlitRoad(vRest, bodyMirror) * ${glsl(COAT.road.seen)};
+bodyRoad += bodyWet;
 #if defined( RE_IndirectSpecular )
-  radiance = max(radiance * bodySheen + bodyLamps, bodyRoad * mix(1.0, ${glsl(COAT.road.matte)}, material.metalness))${sky};
+  radiance = max(radiance * bodySheen + bodyGlow, bodyRoad)${sky};
   #ifdef USE_CLEARCOAT
+    clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
     clearcoatRadiance = max(clearcoatRadiance * bodySheen + bodyLamps, bodyRoad)${sky};
   #endif
 #endif`;
@@ -128,11 +188,12 @@ export function coatVertex(source: string, vertex: Dressing['vertex'] = { declar
 
 export function coatFragment(source: string, { declare, surface, spill, tucked, finish }: Dressing): string {
   let next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}\n${declare}`);
-  next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${surface}${spill ? '\ntotalEmissiveRadiance += diffuseColor.rgb * lampSpill(vRest, normalize(vRestNormal)) * vShade;' : ''}`);
+  next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat coatShade = vShade;\n${surface}${spill ? '\ntotalEmissiveRadiance += diffuseColor.rgb * lampSpill(vRest, normalize(vRestNormal)) * coatShade;' : ''}`);
   next = swap(next, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 material.specularF90 *= ${glsl(COAT.baseGraze)};
 #ifdef USE_CLEARCOAT
-  material.clearcoatF90 = ${glsl(COAT.graze)};
+  material.clearcoatF0 = vec3(uCarGloss.x);
+  material.clearcoatF90 = uCarGloss.y;
 #endif`);
   if (finish) next = swap(next, '#include <opaque_fragment>', `#include <opaque_fragment>\n${finish}`);
   if (tucked) next = swap(next, '#include <lights_fragment_begin>', tuckedLights(THREE.ShaderChunk.lights_fragment_begin, tucked));
@@ -165,12 +226,14 @@ export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms,
 }
 
 export function restBody(body: THREE.Object3D): THREE.MeshStandardMaterial[] {
-  const found = new Set<THREE.MeshStandardMaterial>();
+  const found = new Set<THREE.MeshStandardMaterial>(), rests = new Map<THREE.BufferAttribute, THREE.BufferAttribute>();
   body.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const geometry: THREE.BufferGeometry = child.geometry, position = geometry.getAttribute('position');
     if (!(position instanceof THREE.BufferAttribute)) return;
-    geometry.setAttribute('aRest', position.clone());
+    const rest = rests.get(position) ?? position.clone();
+    rests.set(position, rest);
+    geometry.setAttribute('aRest', rest);
     if (!geometry.hasAttribute('_ao')) geometry.setAttribute('_ao', new THREE.BufferAttribute(new Uint8Array(position.count).fill(255), 1, true));
     for (const material of [child.material].flat()) if (material instanceof THREE.MeshStandardMaterial) found.add(material);
   });

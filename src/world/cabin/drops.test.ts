@@ -31,6 +31,12 @@ test('the lamps in the drops go on in step when their road starts again', () => 
   assert.equal(dropTravel(12, 0, dt), 12);
 });
 
+test('a drop is clear with a bright edge and never hides the road behind it', () => {
+  const { cover, brim, trail } = DROPS;
+  assert.ok(trail.cover < cover.middle && cover.middle < cover.brim && cover.brim < 0.5);
+  assert.ok(brim.from < brim.to && brim.to < 1 && brim.above > 0 && brim.below > brim.above && brim.least > 0 && brim.gain >= 1);
+});
+
 test('nothing that runs for single drops asks its neighbours, and no number is missing', () => {
   for (const text of [BEADS_GLSL, DROPS_GLSL]) assert.doesNotMatch(text, /NaN|undefined|Infinity/);
   assert.ok(DROPS_GLSL.includes('vec4 dropLight(') && !DROPS_GLSL.includes('fwidth('));

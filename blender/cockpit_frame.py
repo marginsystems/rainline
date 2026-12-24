@@ -3,14 +3,15 @@ from __future__ import annotations
 import numpy as np
 
 from cockpit_dash import DASH, Fitting, spot
-from cockpit_plan import GLASS, LEFT_SILL, MID, SILL, glass, glass_high, glass_low
+from cockpit_plan import EYE, GLASS, LEFT_SILL, MID, SILL, glass, glass_high, glass_low
 from cockpit_shape import Floats, Kit, Shape, block, ease, fan, frame, grid, join, lathe, mirrored, moved, oval, plate, ribbon, rounded, spin, spline, sweep, unit
 
 ROLL = ((-0.016, -0.2140), (-0.010, -0.2065), (0.002, -0.2035), (0.016, -0.2065), (0.028, -0.2155), (0.0335, -0.2290), (0.0315, -0.2420), (0.0255, -0.2495))
 CARD = ((0.0255, -0.2495), (0.0300, -0.2580), (0.0320, -0.2700), (0.0290, -0.3000), (0.0280, -0.3350), (0.0350, -0.3680), (0.0500, -0.3830))
 REST = ((0.0480, -0.3850), (0.0820, -0.3880), (0.1040, -0.3990), (0.1090, -0.4200), (0.0960, -0.4470), (0.0620, -0.4700), (0.0400, -0.5200), (0.0300, -0.7200))
 DOOR = {'from': 1.10, 'to': -0.36, 'count': 46}
-PILLAR = {'wide': 0.0150, 'deep': 0.029, 'out': 0.013, 'rail': (0.020, 0.024), 'count': 64, 'flare': 0.060}
+PANE = {'from': 1.06, 'to': -0.36, 'low': -0.204, 'count': 25}
+PILLAR = {'wide': 0.0142, 'deep': 0.026, 'out': 0.013, 'rail': (0.020, 0.025), 'count': 64, 'flare': 0.055, 'swell': (0.008, 0.006)}
 RAIL = ((0.0, 0.0, 0.0), (-0.020, -0.16, 0.022), (-0.046, -0.44, 0.030), (-0.056, -0.86, 0.022))
 MIRROR = {'at': (MID, 0.548, 0.146), 'size': (0.236, 0.060), 'normal': (-0.255, -0.955, -0.085)}
 SIDE = {'at': (-0.695, 0.880, -0.122), 'size': (0.168, 0.108), 'corner': 0.030, 'normal': (0.17, -0.980, 0.02), 'deep': 0.085, 'right': (0.0, 0.28, 0.004)}
@@ -35,12 +36,12 @@ def pillar(kit: Kit) -> None:
     far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     corner = far[int(np.argmin(np.linalg.norm(path - start, axis=1)))]
     share = ease(corner - 0.16, corner + 0.05, far)
-    view = unit(path)
+    view = unit(path - np.array(EYE))
     up = unit(view * (1 - share[:, None]) + np.array([0, 0, 1.0]) * share[:, None])
     flare = np.exp(-((far - corner) / PILLAR['flare']) ** 2)
     size = np.stack([
-        PILLAR['wide'] * (1.30 - 0.32 * ease(0.0, 0.30, far)) * (1 - share) + PILLAR['rail'][0] * share + 0.012 * flare,
-        PILLAR['deep'] * (1 - share) + PILLAR['rail'][1] * share + 0.004 * flare,
+        PILLAR['wide'] * (1.30 - 0.32 * ease(0.0, 0.30, far)) * (1 - share) + PILLAR['rail'][0] * share + PILLAR['swell'][0] * flare,
+        PILLAR['deep'] * (1 - share) + PILLAR['rail'][1] * share + PILLAR['swell'][1] * flare,
     ], -1)
     body_ = sweep(path, oval(1.0, 1.0, 24, 2.7), up, size)
     straight = slice(2, int(np.argmin(np.abs(far - corner + 0.05))))
@@ -179,19 +180,25 @@ def door(kit: Kit) -> list[Fitting]:
     return fits + [Fitting(fit.name, fit.part, np.diag([-1.0, 1.0, 1.0]) @ fit.turn, (2 * MID - fit.to[0], fit.to[1], fit.to[2]), fit.span) for fit in fits]
 
 
+def side_lines(ys: Floats) -> tuple[Floats, Floats]:
+    ys = np.clip(ys, PANE['to'], PANE['from'])
+    low = np.stack([np.full(len(ys), LEFT_SILL - 0.004), ys, np.full(len(ys), PANE['low'])], -1)
+    top = glass_high(np.array([-1.0]))[0] + np.array([-PILLAR['out'], 0, 0.004])
+    rail = spline(np.array(RAIL) + top, 60)
+    order = np.argsort(rail[:, 1])
+    ahead = np.clip((ys - top[1]) / (PANE['from'] - top[1]), 0, 1)
+    x = np.where(ys > top[1], top[0] + (LEFT_SILL - top[0]) * ahead, np.interp(ys, rail[order, 1], rail[order, 0]))
+    z = np.where(ys > top[1], top[2] + (PANE['low'] - top[2]) * ahead, np.interp(ys, rail[order, 1], rail[order, 2]) - 0.02)
+    return low, np.stack([x, ys, z], -1)
+
+
 def screen(kit: Kit) -> None:
     s, t = np.meshgrid(np.linspace(-1, 1, 49), np.linspace(0, 1, 25))
     shape = grid(glass(s, t))
     flat = np.stack([s * 0.5 + 0.5, t], -1).reshape(-1, 2)
     shape.uv = flat[shape.faces]
     kit.add('Glass', 'Windscreen', shape)
-    ys = np.linspace(1.06, -0.36, 25)
-    low = np.stack([np.full(25, LEFT_SILL - 0.004), ys, np.full(25, -0.204)], -1)
-    top = glass_high(np.array([-1.0]))[0] + np.array([-PILLAR['out'], 0, 0.004])
-    rail = spline(np.array(RAIL) + top, 60)
-    order = np.argsort(rail[:, 1])
-    edge_t = np.clip((ys - top[1]) / (1.06 - top[1]), 0, 1)
-    high = np.stack([np.where(ys > top[1], top[0] + (LEFT_SILL - top[0]) * edge_t, np.interp(ys, rail[order, 1], rail[order, 0])), ys, np.where(ys > top[1], top[2] + (-0.204 - top[2]) * edge_t, np.interp(ys, rail[order, 1], rail[order, 2]) - 0.02)], -1)
+    low, high = side_lines(np.linspace(PANE['from'], PANE['to'], PANE['count']))
     share = np.linspace(0, 1, 9)[:, None, None]
     pane_points = low[None] * (1 - share) + high[None] * share
     side = grid(pane_points)

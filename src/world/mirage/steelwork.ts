@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Triple } from './solid.ts';
+import { SKIN } from './steel-skin.ts';
 
 export interface MemberShape {
   readonly wide: number | readonly [number, number];
@@ -8,7 +9,10 @@ export interface MemberShape {
   readonly up?: Triple;
   readonly metres?: number;
   readonly caps?: boolean;
+  readonly skins?: readonly [number, number, number];
 }
+
+const BARE = [SKIN.plain, SKIN.plain, SKIN.plain] as const;
 
 const pair = (value: number | readonly [number, number]): readonly [number, number] => (typeof value === 'number' ? [value, value] : value);
 
@@ -17,18 +21,20 @@ export class Steelwork {
   private readonly normals: number[] = [];
   private readonly uvs: number[] = [];
   private readonly plates: number[] = [];
+  private readonly members: number[] = [];
 
   get corners(): number {
     return this.positions.length / 3;
   }
 
-  private quad(corners: readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3], normals: readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3], plates: readonly (readonly [number, number, number])[]): void {
+  private quad(corners: readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3], normals: readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3], plates: readonly (readonly [number, number, number])[], long = 0, skin: number = SKIN.plain): void {
     for (const i of [0, 1, 2, 0, 2, 3] as const) {
       const [across = 0, along = 0, wide = 0] = plates[i] ?? [];
       this.positions.push(corners[i].x, corners[i].y, corners[i].z);
       this.normals.push(normals[i].x, normals[i].y, normals[i].z);
       this.uvs.push(across, along);
       this.plates.push(across, along, wide);
+      this.members.push(long, skin);
     }
   }
 
@@ -37,12 +43,12 @@ export class Steelwork {
     if (long <= 0) return;
     const along = run.clone().divideScalar(long), guide = new THREE.Vector3(...(shape.up ?? [0, 0, 1]));
     const across = guide.clone().cross(along).normalize(), out = along.clone().cross(across).normalize();
-    const [wideA, wideB] = pair(shape.wide), [deepA, deepB] = pair(shape.deep), steps = Math.max(1, Math.round(long / (shape.metres ?? long)));
+    const [wideA, wideB] = pair(shape.wide), [deepA, deepB] = pair(shape.deep), [side, top, bottom] = shape.skins ?? BARE, steps = Math.max(1, Math.round(long / (shape.metres ?? long)));
     const at = (share: number, x: number, y: number): THREE.Vector3 => a.clone().addScaledVector(run, share).addScaledVector(across, x * (wideA + (wideB - wideA) * share) / 2).addScaledVector(out, y * (deepA + (deepB - deepA) * share) / 2);
-    const faces = [[[1, -1], [1, 1], across, deepA], [[-1, 1], [-1, -1], across.clone().negate(), deepA], [[1, 1], [-1, 1], out, wideA], [[-1, -1], [1, -1], out.clone().negate(), wideA]] as const;
-    for (const [left, right, normal, wide] of faces) for (let step = 0; step < steps; step++) {
+    const faces = [[[1, -1], [1, 1], across, deepA, side], [[-1, 1], [-1, -1], across.clone().negate(), deepA, side], [[1, 1], [-1, 1], out, wideA, top], [[-1, -1], [1, -1], out.clone().negate(), wideA, bottom]] as const;
+    for (const [left, right, normal, wide, skin] of faces) for (let step = 0; step < steps; step++) {
       const low = step / steps, high = (step + 1) / steps;
-      this.quad([at(low, left[0], left[1]), at(low, right[0], right[1]), at(high, right[0], right[1]), at(high, left[0], left[1])], [normal, normal, normal, normal], [[0, low * long, wide], [wide, low * long, wide], [wide, high * long, wide], [0, high * long, wide]]);
+      this.quad([at(low, left[0], left[1]), at(low, right[0], right[1]), at(high, right[0], right[1]), at(high, left[0], left[1])], [normal, normal, normal, normal], [[0, low * long, wide], [wide, low * long, wide], [wide, high * long, wide], [0, high * long, wide]], long, skin);
     }
     if (shape.caps === false) return;
     for (const [share, side] of [[0, -1], [1, 1]] as const) {
@@ -65,6 +71,7 @@ export class Steelwork {
           this.normals.push(normal.x, normal.y, normal.z);
           this.uvs.push(corner.x, corner.y);
           this.plates.push(corner.x, corner.y, -1);
+          this.members.push(0, SKIN.grid);
         }
       }
     }
@@ -102,6 +109,7 @@ export class Steelwork {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute('aPlate', new THREE.Float32BufferAttribute(this.plates, 3));
+    geometry.setAttribute('aMember', new THREE.Float32BufferAttribute(this.members, 2));
     return mergeVertices(geometry.applyMatrix4(place));
   }
 }

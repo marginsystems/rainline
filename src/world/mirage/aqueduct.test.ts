@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { MIRAGE_COAST, roadLift, WIDTH } from '../../../sim/mirage/course.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { AQUEDUCT, coreSheet, ownBeds, ruinPlace, ruinPlants, type RuinNote } from './aqueduct.ts';
+import { RUIN_WEAR, wear } from './aqueduct-wear.ts';
 import { DRESS, PLANT_ROW, type Dress, type DressNote } from './dress.ts';
 import type { FloraAssets, SpeciesName } from './flora.ts';
 import type { Kit, KitNote } from './kit.ts';
@@ -20,9 +21,11 @@ function open<Note>(path: string): Pack<Note> {
 }
 
 const track = buildTrack(MIRAGE_COAST), place = ruinPlace(track), stones = open<KitNote>(`${AQUEDUCT.folder}/aqueduct.bin`), note = JSON.parse(readFileSync(`public/${AQUEDUCT.folder}/aqueduct.json`, 'utf8')) as RuinNote;
-const corners = stones.note.pieces.flatMap(({ name, low, high }, i) => {
-  const packed = stones.part(`${i}p`), at = (corner: number, axis: number): number => (low[axis] ?? 0) + ((high[axis] ?? 0) - (low[axis] ?? 0)) * (packed[corner * 4 + axis] ?? 0) / 65535;
-  return Array.from({ length: packed.length / 4 }, (_, corner) => ({ name, x: at(corner, 0), y: at(corner, 1) }));
+const worn: ReadonlyMap<string, number> = new Map(RUIN_WEAR.pieces), corners = stones.note.pieces.flatMap(({ name, low, high }, i) => {
+  const packed = stones.part(`${i}p`), places = Float32Array.from({ length: packed.length / 4 * 3 }, (_, k) => { const axis = k % 3; return (low[axis] ?? 0) + ((high[axis] ?? 0) - (low[axis] ?? 0)) * (packed[Math.floor(k / 3) * 4 + axis] ?? 0) / 65535; });
+  const crumbling = worn.get(name);
+  if (crumbling !== undefined) wear(places, crumbling);
+  return Array.from({ length: places.length / 3 }, (_, corner) => ({ name, x: places[corner * 3] ?? 0, y: places[corner * 3 + 1] ?? 0, z: places[corner * 3 + 2] ?? 0 }));
 });
 
 test('the piers stand outside the walls the car slides along, and no stone hangs into the arch', () => {
@@ -37,6 +40,10 @@ test('the piers stand outside the walls the car slides along, and no stone hangs
   }
 });
 
+test('the ruin fades in within a second even while the clock stands still', () => {
+  assert.ok(AQUEDUCT.fadeFrames >= 30 && AQUEDUCT.fadeFrames <= 60 * AQUEDUCT.fadeSeconds);
+});
+
 test('the ruin crosses the road at a right angle, level with the tarmac', () => {
   const road = frameAlong(track, AQUEDUCT.station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), middle = new THREE.Vector3().applyMatrix4(place), bay = new THREE.Vector3(20, 0, 0).applyMatrix4(place).sub(middle), back = new THREE.Vector3(0, 0, 6).applyMatrix4(place).sub(middle);
   assert.ok(Math.hypot(middle.x - road.x, middle.z - road.z) < 1e-6 && Math.abs(middle.y - roadLift(AQUEDUCT.station)) < 1e-6);
@@ -44,14 +51,10 @@ test('the ruin crosses the road at a right angle, level with the tarmac', () => 
   assert.ok(Math.abs(back.x * road.tx + back.z * road.tz + 6) < 1e-6);
 });
 
-test('a dark sheet stands behind the stones and never sticks out of them', () => {
+test('a sheet of rubble stands behind the stones and never sticks out of them', () => {
   const core = coreSheet(note.core), at = core.getAttribute('position'), index = core.getIndex(), front = new Map<string, number>(), cell = (x: number, y: number): string => `${Math.round(x)},${Math.round(y)}`;
   assert.ok(index && note.core.length > 400 && note.core.length < 1000 && at.count === note.core.length * 4 && index.count === note.core.length * 6);
-  stones.note.pieces.forEach(({ name, low, high }, i) => {
-    if (name !== 'near') return;
-    const packed = stones.part(`${i}p`), along = (corner: number, axis: number): number => (low[axis] ?? 0) + ((high[axis] ?? 0) - (low[axis] ?? 0)) * (packed[corner * 4 + axis] ?? 0) / 65535;
-    for (let corner = 0; corner < packed.length / 4; corner++) front.set(cell(along(corner, 0), along(corner, 1)), Math.max(front.get(cell(along(corner, 0), along(corner, 1))) ?? 0, along(corner, 2)));
-  });
+  for (const { name, x, y, z } of corners) if (name === 'near') front.set(cell(x, y), Math.max(front.get(cell(x, y)) ?? 0, z));
   const { wide, tall, low, over } = AQUEDUCT.clear;
   for (let corner = 0; corner < at.count; corner++) {
     const x = at.getX(corner), y = at.getY(corner), z = at.getZ(corner), side = Math.abs(x), where = `${x}, ${y}, ${z}`;

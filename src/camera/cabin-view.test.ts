@@ -12,6 +12,11 @@ test('the fly-in starts at the outside camera and ends in the seat', () => {
   cabinPath(1, behind, out).toArray().forEach((value, i) => assert.ok(Math.abs(value - (CABIN.eye[i] ?? 0)) < 1e-9));
 });
 
+test('the eye is a hand ahead of the point the cabin is built around', () => {
+  const eye = new THREE.Vector3(...CABIN.eye), seat = new THREE.Vector3(...CABIN.seat);
+  assert.ok(eye.z > seat.z && eye.distanceTo(seat) < 0.12, `${eye.distanceTo(seat)} m`);
+});
+
 test('the fly-in goes round the side of the car, never through the roof', () => {
   const out = new THREE.Vector3();
   let widest = 0;

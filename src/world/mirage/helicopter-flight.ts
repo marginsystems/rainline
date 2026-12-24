@@ -23,8 +23,8 @@ export const FLIGHT = {
   most: { speed: 112, hidden: 150, push: 29, hiddenPush: 44, climb: 24, lift: 14, sink: 8, turn: 1.3, spin: 2.6, tilt: 1.9, close: 46, launch: 14 },
   astray: [12, 38],
   brake: 0.55,
-  lean: { pitch: 0.28, roll: 0.74, response: 5.6, perSpeed: 0.0017 },
-  yaw: { pull: 2.6, slow: 9, fast: 32, damping: 0.8 },
+  lean: { pitch: 0.17, roll: 0.5, response: 5.6, perSpeed: 0.001 },
+  yaw: { pull: 2.6, slow: 9, fast: 32, damping: 0.8, toCars: 0.62 },
   drift: { side: 0.75, up: 0.42, turn: 0.035, calm: 26 },
   wobble: { sway: [[0.71, 0, 0.6], [0.43, 1.7, 0.4]], surge: [[0.57, 0.8, 0.6], [0.31, 4, 0.4]], bob: [[0.83, 2.2, 0.6], [0.37, 0, 0.4]] },
   nearest: 0.001,
@@ -129,7 +129,7 @@ export function createFlight(plan: FlightPlan): Flight {
   };
   const nose = (planned: number): number => {
     const quick = smoothstep(FLIGHT.yaw.slow, FLIGHT.yaw.fast, Math.hypot(state.vx, state.vz));
-    return planned + wrapAngle(Math.atan2(state.vx, state.vz) - planned) * quick;
+    return planned + wrapAngle(Math.atan2(state.vx, state.vz) + FLIGHT.yaw.toCars - planned) * quick;
   };
   const closing = (far: number, push: number): number => Math.min(pull * far / 2, Math.sqrt(2 * push * FLIGHT.brake * far), most.close);
   const step = (dt: number, station: number, gain: number, hidden: number): void => {

@@ -16,7 +16,7 @@ test('fire spreads over the platform only while the flame reaches it', () => {
 });
 
 test('the fire is white, yellow and orange, never blue or purple', () => {
-  for (const [red, green, blue] of [FLAME.edge, FLAME.core, FLAME.knot, FLAME.halo.colour, FLAME.splash.colour]) assert.ok(red > green && green > blue);
+  for (const [red, green, blue] of [FLAME.edge, FLAME.core, FLAME.knot, FLAME.halo.colour, FLAME.halo.pale, FLAME.splash.colour]) assert.ok(red > green && green > blue);
 });
 
 test('a cold engine draws nothing', () => {

@@ -5,6 +5,7 @@ import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
+import { carHull } from '../../sim/world/car-hull.ts';
 import { clamp, damp, lerp } from '../../sim/math.ts';
 import { createBoostFeel } from '../boost-feel.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
@@ -20,13 +21,16 @@ import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
 import { CARBON, CLEAR, HOUSING, LENS, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
+import { closeGaps, stradaPaint } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { createExhaustEmbers } from './exhaust-embers.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
-import { contactShadowTexture, headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
+import { FOOT_SHADOW, footMaterial, footShadow } from './rival-shadow.ts';
+import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
+import { rubber, SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
 
 export interface CarPaint {
   readonly id: string;
@@ -63,7 +67,10 @@ export const CAR_LOOK = {
   steerAngle: 0.52,
   wheelspinSpeed: 15,
   environmentScale: 0.83,
+  gloss: { face: 0.06, graze: 0.72, blaze: 0.34, spill: 1 },
+  lacquer: { rough: 0.14, under: 0.3 },
   glassReflection: 1.18,
+  plastics: { Bumper: 2.4, Undertray: 1.5 },
   bayTint: 0.22,
   panelGapPaintShare: 0.04,
   panelGapBase: 0x18191b,
@@ -78,7 +85,7 @@ export const CAR_LOOK = {
   roughnessFloor: 0.22,
   glassRoughnessFloor: 0.08,
   coatRoughnessFloor: 0.24,
-  sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.39 },
+  sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.14 },
   headlampIntensity: 46,
   headlampReach: 90,
   headlampDecay: 1,
@@ -104,7 +111,6 @@ export const CAR_LOOK = {
   beamConeStrength: 0.13,
   overlayHeight: 0.006,
   shadowHeight: 0.004,
-  shadowSize: [2.42, 5.1],
   shadowOpacity: 0.88,
   beamSize: [7.6, 24],
   beamColour: [1, 0.94, 0.84],
@@ -114,8 +120,9 @@ export const CAR_LOOK = {
   tailSplashZ: -4.33,
   poolFadeRate: 16,
   tailSplashIdleOpacity: 0.082,
-  tailSplashBrakeOpacity: 0.30,
+  tailSplashBrakeOpacity: 0.19,
   tailSplashAtNight: 1.7,
+  tailSplashByDay: 0.12,
   brakeGlowIntensity: 0.69,
   brakeGlowColour: 0xff1408,
   brakeGlowReach: 8,
@@ -144,6 +151,7 @@ interface Wheel {
   readonly pivot: THREE.Object3D;
   readonly spin: THREE.Object3D;
   readonly skin: TyreSkin | null;
+  readonly spun: WheelSpin | null;
   readonly front: boolean;
   readonly restY: number;
 }
@@ -193,7 +201,12 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const coastEnvironment = coastReflections ? loadCoastReflectionMap() : null;
   const [gltf, axle, marks] = await Promise.all([loadModel(CAR_LOOK.url), loadModel('circuit/axle.glb').catch(() => ({ scene: new THREE.Group() })), loadMarks()]);
   const skins = new Map(gltf.scene.children.filter((node) => node.name.startsWith('Wheel')).map((node) => [node, softWheel(node)]));
-  const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(), paintShop = createPaintShop(marks);
+  const forged = spunShape(SPOKES.strada), parts = new Map<THREE.BufferGeometry, PartedWheel>(), spun = new Map([...skins.keys()].flatMap((node): [THREE.Object3D, SpunWheel][] => {
+    const wheel = spinSpokes(node, SPOKES.strada, forged, parts);
+    return wheel ? [[node, wheel]] : [];
+  })), spunFinishes = new Map([...spun.values()].flatMap(({ finishes }) => [...finishes]));
+  closeGaps(gltf.scene);
+  const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(undefined, CAR_LOOK.gloss), paintShop = createPaintShop(marks);
   const root = new THREE.Group();
   const chassis = new THREE.Group();
   root.add(chassis);
@@ -201,7 +214,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   for (const node of [...gltf.scene.children]) {
     if (node.name.startsWith('Wheel')) {
       const spin = node.children.find((child) => child.name.endsWith('_Spin')) ?? node;
-      wheels.push({ pivot: node, spin, skin: skins.get(node) ?? null, front: node.position.z > 0, restY: node.position.y });
+      wheels.push({ pivot: node, spin, skin: skins.get(node) ?? null, spun: spun.get(node)?.spin ?? null, front: node.position.z > 0, restY: node.position.y });
       root.add(node);
     } else chassis.add(node);
   }
@@ -233,25 +246,32 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     node.material.depthWrite = false;
   });
   const glass: THREE.Object3D[] = [];
-  const materials = standardMaterials(root, glass);
+  const materials = standardMaterials(root, glass), hazes = [...spun.values()].map(({ disc }) => disc);
+  for (const haze of hazes) haze.castShadow = false;
   const named = (name: string): THREE.MeshStandardMaterial[] => materials.filter((material) => material.name === name);
+  for (const [name, gain] of Object.entries(CAR_LOOK.plastics)) for (const material of named(name)) material.color.multiplyScalar(gain);
   for (const material of materials) {
     for (const texture of [material.map, material.normalMap, material.roughnessMap]) {
       if (texture) texture.anisotropy = CAR_LOOK.anisotropy;
     }
     material.roughness = Math.max(material.roughness, material.name.endsWith('Glass') ? CAR_LOOK.glassRoughnessFloor : CAR_LOOK.roughnessFloor);
-    if (material instanceof THREE.MeshPhysicalMaterial) material.clearcoatRoughness = Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
+    if (!(material instanceof THREE.MeshPhysicalMaterial)) continue;
+    material.clearcoatRoughness = material.name === 'Paint' ? CAR_LOOK.lacquer.rough : Math.max(material.clearcoatRoughness, CAR_LOOK.coatRoughnessFloor);
+    if (material.name === 'Paint') material.specularIntensity = CAR_LOOK.lacquer.under;
   }
   const reflectiveFinishes = ['Paint', 'Glass', 'EngineGlass', 'BayGlass', 'Bay', 'Titanium', 'Brass', 'Ceramic', 'Chrome', 'Accent', 'Rim', 'Shell', 'LampHousing', 'Slat', 'Bumper', 'Undertray', 'TipHousing', 'TipMetal', 'Badge', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
     material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
   const bay = createBayUniforms(), dressings: Readonly<Record<string, Dressing>> = {
-    Bay: bayDressing(bay), BayGlass: paneDressing(bay), Paint: paintShop.dressing, Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Undertray: UNDERTRAY,
-    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR,
+    Bay: bayDressing(bay), BayGlass: paneDressing(bay), Paint: stradaPaint(paintShop.dressing), Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Undertray: UNDERTRAY,
+    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR, Tyre: rubber(BARE),
     Bumper: CLEAR, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
   };
-  for (const material of coated) coat(material, coatUniforms, dressings[material.name] ?? BARE);
+  for (const material of coated) {
+    const dressing = dressings[material.name] ?? BARE;
+    coat(material, coatUniforms, spunFinishes.get(material)?.(dressing) ?? dressing);
+  }
   const setGlintCeiling = softenGlints(materials);
   for (const material of named('Headlight')) {
     material.emissive.setRGB(1, 0.96, 0.88);
@@ -337,9 +357,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   const backfire = createExhaustBackfire(outlets), embers = createExhaustEmbers(outlets), boost = createBoostFeel(), overrun = createOverrun(), loads = createTyreLoads();
 
+  const hubOf = (front: boolean): readonly [number, number, number] => {
+    const { x, y, z } = wheels.find((wheel) => wheel.front === front)?.pivot.position ?? root.position;
+    return [x, y, z];
+  };
+  const foot = footMaterial(footShadow(carHull('strada'), { front: hubOf(true), rear: hubOf(false) }), CAR_LOOK.shadowOpacity);
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(...CAR_LOOK.shadowSize).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: CAR_LOOK.shadowOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    new THREE.PlaneGeometry(...FOOT_SHADOW.size).rotateX(-Math.PI / 2),
+    foot.material,
   );
   contactShadow.position.y = CAR_LOOK.shadowHeight;
   contactShadow.layers.set(UNREFLECTED_LAYER);
@@ -395,7 +420,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   return {
     root,
-    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...backfire.flames, ...embers.sparks],
+    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...hazes, ...backfire.flames, ...embers.sparks],
     damage,
     wheels: wheelPoints,
     treads,
@@ -415,6 +440,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       if (daylightFinish !== day) {
         daylightFinish = day;
         tuneSunHighlights();
+        foot.setDay(clamp(day, 0, 1));
       }
     },
     setGlintCeiling,
@@ -499,12 +525,13 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         treads.setComponent(i, travel);
         wheel.pivot.rotation.y = (wheel.front ? clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle) : 0) + (fault?.toe ?? 0);
         wheel.pivot.rotation.z = (fault?.toe ?? 0) * 0.74;
-        const locked = !wheel.front && input.handbrake;
         const steer = wheel.pivot.rotation.y;
         const rolling = (car.forwardSpeed - car.yawRate * wheel.pivot.position.x) * Math.cos(steer)
           + (lateral + car.yawRate * wheel.pivot.position.z) * Math.sin(steer);
         const spin = wheel.front ? 0 : car.wheelSpin * CAR_LOOK.wheelspinSpeed;
-        if (!locked) wheel.spin.rotation.x += (rolling + spin) * dt / (radius - sink);
+        const rate = (rolling + spin) * (!wheel.front && input.handbrake ? SPIN.handbrake : 1) / (radius - sink);
+        wheel.spin.rotation.x += rate * dt;
+        wheel.spun?.turn(rate, dt);
         const mount = suspension.heave.x - nitroDrop + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
         corners[i]?.(travel - sink - mount);
         if (wheel.skin) pressTyre(wheel.skin, wheel.pivot, wheel.spin, sink, loads.drag, ride?.gradient?.[2 * i], ride?.gradient?.[2 * i + 1]);
@@ -534,7 +561,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       }
       brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * brakeLevel;
       tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
-        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel * lerp(CAR_LOOK.tailSplashAtNight, 1, daylightFinish);
+        * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel * lerp(CAR_LOOK.tailSplashAtNight, CAR_LOOK.tailSplashByDay, daylightFinish);
 
       reverseLevel = damp(reverseLevel, reversing ? 1 : 0, 16, dt);
       for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { POINT_SCALE } from '../../render/point-size.ts';
-import { SHARD_GLSL, type MirageUniforms } from './finish.ts';
+import type { MirageUniforms } from './finish.ts';
 import { glslNumber as number, glslVectors as vectors } from './glsl.ts';
+import { TURN_GLSL } from './turning.ts';
 
 export const LAUNCH_LAMPS = {
   values: 8,
@@ -51,12 +52,12 @@ void main(){
 
 const FRAGMENT = `uniform float fogDensity;
 varying vec2 vCorner; varying vec3 vTone; varying vec3 vPlace;
-${SHARD_GLSL}
+${TURN_GLSL}
 void main(){
   float r = length(vCorner), rest = max(1.0 - r, 0.0);
   if (rest <= 0.0) discard;
   vec3 toPlace = vPlace - cameraPosition;
-  float air = max(length(toPlace) - 70.0, 0.0), night = shardAt(normalize(toPlace)).x;
+  float air = max(length(toPlace) - 70.0, 0.0), night = nightAt(normalize(toPlace));
   gl_FragColor = vec4(vTone * (smoothstep(0.62, 0.9, rest) + rest * rest * rest * 0.32) * mix(0.12, 1.0, night) * exp(-fogDensity * fogDensity * air * air * 0.6), 0.0);
 }`;
 

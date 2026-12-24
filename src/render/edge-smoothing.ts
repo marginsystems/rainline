@@ -41,7 +41,7 @@ export class EdgeWeightsPass extends SMAAPass {
 }
 
 const PLAIN_READ = 'gl_FragColor = texture2D( tDiffuse, vUv );';
-const SMOOTH_READ = `gl_FragColor = uSmooth > 0.5 ? SMAANeighborhoodBlendingPS( vUv, vOffset, tDiffuse, tWeights ) : texture2D( tDiffuse, vUv );`;
+export const SMOOTH_READ = `gl_FragColor = uSmooth > 0.5 ? SMAANeighborhoodBlendingPS( vUv, vOffset, tDiffuse, tWeights ) : texture2D( tDiffuse, vUv );`;
 
 function between(source: string, from: string, until: string): string {
   const start = source.indexOf(from), end = source.indexOf(until, start);

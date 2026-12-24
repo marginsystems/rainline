@@ -1,125 +1,53 @@
 from __future__ import annotations
 
-import json
-import struct
-from dataclasses import dataclass
-from pathlib import Path
+from functools import lru_cache
 
 import numpy as np
 
+from cockpit_grip import GROWN, SLEEVE, Hold, held, joints, rim_gap
 from cockpit_plan import WHEEL, wheel_frame
-from cockpit_shape import NONE, Floats, Ints, Kit, Shape, ease, fan, grid, join, moved, oval, plate, ribbon, rounded, spin, spline, sweep, unit
+from cockpit_shape import NONE, Floats, Ints, Kit, Shape, ease, grid, moved, unit
+from cockpit_skeleton import BONES, FINGERS, Hand, Turns, eased, ends_of, load_hand, outward, posed, shares
 
-SOURCE = Path(__file__).resolve().parent / 'models' / 'hand.glb'
-KINDS = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
-WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
-FINGERS = ('index', 'middle', 'ring', 'pinky')
-TURNS = {
-    'index-finger-phalanx-proximal': (0.66, 0.02, 0.0), 'index-finger-phalanx-intermediate': (1.14, 0.0, 0.0), 'index-finger-phalanx-distal': (0.70, 0.0, 0.0),
-    'middle-finger-phalanx-proximal': (0.92, 0.0, 0.0), 'middle-finger-phalanx-intermediate': (0.96, 0.0, 0.0), 'middle-finger-phalanx-distal': (0.92, 0.0, 0.0),
-    'ring-finger-phalanx-proximal': (0.92, -0.05, 0.0), 'ring-finger-phalanx-intermediate': (0.84, 0.0, 0.0), 'ring-finger-phalanx-distal': (0.92, 0.0, 0.0),
-    'pinky-finger-phalanx-proximal': (0.80, -0.08, 0.0), 'pinky-finger-phalanx-intermediate': (0.74, 0.0, 0.0), 'pinky-finger-phalanx-distal': (0.74, 0.0, 0.0),
-    'thumb-metacarpal': (-0.207, -0.042, -1.387), 'thumb-phalanx-proximal': (0.278, 0.360, 0.0), 'thumb-phalanx-distal': (-0.056, 0.0, 0.0),
+WRIST = {'at': (0.0362, 0.0480, 0.0107), 'way': (0.11, 1.0, 0.0), 'bend': (0.024, 0.060)}
+ELBOW = (0.250, 0.040, -0.560)
+SKIN = {'pad': 0.0022, 'finger': 0.0012, 'thumb': 0.0012, 'cut': 0.0690}
+PAD = {'back': (-0.05, 0.45), 'knuckle': (0.0088, 0.0124), 'first': (0.50, 0.74, 0.0058), 'second': (0.40, 0.66, 0.0050), 'edge': (-0.0014, 0.0012)}
+THUMB_PAD = {'from': 0.30, 'to': 0.70, 'wide': 0.0062, 'back': (0.10, 0.60)}
+BUMP = {'proximal': (0.0015, 0.0090), 'intermediate': (0.0016, 0.0068), 'distal': (0.0008, 0.0054), 'thumb': ((0.0016, 0.0105), (0.0015, 0.0078)), 'back': (0.0, 0.7)}
+FINE = {'step': 0.00042, 'thumb': 0.6}
+PART = {'mine': 0.6, 'most': 0.0030, 'share': 0.5}
+PRESS = {'keep': 0.0002, 'rounds': 2, 'share': 0.5}
+RING = {'count': 56, 'near': (0.050, 0.070), 'open': np.radians(75), 'waves': 5}
+STRAP = {
+    'from': 0.0030, 'to': 0.0270, 'rows': ((0.0006, -0.0012), (0.0, 0.0008), (0.0005, 0.0016), (0.0016, 0.0020), (0.0065, 0.0021)),
+    'tab': {'at': (np.radians(92), np.radians(212)), 'across': (0.0045, 0.0255), 'lift': 0.0020, 'high': 0.0018, 'steps': (22, 7), 'corner': 0.12},
+    'label': {'at': (np.radians(150), np.radians(194)), 'across': (0.0088, 0.0212), 'lift': 0.0036, 'high': 0.0011, 'steps': (10, 6), 'corner': 0.22},
 }
-OPEN = {
-    'index-finger-phalanx-proximal': (0.30, 0.03, 0.0), 'index-finger-phalanx-intermediate': (0.52, 0.0, 0.0), 'index-finger-phalanx-distal': (0.34, 0.0, 0.0),
-    'middle-finger-phalanx-proximal': (0.36, 0.0, 0.0), 'middle-finger-phalanx-intermediate': (0.56, 0.0, 0.0), 'middle-finger-phalanx-distal': (0.40, 0.0, 0.0),
-    'ring-finger-phalanx-proximal': (0.40, -0.05, 0.0), 'ring-finger-phalanx-intermediate': (0.54, 0.0, 0.0), 'ring-finger-phalanx-distal': (0.44, 0.0, 0.0),
-    'pinky-finger-phalanx-proximal': (0.40, -0.10, 0.0), 'pinky-finger-phalanx-intermediate': (0.50, 0.0, 0.0), 'pinky-finger-phalanx-distal': (0.40, 0.0, 0.0),
-    'thumb-metacarpal': (-0.520, -0.050, -1.470), 'thumb-phalanx-proximal': (0.120, 0.300, 0.0), 'thumb-phalanx-distal': (0.060, 0.0, 0.0),
+ART = {'strap': (0.6560, 0.7050, 0.9900, 0.7700), 'tab': (0.6560, 0.7900, 0.8400, 0.8500), 'label': (0.8600, 0.7900, 0.9300, 0.8400)}
+CUFF = {'wide': 0.0300, 'deep': 0.0275, 'from': 0.0200, 'to': 0.0460, 'rows': 12, 'snug': 0.0006, 'open': (0.0240, 0.0520), 'waves': ((7, 0.0010, 0.4), (11, 0.0005, 2.1), (4, 0.0007, 4.4)), 'calm': (0.030, 0.060), 'swell': (-0.003, 0.006), 'settle': 0.55}
+PATCH = {'sink': 0.0004, 'round': 0.98}
+SLEEVE_SIZE = {
+    'from': 0.030, 'fine': 0.330, 'to': 0.540, 'rows': (110, 10), 'count': 68,
+    'wide': ((0.030, 0.0300), (0.0325, 0.0338), (0.036, 0.0360), (0.048, 0.0408), (0.075, 0.0440), (0.130, 0.0470), (0.230, 0.0525), (0.330, 0.0565), (0.540, 0.0600)),
+    'deep': ((0.030, 0.92), (0.108, 0.95), (0.338, 0.98)),
 }
-PULL = {
-    'index-finger-phalanx-proximal': (0.80, 0.0, 0.0), 'index-finger-phalanx-intermediate': (1.34, 0.0, 0.0), 'index-finger-phalanx-distal': (0.80, 0.0, 0.0),
-    'middle-finger-phalanx-proximal': (1.00, 0.0, 0.0), 'middle-finger-phalanx-intermediate': (1.10, 0.0, 0.0), 'middle-finger-phalanx-distal': (0.98, 0.0, 0.0),
-}
-BAR = {'way': (-0.10, 0.34, 0.93), 'inset': (0.0083 - 0.0170 - 0.0015, -0.0265, 0.012), 'sit': 0.014}
-GRIP = {'around': np.radians(22), 'roll': np.radians(45), 'back': np.radians(-30), 'aside': np.radians(41)}
-WRIST = (0.0391, 0.0558, 0.0092)
-WRIST_BLEND = (0.030, 0.068)
-ELBOW = (0.352, 0.105, -0.470)
-SKIN = {'thick': 0.0013, 'pad': 0.0024, 'finger': 0.0013, 'cut': 0.0690}
-STEP = 0.0004
-CUFF = {'wide': 0.0325, 'deep': 0.0262}
-FOLDS = ((0.150, 0.026, 1.10, 2, (0.120, 0.090), 2.2), (0.085, 0.017, -1.50, -2, (0.080, 0.050), 2.0), (0.120, 0.048, 1.60, 2, (0.300, 0.300), 2.4))
+CREASES = (
+    (0.056, 152, 0.0085, 0.060, 0.22, 0.0044), (0.077, 240, -0.0100, 0.074, -0.30, 0.0064), (0.098, 128, 0.0120, 0.062, 0.42, 0.0056),
+    (0.152, 198, 0.0140, 0.115, 1.16, 0.0058), (0.168, 118, -0.0150, 0.120, -1.22, 0.0050), (0.182, 285, 0.0150, 0.120, 1.05, 0.0046),
+    (0.226, 214, -0.0165, 0.100, -0.36, 0.0078), (0.262, 138, 0.0185, 0.110, 0.48, 0.0084), (0.306, 238, 0.0190, 0.110, 0.26, 0.0076),
+    (0.070, 30, 0.0065, 0.050, 0.20, 0.0026), (0.116, 330, 0.0080, 0.060, -0.50, 0.0030), (0.206, 60, 0.0110, 0.080, -0.80, 0.0036), (0.345, 170, 0.0200, 0.110, -0.46, 0.0066), (0.430, 150, 0.0240, 0.130, 0.40, 0.0056),
+)
+VALLEY = {'deep': 0.90, 'off': 1.45, 'wide': 0.85}
+PUCKER = {'at': 0.041, 'long': 0.012, 'waves': ((7, 0.0010, 0.7), (11, 0.0008, 2.4))}
+HANG = {'from': (0.070, 0.200), 'low': 0.0026, 'turn': np.radians(-30)}
+SEAM = {'at': np.radians(172), 'half': 0.0036, 'edge': 0.0008, 'high': 0.0009, 'from': (0.036, 0.044)}
 
 
-@dataclass
-class Hand:
-    points: Floats
-    faces: Ints
-    uv: Floats
-    joints: Ints
-    weights: Floats
-    names: list[str]
-    rest: dict[str, Floats]
-    back: Floats
-
-
-def reader(path: Path) -> tuple[dict, bytes]:
-    data = path.read_bytes()
-    size = struct.unpack_from('<I', data, 12)[0]
-    return json.loads(data[20:20 + size]), data[28 + size:]
-
-
-def values(head: dict, body: bytes, index: int) -> Floats:
-    accessor = head['accessors'][index]
-    view = head['bufferViews'][accessor['bufferView']]
-    kind, wide = KINDS[accessor['componentType']], WIDTHS[accessor['type']]
-    start, count = view.get('byteOffset', 0) + accessor.get('byteOffset', 0), accessor['count']
-    step = view.get('byteStride', 0) or wide * np.dtype(kind).itemsize
-    raw = np.frombuffer(body, np.uint8)[start:start + step * (count - 1) + wide * np.dtype(kind).itemsize]
-    rows = np.lib.stride_tricks.as_strided(raw, (count, wide * np.dtype(kind).itemsize), (step, 1))
-    return np.ascontiguousarray(rows).view(kind).reshape(count, wide).astype(float)
-
-
-def turn_of(q: list[float]) -> Floats:
-    x, y, z, w = q
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
-    ])
-
-
-def load_hand(path: Path = SOURCE) -> Hand:
-    head, body = reader(path)
-    part = head['meshes'][0]['primitives'][0]
-    get = lambda name: values(head, body, part['attributes'][name])
-    raw, faces, uv = get('POSITION'), values(head, body, part['indices']).reshape(-1, 3).astype(int), get('TEXCOORD_0')
-    skin = head['skins'][0]
-    back = values(head, body, skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
-    names = [head['nodes'][j]['name'] for j in skin['joints']]
-    rest = {}
-    for name, j in zip(names, skin['joints']):
-        node, m = head['nodes'][j], np.eye(4)
-        m[:3, :3] = turn_of(node['rotation'])
-        m[:3, 3] = node['translation']
-        rest[name] = m
-    _, first, same = np.unique(raw.round(6), axis=0, return_index=True, return_inverse=True)
-    return Hand(raw[first], same.reshape(-1)[faces], uv[faces], get('JOINTS_0')[first].astype(int), get('WEIGHTS_0')[first], names, rest, back)
-
-
-def chains() -> list[list[str]]:
-    made = [['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip']]
-    return made + [[f'{f}-finger-{k}' for k in ('metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip')] for f in FINGERS]
-
-
-def posed(hand: Hand, turns: dict[str, tuple[float, float, float]]) -> Floats:
-    now = {'wrist': hand.rest['wrist']}
-    for chain in chains():
-        carry = np.eye(4)
-        for name in chain:
-            m = carry @ hand.rest[name]
-            t = turns.get(name)
-            if t is not None:
-                r = np.eye(4)
-                r[:3, :3] = m[:3, :3] @ spin((1, 0, 0), -t[0]) @ spin((0, 1, 0), t[1]) @ spin((0, 0, 1), t[2]) @ m[:3, :3].T
-                r[:3, 3] = m[:3, 3] - r[:3, :3] @ m[:3, 3]
-                carry, m = r @ carry, r @ m
-            now[name] = m
-    mats = np.stack([now[n] @ hand.back[i] for i, n in enumerate(hand.names)])
-    each = np.einsum('nkij,nj->nki', mats[hand.joints], np.c_[hand.points, np.ones(len(hand.points))])[..., :3]
-    return (each * hand.weights[..., None]).sum(1)
+@lru_cache(maxsize=1)
+def gripped() -> tuple[Hand, Hold]:
+    hand = load_hand()
+    return hand, held(hand)
 
 
 def finer(layers: list[Floats], faces: Ints, uv: Floats) -> tuple[list[Floats], Ints, Floats]:
@@ -136,7 +64,7 @@ def finer(layers: list[Floats], faces: Ints, uv: Floats) -> tuple[list[Floats], 
     beta = np.where(degree > 3, 3 / (8 * np.maximum(degree, 1)), 3 / 16)[:, None]
     made = []
     for points in layers:
-        far, ring = np.zeros((len(edges), 3)), np.zeros((count, 3))
+        far, ring = np.zeros((len(edges), points.shape[1])), np.zeros_like(points)
         np.add.at(far, which, points[across])
         np.add.at(ring, edges[:, 0], points[edges[:, 1]])
         np.add.at(ring, edges[:, 1], points[edges[:, 0]])
@@ -149,67 +77,6 @@ def finer(layers: list[Floats], faces: Ints, uv: Floats) -> tuple[list[Floats], 
     tris = np.concatenate([np.c_[a, ab, ca], np.c_[ab, b, bc], np.c_[ca, bc, c], np.c_[ab, bc, ca]])
     marks = np.concatenate([np.stack(t, 1) for t in ((ua, uab, uca), (uab, ub, ubc), (uca, ubc, uc), (uab, ubc, uca))])
     return made, tris, marks
-
-
-def outward(points: Floats, faces: Ints) -> Floats:
-    flat = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
-    out = np.zeros_like(points)
-    for k in range(3):
-        np.add.at(out, faces[:, k], flat)
-    return unit(out)
-
-
-def reach(points: Floats, line: Floats) -> Floats:
-    best = np.full(len(points), np.inf)
-    for a, b in zip(line[:-1], line[1:]):
-        way = b - a
-        t = np.clip((points - a) @ way / (way @ way), 0, 1)
-        best = np.minimum(best, np.linalg.norm(points - a - t[:, None] * way, axis=1))
-    return best
-
-
-def knuckle_line(hand: Hand) -> Floats:
-    line = np.array([hand.rest[f'{f}-finger-phalanx-proximal'][1:3, 3] for f in FINGERS])
-    return np.concatenate([line[:1] + (line[0] - line[1]) * 0.20, line, line[-1:] + (line[-1] - line[-2]) * 0.16]) + np.array([0.0035, 0.0])
-
-
-def padding(hand: Hand, rest: Floats, out: Floats) -> Floats:
-    top = ease(-0.05, 0.45, out[:, 0])
-    pads = SKIN['pad'] * (1 - ease(0.0088, 0.0124, reach(rest[:, 1:3], knuckle_line(hand)))) * top
-    for f in FINGERS:
-        knee, joint = hand.rest[f'{f}-finger-phalanx-proximal'][1:3, 3], hand.rest[f'{f}-finger-phalanx-intermediate'][1:3, 3]
-        last = hand.rest[f'{f}-finger-phalanx-distal'][1:3, 3]
-        for a, b, wide in ((knee + (joint - knee) * 0.50, knee + (joint - knee) * 0.74, 0.0058), (joint + (last - joint) * 0.40, joint + (last - joint) * 0.66, 0.0050)):
-            pads = np.maximum(pads, SKIN['finger'] * (1 - ease(wide - 0.0014, wide + 0.0012, reach(rest[:, 1:3], np.stack([a, b])))) * top)
-    return SKIN['thick'] + pads
-
-
-def bent(rest: Floats, points: Floats) -> Floats:
-    share, made = ease(*WRIST_BLEND, rest[:, 1]), points.copy()
-    base = np.array(WRIST)
-    for k in np.flatnonzero(share > 0):
-        turn = spin((0, 0, 1), GRIP['back'] * share[k]) @ spin((1, 0, 0), GRIP['aside'] * share[k])
-        made[k] = base + turn @ (points[k] - base)
-    return made
-
-
-def on_rim(points: Floats) -> Floats:
-    way = unit(np.array(BAR['way']))
-    start = np.array(BAR['inset'])
-    base = start + way * ((BAR['sit'] - start[2]) / way[2])
-    side = unit(np.array([1.0, 0, 0]) - way[0] * way)
-    ahead = np.cross(way, side)
-    ahead = ahead * np.sign(ahead[1])
-    around, roll = GRIP['around'], GRIP['roll']
-    er, et, out = np.array([np.cos(around), np.sin(around), 0]), np.array([-np.sin(around), np.cos(around), 0]), np.array([0, 0, 1.0])
-    dorsal, toward = np.cos(roll) * er + np.sin(roll) * out, -np.sin(roll) * er + np.cos(roll) * out
-    rel = points - base
-    return WHEEL['radius'] * er + (rel @ way)[:, None] * -et + (rel @ side)[:, None] * dorsal + (rel @ ahead)[:, None] * toward
-
-
-def wrist_place() -> tuple[Floats, Floats]:
-    spot = on_rim(np.array([WRIST]))[0]
-    return spot, wheel_frame() @ spot + np.array(WHEEL['at'])
 
 
 def closer(layers: list[Floats], faces: Ints, uv: Floats, marked: Floats) -> tuple[list[Floats], Ints, Floats]:
@@ -242,76 +109,269 @@ def closer(layers: list[Floats], faces: Ints, uv: Floats, marked: Floats) -> tup
     return made, np.concatenate(tris), np.concatenate(marks)
 
 
-def glove(hand: Hand) -> tuple[Shape, dict[str, Floats]]:
-    layers = [hand.points] + [bent(hand.points, posed(hand, turns)) for turns in (TURNS, {**TURNS, **OPEN}, {**TURNS, **PULL})]
-    layers, faces, uv = finer(layers, hand.faces, hand.uv)
-    grow = padding(hand, layers[0], outward(layers[0], faces))
-    ends = np.concatenate([faces[:, (0, 1)], faces[:, (1, 2)], faces[:, (2, 0)]])
-    steep = np.abs(grow[ends[:, 0]] - grow[ends[:, 1]]) > STEP
-    marked = np.zeros(len(grow), bool)
+def nearest(points: Floats, line: Floats, flesh: tuple[float, ...]) -> tuple[Floats, Floats]:
+    best, way = np.full(len(points), np.inf), np.zeros((len(points), points.shape[1]))
+    for a, b, thick in zip(line[:-1], line[1:], flesh):
+        along = b - a
+        t = np.clip((points - a) @ along / (along @ along), 0, 1)
+        off = points - a - t[:, None] * along
+        far = np.linalg.norm(off, axis=1) - thick
+        nearer, best = far < best, np.minimum(best, far)
+        way[nearer] = off[nearer]
+    return best, unit(way)
+
+
+def reach(points: Floats, line: Floats) -> Floats:
+    return nearest(points, line, (0.0,) * (len(line) - 1))[0]
+
+
+def knuckle_line(hand: Hand) -> Floats:
+    line = np.array([hand.rest[f'{f}-finger-phalanx-proximal'][1:3, 3] for f in FINGERS])
+    return np.concatenate([line[:1] + (line[0] - line[1]) * 0.20, line, line[-1:] + (line[-1] - line[-2]) * 0.16]) + np.array([0.0035, 0.0])
+
+
+def finger_pads(hand: Hand) -> list[tuple[Floats, float]]:
+    made = []
+    for finger in FINGERS:
+        joint = [hand.rest[bone][1:3, 3] for bone in BONES[finger]]
+        for (start, stop, wide), a, b in zip((PAD['first'], PAD['second']), joint[:-1], joint[1:]):
+            made.append((np.stack([a + (b - a) * start, a + (b - a) * stop]), wide))
+    return made
+
+
+def thumb_pad(hand: Hand, points: Floats) -> Floats:
+    first, last = (hand.rest[bone][:3, 3] for bone in BONES['thumb'][1:])
+    back = hand.rest[BONES['thumb'][1]][:3, 1]
+    flat = lambda p: p - (p @ back)[..., None] * back
+    return reach(flat(points), flat(np.stack([first + (last - first) * THUMB_PAD['from'], first + (last - first) * THUMB_PAD['to']]))) - THUMB_PAD['wide']
+
+
+def thumb_back(hand: Hand, out: Floats) -> Floats:
+    return ease(*THUMB_PAD['back'], out @ hand.rest[BONES['thumb'][1]][:3, 1])
+
+
+def padding(hand: Hand, rest: Floats, out: Floats) -> Floats:
+    top, flat = ease(*PAD['back'], out[:, 0]), rest[:, 1:3]
+    pads = SKIN['pad'] * (1 - ease(*PAD['knuckle'], reach(flat, knuckle_line(hand)))) * top
+    for line, wide in finger_pads(hand):
+        pads = np.maximum(pads, SKIN['finger'] * (1 - ease(wide + PAD['edge'][0], wide + PAD['edge'][1], reach(flat, line))) * top)
+    pads = np.maximum(pads, SKIN['thumb'] * (1 - ease(*PAD['edge'], thumb_pad(hand, rest))) * thumb_back(hand, out))
+    bumps = np.zeros(len(rest))
+    spots = [(f'{f}-finger-phalanx-{kind}', BUMP[kind]) for f in FINGERS for kind in ('proximal', 'intermediate', 'distal')] + list(zip(BONES['thumb'][1:], BUMP['thumb']))
+    for bone, (high, wide) in spots:
+        frame = hand.rest[bone]
+        off = rest - frame[:3, 3]
+        aside = np.linalg.norm(off - (off @ frame[:3, 1])[:, None] * frame[:3, 1], axis=1)
+        bumps = np.maximum(bumps, high * np.exp(-(aside / wide) ** 2) * ease(*BUMP['back'], out @ frame[:3, 1]))
+    return SLEEVE['thick'] + pads + bumps
+
+
+def swung(points: Floats, base: Floats, axis: Floats, angles: Floats) -> Floats:
+    off, c, s = points - base, np.cos(angles)[:, None], np.sin(angles)[:, None]
+    return base + off * c + np.cross(axis, off) * s + axis * (off @ axis)[:, None] * (1 - c)
+
+
+def wrist_place() -> tuple[Floats, Floats]:
+    spot = gripped()[1].place(np.array([WRIST['at']]))[0] * GROWN
+    return spot, wheel_frame() @ spot + np.array(WHEEL['at'])
+
+
+def forearm() -> Floats:
+    return unit(np.array(ELBOW) - wrist_place()[1])
+
+
+def wrist_bend() -> tuple[Floats, float]:
+    way = gripped()[1].place.turn.T @ wheel_frame().T @ forearm()
+    stub = unit(np.array(WRIST['way']))
+    axis = np.cross(stub, way)
+    return unit(axis), float(np.arctan2(np.linalg.norm(axis), stub @ way))
+
+
+def follow(rest: Floats) -> Floats:
+    return ease(*WRIST['bend'], rest[:, 1])
+
+
+def bent(rest: Floats, points: Floats) -> Floats:
+    axis, angle = wrist_bend()
+    return swung(points, np.array(WRIST['at']), axis, angle * follow(rest))
+
+
+def parted(hand: Hand, points: Floats, turns: Turns, own: dict[str, Floats]) -> Floats:
+    made = points.copy()
+    for a, b in zip(FINGERS[:-1], FINGERS[1:]):
+        for here, other in ((a, b), (b, a)):
+            mine = own[here] > PART['mine']
+            far, way = nearest(points[mine], joints(hand, turns, other), tuple(f + SLEEVE['thick'] for f in SLEEVE['flesh'][other]))
+            made[mine] += way * np.clip(-far, 0, PART['most'])[:, None] * PART['share']
+    return made
+
+
+def pressed(points: Floats, ends: Ints) -> Floats:
+    gap, out = rim_gap(points)
+    points = points + eased(np.maximum(PRESS['keep'] - gap, 0)[:, None] * out, ends, PRESS['rounds'], PRESS['share'])
+    gap, out = rim_gap(points)
+    return points + np.maximum(PRESS['keep'] - gap, 0)[:, None] * out
+
+
+def surfaces() -> tuple[Floats, list[Floats], Ints, Floats]:
+    hand, hold = gripped()
+    poses = (hold.shut, hold.open, hold.pull)
+    owned = np.stack([shares(hand, BONES[f]).sum(1) for f in ('thumb', *FINGERS)], -1)
+    layers, faces, uv = finer([hand.points, owned] + [bent(hand.points, posed(hand, turns)) for turns in poses], hand.faces, hand.uv)
+    grow, ends = padding(hand, layers[0], outward(layers[0], faces)), ends_of(faces)
+    steep = np.abs(grow[ends[:, 0]] - grow[ends[:, 1]]) > FINE['step']
+    marked = layers[1][:, 0] > FINE['thumb']
     marked[ends[steep].reshape(-1)] = True
     layers, faces, uv = closer(layers, faces, uv, marked)
-    rest = layers[0]
+    rest, share, ends = layers[0], layers[1], ends_of(faces)
+    own = {f: share[:, i] for i, f in enumerate(('thumb', *FINGERS))}
     thick = padding(hand, rest, outward(rest, faces))[:, None]
-    shut, wide, pull = (on_rim(points + outward(points, faces) * thick) for points in layers[1:])
+    skins = [pressed(hold.place(parted(hand, points + outward(points, faces) * thick, turns, own)), ends) * GROWN for points, turns in zip(layers[2:], poses)]
+    return rest, skins, faces, uv
+
+
+def extras(rest: Floats, shut: Floats, wide: Floats, pull: Floats) -> dict[str, Floats]:
+    return {'open': wide - shut, 'pull': pull - shut, 'bend': np.repeat(follow(rest)[:, None], 3, 1)}
+
+
+def glove() -> tuple[Shape, dict[str, Floats]]:
+    rest, (shut, wide, pull), faces, uv = surfaces()
     keep = (rest[faces][:, :, 1] < SKIN['cut']).all(1)
     quads = np.c_[faces, np.full(len(faces), NONE)][keep]
-    marks = np.concatenate([uv, uv[:, :1]], 1)[keep]
-    return Shape(shut, quads, marks), {'open': wide - shut, 'pull': pull - shut, 'rest': rest}
+    return Shape(shut, quads, np.concatenate([uv, uv[:, :1]], 1)[keep]), extras(rest, shut, wide, pull)
 
 
-def tube(path: Floats, wide: Floats, deep: Floats, side: Floats, count: int, wrinkle: Floats | None = None) -> Shape:
+def stub_frame() -> tuple[Floats, Floats, Floats]:
+    way = unit(np.array(WRIST['way']))
+    side = unit(np.array([0, 0, 1.0]) - way[2] * way)
+    return side, np.cross(way, side), way
+
+
+@lru_cache(maxsize=1)
+def girth() -> Floats:
+    hand, _ = gripped()
+    side, up, _ = stub_frame()
+    low, high = RING['near']
+    skin = (hand.points + outward(hand.points, hand.faces) * SLEEVE['thick'])[(hand.points[:, 1] > low) & (hand.points[:, 1] < high)] - np.array(WRIST['at'])
+    a = np.linspace(0, 2 * np.pi, RING['count'], endpoint=False)
+    most = (skin @ side * np.cos(a)[:, None] + skin @ up * np.sin(a)[:, None]).max(1)
+    apart = np.abs((a[:, None] - a[None] + np.pi) % (2 * np.pi) - np.pi)
+    far = np.where(apart < RING['open'], most[None] / np.maximum(np.cos(apart), np.cos(RING['open'])), np.inf).min(1)
+    tones = np.fft.rfft(far)
+    tones[RING['waves']:] = 0
+    return np.fft.irfft(tones, RING['count'])
+
+
+def around(angles: Floats) -> Floats:
+    far = girth()
+    return np.interp(angles % (2 * np.pi), np.linspace(0, 2 * np.pi, len(far) + 1), np.r_[far, far[:1]])
+
+
+def on_wrist(angles: Floats, along: Floats, lift: Floats) -> Floats:
+    side, up, way = stub_frame()
+    far = around(angles) + lift
+    return np.array(WRIST['at']) + (far * np.cos(angles))[..., None] * side + (far * np.sin(angles))[..., None] * up + along[..., None] * way
+
+
+def drawn(shape: Shape, u: Floats, v: Floats, art: tuple[float, float, float, float]) -> Shape:
+    left, top, right, low = art
+    marks = np.stack([left + (right - left) * u, top + (low - top) * v], -1).reshape(-1, 2)
+    return Shape(shape.points, shape.faces, marks[shape.faces])
+
+
+def band() -> Shape:
+    half = np.array(STRAP['rows'])
+    along = np.r_[STRAP['from'] + half[:, 0], STRAP['to'] - half[::-1, 0]]
+    lift = np.r_[half[:, 1], half[::-1, 1]]
+    a = np.linspace(0, 2 * np.pi, RING['count'] + 1)
+    angles, far = np.meshgrid(a, along)
+    points = on_wrist(angles, far, np.repeat(lift[:, None], len(a), 1))
+    return drawn(grid(points), angles / (2 * np.pi), (far - STRAP['from']) / (STRAP['to'] - STRAP['from']), ART['strap'])
+
+
+def patch(kind: str) -> Shape:
+    size = STRAP[kind]
+    (start, stop), (near, far), (cols, rows) = size['at'], size['across'], size['steps']
+    slope = lambda count: np.r_[-1.0, np.linspace(-0.985, 0.985, count - 2), 1.0]
+    u, v = np.meshgrid(slope(cols), slope(rows))
+    edge = np.clip((np.abs(u) - 1 + size['corner']) / size['corner'], 0, 1)
+    wide = v * (1 - size['corner'] * (1 - np.sqrt(1 - (edge * PATCH['round']) ** 2)))
+    lift = np.full(u.shape, size['lift'] + size['high'])
+    lift[[0, -1]], lift[:, [0, -1]] = size['lift'] - PATCH['sink'], size['lift'] - PATCH['sink']
+    angles, along = start + (stop - start) * (u + 1) / 2, near + (far - near) * (wide + 1) / 2
+    return drawn(grid(on_wrist(angles, along, lift)), (u + 1) / 2, (wide + 1) / 2, ART[kind])
+
+
+def worn(shape: Shape) -> tuple[Shape, dict[str, Floats]]:
+    points = gripped()[1].place(bent(shape.points, shape.points)) * GROWN
+    return Shape(points, shape.faces, shape.uv), extras(shape.points, points, points, points)
+
+
+def hoop(path: Floats, rings: Floats, side: Floats) -> Shape:
     way = unit(np.gradient(path, axis=0))
     x = unit(side - (way @ side)[:, None] * way)
     y = np.cross(way, x)
-    a = np.linspace(0, 2 * np.pi, count, endpoint=False)
-    grow = np.ones((len(path), count)) if wrinkle is None else wrinkle
-    points = path[:, None] + x[:, None] * (np.cos(a)[None] * wide[:, None] * grow)[..., None] + y[:, None] * (np.sin(a)[None] * deep[:, None] * grow)[..., None]
-    return grid(points, True)
+    return grid(path[:, None] + x[:, None] * rings[..., :1] + y[:, None] * rings[..., 1:], True)
 
 
-def folds(far: Floats, count: int, seed: int) -> Floats:
-    rng = np.random.default_rng(seed)
+def ellipse(wide: Floats, deep: Floats, count: int) -> Floats:
     a = np.linspace(0, 2 * np.pi, count, endpoint=False)[None]
-    s = far[:, None]
-    total = np.zeros((len(far), count))
-    for size, long, lean, spiral, near, sharp in FOLDS:
-        drift = 0.55 * np.sin(a * 2 + rng.uniform(0, 6)) + 0.40 * np.sin(a * 3 + s * 21 + rng.uniform(0, 6))
-        phase = np.pi * (s - 0.050) / (long * (1 + 0.9 * (s - 0.05))) + lean * np.cos(a - rng.uniform(0, 6)) + spiral * a / 2 + drift
-        puff = 1 - (1 - np.abs(np.sin(phase))) ** sharp
-        side = 0.30 + 0.70 * np.cos(0.5 * (a - rng.uniform(0, 6) - s * 6)) ** 2
-        total += size * (puff - 0.62) * side * np.exp(-np.clip(s - near[0], 0, None) / near[1])
-    return 1 + total * ease(0.050, 0.078, s)
+    return np.stack([np.cos(a) * np.asarray(wide)[:, None], np.sin(a) * np.asarray(deep)[:, None]], -1)
+
+
+def creases(far: Floats, angles: Floats, wide: Floats) -> Floats:
+    total = np.zeros((len(far), len(angles)))
+    for at, turn, thick, long, lean, high in CREASES:
+        along = far[:, None] - at
+        around = ((angles[None] - np.radians(turn) + np.pi) % (2 * np.pi) - np.pi) * wide[:, None]
+        down, across = around * np.cos(lean) + along * np.sin(lean), along * np.cos(lean) - around * np.sin(lean)
+        across = (across - down ** 2 / (long * 4)) / abs(thick)
+        total += high * (np.exp(-across ** 2) - VALLEY['deep'] * np.exp(-((across - np.sign(thick) * VALLEY['off']) / VALLEY['wide']) ** 2)) * np.exp(-(down / long) ** 2)
+    return total
+
+
+def seamed(count: int) -> Floats:
+    side = SEAM['half'] / SLEEVE_SIZE['wide'][3][1]
+    step = SEAM['edge'] / SLEEVE_SIZE['wide'][3][1]
+    around = np.linspace(side + step, 2 * np.pi - side - step, count - 2)
+    return SEAM['at'] + np.r_[-side, side, around]
+
+
+def sleeve_rings(far: Floats) -> Floats:
+    size = SLEEVE_SIZE
+    wide, deep = np.interp(far, *np.array(size['wide']).T), np.interp(far, *np.array(size['deep']).T)
+    angles = seamed(size['count'])
+    lift = creases(far, angles, wide) + HANG['low'] * ease(*HANG['from'], far)[:, None] * np.maximum(np.cos(angles - HANG['turn']), 0)[None] ** 2
+    lift += sum(high * np.sin(angles * count + turn) for count, high, turn in PUCKER['waves'])[None] * np.exp(-((far - PUCKER['at']) / PUCKER['long']) ** 2)[:, None]
+    seam = np.zeros(size['count'])
+    seam[:2] = SEAM['high']
+    lift += seam[None] * ease(*SEAM['from'], far)[:, None]
+    way = np.stack([np.cos(angles)[None] * wide[:, None], np.sin(angles)[None] * (wide * deep)[:, None]], -1)
+    return way + unit(way) * lift[..., None]
+
+
+def cuff_rings(along: Floats) -> Floats:
+    a, far = np.linspace(0, 2 * np.pi, RING['count'], endpoint=False), girth() * GROWN + CUFF['snug']
+    snug = np.stack([far * np.cos(a), far * np.sin(a)], -1)[None]
+    loose = ellipse(np.full(len(along), CUFF['wide']), np.full(len(along), CUFF['deep']), RING['count'])
+    share = ease(*CUFF['open'], along)[:, None, None]
+    waves = sum(high * np.sin(a * count + turn + along[:, None] * count * 3) for count, high, turn in CUFF['waves'])
+    start, stop = CUFF['swell']
+    grow = 1 + waves * (ease(STRAP['to'] + start, STRAP['to'] + stop, along) * (1 - CUFF['settle'] * ease(*CUFF['calm'], along)))[:, None] / CUFF['wide']
+    return (snug * (1 - share) + loose * share) * grow[..., None]
 
 
 def arm(kit: Kit, part: str, flip: bool) -> None:
-    _, at = wrist_place()
-    way = unit(np.array(ELBOW) - at)
-    side = unit(np.cross(way, np.array([0.30, 0.0, 1.0])))
-    far = np.concatenate([[-0.0150, -0.0140, -0.0115], np.linspace(-0.0085, 0.0165, 8), [0.0190, 0.0205]])
-    swell = np.interp(far, [-0.0150, -0.0140, -0.0115, 0.0165, 0.0190, 0.0205], [0.955, 0.995, 1.012, 1.018, 1.0, 0.965])
-    wide, deep = CUFF['wide'] + 0.012 * np.maximum(far, 0), CUFF['deep'] + 0.012 * np.maximum(far, 0)
+    way, (axis, angle) = forearm(), wrist_bend()
+    side = wheel_frame() @ gripped()[1].place.turn @ swung(stub_frame()[0][None], np.zeros(3), axis, np.array([angle]))[0]
     line = lambda s: np.asarray(s)[:, None] * way
-    strap = tube(line(far), (wide + 0.0022) * swell, (deep + 0.0022) * swell, side, 56)
-    long = np.linspace(-0.004, 0.0500, 20)
-    flare = 1 + 0.10 * ease(0.018, 0.050, long)
-    cuff = tube(line(long), (CUFF['wide'] + 0.0004) * flare, (CUFF['deep'] + 0.0004) * flare, side, 56, 1 + 0.012 * np.sin(np.linspace(0, 2 * np.pi, 56, endpoint=False)[None] * 7 + long[:, None] * 60) * ease(0.02, 0.05, long)[:, None])
-    edge = np.array([0.0494, 0.0512, 0.0528, 0.0528, 0.0508, 0.0480])
-    hem = np.array([1.100, 1.128, 1.120, 1.080, 1.040, 1.020])
-    piping = tube(line(edge), (CUFF['wide'] + 0.0004) * hem, (CUFF['deep'] + 0.0004) * hem, side, 56)
-    reachable = np.linspace(0.042, 0.330, 112)
-    thick = CUFF['wide'] - 0.0010 + np.interp(reachable, [0.042, 0.075, 0.150, 0.330], [0.0, 0.0050, 0.0125, 0.0225])
-    sleeve = tube(line(reachable), thick, thick * np.interp(reachable, [0.042, 0.10, 0.330], [0.84, 0.92, 0.97]), side, 64, folds(reachable, 64, 5))
-    pieces = [(strap, 'Strap'), (cuff, 'GloveCuff'), (piping, 'Accent'), (sleeve, 'Sleeve')]
-    out = unit(np.cross(way, side))
-    out = out if out[2] > 0 else -out
-    basis = np.stack([np.cross(way, out), way, out], 1)
-    tab = plate(rounded(np.array([[-0.016, -0.0085], [0.013, -0.0085], [0.013, 0.0085], [-0.016, 0.0085]]), 0.0035, 5), 0.0016, 0.0006, 3)
-    bow = tab.points.copy()
-    bow[:, 2] -= bow[:, 0] ** 2 * 14
-    lift = CUFF['deep'] + 0.0026
-    pieces.append((moved(Shape(bow, tab.faces, tab.uv), basis, tuple(way * 0.004 + out * lift)), 'Mark'))
-    for shape, material in pieces:
+    long = np.linspace(CUFF['from'], CUFF['to'], CUFF['rows'])
+    cuff = hoop(line(long), cuff_rings(long), side)
+    size = SLEEVE_SIZE
+    fine, coarse = size['rows']
+    far = np.r_[np.linspace(size['from'], size['fine'], fine), np.linspace(size['fine'], size['to'], coarse + 1)[1:]]
+    sleeve = hoop(line(far), sleeve_rings(far), side)
+    for shape, material in ((cuff, 'GloveCuff'), (sleeve, 'Sleeve')):
         kit.add(part, material, mirrored_x(shape) if flip else shape, sharp=70)
 
 
@@ -320,10 +380,11 @@ def mirrored_x(shape: Shape) -> Shape:
 
 
 def driver(kit: Kit) -> None:
-    shape, more = glove(load_hand())
+    pieces = [(*glove(), 180), *((*worn(shape), 50) for shape in (band(), patch('tab'), patch('label')))]
     for part, flip in (('HandRight', False), ('HandLeft', True)):
-        kit.add(part, 'Glove', mirrored_x(shape) if flip else shape, sharp=180)
         way = np.array([-1.0, 1.0, 1.0]) if flip else np.ones(3)
-        kit.pieces[-1].extra = {'open': more['open'] * way, 'pull': more['pull'] * way, 'rest': more['rest']}
+        for shape, more, sharp in pieces:
+            kit.add(part, 'Glove', mirrored_x(shape) if flip else shape, sharp=sharp)
+            kit.pieces[-1].extra = {'open': more['open'] * way, 'pull': more['pull'] * way, 'bend': more['bend']}
     arm(kit, 'ArmRight', False)
     arm(kit, 'ArmLeft', True)

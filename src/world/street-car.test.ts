@@ -63,7 +63,7 @@ test('paint is a clear coat over a colour that is hardly metal, and only glass i
 
 test('a street car keeps the finish of the coast under its own', () => {
   const shared = createMirageUniforms(), uniforms = streetUniforms(new THREE.Vector3(0.33, 1.3, -1.3), false, 4), { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
-  const material = dressStreet(finish(streetMaterial('Body'), shared, 'parked', { world: 'night', near: true, fragment: 'totalEmissiveRadiance += vec3(0.01);' }), 'Body', uniforms), shader = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform> };
+  const material = dressStreet(finish(streetMaterial('Body'), shared, 'parked', { world: 'night', fragment: 'totalEmissiveRadiance += vec3(0.01);' }), 'Body', uniforms), shader = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform> };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
   assert.equal(shader.uniforms['uTurn'], shared.uTurn);
   assert.equal(shader.uniforms['uOneCar'], uniforms.uOneCar);

@@ -8,7 +8,8 @@ import { SHUTTER } from '../render/camera-shutter.ts';
 import { openPack } from './mirage/pack.ts';
 import { FLEET } from './rival-fleet.ts';
 import type { RivalNote } from './rival-pack.ts';
-import { finishesOf, wheelPace } from './rival-view.ts';
+import { CAR_LOOK } from './car-model.ts';
+import { finishesOf, RIVAL_LOOK, rollingOn, wheelPace } from './rival-view.ts';
 
 const TYRES = { halfWidth: 0.185, lost: 0.025, step: 0.01 } as const;
 
@@ -24,6 +25,13 @@ test('exhaust tips are steel on every rival, unless its file has a finish of its
   const own = { colour: 0x111111, metalness: 0, roughness: 1 };
   assert.ok((finishesOf({})['TipMetal']?.metalness ?? 0) > 0.9);
   assert.deepEqual(finishesOf({ finishes: { TipMetal: own, Rim: own } }), { TipMetal: own, Rim: own });
+  const style = { ...own, roughness: 0.3 };
+  assert.deepEqual(finishesOf({ finishes: { TipMetal: own, Rim: own } }, { finishes: { Rim: style } }), { TipMetal: own, Rim: style });
+});
+
+test('the blur of a rival knows where its wheels are and how large they are', () => {
+  const { wheels, rates } = rollingOn({ front: [-0.85, 0.35, 1.36], rear: [-0.84, 0.362, -1.35] });
+  assert.deepEqual([wheels.toArray(), rates.toArray()], [[1.36, 0.35, -1.35, 0.362], [0, 0]]);
 });
 
 test('the tyres of every car lie inside the outline that keeps them sharp, down to the last two centimetres', async () => {
@@ -44,4 +52,10 @@ test('the tyres of every car lie inside the outline that keeps them sharp, down 
       assert.ok(kept > 0 && (tread > carCentreY - tall || kept < tread + TYRES.lost), `${name} ${along}: ${kept} above ${tread}`);
     }
   }
+});
+
+test('sunlight drowns what a tail lamp lays on the road, for the player and for the rivals', () => {
+  const most = CAR_LOOK.tailSplashBrakeOpacity;
+  assert.ok(most * CAR_LOOK.tailSplashByDay < 0.04 && most * RIVAL_LOOK.splashDayShare < 0.04);
+  assert.ok(CAR_LOOK.tailSplashAtNight > CAR_LOOK.tailSplashByDay * 10);
 });

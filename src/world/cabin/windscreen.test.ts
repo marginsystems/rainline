@@ -30,6 +30,12 @@ test('the glass keeps its place for the shader and is nothing for the shading of
   assert.ok(mesh.material instanceof THREE.ShaderMaterial && mesh.material.transparent && !mesh.material.depthWrite);
 });
 
+test('the printed dots are as fine as on a real windscreen and fade out within about two centimetres', () => {
+  const { solid, dots, pitch, size } = GLASS.band, wide = pitch * size * 2;
+  assert.ok(wide > 0.001 && wide < 0.003, `${wide} m wide`);
+  assert.ok(solid <= 0.01 && dots - solid > 0.015 && dots - solid < 0.025, `${dots - solid} m of dots`);
+});
+
 test('dots, wipers and drops on the glass count as part of the car, the clear glass does not', () => {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), print = new Windscreen(panes, blankUniforms()).fit(mesh, false), { material } = print;
   assert.ok(mesh.children.includes(print) && print.geometry === mesh.geometry);

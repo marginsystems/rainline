@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { fadeReflections } from './vehicle-probe.ts';
 
 const COAST_PHOTO = 'hdr/autumn_road_1k.hdr';
 
@@ -33,6 +34,7 @@ export function vehicleReflections(map: Promise<THREE.Texture | null> | null, fi
   let coastRequested = false;
   let probe: THREE.Texture | null = null;
   let sceneIntensity = 1;
+  for (const { material } of finishes) fadeReflections(material);
 
   const refresh = (): void => {
     const texture = probe ?? (coastEnabled ? coastTexture : null);

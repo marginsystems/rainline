@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../../../sim/math.ts';
 import { captureModeOf } from '../../capture-mode.ts';
 import { loadModel } from '../../render/models.ts';
+import { puffSheets } from '../../fx/puff-sheets.ts';
 import { fillTexture } from '../../render/pictures.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { glslNumber as number } from './glsl.ts';
@@ -24,8 +25,8 @@ export const LAUNCH_SITE = {
   litRange: 4,
   flood: 58,
   under: { colour: [9, 4.4, 1.5], metres: 36, side: 0.4, soon: 9, least: 0.25, apart: 0.001 },
-  fire: { bright: 15, least: 4, share: 0.7 },
-  blaze: { colour: [5.2, 2.75, 1.02], day: 0.12, down: 34, share: 0.4, seen: 900 },
+  fire: { bright: 11, least: 4, share: 0.7 },
+  blaze: { colour: [4.8, 3, 1.6], day: 0.12, down: 34, share: 0.4, seen: 900 },
   flicker: [[31, 0.05], [47.3, 0.035], [12.7, 0.03]],
   leanIn: 0.22,
   anisotropy: 8,
@@ -82,7 +83,7 @@ export function stackPlace({ climb, height, aside }: Pick<LaunchPose, 'climb' | 
 
 const DECLARE = 'uniform sampler2D tLit; uniform float uFlood; uniform vec3 uUnder; uniform vec3 uBase;';
 const FRAGMENT = `vec3 launchLit = texture2D(tLit, vMapUv).rgb, launchUp = vMirage - uBase + vec3(0.0, ${number(LAUNCH_SITE.under.apart)}, 0.0);
-totalEmissiveRadiance += launchLit * launchLit * ${number(LAUNCH_SITE.litRange)} * uFlood * shardAt(normalize(vMirage - cameraPosition)).x;
+totalEmissiveRadiance += launchLit * launchLit * ${number(LAUNCH_SITE.litRange)} * uFlood * nightAt(normalize(vMirage - cameraPosition));
 float launchHigh = length(launchUp);
 totalEmissiveRadiance += diffuseColor.rgb * uUnder * exp(-launchHigh / ${number(LAUNCH_SITE.under.metres)}) * (${number(LAUNCH_SITE.under.side)} + ${number(1 - LAUNCH_SITE.under.side)} * max(-dot(normal, normalize((viewMatrix * vec4(launchUp, 0.0)).xyz)), 0.0));`;
 
@@ -129,8 +130,8 @@ export function launchDay({ shared, stage }: LandmarkSite): Landmark {
     pad.position.set(px, LAND.seaLevel, pz);
     pad.rotation.y = siteTurn;
   }
-  const skins = { site: skin('site', shared), stack: skin('stack', shared) }, light = picture(THREE.NoColorSpace), shade = picture(THREE.NoColorSpace), centre = new THREE.Vector3(px, LAND.seaLevel + PAD.base + LAUNCH_SITE.roar.up, pz);
-  const smoke = createSmokeLight(light, shade, centre, LAND.seaLevel), ground = planGround(), flame = buildFlame(shared, LAND.seaLevel + PAD.table, order.flame);
+  const skins = { site: skin('site', shared), stack: skin('stack', shared) }, puffs = puffSheets(), centre = new THREE.Vector3(px, LAND.seaLevel + PAD.base + LAUNCH_SITE.roar.up, pz);
+  const smoke = createSmokeLight(puffs.light, puffs.shade, centre, LAND.seaLevel), ground = planGround(), flame = buildFlame(shared, LAND.seaLevel + PAD.table, order.flame);
   const behind = buildSmoke('launch steam behind', ground.filter(({ from, way }) => from[2] + way[2] < 0), smoke, shared, order.back), front = buildSmoke('launch steam in front', ground.filter(({ from, way }) => from[2] + way[2] >= 0), smoke, shared, order.front);
   const trail = buildSmoke('launch trail', planTrail(), smoke, shared, order.trail), landing = buildSmoke('landing steam', planLanding(), smoke, shared, order.front), vapour = buildSmoke('tank vapour', planVapour(), smoke, shared, order.front, true);
   trail.mesh.position.set(px, LAND.seaLevel, pz);
@@ -145,8 +146,8 @@ export function launchDay({ shared, stage }: LandmarkSite): Landmark {
   let frames = 0, seconds = 0, state: LaunchState | null = null, solids: Solids | null = null, shown = false, legShare = -1;
 
   const load = async (): Promise<void> => {
-    const files = [...skins.site.pictures, ...skins.stack.pictures, [light, 'puff-light.webp'] as const, [shade, 'puff-shade.webp'] as const].map(([texture, file]) => fillTexture(texture, folder + file));
-    const [model] = await Promise.all([loadModel(`${folder}launch.glb`), ...files.map(({ loaded }) => loaded)]);
+    const files = [...skins.site.pictures, ...skins.stack.pictures].map(([texture, file]) => fillTexture(texture, folder + file));
+    const [model] = await Promise.all([loadModel(`${folder}launch.glb`), puffs.load(), ...files.map(({ loaded }) => loaded)]);
     await Promise.all(files.map(({ sent }) => sent));
     const find = (name: SolidName): THREE.Mesh => {
       const mesh = model.scene.getObjectByName(name);

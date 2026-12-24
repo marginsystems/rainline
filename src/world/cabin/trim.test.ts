@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { openModel } from '../../../tools/parcels.ts';
+import { RENDER } from '../../render/stage.ts';
 import { blankUniforms, cabinDeclare, cabinFragment, cabinVertex } from './light.ts';
 import { paneThrough } from './openings.ts';
 import { sheetMarks, TRIM, trimDress } from './trim.ts';
@@ -35,4 +36,14 @@ test('one shader draws leather, metal, lamps and needles', () => {
   for (const text of [vertex, fragment]) assert.doesNotMatch(text, /NaN|undefined/);
   assert.equal(dress.uniforms?.['uLamps'], lamps.uLamps);
   assert.equal(Object.keys(blankUniforms()).some((name) => name in (dress.uniforms ?? {})), false);
+});
+
+test('a sleeve that comes closer than the camera can see is drawn whole, not cut open', () => {
+  const { elements } = new THREE.PerspectiveCamera(60, 16 / 9, RENDER.near, RENDER.far).projectionMatrix, seen = (away: number): number => (elements[14] ?? 0) / away - (elements[10] ?? 0);
+  const kept = (away: number): number => THREE.MathUtils.lerp(-1, seen(TRIM.close), away / TRIM.close);
+  assert.ok(TRIM.close > RENDER.near && seen(RENDER.near / 2) < -1);
+  assert.equal(kept(TRIM.close), seen(TRIM.close));
+  for (let away = 0.02; away < TRIM.close; away += 0.02) assert.ok(kept(away) > -1 && kept(away) > kept(away - 0.02), `${away} m`);
+  const vertex = cabinVertex(THREE.ShaderLib.standard.vertexShader, trimDress(sheetMarks({ name: 'Trim', userData: { cells, bump: 1.5 } }), new THREE.Texture(), { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } }));
+  assert.ok(vertex.indexOf('gl_Position.z =') > vertex.indexOf('#include <project_vertex>') && vertex.includes(`== ${TRIM.kinds.sleeve} && gl_Position.w <`));
 });

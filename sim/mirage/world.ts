@@ -18,9 +18,9 @@ export const WAVES = {
 export const PLATE_WAVE: Wave = { trigger: STATION.tunnelTo + 12, from: STATION.plateFrom + 16, rate: 2.7, flipMetres: 40, until: STATION.shoreFrom + 40 };
 
 export const TURN = {
-  nightFrom: STATION.plateFrom + 34,
-  nightTo: STATION.plateTo + 26,
-  dayFrom: STATION.spanTo - 14,
+  nightFrom: STATION.plateFrom + 14,
+  nightTo: STATION.plateTo + 44,
+  dayFrom: STATION.spanTo - 54,
   dayTo: STATION.spanTo + 76,
   duskFrom: STATION.tunnelTo - 130,
   duskTo: STATION.tunnelTo - 70,

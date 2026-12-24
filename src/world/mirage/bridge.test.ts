@@ -3,8 +3,13 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { deckHeight, MIRAGE_COAST, SPAN, STATION } from '../../../sim/mirage/course.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { BRIDGE, bridgePlace, bridgeRail, cableHeight, planBridge, planHangers } from './bridge-plan.ts';
+import { HOLDS_SHAPE } from '../../render/pixel-motion.ts';
+import { BRIDGE_LOOK, buildBridge, ropeWire } from './bridge.ts';
+import { BRIDGE, BRIDGE_SKINS, bridgePlace, bridgeRail, cableHeight, planBridge, planHangers } from './bridge-plan.ts';
+import { createMirageUniforms } from './finish.ts';
 import { LAND } from './ground-plan.ts';
+import { LAUNCH_SITE } from './launch-site.ts';
+import { SKIN } from './steel-skin.ts';
 import { Steelwork } from './steelwork.ts';
 
 const track = buildTrack(MIRAGE_COAST), HEADROOM = 7.5;
@@ -64,4 +69,40 @@ test('a steel member is a closed box that faces outward', () => {
     assert.ok(a && b && c);
     assert.ok(b.sub(a).cross(c.sub(a)).dot(normal.fromBufferAttribute(normals, index.getX(i))) > 0);
   }
+});
+
+test('every face of a steel member knows how long the member is and which plate work it wears', () => {
+  const work = new Steelwork();
+  work.member([0, 0, 0], [0, 6, 0], { wide: 0.4, deep: 0.6, metres: 2, skins: [SKIN.plate, SKIN.cover, SKIN.laced] });
+  const geometry = work.geometry(new THREE.Matrix4()), normals = geometry.getAttribute('normal'), members = geometry.getAttribute('aMember'), worn = new Map([['-1 0 0', SKIN.plate], ['1 0 0', SKIN.plate], ['0 0 1', SKIN.cover], ['0 0 -1', SKIN.laced]]);
+  for (let i = 0; i < members.count; i++) {
+    const way = [normals.getX(i), normals.getY(i), normals.getZ(i)].map((value) => Math.round(value) + 0).join(' ');
+    assert.equal(members.getY(i), worn.get(way) ?? SKIN.plain, way);
+    assert.equal(members.getX(i), worn.has(way) ? 6 : 0);
+  }
+});
+
+test('the steel that passes close under a jumping car is solid and the lacing sits behind it', () => {
+  const near: readonly number[] = [...BRIDGE_SKINS.beam, ...BRIDGE_SKINS.fall, BRIDGE_SKINS.chord[0], BRIDGE_SKINS.chord[1], BRIDGE_SKINS.post[0]];
+  assert.ok(!near.includes(SKIN.laced), 'open lattice turns into a see-through ribbon at speed');
+  assert.ok([...BRIDGE_SKINS.tie, ...BRIDGE_SKINS.post].includes(SKIN.laced));
+});
+
+test('the ropes keep their shape in the blur, hide nothing behind them and are drawn over the launch', () => {
+  const wire = ropeWire(createMirageUniforms());
+  for (const [name, value] of Object.entries(HOLDS_SHAPE)) assert.equal(Reflect.get(wire, name), value, name);
+  assert.equal(wire.depthWrite, false);
+  assert.ok(BRIDGE_LOOK.hanger.sides > 4 && BRIDGE_LOOK.hanger.order < 0);
+  assert.ok(Object.values(LAUNCH_SITE.order).every((order) => order < BRIDGE_LOOK.hanger.order));
+});
+
+test('the light plan still sees the square ropes it was baked with, the game draws round ones', () => {
+  const bridge = buildBridge(track, createMirageUniforms()), fields = bridge.group.children.filter((mesh) => mesh instanceof THREE.InstancedMesh), at = new THREE.Matrix4();
+  const flat = (mesh: THREE.InstancedMesh): number => Array.from({ length: mesh.count }, (_, i) => { mesh.getMatrixAt(i, at); return Math.abs(at.determinant()) < 1e-7; }).filter(Boolean).length;
+  const place = fields.findIndex(({ name }) => name === 'bridge-hangers'), hangers = fields[place], square = fields[place - 1];
+  assert.ok(hangers && square && hangers.count > 60);
+  assert.equal(flat(square), hangers.count);
+  bridge.asBaked();
+  assert.equal(flat(square), 0);
+  assert.equal(hangers.visible, false);
 });

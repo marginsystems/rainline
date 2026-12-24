@@ -21,12 +21,12 @@ const OSTRO: FleetCar = {
 };
 
 const PONENTE: FleetCar = {
-  id: 'ponente', file: 'models/rival-ponente.bin', paint: { colour: 0xd8dde3, metalness: 0.22, roughness: 0.22 },
+  id: 'ponente', file: 'models/rival-ponente.bin', paint: { colour: 0xcdd1d6, metalness: 0.05, roughness: 0.22 },
   engine: 'far-rival-ponente-loop', tail: { from: [0, 0.785, -2.36], to: [0.73, 0.74, -2.33] },
 };
 
 const LIBECCIO: FleetCar = {
-  id: 'libeccio', file: 'models/rival-libeccio.bin', paint: { colour: 0x8a0a10, metalness: 0.52, roughness: 0.21 },
+  id: 'libeccio', file: 'models/rival-libeccio.bin', paint: { colour: 0x8f0a0e, metalness: 0.3, roughness: 0.21 },
   engine: 'far-rival-libeccio-loop', tail: { from: [0.46, 0.78, -2.09], to: [0.74, 0.78, -2.04] },
   fins: {
     wide: 0.5, along: [-1.46, -2.15], low: 0.12, high: [0.346, 0], bend: 1.45, side: 0.42,

@@ -9,6 +9,7 @@ export const GRIP = {
   straight: { turn: 0.16, rate: 0.7, off: 0.13 },
   near: 0.11,
   shut: 0.12,
+  loose: 0.4,
   settle: 16,
   wheel: { response: 0.2, dampingFraction: 1 },
   move: { response: 0.3, dampingFraction: 1 },
@@ -32,11 +33,9 @@ export const wheelTurn = (steer: number, kmh: number): number => steer * lerp(GR
 
 export const isFree = (hand: Hand): boolean => hand.reaching || hand.lift.x > GRIP.shut;
 
-function letGo(hand: Hand, goal: number, rate: number): void {
+function letGo(hand: Hand, goal: number): void {
   hand.goal = goal;
   hand.reaching = true;
-  hand.place.v = rate + hand.slip;
-  hand.slip = 0;
 }
 
 function hold(hand: Hand, turned: number, dt: number): void {
@@ -73,12 +72,13 @@ export class Grip {
 
   private move(hand: Hand, other: Hand, turned: number, target: number, dt: number): void {
     const { straight } = GRIP, [low, high] = GRIP.reach, lead = Math.abs(target) < straight.turn ? 0 : GRIP.lead;
-    if (hand.reaching) reach(hand, this.rate, dt);
+    if (hand.reaching && hand.lift.x > GRIP.loose) reach(hand, this.rate, dt);
     else {
       hold(hand, turned, dt);
+      hand.place.v = this.rate + hand.slip;
       const up = hand.side * hand.place.x, ready = !isFree(hand) && !isFree(other);
-      if (ready && (up > high || up < low)) letGo(hand, -hand.side * Math.sign(up) * lead, this.rate);
-      else if (ready && Math.abs(this.turn) < straight.turn && Math.abs(this.rate) < straight.rate && Math.abs(up) > straight.off + Math.abs(this.turn)) letGo(hand, 0, this.rate);
+      if (ready && (up > high || up < low)) letGo(hand, -hand.side * Math.sign(up) * lead);
+      else if (ready && Math.abs(this.turn) < straight.turn && Math.abs(this.rate) < straight.rate && Math.abs(up) > straight.off + Math.abs(this.turn)) letGo(hand, 0);
     }
     stepSpring(hand.lift, hand.reaching ? 1 : 0, GRIP.lift, dt);
   }

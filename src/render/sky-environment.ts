@@ -18,6 +18,10 @@ export function skyEnvironment(renderer: THREE.WebGLRenderer, sky: THREE.Scene, 
   return sharedGenerator(renderer).fromScene(sky, sigma, near, far, { size: SKY_SIZE }).texture;
 }
 
+export function cubeEnvironment(renderer: THREE.WebGLRenderer, cube: THREE.CubeTexture, into: THREE.WebGLCubeRenderTarget | null): THREE.WebGLCubeRenderTarget {
+  return sharedGenerator(renderer).fromCubemap(cube, into);
+}
+
 const MIX_VERTEX = `varying vec3 vWay;
 void main() {
   vWay = position;

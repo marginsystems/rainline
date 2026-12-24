@@ -64,3 +64,9 @@ test('tank vapour is a steady stream: at any moment every vent has puffs of all 
     assert.ok(ages.every((age, i) => age - (ages[i - 1] ?? 0) < 0.2));
   }
 });
+
+test('the billows come in many sizes, a few of them huge, so the cloud is no heap of equal lumps', () => {
+  const sizes = planGround().filter(({ heat }) => heat > 0.58).map(({ size }) => size[1]).sort((a, b) => a - b), at = (share: number): number => sizes[Math.floor(share * (sizes.length - 1))] ?? 0;
+  assert.ok(at(0.9) > at(0.1) * 1.8);
+  assert.ok(at(0.5) < (at(0) + at(1)) / 2);
+});

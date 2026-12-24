@@ -21,9 +21,10 @@ export const TOWN = {
   fade: [0.86, 1.1],
   glass: { rough: 0.12, tint: [0.32, 0.36, 0.4] },
   lone: { reach: 26, fewest: 3 },
+  wash: { spread: 13.7, lime: { share: 0.34, colour: [0.78, 0.74, 0.68], mix: 0.78 }, rose: { share: 0.76, tint: [0.98, 1, 1.02], calm: 0.2 }, ochre: { tint: [0.96, 1, 1.06], calm: 0.3 } },
   shutters: { colours: [[0.075, 0.145, 0.095], [0.105, 0.17, 0.2], [0.17, 0.095, 0.05], [0.13, 0.19, 0.15]], share: 0.82, darkest: [0.15, 0.3], ruddy: [1.35, 1.7] },
   plaster: { streak: [1.05, 0.12], patch: [0.2, 0.34], stain: [0.2, 0.155, 0.11], stained: 0.42, bleach: [1.2, 1.14, 1.04], roof: [1.3, 0.98, 0.8] },
-  lit: { share: 0.46, warm: [1, 0.6, 0.27], pale: [1, 0.8, 0.56], bright: 1.7, wash: [0.05, 0.034, 0.02] },
+  lit: { share: 0.46, warm: [1, 0.6, 0.27], pale: [1, 0.8, 0.56], bright: 1.7, wash: [0.05, 0.034, 0.02], night: [0.47, 0.45, 0.43], calm: 0.62, stone: [1.05, 1, 0.9] },
 } as const;
 
 type Level = (typeof TOWN.levels)[number]['name'];
@@ -89,12 +90,20 @@ diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${triple(glass.tint)
 ${WEATHER}
 roughnessFactor = mix(roughnessFactor, ${glass.rough.toFixed(3)}, townTone.b);
 if (uTurn > 0.0 || uDusk > 0.0) {
+  diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${triple(lit.stone)}, ${lit.calm.toFixed(2)} * max(uTurn, uDusk)) * mix(vec3(1.0), ${triple(lit.night)}, uTurn);
   vec3 paneCell = floor(vMirage / vec3(1.9, 3.1, 1.9));
   float paneWho = shardHash(paneCell.xz + paneCell.y * 5.3 + vPaint.a * 41.0);
   vec3 paneGlow = mix(${triple(lit.warm)}, ${triple(lit.pale)}, fract(paneWho * 17.3)) * (0.35 + fract(paneWho * 41.7)) * step(1.0 - ${lit.share.toFixed(2)}, paneWho);
   totalEmissiveRadiance += (paneGlow * townTone.b * ${lit.bright.toFixed(2)} + diffuseColor.rgb * ${triple(lit.wash)}) * max(uTurn, uDusk * 0.55);
 }`,
   });
+}
+
+export function limewash(paint: THREE.Color, seed: number): THREE.Color {
+  const { spread, lime, rose, ochre } = TOWN.wash, pick = (seed * spread) % 1;
+  if (pick < lime.share) return paint.lerp(new THREE.Color(...lime.colour), lime.mix);
+  const { tint, calm } = pick < rose.share ? rose : ochre, luma = 0.2126 * paint.r + 0.7152 * paint.g + 0.0722 * paint.b;
+  return paint.lerp(new THREE.Color(luma, luma, luma), calm).multiply(new THREE.Color(...tint));
 }
 
 export function loneHouses(houses: Float32Array): boolean[] {
@@ -107,7 +116,7 @@ export function buildTown(assets: TownAssets, dress: Dress, shared: MirageUnifor
   const up = new THREE.Vector3(0, 1, 0), paint = new THREE.Color(), tints = new Float32Array(count * 4), byPiece = note.houses.map((): number[] => []), lone = loneHouses(houses);
   const spots = createSpots(count, (row, into) => { into.makeRotationAxis(up, read(row, 'yaw')).setPosition(read(row, 'x'), read(row, 'y'), read(row, 'z')); });
   for (let row = 0; row < count; row++) {
-    paint.set(note.paints[read(row, 'paint')] ?? '#ffffff').multiplyScalar(TOWN.fade[0] + (TOWN.fade[1] - TOWN.fade[0]) * read(row, 'seed'));
+    limewash(paint.set(note.paints[read(row, 'paint')] ?? '#ffffff'), read(row, 'seed')).multiplyScalar(TOWN.fade[0] + (TOWN.fade[1] - TOWN.fade[0]) * read(row, 'seed'));
     tints.set([paint.r, paint.g, paint.b, read(row, 'seed')], row * 4);
     spots.cut[row] = lone[row] ? -1 : 0;
     byPiece[read(row, 'piece')]?.push(row);

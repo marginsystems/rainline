@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createMirageUniforms } from './finish.ts';
 import { planGround, planVapour, PUFFS } from './launch-puffs.ts';
-import { buildSmoke, createSmokeLight, puffGeometry } from './launch-smoke.ts';
+import { buildSmoke, createSmokeLight, puffGeometry, SMOKE } from './launch-smoke.ts';
 
 const light = createSmokeLight(new THREE.Texture(), new THREE.Texture(), new THREE.Vector3(0, 40, 0), -7);
 
@@ -35,4 +35,19 @@ test('all the smoke shares one light, so one change moves it all', () => {
   assert.equal(a.mesh.material.uniforms.uFire, b.mesh.material.uniforms.uFire);
   assert.notEqual(a.mesh.material.uniforms.uClock, b.mesh.material.uniforms.uClock);
   assert.equal(a.mesh.material.uniforms.uTurn, shared.uTurn);
+});
+
+test('steam starts crisp and softens with age, and the vapour of the tanks stays as soft as it was', () => {
+  const { vertexShader, fragmentShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material, { blur, over, rim } = SMOKE.soft.steam;
+  assert.ok(blur[0] < blur[1] && over[0] < over[1] && rim < SMOKE.soft.rim[0]);
+  assert.ok(vertexShader.includes(`smoothstep(${over[0].toFixed(1)}, ${over[1].toFixed(1)}, age)`));
+  assert.ok(fragmentShader.includes(`uSoft > 0.5 ? ${SMOKE.soft.blur} : mix(${blur.join(', ')}, vFireWay.w)`));
+  assert.equal(fragmentShader.split('texture2D(').length - 1, 2);
+});
+
+test('the fire lights the billows from below their crowns, so the folds near the ground stay dark', () => {
+  const { fold, high, even, near, far } = SMOKE.fire, { vertexShader } = buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material;
+  assert.ok(fold[0] < 0.5 && fold[1] === 1 && high[0] < high[1] && even < 0.25);
+  assert.ok(vertexShader.includes(`mix(${fold[0]}, 1.0, smoothstep(${high.map((metres) => metres.toFixed(1)).join(', ')}, real.y - ground))`));
+  for (const [red, green, blue] of [near, far]) assert.ok(red > green && green > blue);
 });

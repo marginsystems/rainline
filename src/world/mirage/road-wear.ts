@@ -1,89 +1,215 @@
+import { clamp, mod, smoothstep } from '../../../sim/math.ts';
+import { JUMP, STATION } from '../../../sim/mirage/course.ts';
+import { planRaceLine } from '../../../sim/mirage/race-line.ts';
+import { sampleAt, type Track } from '../../../sim/track.ts';
+import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { flatFill } from './day-fill.ts';
-import { ROAD } from '../road-material.ts';
+import { BLAZE } from './finish.ts';
+import { glslNumber as n, glslVector as v } from './glsl.ts';
+
+export const ROAD_LINE = { reach: [-12, 48], step: 6, corner: [0.0012, 0.0075], easy: 0.16, landing: { from: -4, full: 6, until: 26, gone: 72 }, blend: 12 } as const;
 
 export const ROAD_WEAR = {
-  lane: 4.45,
-  wheel: 0.86,
-  track: { wide: 0.44, bright: 0.3, smooth: 0.1 },
-  oil: { wide: 0.55, dark: 0.26 },
-  tar: { grain: 6.3, jag: 0.15, swell: [0.3, 1.25], worn: [0.22, 0.34, 0.6], share: 0.74 },
-  seal: { every: 13, share: 0.5, wide: 0.019, sway: 0.9, colour: [0.02, 0.02, 0.022], rough: 0.86 },
-  long: { lateral: [-6.7, 2.35], wide: 0.02, sway: 0.5, share: 0.5 },
-  patch: { every: 31, share: 0.5, size: [1.5, 5.5], dark: 0.62, edge: 0.05 },
-  rubber: { every: 57, share: 0.6, dark: 0.42, wide: 0.17 },
-  dust: { from: 9.6, to: 12.3, colour: [0.26, 0.2, 0.135], share: 0.72 },
-  cloud: 0.34,
-  bleached: { tint: [1.62, 1.55, 1.44], worn: 0.34 },
-  snakes: { spacing: 3.7, run: 37, wide: 0.024, sway: [1.3, 0.4], on: 0.38, colour: [0.026, 0.026, 0.028], share: 0.7 },
-  craze: { metres: 0.62, wide: 0.016, share: 0.5, patch: [0.62, 0.78] },
-  stains: { metres: [1.1, 4.6], dark: 0.24, from: [0.6, 0.86] },
+  deckUntil: STATION.shoreFrom - 0.01,
+  lane: [8.9, 4.15],
+  strip: { wide: [4.45, 4.15], shift: [0.34, 0.06], tone: 0.1, run: 113, drift: 0.12 },
+  broad: { across: [0.043, -0.019], along: [0.0137, 0.031], blur: 3.6, middle: 0.399, gain: 5.6, tone: 0.06, rough: 0.07 },
+  grain: { middle: 0.228, tone: [0.4, -0.34] },
+  far: { from: 5, gone: 26, tone: 0.88, rough: 0.8, shine: [0.56, 0.78], film: 0.06 },
+  sway: { run: 29, wide: 0.7 },
+  traffic: { wide: 2.5, dark: 0.08, smooth: 0.07 },
+  wheel: { away: 0.92, wide: 0.5, run: 67, least: 0.4, dark: 0.13, smooth: 0.13, flat: 0.8 },
+  oil: { wide: 0.34, run: 17, broken: [0.22, 0.8], dark: 0.12, smooth: 0.08 },
+  rubber: { wide: 1.7, dark: 0.17, smooth: 0.12 },
+  marks: { runs: [43, 71], apart: 0.8, wide: 0.18, soft: 0.07, stray: 2.8, drift: 1.9, dark: 0.46, share: 0.97, wet: 0.35, torn: [0.86, 0.3], begin: 0.12 },
+  patch: { every: 97, share: 0.5, half: [0.13, 0.36], ragged: 1.2, soft: 0.3, tones: [0.82, 1.08], bright: 0.34, smooth: 0.05 },
+  joint: { sway: 0.07, run: 9, shut: 0.024, sealed: 0.075, runs: 53, from: [0.5, 0.58], faint: 0.5, patchy: 5.7 },
+  crack: { runs: [19, 5.3], sway: [1.1, 0.28], stray: 1.4, on: 41, from: [0.5, 0.56], wide: [0.05, 0.12], swell: 2.3 },
+  cross: { every: 23, share: 0.42, wide: 0.03, sway: 0.55, run: 1.3 },
+  tar: { colour: [0.02, 0.02, 0.021], cover: 0.8, rough: 0.56, wet: 0.4 },
+  verge: { from: [9.25, 8.36], soft: 0.2, tone: 1.12, rough: 0.05 },
+  dust: { reach: [0.2, 2.7], stray: 1.3, colour: [0.25, 0.202, 0.146], share: 0.72 },
+  damp: { reach: [0.1, 1.5], dark: 0.36, deck: 0.5, patchy: 0.14, most: 0.75 },
+  rough: { base: 0.88, least: 0.44 },
+  shine: { rough: [0.48, 0.72], worn: [0.68, 0.88], oil: 0.4, rubber: 0.6, used: 0.2, wet: 0.88, broad: [0.22, 0.14], least: 0.3, night: 0.72 },
+  day: [0.86, 0.9, 0.96],
+  sun: {
+    grain: 0.2, quiet: -0.75, seen: [0.3, 2.2], strip: 0.1,
+    streak: { size: [7.3, 83], gain: 0.75, most: 0.2 }, patch: 0.14,
+    track: { away: 0.95, wide: 0.46, sway: 0.5, run: 61, least: 0.35, dark: 0.1, smooth: 0.1 },
+    oil: { wide: 0.5, run: 37, dark: 0.13 },
+    seam: { keep: 0.5, sway: 0.44, run: 19, thin: 0.5, pale: 0.55, every: 7.3, broken: [0.34, 0.6] },
+    crack: { thin: 0.5, pale: 0.5 }, marks: 0.6,
+    sheen: { curve: 4, calm: 0.85, near: [0.5, 0.55], far: [2.3, 1.6], polish: { fresh: 0.35, rubber: 0.5, oil: 0.3, patch: 0.4 }, gain: [0.75, 0.4], away: 0.45 },
+  },
+  film: { wide: 0.4, pool: 0.24, small: 0.1, broad: 0.2, wheel: 0.05, rubber: 0.04, sealed: 0.15, patch: 0.05, edge: 0.14, edgeAt: [1.5, 0.8], near: [5, 15], close: 0.07, from: [-0.1, 0.2], share: 0.9, dark: 0.45 },
+  fire: { size: 0.035, least: 0.02, gain: 0.32, soft: 0.8 },
   drains: { every: 41, lateral: 9.62, size: [0.3, 0.62], bars: 9, colour: [0.024, 0.022, 0.02], rim: 0.05 },
 } as const;
 
-const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
-const triple = (value: readonly number[]): string => `vec3(${value.map(float).join(', ')})`;
-const { lane, wheel, track, oil, tar, seal, long, patch, rubber, dust, cloud, bleached, snakes, craze, stains, drains } = ROAD_WEAR;
+export const PAINT_WEAR = {
+  runs: [31, 7.3, 3.1],
+  worn: { long: 0.62, short: 0.38, from: 0.44, gain: 0.95, ragged: 0.1 },
+  thin: { from: [0.52, 0.94], share: 0.55 },
+  dirt: { run: 17, colour: [0.56, 0.52, 0.46], share: 0.62 },
+  rim: { wide: 0.13, dark: 0.42 },
+  under: [0.075, 0.076, 0.078],
+  night: 0.42,
+  kept: 1,
+} as const;
 
-export const ROAD_WEAR_PARS = `
-float wearHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float wearNoise(vec2 p){
-  vec2 cell = floor(p), inside = fract(p);
-  inside = inside * inside * (3.0 - 2.0 * inside);
-  return mix(mix(wearHash(cell), wearHash(cell + vec2(1.0, 0.0)), inside.x), mix(wearHash(cell + vec2(0.0, 1.0)), wearHash(cell + vec2(1.0, 1.0)), inside.x), inside.y);
+export interface RoadLine {
+  readonly lateral: number;
+  readonly load: number;
 }
-float wearLine(float away, float wide, float soft){ return (1.0 - smoothstep(wide * 0.5, wide * 0.5 + soft, abs(away))) * min(1.0, wide / soft); }`;
 
-export const ROAD_WEAR_BODY = `vec2 wearAt = vMapUv * ${float(ROAD.tileMetres)};
-vec2 wearSoft = max(fwidth(wearAt), vec2(0.004));
-float wearCloud = wearNoise(wearAt * vec2(0.22, 0.045)) * 0.6 + wearNoise(wearAt * vec2(0.9, 0.31) + 7.0) * 0.4;
-float wearFine = wearNoise(wearAt * vec2(2.6, 1.1) + 3.0);
-float tarJag = (wearNoise(wearAt * ${float(tar.grain)} + 13.0) - 0.5) * ${float(tar.jag)}, tarSwell = ${float(tar.swell[0])} + ${float(tar.swell[1])} * wearFine, tarWorn = mix(${float(tar.worn[0])}, 1.0, smoothstep(${float(tar.worn[1])}, ${float(tar.worn[2])}, (wearFine + wearCloud) * 0.5));
-diffuseColor.rgb *= 1.0 + (wearCloud - 0.5) * ${float(cloud * 2)};
-float laneAway = abs(abs(wearAt.x) - ${float(lane)});
-float wheelAway = (laneAway - ${float(wheel)}) / ${float(track.wide)};
-float wheelTrack = exp(-wheelAway * wheelAway) * (0.55 + 0.6 * wearCloud);
-float oilAway = laneAway / ${float(oil.wide)};
-float oilLine = exp(-oilAway * oilAway) * smoothstep(0.3, 0.75, wearNoise(wearAt * vec2(0.7, 0.05) + 19.0));
-diffuseColor.rgb *= 1.0 + wheelTrack * ${float(track.bright)} - oilLine * ${float(oil.dark)};
-roughnessFactor = clamp(roughnessFactor - wheelTrack * ${float(track.smooth)}, 0.3, 1.0);
-vec2 patchCell = vec2(step(0.0, wearAt.x), floor(wearAt.y / ${float(patch.every)}));
-float patchWho = wearHash(patchCell + 5.1);
-vec2 patchSize = mix(vec2(${float(patch.size[0])}), vec2(${float(patch.size[1] * 0.72)}, ${float(patch.size[1] * 2)}), vec2(wearHash(patchCell + 1.7), wearHash(patchCell + 9.2))) * 0.5;
-vec2 patchPlace = vec2(abs(wearAt.x) - ${float(lane)} - (wearHash(patchCell + 2.3) - 0.5) * 3.0, (fract(wearAt.y / ${float(patch.every)}) - 0.5) * ${float(patch.every)});
-vec2 patchIn = patchSize - abs(patchPlace) + (wearFine - 0.5) * 0.05;
-float patchEdge = min(patchIn.x, patchIn.y), patchOn = step(1.0 - ${float(patch.share)}, patchWho) * smoothstep(-wearSoft.y, wearSoft.y, patchEdge);
-diffuseColor.rgb *= mix(1.0, ${float(patch.dark)} + 0.2 * wearFine, patchOn);
-float sealed = step(1.0 - ${float(patch.share)}, patchWho) * wearLine(patchEdge, ${float(patch.edge * 2)}, max(wearSoft.x, wearSoft.y));
-float crackSway = (wearNoise(vec2(wearAt.x * 0.55, floor(wearAt.y / ${float(seal.every)}) * 3.1)) - 0.5) * ${float(seal.sway * 2)} + (wearNoise(vec2(wearAt.x * 3.1, wearAt.y * 0.1)) - 0.5) * 0.24 + tarJag;
-float crackRow = floor((wearAt.y + crackSway) / ${float(seal.every)}), crackWho = wearHash(vec2(crackRow, 3.3));
-float crackSpan = smoothstep(0.0, 0.3, wearAt.x - mix(-14.0, 1.0, wearHash(vec2(crackRow, 8.1)))) * smoothstep(0.0, 0.3, mix(0.0, 14.0, wearHash(vec2(crackRow, 4.4))) - wearAt.x);
-sealed = max(sealed, step(1.0 - ${float(seal.share)}, crackWho) * crackSpan * wearLine((fract((wearAt.y + crackSway) / ${float(seal.every)}) - 0.5) * ${float(seal.every)}, ${float(seal.wide * 2)} * tarSwell, wearSoft.y));
-float longSway = (wearNoise(vec2(wearAt.y * 0.16, 2.0)) - 0.5) * ${float(long.sway * 2)} + (wearNoise(vec2(wearAt.y * 1.7, 6.0)) - 0.5) * 0.16 + tarJag, longOn = smoothstep(${float(1 - long.share)}, ${float(1 - long.share + 0.06)}, wearNoise(vec2(wearAt.y * 0.021, 11.0)));
-sealed = max(sealed, longOn * max(wearLine(wearAt.x - ${float(long.lateral[0])} - longSway, ${float(long.wide * 2)} * tarSwell, wearSoft.x), wearLine(wearAt.x - ${float(long.lateral[1])} - longSway * 1.3, ${float(long.wide * 2)} * tarSwell, wearSoft.x)));
-diffuseColor.rgb = mix(diffuseColor.rgb, ${triple(seal.colour)}, sealed * tarWorn * ${float(tar.share)});
-roughnessFactor = mix(roughnessFactor, ${float(seal.rough)}, sealed * tarWorn * 0.8);
-float rubberRow = floor(wearAt.y / ${float(rubber.every)}), rubberWho = wearHash(vec2(rubberRow, 21.0)), rubberAlong = fract(wearAt.y / ${float(rubber.every)});
-float rubberLane = mix(-${float(lane)}, ${float(lane)}, step(0.5, wearHash(vec2(rubberRow, 31.0)))) + (wearHash(vec2(rubberRow, 41.0)) - 0.5) * 2.4 + rubberAlong * (wearHash(vec2(rubberRow, 51.0)) - 0.5) * 3.0;
-float rubberMark = step(1.0 - ${float(rubber.share)}, rubberWho) * wearLine(abs(wearAt.x - rubberLane) - 0.82, ${float(rubber.wide * 2)}, max(wearSoft.x, 0.05)) * smoothstep(0.12, 0.3, rubberAlong) * (1.0 - smoothstep(0.42, 0.8, rubberAlong)) * (0.6 + 0.4 * wearFine);
-diffuseColor.rgb *= 1.0 - rubberMark * ${float(rubber.dark)};
-float dustOn = smoothstep(${float(dust.from)}, ${float(dust.to)}, abs(wearAt.x) + (wearCloud - 0.5) * 1.8 + (wearFine - 0.5) * 0.9) * (1.0 - mirageInside) * (1.0 - uTurn);
-diffuseColor.rgb = mix(diffuseColor.rgb, ${triple(dust.colour)} * (0.7 + 0.6 * wearFine), dustOn * ${float(dust.share)});
-roughnessFactor = mix(roughnessFactor, 1.0, dustOn);
-float wearDay = (1.0 - uTurn) * (1.0 - uDusk) * (1.0 - mirageInside);
+export function planRoadLine(track: Track): (station: number) => RoadLine {
+  const line = planRaceLine(track), { reach, step, corner, easy, landing, blend } = ROAD_LINE, touch = STATION.rampTo + JUMP.metres;
+  const bent = (station: number): number => smoothstep(corner[0], corner[1], Math.abs(sampleAt(track, Math.round(mod(station, track.length) / track.spacing)).curvature));
+  return (station) => {
+    let bends = 0, count = 0;
+    for (let away: number = reach[0]; away <= reach[1]; away += step) {
+      bends += bent(station + away);
+      count++;
+    }
+    const at = mod(station, track.length) - touch, landed = smoothstep(landing.from, landing.full, at) * (1 - smoothstep(landing.until, landing.gone, at));
+    const lateral = (line.offsetAt(station - blend) + 2 * line.offsetAt(station) + line.offsetAt(station + blend)) / 4;
+    return { lateral, load: clamp(Math.max(easy + (1 - easy) * bends / count, landed), 0, 1) };
+  };
+}
+
+const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, day, film, fire, drains } = ROAD_WEAR;
+const onDeck = (pair: readonly [number, number]): string => `mix(${pair.map(n).join(', ')}, wearDeck)`;
+const run = (metres: number, seed: string): string => `wearRun(wearAt.y / ${n(metres)}, ${seed})`;
+
+export const ROAD_WEAR_VERTEX = { declare: 'attribute vec2 aRaceLine;\nvarying vec2 vRaceLine;', body: 'vRaceLine = aRaceLine;' } as const;
+
+const WEAR_NOISE = `float wearHash(float at){ return fract(sin(at) * 43758.5453); }
+float wearRun(float at, float seed){
+  float cell = floor(at), inside = fract(at);
+  inside = inside * inside * (3.0 - 2.0 * inside);
+  return mix(wearHash(cell * 12.9898 + seed), wearHash(cell * 12.9898 + 12.9898 + seed), inside);
+}`;
+
+const WEAR_LINES = `${WEAR_NOISE}
+float wearLine(float away, float wide, float soft){ return (1.0 - smoothstep(wide * 0.5, wide * 0.5 + soft, abs(away))) * min(1.0, wide / soft); }
+float wearSkid(vec2 line, float along, float seed, float soft){
+  float cell = floor(along), inside = along - cell, who = cell * 7.31 + seed;
+  float away = abs(line.x - (wearHash(who) - 0.5) * ${n(marks.stray)} - (wearHash(who + 1.7) - 0.5) * ${n(marks.drift)} * inside) - ${n(marks.apart)};
+  return smoothstep(0.0, ${n(marks.begin)}, line.y * ${n(marks.share)} - wearHash(who + 3.1)) * wearLine(away, ${n(marks.wide)}, soft) * smoothstep(0.0, 0.22, inside) * (1.0 - smoothstep(0.5, 1.0, inside));
+}`;
+
+export const ROAD_WEAR_PARS = `varying vec2 vRaceLine;
+const float wearFrom = 0.0;
+${WEAR_LINES}`;
+
+export const plateWearPars = (lap: number): string => `uniform float uDusk;
+const vec2 vRaceLine = vec2(99.0, 0.0);
+const float wearFrom = ${n(lap)}, mirageInside = 0.0, uGrain = 0.0;
+vec2 mirageShine = vec2(1.0);
+${WEAR_LINES}`;
+
+export const PLATE_SHINE = 'reflectedLight.directSpecular *= mirageShine.x;\nradiance *= mirageShine.y;';
+
+export const ROAD_WEAR_BODY = `vec2 wearAt = vMapUv * ${n(ROAD.tileMetres)} + vec2(0.0, wearFrom), wearSoft = max(fwidth(wearAt), vec2(0.004));
+float wearFar = smoothstep(${n(far.from)}, ${n(far.gone)}, wearSoft.y);
+float wearDeck = step(wearAt.y, ${n(deckUntil)}), laneWide = ${onDeck(lane)}, laneWho = floor(wearAt.x / laneWide), laneAt = wearAt.x - (laneWho + 0.5) * laneWide;
+float broad = (texture2D(roughnessMap, wearAt.x * ${v(broad.across)} + wearAt.y * ${v(broad.along)} + 0.13, ${n(broad.blur)}).r - ${n(broad.middle)}) * ${n(broad.gain)};
+float stripWide = ${onDeck(strip.wide)}, stripAt = (wearAt.x - ${onDeck(strip.shift)}) / stripWide, stripWho = floor(stripAt), jointWho = floor(stripAt + 0.5);
+float tone = 1.0 + broad * ${n(broad.tone)} + (sampledDiffuseColor.g / ${n(grain.middle)} - 1.0) * mix(mix(${n(grain.tone[0])}, mix(${n(sun.grain)}, ${n(grain.tone[1])}, uTurn), uGrain / ${n(SOFT_GRAIN.most)}), ${n(sun.quiet)}, smoothstep(${sun.seen.map(n).join(', ')}, wearSoft.y) * (1.0 - uTurn)) + (wearHash(stripWho * 5.17 + 61.0) - 0.5) * ${n(strip.tone)} + (${run(strip.run, 'stripWho * 5.17 + 67.0')} - 0.5) * ${n(strip.drift)};
+float rough = ${n(rough.base)} + broad * ${n(broad.rough)};
+float patchRun = wearAt.y / ${n(patch.every)} + wearHash(stripWho * 3.7 + 3.1), patchWho = floor(patchRun) * 7.13 + stripWho * 3.7;
+float patchEnd = (mix(${patch.half.map(n).join(', ')}, wearHash(patchWho + 1.3)) - abs(fract(patchRun) - 0.5)) * ${n(patch.every)} + broad * ${n(patch.ragged)};
+float patchSoft = max(${n(patch.soft)}, wearSoft.y), patched = step(${n(1 - patch.share)}, wearHash(patchWho)) * smoothstep(-patchSoft, patchSoft, patchEnd), patchBright = step(${n(1 - patch.bright)}, wearHash(patchWho + 2.9));
+tone *= mix(1.0, mix(${patch.tones.map(n).join(', ')}, patchBright), patched);
+rough -= patched * (1.0 - patchBright) * ${n(patch.smooth)};
+float laneSway = laneAt + (${run(sway.run, 'laneWho * 9.1 + 5.0')} - 0.5) * ${n(sway.wide)}, wheelAway = (abs(laneSway) - ${n(wheel.away)}) / ${n(wheel.wide)};
+float worn = exp(-wheelAway * wheelAway) * mix(${n(wheel.least)}, 1.0, ${run(wheel.run, 'laneWho * 4.3 + step(0.0, laneSway) * 2.1 + 11.0')});
+float trafficAway = laneSway / ${n(traffic.wide)}, used = exp(-trafficAway * trafficAway), oilAway = laneSway / ${n(oil.wide)};
+float oiled = exp(-oilAway * oilAway) * smoothstep(${oil.broken.map(n).join(', ')}, ${run(oil.run, 'laneWho * 6.7 + 23.0')});
+float lineAway = vRaceLine.x / ${n(rubber.wide)}, rubbered = exp(-lineAway * lineAway) * vRaceLine.y;
+float skids = max(wearSkid(vRaceLine, wearAt.y / ${n(marks.runs[0])}, 71.0, max(wearSoft.x, ${n(marks.soft)})), wearSkid(vRaceLine, wearAt.y / ${n(marks.runs[1])}, 83.0, max(wearSoft.x, ${n(marks.soft)}))) * mix(${n(sun.marks)}, ${n(marks.wet)}, uTurn);
+skids *= clamp(${n(marks.torn[0])} + broad * ${n(marks.torn[1])}, 0.0, 1.0);
+tone *= (1.0 - worn * ${n(wheel.dark)} - used * ${n(traffic.dark)}) * (1.0 - oiled * ${n(oil.dark)}) * (1.0 - rubbered * ${n(rubber.dark)}) * (1.0 - skids * ${n(marks.dark)});
+rough -= worn * ${n(wheel.smooth)} + used * ${n(traffic.smooth)} + oiled * ${n(oil.smooth)} + rubbered * ${n(rubber.smooth)};
+float vergeAway = abs(wearAt.x) - ${onDeck(verge.from)}, onVerge = smoothstep(${n(-verge.soft)}, ${n(verge.soft)}, vergeAway);
+tone *= mix(1.0, ${n(verge.tone)}, onVerge);
+rough += onVerge * ${n(verge.rough)};
+float jointAway = (stripAt - jointWho) * stripWide + (${run(joint.run, 'jointWho * 8.3 + 51.0')} - 0.5) * ${n(joint.sway)} + (${run(sun.seam.run, 'jointWho * 8.3 + 59.0')} - 0.5) * ${n(sun.seam.sway)} * (1.0 - uTurn), jointSealed = smoothstep(${joint.from.map(n).join(', ')}, ${run(joint.runs, 'jointWho * 8.3 + 53.0')});
+float seamKept = mix(step(${n(sun.seam.keep)}, wearHash(jointWho * 5.3 + 2.7)) * smoothstep(${sun.seam.broken.map(n).join(', ')}, ${run(sun.seam.every, 'jointWho * 8.3 + 5.0')}) * ${n(sun.seam.pale)}, 1.0, uTurn);
+float sealed = seamKept * wearLine(jointAway, mix(${n(joint.shut)}, ${n(joint.sealed)}, jointSealed) * mix(${n(sun.seam.thin)}, 1.0, uTurn), wearSoft.x) * mix(${n(joint.faint)}, 0.5 + 0.5 * ${run(joint.patchy, 'jointWho * 8.3 + 57.0')}, jointSealed);
+float crackAway = (stripAt - stripWho - 0.5) * stripWide - (wearHash(stripWho * 2.9 + 29.0) - 0.5) * ${n(crack.stray)} - (${run(crack.runs[0], 'stripWho * 7.7 + 31.0')} - 0.5) * ${n(crack.sway[0])} - (${run(crack.runs[1], 'stripWho * 7.7 + 37.0')} - 0.5) * ${n(crack.sway[1])};
+sealed = max(sealed, mix(${n(sun.crack.pale)}, 1.0, uTurn) * wearLine(crackAway, mix(${crack.wide.map(n).join(', ')}, ${run(crack.swell, '47.0')}) * mix(${n(sun.crack.thin)}, 1.0, uTurn), wearSoft.x) * smoothstep(${crack.from.map(n).join(', ')}, ${run(crack.on, 'stripWho * 7.7 + 43.0')}) * (1.0 - wearDeck));
+float crossRun = wearAt.y / ${n(cross.every)} + wearHash(stripWho * 1.9 + 91.0), crossAway = (fract(crossRun) - 0.5) * ${n(cross.every)} + (wearRun(wearAt.x / ${n(cross.run)}, floor(crossRun) * 3.3 + 7.0) - 0.5) * ${n(cross.sway)};
+sealed = max(sealed, step(${n(1 - cross.share)}, wearHash(floor(crossRun) * 3.3 + stripWho * 1.9)) * wearLine(crossAway, ${n(cross.wide)}, wearSoft.y));
+tone = mix(tone, ${n(far.tone)}, wearFar);
+rough = mix(rough, ${n(far.rough)}, wearFar);
+sealed *= (1.0 - wearFar) * mix(1.0, ${n(tar.wet)}, uTurn);
+diffuseColor.rgb = mix(diffuseColor.rgb * max(tone, 0.2), ${v(tar.colour)}, sealed * ${n(tar.cover)});
+rough = mix(rough, ${n(tar.rough)}, sealed * ${n(tar.cover)});
+float wearDry = (1.0 - uTurn) * (1.0 - mirageInside);
+float dusty = smoothstep(${dust.reach.map(n).join(', ')}, vergeAway + broad * ${n(dust.stray)}) * wearDry * (1.0 - wearDeck);
+diffuseColor.rgb = mix(diffuseColor.rgb, ${v(dust.colour)} * (1.0 + broad * 0.2), dusty * ${n(dust.share)});
+rough = mix(rough, 1.0, dusty);
+roughnessFactor = clamp(roughnessFactor * rough, ${n(rough.least)}, 1.0);
+normal = normalize(mix(normal, nonPerturbedNormal, clamp(worn + rubbered + sealed, 0.0, 1.0) * ${n(wheel.flat)}));
+mirageShine = mix(${v(shine.rough)}, ${v(shine.worn)}, clamp(worn + oiled * ${n(shine.oil)} + rubbered * ${n(shine.rubber)} + used * ${n(shine.used)}, 0.0, 1.0)) * max(1.0 + broad * ${v(shine.broad)}, vec2(${n(shine.least)}));
+mirageShine = mix(mirageShine, ${v(far.shine)}, wearFar);
+float wearDay = wearDry * (1.0 - uDusk);
 if (wearDay > 0.0) {
-  diffuseColor.rgb *= mix(vec3(1.0), ${triple(bleached.tint)} * (1.0 + (wearNoise(wearAt * vec2(0.13, 0.028) + 31.0) - 0.5) * ${float(bleached.worn * 2)}), wearDay);
-  float stained = smoothstep(${stains.from.map(float).join(', ')}, wearNoise(wearAt / vec2(${stains.metres.map(float).join(', ')}) + 71.0) * 0.7 + wearFine * 0.3);
-  diffuseColor.rgb *= 1.0 - stained * ${float(stains.dark)} * wearDay;
-  float snakeLane = floor(wearAt.x / ${float(snakes.spacing)} + 0.5), snakeRun = wearAt.y / ${float(snakes.run)} + wearHash(vec2(snakeLane, 2.0)), snakeWho = wearHash(vec2(snakeLane * 3.0 + 1.7, floor(snakeRun)));
-  float snakeSway = (wearNoise(vec2(wearAt.y * 0.23, snakeLane * 7.3 + 40.0)) - 0.5) * ${float(snakes.sway[0])} + (wearNoise(vec2(wearAt.y * 1.4, snakeLane * 3.1 + 40.0)) - 0.5) * ${float(snakes.sway[1])} + tarJag;
-  float snake = step(${float(1 - snakes.on)}, snakeWho) * wearLine(wearAt.x - snakeLane * ${float(snakes.spacing)} - snakeSway, ${float(snakes.wide * 2)} * tarSwell, wearSoft.x) * tarWorn * smoothstep(0.0, 0.08, fract(snakeRun)) * (1.0 - smoothstep(0.86, 1.0, fract(snakeRun)));
-  vec2 crazeAt = wearAt / ${float(craze.metres)} + (vec2(wearNoise(wearAt * 1.9), wearNoise(wearAt * 2.1 + 9.0)) - 0.5) * 1.3;
-  float crazeField = abs(wearNoise(crazeAt) - 0.5) * ${float(craze.metres)} * 0.7, crazed = (1.0 - smoothstep(${float(craze.wide * 0.5)}, ${float(craze.wide * 0.5)} + max(wearSoft.x, wearSoft.y), crazeField)) * min(1.0, ${float(craze.wide * 2)} / max(wearSoft.x, wearSoft.y)) * smoothstep(${craze.patch.map(float).join(', ')}, wearNoise(wearAt * vec2(0.21, 0.07) + 47.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${triple(snakes.colour)}, max(snake * ${float(snakes.share)}, crazed * ${float(craze.share)}) * wearDay);
-  vec2 drainAt = vec2(abs(wearAt.x) - ${float(drains.lateral)}, (fract(wearAt.y / ${float(drains.every)}) - 0.5) * ${float(drains.every)}), drainIn = vec2(${drains.size.map(float).join(', ')}) - abs(drainAt);
-  float drainEdge = min(drainIn.x, drainIn.y), drainOn = smoothstep(-wearSoft.y, wearSoft.y, drainEdge) * wearDay;
-  float drainBar = mix(0.5, smoothstep(0.3, 0.42, abs(fract(drainAt.y / ${float(drains.size[1] * 2)} * ${float(drains.bars)}) - 0.5)), 1.0 - smoothstep(0.02, 0.12, wearSoft.y));
-  vec3 drainColour = mix(${triple(drains.colour)} * 0.25, vec3(0.12, 0.1, 0.085), max(drainBar, 1.0 - smoothstep(0.0, ${float(drains.rim)}, drainEdge)));
+  float sunMid = (stripAt - stripWho - 0.5) * stripWide + (${run(sway.run, 'stripWho * 3.1 + 13.0')} - 0.5) * ${n(sun.track.sway)}, sunAway = (abs(sunMid) - ${n(sun.track.away)}) / ${n(sun.track.wide)}, sunOilAway = sunMid / ${n(sun.oil.wide)};
+  float sunTrack = exp(-sunAway * sunAway) * mix(${n(sun.track.least)}, 1.0, ${run(sun.track.run, 'stripWho * 4.3 + step(0.0, sunMid) * 2.1 + 3.0')}), sunOil = exp(-sunOilAway * sunOilAway) * ${run(sun.oil.run, 'stripWho * 6.7 + 29.0')};
+  float stripSoft = max(0.02, wearSoft.x / stripWide), sunFresh = smoothstep(0.5 - stripSoft, 0.5 + stripSoft, abs(mod(stripAt + 0.5, 2.0) - 1.0));
+  float sunTone = (1.0 - sunTrack * ${n(sun.track.dark)}) * (1.0 - sunOil * ${n(sun.oil.dark)}) * (1.0 + (0.5 - sunFresh) * ${n(sun.strip)}) * (1.0 - patched * (1.0 - patchBright) * ${n(sun.patch)});
+  float streaked = textureLod(map, wearAt / ${v(sun.streak.size)}, log2(max(max(wearSoft.x * ${n(SOFT_GRAIN.texels / sun.streak.size[0])}, wearSoft.y * ${n(SOFT_GRAIN.texels / sun.streak.size[1])}), 1.0))).g / ${n(grain.middle)} - 1.0;
+  sunTone *= 1.0 + clamp(streaked * ${n(sun.streak.gain)}, ${n(-sun.streak.most)}, ${n(sun.streak.most)}) * (uGrain / ${n(SOFT_GRAIN.most)});
+  diffuseColor.rgb *= mix(vec3(1.0), ${v(day)} * mix(sunTone, 1.0, wearFar), wearDay);
+  float sheenFlat = pow(max(1.0 - abs(normalize(vMirage - cameraPosition).y), 0.0), ${n(sun.sheen.curve)});
+  float polish = mix(clamp(sunTrack + sunFresh * ${n(sun.sheen.polish.fresh)} + rubbered * ${n(sun.sheen.polish.rubber)} - sunOil * ${n(sun.sheen.polish.oil)} - patched * ${n(sun.sheen.polish.patch)} - sealed, 0.0, 1.0), ${n(sun.sheen.away)}, wearFar) * (1.0 - dusty);
+  roughnessFactor = max(roughnessFactor - polish * ${n(sun.track.smooth)} * wearDay, ${n(rough.least)});
+  normal = normalize(mix(normal, nonPerturbedNormal, sheenFlat * ${n(sun.sheen.calm)} * wearDay));
+  mirageShine = mix(mirageShine, mix(${v(sun.sheen.near)}, ${v(sun.sheen.far)}, sheenFlat) * (1.0 + (polish - ${n(sun.sheen.away)}) * ${v(sun.sheen.gain)}), wearDay);
+  vec2 drainAt = vec2(abs(wearAt.x) - ${n(drains.lateral)}, (fract(wearAt.y / ${n(drains.every)}) - 0.5) * ${n(drains.every)}), drainIn = ${v(drains.size)} - abs(drainAt);
+  vec2 drainOver = clamp(min(drainAt + wearSoft * 0.5, ${v(drains.size)}) - max(drainAt - wearSoft * 0.5, -${v(drains.size)}), vec2(0.0), wearSoft) / wearSoft;
+  float drainEdge = min(drainIn.x, drainIn.y), drainOn = drainOver.x * drainOver.y * wearDay;
+  float drainBar = mix(0.5, smoothstep(0.3, 0.42, abs(fract(drainAt.y / ${n(drains.size[1] * 2)} * ${n(drains.bars)}) - 0.5)), 1.0 - smoothstep(0.02, 0.12, wearSoft.y));
+  vec3 drainColour = mix(${v(drains.colour)} * 0.25, vec3(0.12, 0.1, 0.085), max(drainBar, 1.0 - smoothstep(0.0, ${n(drains.rim)}, drainEdge)));
   diffuseColor.rgb = mix(diffuseColor.rgb, drainColour, drainOn);
   ${flatFill('wearDay')}
 }`;
+
+export const ROAD_WET_BODY = `if (uWetness > 0.0) {
+  diffuseColor.rgb *= 1.0 - smoothstep(${damp.reach.map(n).join(', ')}, vergeAway + broad * 0.3) * ${n(damp.dark)} * uWetness;
+  diffuseColor.rgb *= 1.0 - clamp(${n(damp.deck)} + broad * ${n(damp.patchy)}, 0.0, ${n(damp.most)}) * wearDeck * uWetness;
+  float edgeAway = (vergeAway - ${n(film.edgeAt[0])}) / ${n(film.edgeAt[1])};
+  float filmed = (resurfacing - 0.5) * ${n(film.wide)} + (drainage - 0.5) * ${n(film.pool)} + (aggregate - 0.5) * ${n(film.small)} + broad * ${n(film.broad)} + worn * ${n(film.wheel)} + rubbered * ${n(film.rubber)} - sealed * ${n(film.sealed)} - patched * ${n(film.patch)} + exp(-edgeAway * edgeAway) * ${n(film.edge)};
+  filmed += (1.0 - smoothstep(${film.near.map(n).join(', ')}, distance(cameraPosition, vMirage))) * ${n(film.close)};
+  float wetBand = smoothstep(${film.from.map(n).join(', ')}, mix(filmed, ${n(far.film)}, wearFar)) * ${n(film.share)} * uWetness;
+  puddle = max(puddle, wetBand);
+  diffuseColor.rgb *= 1.0 - wetBand * ${n(film.dark)};
+  roughnessFactor = mix(roughnessFactor, wetRoughness, wetBand);
+  normal = normalize(mix(normal, nonPerturbedNormal, wetBand * 0.9));
+  mirageShine.y *= (1.0 - puddle * uMirror * ${n(shine.wet)}) * mix(1.0, ${n(shine.night)}, uWetness);
+}`;
+
+export const FIRE_ON_ROAD = `if (uBlaze.r > 0.0) {
+  vec3 fireWay = uBlazeAt - vMirage, fireEye = normalize(cameraPosition - vMirage), fireUp = inverseTransformDirection(normal, viewMatrix);
+  float fireSquare = max(dot(fireWay, fireWay), 1.0), fireRough = max(roughnessFactor * roughnessFactor, ${n(fire.least)}) + ${n(fire.size)};
+  vec3 fireFrom = fireWay * inversesqrt(fireSquare), fireHalf = normalize(fireFrom + fireEye);
+  float fireLow = max(dot(fireUp, fireFrom), 0.0), fireSeen = max(dot(fireUp, fireEye), 0.0);
+  vec3 fireShine = uBlaze * (${n(fire.gain)} * fireLow * D_GGX(fireRough, max(dot(fireUp, fireHalf), 0.0)) * V_GGX_SmithCorrelated(fireRough, fireLow, fireSeen) * F_Schlick(0.04, 1.0, max(dot(fireEye, fireHalf), 0.0)) / (1.0 + fireSquare / ${n(BLAZE.reach ** 2)}));
+  totalEmissiveRadiance += fireShine / (1.0 + max(fireShine.r, max(fireShine.g, fireShine.b)) * ${n(fire.soft)});
+}`;
+
+const { runs, worn, thin, dirt, rim, under, night, kept } = PAINT_WEAR;
+const along = (metres: number, seed: string): string => `wearRun(vStation.x / ${n(metres)}, ${seed})`;
+
+export const PAINT_WEAR_PARS = WEAR_NOISE;
+
+export const PAINT_WEAR_BODY = `float paintSoft = max(fwidth(vPaintAcross), 0.03), paintSide = step(0.5, vPaintAcross) * 7.7, paintLong = ${along(runs[0], '3.0')};
+float paintEaten = (max(paintLong * ${n(worn.long)} + ${along(runs[1], '5.0 + paintSide')} * ${n(worn.short)} - ${n(worn.from)}, 0.0) * ${n(worn.gain)} + ${along(runs[2], '9.0 + paintSide')} * ${n(worn.ragged)}) * (1.0 - uTurn * ${n(kept)});
+float paintLeft = smoothstep(-paintSoft, paintSoft, edgeDistance - paintEaten) * (1.0 - smoothstep(${thin.from.map(n).join(', ')}, paintLong) * ${n(thin.share)} * (0.6 + 0.4 * flecks) * (1.0 - uTurn * ${n(kept)}));
+float paintRim = (1.0 - smoothstep(0.0, ${n(rim.wide)}, edgeDistance - paintEaten)) * min(1.0, ${n(rim.wide)} / paintSoft);
+diffuseColor.rgb *= mix(vec3(1.0), ${v(dirt.colour)}, ${along(dirt.run, '21.0')} * ${n(dirt.share)}) * (1.0 - paintRim * ${n(rim.dark)});
+diffuseColor.rgb = mix(${v(under)}, diffuseColor.rgb, paintLeft) * mix(1.0, ${n(night)}, uTurn);
+roughnessFactor = mix(0.9, roughnessFactor, paintLeft);`;

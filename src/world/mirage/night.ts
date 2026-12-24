@@ -10,7 +10,8 @@ import { seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { CITY_PLAN, planCity } from './city.ts';
 import { FACADE, facadeMaterial } from './facade.ts';
-import { givesLight, takesLight, WALL_FACES } from './baked.ts';
+import { borrowsLight, givesLight, takesLight, WALL_FACES } from './baked.ts';
+import { FOOTING, planFootings } from './footing.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
 import { mirageAssets } from './assets.ts';
 import { buildParkedCars } from './parked.ts';
@@ -126,7 +127,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   });
   field(frames, steel);
 
-  const night = { world: 'night', near: true } as const;
+  const night = { world: 'night' } as const;
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material, key: string, belowRoad = false): void => {
     const mesh = takesLight(new THREE.Mesh(geometry, material), { key });
     mesh.receiveShadow = true;
@@ -151,17 +152,21 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     group.add(mesh);
     glowing.push(mesh);
   };
-  show(takesLight(new THREE.Mesh(plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }));
+  const towers = takesLight(new THREE.Mesh(plan.walls.geometry(), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
+  const footings = borrowsLight(new THREE.Mesh(solid.geometry(), towers.material), { of: towers, from, share });
+  footings.name = FOOTING.name;
+  show(towers);
+  show(footings);
   show(takesLight(new THREE.Mesh(plan.trim.geometry(), finish(new THREE.MeshStandardMaterial({ ...maps, color: paint, vertexColors: true, roughness: 0.9 }), shared, 'trim', { world: 'night', baked: true })), { key: 'trim' }));
-  const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }, false), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, false);
+  const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
   show(partField(plan.stone, masonry, boxShape(), 'trim'));
   show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal'), false);
   show(partField(plan.round, ironwork, roundShape(), 'part-metal'), false);
-  const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }, true), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, true);
+  const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
   show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim'));
   show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal'), false);
   show(partField(furniture.round, nearMetal, roundShape(), 'part-metal'), false);
-  show(partField(furniture.cones, partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true }, true), coneShape(), 'plaster'));
+  show(partField(furniture.cones, partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true }), coneShape(), 'plaster'));
   show(takesLight(new THREE.Mesh(retaining.stone.geometry(), retainingMaterial(shared)), { key: 'bank' }));
   const late: { readonly mesh: THREE.InstancedMesh; readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [];
   const warming = (geometry: THREE.BufferGeometry, colour: Triple, count: number): THREE.InstancedMesh => {

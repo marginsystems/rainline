@@ -2,11 +2,18 @@ import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { CameraShutter, SHUTTER } from './camera-shutter.ts';
 
-export const MOTION_GLSL = `uniform sampler2D uHeatDepth; uniform vec2 uHeatClip, uScreenSize; uniform float uShutter;
+export const HELD = { share: 0.16, from: 0.05, to: 0.8 } as const;
+
+export const HOLDS_SHAPE = {
+  transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+} as const;
+
+export const MOTION_GLSL = `uniform sampler2D uHeatDepth, uScene; uniform vec2 uHeatClip, uScreenSize; uniform float uShutter;
 uniform mat4 uPreviousClip, uVehicleFromClip;
 uniform int uMovers;
 uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
-uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}], uMoverTreads[${SHUTTER.movers}], uTreads;
+uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}], uMoverTreads[${SHUTTER.movers}], uMoverWheels[${SHUTTER.movers}], uTreads;
+uniform vec3 uMoverCalm[${SHUTTER.movers}];
 bool withinCar(vec3 place, vec3 reach, float middle, vec4 treads){
   vec2 axle = place.z > 0.0 ? treads.xy : treads.zw;
   float along = abs(place.z) - ${SHUTTER.tyreAxle}, tread = (place.x < 0.0 ? axle.x : axle.y) + along * along * ${SHUTTER.tyreRound} + ${SHUTTER.tyreClear};
@@ -46,10 +53,31 @@ vec2 shutterTrail(vec2 uv, float depth){
   if(depth >= 1.0) return vec2(0.0);
   return trailFrom(uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
 }
+vec2 calmTrail(vec2 trail, float calm){
+  float pixels = length(trail * uScreenSize) * ${SHUTTER.calmShare};
+  return trail * mix(1.0, ${SHUTTER.calmShare} / (1.0 + pixels / (uScreenSize.y * ${SHUTTER.calmHeights})), calm);
+}
+vec2 wheelTrail(mat4 fromClip, vec4 clip, vec4 wheels, vec4 treads, vec2 arcs){
+  vec4 local = fromClip * clip;
+  vec3 place = local.xyz / max(local.w, 0.000001);
+  bool front = place.z > 0.0;
+  vec2 hub = front ? wheels.xy : wheels.zw, axle = front ? treads.xy : treads.zw, arm = place.zy - hub - vec2(0.0, place.x < 0.0 ? axle.x : axle.y);
+  float rim = (1.0 - smoothstep(${SHUTTER.spinRim.join(', ')}, length(arm) / max(hub.y, 0.001))) * step(${SHUTTER.spinInside}, abs(place.x));
+  vec3 turned = vec3(0.0, arm.x, -arm.y) * (front ? arcs.x : arcs.y) * rim;
+  vec3 across = fromClip[0].xyz - place * fromClip[0].w, up = fromClip[1].xyz - place * fromClip[1].w, away = fromClip[2].xyz - place * fromClip[2].w;
+  vec3 aside = cross(up, away), above = cross(away, across);
+  float room = dot(across, aside);
+  return abs(room) > 0.000001 ? vec2(dot(turned, aside), dot(turned, above)) * local.w * 0.5 / room : vec2(0.0);
+}
 vec2 trailOf(vec2 uv, float depth, int mover){
   if(mover < 0) return shutterTrail(uv, depth);
-  return trailFrom(uMoverPreviousClip[max(mover, 0)] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
+  int car = max(mover, 0);
+  vec4 clip = vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+  vec3 calm = uMoverCalm[car];
+  return calmTrail(trailFrom(uMoverPreviousClip[car] * clip, uv), calm.x) + wheelTrail(uMoverFromClip[car], clip, uMoverWheels[car], uMoverTreads[car], calm.yz);
 }
+float solidShare(ivec2 at){ return smoothstep(${HELD.from}, ${HELD.to}, texelFetch(uScene, at, 0).a); }
+float heldShare(float solid){ return mix(${HELD.share}, 1.0, solid); }
 float sceneDistance(float depth){ return depth < 1.0 ? -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y) : uHeatClip.y; }`;
 
 export const OWN_CAR = -1;
@@ -60,7 +88,7 @@ ${MOTION_GLSL}
 void main(){
   float depth = texelFetch(uHeatDepth, ivec2(gl_FragCoord.xy), 0).x;
   int mover = moverAt(vUv, depth);
-  gl_FragColor = vec4(insideVehicle(vUv, depth) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth), trailOf(vUv, depth, mover) * uScreenSize, float(mover));
+  gl_FragColor = vec4(insideVehicle(vUv, depth) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth), trailOf(vUv, depth, mover) * uScreenSize * heldShare(solidShare(ivec2(gl_FragCoord.xy))), float(mover));
 }`;
 
 export class PixelMotionPass extends Pass {
@@ -69,14 +97,14 @@ export class PixelMotionPass extends Pass {
   private readonly material: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
 
-  constructor(shutter = new CameraShutter(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600) {
+  constructor(shutter = new CameraShutter(), depth: THREE.DepthTexture | null = null, near = 0.3, far = 1600, scene: THREE.Texture | null = null) {
     super();
     this.needsSwap = false;
     this.uniforms = {
-      uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) }, uScreenSize: { value: shutter.screenSize }, uShutter: { value: 0 },
+      uHeatDepth: { value: depth }, uScene: { value: scene }, uHeatClip: { value: new THREE.Vector2(near, far) }, uScreenSize: { value: shutter.screenSize }, uShutter: { value: 0 },
       uPreviousClip: { value: shutter.previousClipFromClip }, uVehicleFromClip: { value: shutter.vehicleFromClip },
       uMovers: { value: 0 }, uMoverFromClip: { value: shutter.moverFromClip }, uMoverPreviousClip: { value: shutter.moverPreviousClip }, uMoverBounds: { value: shutter.moverBounds }, uMoverSizes: { value: shutter.moverSizes },
-      uTreads: { value: shutter.treads }, uMoverTreads: { value: shutter.moverTreads },
+      uTreads: { value: shutter.treads }, uMoverTreads: { value: shutter.moverTreads }, uMoverWheels: { value: shutter.moverWheels }, uMoverCalm: { value: shutter.moverCalm },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,

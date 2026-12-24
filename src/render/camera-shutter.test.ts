@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CameraShutter, SHUTTER, type Mover } from './camera-shutter.ts';
+import { CameraShutter, SHUTTER, type Mover, type Rolling } from './camera-shutter.ts';
 
 test('integrated camera travel produces a larger trail for a near post and consistent exposure across frame rates', () => {
   const road = new THREE.Matrix4();
@@ -52,23 +52,31 @@ test('the car can still be found on screen on tiers without a shutter', () => {
   assert.ok(clip.applyMatrix4(shutter.vehicleFromClip).distanceTo(roof) < 1e-6);
 });
 
-function chase(carSpeed: number, options: { readonly side?: number; readonly ahead?: number; readonly jump?: number } = {}): { trail: number; world: number; count: number; inside: boolean } {
-  const { side = 2.6, ahead = 6, jump = 0 } = options, speed = 60, hz = 60;
+interface Chase {
+  readonly trail: number;
+  readonly world: number;
+  readonly count: number;
+  readonly inside: boolean;
+  readonly calm: THREE.Vector3;
+}
+
+function chase(carSpeed: number, options: { readonly side?: number; readonly ahead?: number; readonly jump?: number; readonly rolling?: Rolling; readonly others?: readonly number[] } = {}): Chase {
+  const { side = 2.6, ahead = 6, jump = 0, rolling, others = [] } = options, speed = 60, hz = 60;
   const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), road = new THREE.Matrix4(), key = {};
-  const mover = (z: number): Mover => ({ key, matrix: new THREE.Matrix4().makeTranslation(side, 0, z), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY });
+  const mover = (z: number): Mover => ({ key, matrix: new THREE.Matrix4().makeTranslation(side, 0, z), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY, rolling }), crowd = others.map((metres) => ({ key: {}, metres }));
   const frame = (carZ: number): number => {
     camera.updateMatrixWorld();
     shutter.update(camera, road, 1 / hz, speed, true);
-    return shutter.follow(camera, [mover(carZ)]);
+    return shutter.follow(camera, [mover(carZ), ...crowd.map((other) => ({ ...mover(camera.position.z - other.metres), key: other.key }))]);
   };
   camera.position.set(0, 1.5, 0);
   frame(-ahead);
   camera.position.z -= speed / hz;
-  const z = -ahead - carSpeed / hz - jump, count = frame(z), clip = new THREE.Vector3(side, 0.8, z).project(camera), [previous, box, bounds] = [shutter.moverPreviousClip[0], shutter.moverFromClip[0], shutter.moverBounds[0]];
-  assert.ok(previous && box && bounds);
+  const z = -ahead - carSpeed / hz - jump, count = frame(z), slot = others.filter((metres) => metres < ahead).length, clip = new THREE.Vector3(side, 0.8, z).project(camera), [previous, box, bounds, calm] = [shutter.moverPreviousClip[slot], shutter.moverFromClip[slot], shutter.moverBounds[slot], shutter.moverCalm[slot]];
+  assert.ok(previous && box && bounds && calm);
   const u = clip.x * 0.5 + 0.5, v = clip.y * 0.5 + 0.5, trail = clip.clone().applyMatrix4(previous).setZ(0).distanceTo(clip.clone().setZ(0)), world = clip.clone().applyMatrix4(shutter.previousClipFromClip).setZ(0).distanceTo(clip.clone().setZ(0));
   assert.ok(clip.clone().applyMatrix4(box).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-6);
-  return { trail, world, count, inside: u > bounds.x && u < bounds.z && v > bounds.y && v < bounds.w };
+  return { trail, world, count, inside: u > bounds.x && u < bounds.z && v > bounds.y && v < bounds.w, calm };
 }
 
 test('a car keeping pace with the camera stays sharp while the road beside it streaks', () => {
@@ -82,6 +90,38 @@ test('an oncoming car streaks more than the road, and a car that was just put so
   const oncoming = chase(-30), placed = chase(60, { jump: SHUTTER.moverCut + 30 });
   assert.ok(oncoming.trail > oncoming.world * 1.2, `${oncoming.trail} of ${oncoming.world}`);
   assert.ok(Math.abs(placed.trail - placed.world) < 1e-9);
+});
+
+test('a rival that passes you is calm, an oncoming or a parked car is not, and nothing switches between them', () => {
+  assert.ok(chase(60).calm.x === 1 && chase(48).calm.x === 1 && chase(72).calm.x === 1);
+  assert.ok(chase(-30).calm.x === 0 && chase(0).calm.x === 0);
+  let before = chase(0).calm.x;
+  for (let speed = 0.5; speed <= 60; speed += 0.5) {
+    const { x } = chase(speed).calm;
+    assert.ok(x >= before && x - before < 0.04, `${speed}: ${before} to ${x}`);
+    before = x;
+  }
+});
+
+test('a car takes the trail of the road before it leaves the cars that are followed', () => {
+  const near = chase(75, { ahead: SHUTTER.moverReach * (1 - SHUTTER.moverEase) - 1 }), leaving = chase(75, { ahead: SHUTTER.moverReach - 0.4 });
+  assert.ok(near.trail < near.world * 0.6 && Math.abs(leaving.trail - leaving.world) < leaving.world * 0.01, `${near.trail} of ${near.world}, ${leaving.trail} of ${leaving.world}`);
+  const row = Array.from({ length: SHUTTER.movers }, (_, i) => 6 + i * 4), last = row[SHUTTER.movers - 1] ?? 0, squeezed = chase(75, { ahead: last - 0.3, others: row });
+  assert.equal(squeezed.count, SHUTTER.movers);
+  assert.ok(Math.abs(squeezed.trail - squeezed.world) < squeezed.world * 0.02, `${squeezed.trail} of ${squeezed.world}`);
+});
+
+test('the wheels of a rival leave a short arc in the way they turn, and only while the picture is blurred', () => {
+  const rolling: Rolling = { wheels: new THREE.Vector4(1.36, 0.35, -1.36, 0.36), rates: new THREE.Vector2(170, 20) }, { calm } = chase(60, { rolling });
+  assert.equal(calm.y, SHUTTER.spinMost);
+  assert.ok(Math.abs(calm.z - 20 * SHUTTER.exposureSeconds * SHUTTER.spinShare) < 1e-9);
+  assert.deepEqual([chase(60).calm.y, chase(60).calm.z], [0, 0]);
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter();
+  camera.updateMatrixWorld();
+  shutter.update(camera, new THREE.Matrix4(), 1 / 60, 60, true);
+  shutter.follow(camera, [{ key: {}, matrix: new THREE.Matrix4().makeTranslation(1, 0, -9), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY, rolling }]);
+  assert.deepEqual([shutter.moverCalm[0]?.y, shutter.moverCalm[0]?.z], [0, 0]);
+  assert.deepEqual(shutter.moverWheels[0]?.toArray(), rolling.wheels.toArray());
 });
 
 function bend(share: number): { trail: number; world: number } {

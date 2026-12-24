@@ -70,6 +70,76 @@ test('the nose stays up while the front wheels leave the ramp', () => {
   }
 });
 
+function leap(speed: number, turn: number): { readonly nose: number; readonly roll: number; readonly airborne: boolean; readonly lowest: number }[] {
+  const pose = createRidePose(), gravity = 9.81 * JUMP.gravityScale[0], shown = [];
+  let station = STATION.rampFrom - 20, height = 0, climb = 0, airborne = false;
+  for (let frame = 0; frame < 200; frame++) {
+    station += speed * DT;
+    const { root, index } = carAt(station), ground = wheelSurface(track, index, root.position.x, root.position.z), coasting = height + climb * DT;
+    root.rotation.y += turn * frame * DT;
+    if (!airborne && frame > 0 && ground < coasting - 0.2) {
+      airborne = true;
+      climb = JUMP.climb;
+    }
+    if (airborne) {
+      climb -= gravity * DT;
+      height += climb * DT;
+      if (height <= ground) airborne = false;
+    }
+    if (!airborne) {
+      climb = frame > 0 ? Math.max(ground - height, 0) / DT : 0;
+      height = ground;
+    }
+    const ride = rideOf(height, !airborne);
+    if (frame === 0) pose.reset(ride);
+    pose.settle(ride);
+    pose.pose(root, track, index, ride, speed, 1, DT);
+    const lowest = Math.min(...WHEELS.map(({ x, z }) => new THREE.Vector3(x, 0, z).applyEuler(root.rotation).add(root.position)).map((at) => at.y - wheelSurface(track, index, at.x, at.z)));
+    shown.push({ nose: -root.rotation.x, roll: root.rotation.z, airborne, lowest });
+  }
+  return shown;
+}
+
+test('in the air the nose follows the arc and the car leans out of the turn it came from', () => {
+  for (const turn of [-0.05, 0.05]) {
+    const flight = leap(62, turn).filter(({ airborne }) => airborne), noses = flight.map(({ nose }) => nose), rolls = flight.map(({ roll }) => roll * Math.sign(turn));
+    assert.ok(flight.length > 60, String(flight.length));
+    assert.ok(Math.max(...noses.slice(0, 20)) > 0.1 && Math.min(...noses.slice(-20)) < -0.01, `${Math.max(...noses)} ${Math.min(...noses)}`);
+    assert.ok(Math.max(...rolls) > RIDE_POSE.airRoll.most * 0.8 && Math.min(...rolls) > -0.01, `${Math.max(...rolls)} ${Math.min(...rolls)}`);
+  }
+});
+
+test('a straight jump leans the car at once, by small steps, so it is never level from behind', () => {
+  const flight = leap(62, 0).filter(({ airborne }) => airborne).map(({ roll }) => Math.abs(roll)), { least, quickest } = RIDE_POSE.airRoll;
+  assert.ok(flight.slice(8, -12).every((roll) => roll > least * 0.8), flight.map((roll) => roll.toFixed(3)).join(' '));
+  for (const [at, roll] of flight.entries()) assert.ok(Math.abs(roll - (flight[at - 1] ?? roll)) < quickest * DT + 1e-9, `${at}`);
+});
+
+test('no frame of a jump turns the car by a jerk, and it comes down level on its wheels', () => {
+  for (const speed of [JUMP.clears + 1, 57, 64, 72]) {
+    const frames = leap(speed, 0.05), landed = frames.findIndex(({ airborne }, at) => !airborne && (frames[at - 1]?.airborne ?? false));
+    assert.ok(landed > 0, String(speed));
+    for (const [at, { nose, roll, lowest }] of frames.entries()) {
+      const before = frames[at - 1];
+      if (before) assert.ok(Math.max(Math.abs(nose - before.nose), Math.abs(roll - before.roll)) < 0.012, `${speed} m/s, frame ${at}: ${nose - before.nose} ${roll - before.roll}`);
+      if (at >= landed - 1) assert.ok(lowest > -0.05, `${speed} m/s, frame ${at}: ${lowest}`);
+    }
+    const down = frames[landed];
+    assert.ok(down && Math.abs(down.roll) < 0.012 && Math.abs(down.nose) < 0.03, `${speed}: ${down?.roll} ${down?.nose}`);
+  }
+});
+
+test('a crest that only lightens the car does not make it lean', () => {
+  const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z);
+  pose.reset(rideOf(road, true));
+  for (let frame = 0; frame < 40; frame++) {
+    const ride = rideOf(road + Math.max(0, frame - 4) * DT, frame < 5);
+    pose.settle(ride);
+    pose.pose(root, track, index, ride, 58, 1, DT);
+    assert.ok(Math.abs(root.rotation.z) < 0.001, `${frame} ${root.rotation.z}`);
+  }
+});
+
 test('a hard landing never draws the body under the road', () => {
   const pose = createRidePose(), { root, index } = carAt(60), road = wheelSurface(track, index, root.position.x, root.position.z);
   pose.reset(rideOf(road + 1, false));

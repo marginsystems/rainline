@@ -8,6 +8,7 @@ import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
 import { buildTrack, sampleAt } from '../../sim/track.ts';
 import { cruiseInput } from '../capture-mode.ts';
 import { createRidePose } from '../ride-pose.ts';
+import { CABIN } from './cabin-view.ts';
 import { ChaseCamera, type ChaseView } from './chase-camera.ts';
 import { createRoadMoments, MOMENTS, slowTime } from './road-moments.ts';
 
@@ -97,8 +98,8 @@ test('the crests lift lighter than the bridge and never tip the camera over the 
 });
 
 test('the cabin keeps a steadier horizon than the car over the jump', async () => {
-  const shots = await film(1340, 212, 260, 'cockpit'), pitches = shots.map(({ pitch }) => degrees(pitch));
-  assert.ok(Math.max(...pitches) < 4 && Math.min(...pitches) > -3.4, `${Math.max(...pitches)} ${Math.min(...pitches)}`);
+  const shots = await film(1340, 212, 260, 'cockpit'), gaze = Math.atan(CABIN.lookDrop / CABIN.lookAhead), pitches = shots.map(({ pitch }) => degrees(pitch + gaze));
+  assert.ok(Math.max(...pitches) < 5.3 && Math.min(...pitches) > -2.1, `${Math.max(...pitches)} ${Math.min(...pitches)}`);
   assert.ok(degrees(worst(shots, ({ pitch }) => pitch)) < 0.35);
 });
 

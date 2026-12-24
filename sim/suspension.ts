@@ -1,13 +1,12 @@
 import { clamp } from './math.ts';
 
 export const SUSPENSION = {
-  stock: { frequency: 11, damping: 0.67, loadShare: 1 },
-  sport: { frequency: 16, damping: 0.85, loadShare: 0.66 },
+  stock: { frequency: 11, damping: 0.67, loadShare: 1, rollShare: 1, rollLimit: 0.097 },
+  sport: { frequency: 16, damping: 0.85, loadShare: 0.66, rollShare: 0.45, rollLimit: 0.06 },
   tyre: { frequency: 34, damping: 0.9 },
   pitchPerAccel: 0.0052,
   rollPerAccel: 0.0075,
   pitchLimit: 0.075,
-  rollLimit: 0.097,
   averageOffset: 0.48,
   longitudinalHeave: 0.0015,
   lateralHeave: 0.0008,
@@ -108,8 +107,8 @@ export function stepSuspension(state: Suspension, load: Load, dt: number, ride?:
   spring(heave, (ride?.bodyY ?? SUSPENSION.averageOffset * average / count) - push * setup.loadShare, setup, dt);
   spring(pitch, clamp(-load.longAccel * SUSPENSION.pitchPerAccel * support + SUSPENSION.axleOffset * axle / count,
     -SUSPENSION.pitchLimit, SUSPENSION.pitchLimit), setup, dt);
-  spring(roll, clamp(load.latAccel * SUSPENSION.rollPerAccel * support + SUSPENSION.trackOffset * across / count,
-    -SUSPENSION.rollLimit, SUSPENSION.rollLimit), setup, dt);
+  spring(roll, clamp(load.latAccel * SUSPENSION.rollPerAccel * (grounded ? setup.rollShare : 0) + SUSPENSION.trackOffset * across / count,
+    -setup.rollLimit, setup.rollLimit), setup, dt);
   if (ride?.bodyY !== undefined && !grounded) {
     heave.x = ride.bodyY;
     heave.v = 0;

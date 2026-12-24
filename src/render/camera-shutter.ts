@@ -3,7 +3,7 @@ import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import { screenBounds } from './screen-bounds.ts';
 
 export const SHUTTER = {
-  exposureSeconds: 1 / 30,
+  exposureSeconds: 1 / 36,
   turnShare: 0.04,
   maxInterval: 1 / 4,
   cutTravel: 24,
@@ -25,14 +25,29 @@ export const SHUTTER = {
   tyreAxle: 1.34,
   tyreRound: 1.45,
   tyreClear: 0.012,
-  fireCentre: [0, 0.47, -2.97],
-  fireHalfExtents: [0.5, 0.36, 0.7],
+  fireCentre: [0, 0.57, -2.97],
+  fireHalfExtents: [0.54, 0.45, 0.7],
   fireBeside: 0.32,
+  fireRedder: [0.08, 0.35],
+  fireBrighter: [1.2, 3],
   movers: 7,
   moverReach: 80,
+  moverEase: 0.2,
   moverCut: 12,
+  calm: [0.25, 0.65],
+  calmShare: 0.2,
+  calmHeights: 0.0013,
+  spinShare: 0.05,
+  spinMost: 0.11,
+  spinRim: [0.7, 0.8],
+  spinInside: 0.55,
   leastTravel: 0.000001,
 } as const;
+
+export interface Rolling {
+  readonly wheels: THREE.Vector4;
+  readonly rates: THREE.Vector2;
+}
 
 export interface Mover {
   readonly key: object;
@@ -40,6 +55,7 @@ export interface Mover {
   readonly half: readonly [number, number, number];
   readonly centreY: number;
   readonly treads?: THREE.Vector4 | undefined;
+  readonly rolling?: Rolling | undefined;
 }
 
 interface Past {
@@ -65,9 +81,15 @@ export class CameraShutter {
   readonly moverSizes = slots(() => new THREE.Vector4());
   readonly treads = new THREE.Vector4();
   readonly moverTreads = slots(() => new THREE.Vector4());
+  readonly moverWheels = slots(() => new THREE.Vector4());
+  readonly moverCalm = slots(() => new THREE.Vector3());
   private readonly tracks = new WeakMap<object, Past>();
   private readonly clipFromMover = new THREE.Matrix4();
+  private readonly before = new THREE.Matrix4();
+  private readonly spareBounds = new THREE.Vector4();
+  private readonly spareTreads = new THREE.Vector4();
   private turn = 0;
+  private pace = 0;
   private readonly worldFromClip = new THREE.Matrix4();
   private readonly previousViewProjection = new THREE.Matrix4();
   private readonly previousTurn = new THREE.Quaternion();
@@ -93,6 +115,7 @@ export class CameraShutter {
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
     standOn(this.treads, SHUTTER.carCentreY - SHUTTER.carHalfExtents[1], treads);
+    this.pace = continuous ? smoothstep(...SHUTTER.engageSpeed, Math.abs(speed)) : 0;
     if (!engaged) return 0;
     this.previousTurn.copy(camera.quaternion).slerp(this.rotation, SHUTTER.turnShare);
     this.previousViewProjection.compose(this.position, this.previousTurn, this.unit).invert().premultiply(camera.projectionMatrix);
@@ -103,19 +126,26 @@ export class CameraShutter {
     this.position.copy(camera.position);
     this.rotation.copy(camera.quaternion);
     this.previousFov = camera.fov;
-    return continuous ? SHUTTER.exposureSeconds / seconds * smoothstep(...SHUTTER.engageSpeed, Math.abs(speed)) : 0;
+    return SHUTTER.exposureSeconds / seconds * this.pace;
   }
 
   follow(camera: THREE.PerspectiveCamera, movers: readonly Mover[], companions: readonly Mover[] = []): number {
     this.turn++;
     const near = movers.map((mover) => ({ mover, away: Math.hypot(mover.matrix.elements[12] - camera.position.x, mover.matrix.elements[13] - camera.position.y, mover.matrix.elements[14] - camera.position.z) }))
       .filter(({ away }) => away < SHUTTER.moverReach).sort((a, b) => a.away - b.away);
-    let seen = 0;
-    for (const { mover } of near) {
-      if (seen >= SHUTTER.movers - companions.length) break;
-      if (this.place(camera, mover, seen)) seen++;
+    const room = SHUTTER.movers - companions.length, shown: typeof near = [];
+    let edge: number = SHUTTER.moverReach;
+    for (const car of near) {
+      if (shown.length >= room) {
+        if (!this.show(camera, car.mover, this.spareBounds, this.spareTreads)) continue;
+        edge = car.away;
+        break;
+      }
+      if (this.show(camera, car.mover, this.moverBounds[shown.length], this.moverTreads[shown.length])) shown.push(car);
     }
-    for (const companion of companions) if (this.place(camera, companion, seen)) seen++;
+    shown.forEach(({ mover, away }, slot) => this.trace(camera, mover, slot, 1 - smoothstep(edge * (1 - SHUTTER.moverEase), edge, away)));
+    let seen = shown.length;
+    for (const companion of companions) if (this.show(camera, companion, this.moverBounds[seen], this.moverTreads[seen])) this.trace(camera, companion, seen++, 1);
     for (const { key, matrix } of [...movers, ...companions]) {
       const track = this.tracks.get(key);
       if (track) {
@@ -126,21 +156,29 @@ export class CameraShutter {
     return seen;
   }
 
-  private place(camera: THREE.PerspectiveCamera, { key, matrix, half: [wide, tall, long], centreY, treads }: Mover, slot: number): boolean {
-    const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], bounds = this.moverBounds[slot], sizes = this.moverSizes[slot], standing = this.moverTreads[slot];
+  private show(camera: THREE.PerspectiveCamera, { matrix, half: [wide, tall, long], centreY, treads }: Mover, bounds?: THREE.Vector4, standing?: THREE.Vector4): boolean {
     this.clipFromMover.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(matrix);
-    if (!fromClip || !previousClip || !bounds || !sizes || !standing || !screenBounds(this.clipFromMover, [-wide, standOn(standing, centreY - tall, treads), -long], [wide, centreY + tall, long], bounds)) return false;
+    return bounds !== undefined && standing !== undefined && screenBounds(this.clipFromMover, [-wide, standOn(standing, centreY - tall, treads), -long], [wide, centreY + tall, long], bounds);
+  }
+
+  private trace(camera: THREE.PerspectiveCamera, { key, matrix, half: [wide, tall, long], centreY, rolling }: Mover, slot: number, known: number): void {
+    const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], sizes = this.moverSizes[slot], wheels = this.moverWheels[slot], calm = this.moverCalm[slot];
+    if (!fromClip || !previousClip || !sizes || !wheels || !calm) return;
     const track = this.tracks.get(key), now = matrix.elements, then = track?.matrix.elements;
     const steady = track !== undefined && then !== undefined && track.turn === this.turn - 1 && Math.hypot(now[12] - then[12], now[13] - then[13], now[14] - then[14]) < SHUTTER.moverCut;
+    const past = this.before.copy(steady ? track.matrix : matrix).elements;
+    if (known < 1) past.forEach((value, i) => { past[i] = lerp(now[i] ?? value, value, known); });
     fromClip.copy(matrix).invert().multiply(this.worldFromClip);
-    if (steady) this.moverTravel.set(now[12] - then[12], now[13] - then[13], now[14] - then[14]);
-    else this.moverTravel.set(0, 0, 0);
+    this.moverTravel.set(now[12] - past[12], now[13] - past[13], now[14] - past[14]);
     const together = clamp(this.moverTravel.dot(this.travel) / Math.max(this.travel.lengthSq(), SHUTTER.leastTravel), 0, 1);
     this.moverTurn.copy(camera.quaternion).slerp(this.lastRotation, lerp(SHUTTER.turnShare, 1, together));
     this.moverViewProjection.compose(this.lastPosition, this.moverTurn, this.unit).invert().premultiply(camera.projectionMatrix);
-    previousClip.multiplyMatrices(this.moverViewProjection, steady ? track.matrix : matrix).multiply(fromClip);
+    previousClip.multiplyMatrices(this.moverViewProjection, this.before).multiply(fromClip);
     sizes.set(wide, tall, long, centreY);
-    return true;
+    const arc = (rate: number): number => clamp(rate * SHUTTER.exposureSeconds * SHUTTER.spinShare, -SHUTTER.spinMost, SHUTTER.spinMost) * this.pace * known;
+    if (rolling) wheels.copy(rolling.wheels);
+    else wheels.setScalar(0);
+    calm.set(smoothstep(...SHUTTER.calm, together), arc(rolling?.rates.x ?? 0), arc(rolling?.rates.y ?? 0));
   }
 
   reset(): void { this.active = false; }

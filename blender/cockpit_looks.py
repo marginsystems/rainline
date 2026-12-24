@@ -23,7 +23,7 @@ LOOKS: dict[str, Look] = {
     'Headliner': Look((0.165, 0.161, 0.160), picture='suede', tile=0.24, nap=True),
     'Leather': Look((0.400, 0.170, 0.066), picture='leather', tile=0.30, bump=1.3),
     'LeatherDark': Look((0.054, 0.050, 0.049), picture='leather', tile=0.30, bump=1.3),
-    'LeatherWheel': Look((0.034, 0.032, 0.032), rough=0.90, picture='leather', tile=0.20, bump=1.3),
+    'LeatherWheel': Look((0.074, 0.069, 0.064), rough=0.90, picture='leather', tile=0.20, bump=1.3),
     'Carbon': Look((0.060, 0.062, 0.066), picture='carbon', tile=0.0624),
     'CarbonBlade': Look((0.055, 0.057, 0.061), picture='carbon', tile=0.0468),
     'Brushed': Look((0.52, 0.525, 0.54), metal=1.0, picture='brushed', tile=0.16),
@@ -43,9 +43,8 @@ LOOKS: dict[str, Look] = {
     'StitchDark': Look((0.115, 0.113, 0.118), rough=0.80, picture='stitch', blend=True, raw=True),
     'StitchCross': Look((0.66, 0.045, 0.022), rough=0.72, picture='cross', blend=True, raw=True),
     'Glove': Look((1.0, 1.0, 1.0), picture='glove', raw=True),
-    'GloveCuff': Look((0.60, 0.525, 0.405), picture='leather', tile=0.20, bump=1.3),
-    'Strap': Look((0.066, 0.065, 0.070), picture='suede', tile=0.16, nap=True),
-    'Sleeve': Look((0.062, 0.062, 0.066), picture='cloth', tile=0.133, nap=True),
+    'GloveCuff': Look((0.46, 0.38, 0.27), picture='leather', tile=0.20, bump=1.3),
+    'Sleeve': Look((0.032, 0.037, 0.045), picture='cloth', tile=0.110, bump=0.9),
     'Led': Look((0.05, 0.045, 0.04), rough=0.30, raw=True, glow=0.5),
     'DialMain': Look((0.78, 0.71, 0.56), rough=0.72, raw=True, glow=0.2),
     'DialLeft': Look((0.78, 0.71, 0.56), rough=0.72, raw=True, glow=0.2),
@@ -61,7 +60,7 @@ LOOKS: dict[str, Look] = {
 
 GAUGES = {'DialMain': (0.0, 0.0, 0.5, 1.0), 'DialLeft': (0.5, 0.0, 0.25, 0.5), 'DialRight': (0.75, 0.0, 0.25, 0.5), 'Screen': (0.5, 0.5, 0.5, 0.328125)}
 ALONE = ('Glove', 'MirrorGlass', 'Windscreen', 'SideWindow')
-KINDS = {'plain': 0, 'nap': 1, 'lamp': 2, 'needle': 3, 'paint': 4}
+KINDS = {'plain': 0, 'nap': 1, 'lamp': 2, 'needle': 3, 'paint': 4, 'sleeve': 5}
 FIXED = ('Column',)
 
 
@@ -77,5 +76,5 @@ def group_of(part: str, material: str) -> tuple[str, str]:
 
 
 def kind_of(material: str) -> int:
-    named = {'Led': 'lamp', 'Needle': 'needle', 'Paint': 'paint'}
+    named = {'Led': 'lamp', 'Needle': 'needle', 'Paint': 'paint', 'Sleeve': 'sleeve'}
     return KINDS[named.get(material, 'nap' if LOOKS[material].nap else 'plain')]

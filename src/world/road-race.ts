@@ -19,7 +19,7 @@ import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
 import { seededRandom } from './random.ts';
 import { fleetCar } from './rival-fleet.ts';
-import { createRivalFx, rivalPools, type RivalFx, type RivalPools } from './rival-fx.ts';
+import { createRivalFx, rivalPools, type FxFrame, type RivalFx, type RivalPools } from './rival-fx.ts';
 import { loadRivalView, type RivalView } from './rival-view.ts';
 import { createStagedHits, type StagedHits } from './staged-hits.ts';
 import { loadTrafficView, roadModels, type TrafficView } from './traffic-view.ts';
@@ -50,6 +50,7 @@ export interface RoadFrame {
   readonly wet: number;
   readonly glint: number | null;
   readonly exhaust?: OfferExhaust | undefined;
+  readonly tyres?: FxFrame['tyres'];
 }
 
 export function createRoadRace({ stage, hud, capture, search, paint, bank, passed }: RoadRaceOptions) {
@@ -163,7 +164,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
       if (points > 0) bank(points);
       if (call) hud.toast(call.text, call.tone);
     },
-    frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, wet, glint, exhaust }: RoadFrame): void {
+    frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, wet, glint, exhaust, tyres }: RoadFrame): void {
       if (cars) cars.group.visible = traffic !== null;
       if (rivals) rivals.group.visible = racing !== null;
       if (!here) {
@@ -183,7 +184,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
       }
       if (racing && pools && fx) {
         hide(pools);
-        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wet, wheels: rivals?.wheels });
+        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wet, wheels: rivals?.wheels, bodies: rivals?.movers, tyres });
       }
       stage.setMovers([...(racing && rivals ? rivals.movers : []), ...(traffic && cars ? cars.movers : [])]);
     },

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { smoothstep } from '../../sim/math.ts';
 import { CameraShutter, SHUTTER } from './camera-shutter.ts';
 import { createLensShader } from './lens-pass.ts';
-import { MOTION_FRAGMENT, OWN_CAR, PixelMotionPass } from './pixel-motion.ts';
+import { HELD, HOLDS_SHAPE, MOTION_FRAGMENT, OWN_CAR, PixelMotionPass } from './pixel-motion.ts';
 
 test('every pixel gets its motion once a frame, in a picture as large as the frame that no other pass swaps away', () => {
   const pass = new PixelMotionPass(), drawn: unknown[][] = [], renderer: THREE.WebGLRenderer = Object.create(THREE.WebGLRenderer.prototype);
@@ -36,6 +37,16 @@ test('the player and every followed car are cut out along their own tyres', () =
   assert.equal(uniforms['uMoverTreads']?.value, shutter.moverTreads);
 });
 
+test('a car beside you keeps a short trail of its own, and its wheels still turn', () => {
+  const shutter = new CameraShutter(), { uniforms } = new PixelMotionPass(shutter);
+  assert.equal(uniforms['uMoverCalm']?.value, shutter.moverCalm);
+  assert.equal(uniforms['uMoverWheels']?.value, shutter.moverWheels);
+  assert.ok(MOTION_FRAGMENT.includes('calmTrail(trailFrom(uMoverPreviousClip[car] * clip, uv), calm.x) + wheelTrail(uMoverFromClip[car]'));
+  assert.ok(MOTION_FRAGMENT.includes('if(mover < 0) return shutterTrail(uv, depth);'));
+  const kept = (pixels: number, high: number): number => pixels * SHUTTER.calmShare / (1 + pixels * SHUTTER.calmShare / (high * SHUTTER.calmHeights));
+  assert.ok(kept(48, 1080) < 1.5 && kept(400, 1080) < 1.5 && kept(2, 1080) < 0.4);
+});
+
 test('two trails of the same length stay the same length once stored, so rounding never picks a longer one', () => {
   const stored = (value: number): number => THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(value)), longest = 2160 * SHUTTER.maxScreenHeights;
   let least = Infinity, most = 0;
@@ -46,4 +57,19 @@ test('two trails of the same length stay the same length once stored, so roundin
   }
   assert.ok(most > least && most < least * SHUTTER.longerTrail, `${least} ${most}`);
   assert.ok(createLensShader().fragmentShader.includes(`pixels > most * ${SHUTTER.longerTrail} &&`));
+});
+
+test('smoke and thin wires take most of the smear out of the picture behind them, in the motion and in the lens', () => {
+  const picture = new THREE.Texture(), motion = new PixelMotionPass(undefined, null, 0.5, 900, picture);
+  assert.equal(motion.uniforms['uScene']?.value, picture);
+  assert.ok(MOTION_FRAGMENT.includes('trailOf(vUv, depth, mover) * uScreenSize * heldShare(solidShare(ivec2(gl_FragCoord.xy)))'));
+  const lens = createLensShader().fragmentShader;
+  assert.ok(lens.includes('trailOf(uv, depth, mover) * fade * heldShare(solid)'));
+  assert.ok(lens.includes('mix(own, passingTrail(uv, own, fade), solid)'), 'the road beside the smoke may not lend it its long trail');
+  assert.deepEqual([HOLDS_SHAPE.blendSrc, HOLDS_SHAPE.blendDst], [THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor]);
+  assert.deepEqual([HOLDS_SHAPE.blendSrcAlpha, HOLDS_SHAPE.blendDstAlpha], [THREE.ZeroFactor, THREE.OneMinusSrcAlphaFactor]);
+  const solid = (alpha: number): number => smoothstep(HELD.from, HELD.to, alpha);
+  assert.ok(HELD.share > 0 && HELD.share < 0.3 && solid(1) === 1 && solid(0) === 0);
+  assert.ok(solid(0.25) < 0.25, 'thick smoke keeps its shape');
+  assert.ok(solid(0.75) > 0.9, 'the thinnest leaf edge, three quarters after the resolve, keeps nearly its whole trail');
 });

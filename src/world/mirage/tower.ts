@@ -47,7 +47,7 @@ export const TOWER = {
 
 export interface Stand {
   readonly at: (across: number, forward: number) => readonly [number, number];
-  readonly part: (across: number, forward: number, y: number, size: Triple, colour: Triple, extra?: Partial<Pick<Part, 'glow' | 'near' | 'pitch' | 'lean' | 'yaw'>>) => Part;
+  readonly part: (across: number, forward: number, y: number, size: Triple, colour: Triple, extra?: Partial<Pick<Part, 'glow' | 'near' | 'courses' | 'pitch' | 'lean' | 'yaw'>>) => Part;
 }
 
 export function standAt(x: number, z: number, yaw: number): Stand {

@@ -87,8 +87,8 @@ function sheetGeometry(quads: Quads): THREE.BufferGeometry {
   return geometry;
 }
 
-export const signMaterial = (shared: MirageUniforms, map: THREE.Texture, key: string, near: boolean): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), shared, key, {
-  world: 'night', near, vertex: { declare: 'attribute float aGlow;\nvarying float vSignGlow;', body: 'vSignGlow = aGlow;' }, declare: 'uniform float uPointScale;\nvarying float vSignGlow;', uniforms: { uPointScale: POINT_SCALE },
+export const signMaterial = (shared: MirageUniforms, map: THREE.Texture, key: string): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map, roughness: 0.5 }), shared, key, {
+  world: 'night', vertex: { declare: 'attribute float aGlow;\nvarying float vSignGlow;', body: 'vSignGlow = aGlow;' }, declare: 'uniform float uPointScale;\nvarying float vSignGlow;', uniforms: { uPointScale: POINT_SCALE },
   fragment: `diffuseColor.rgb = texture2D(map, vMapUv, log2(uPointScale)).rgb;
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.light.join(', ')}) * (vSignGlow + 0.06);`,
 });
@@ -110,7 +110,7 @@ export function streetSigns(retaining: RetainingPlan, furniture: Furniture, shar
     const [left, right] = posterCell(index);
     addQuad(posters, corners, [[left, 0], [right, 0], [right, 1], [left, 1]], facingOf(corners), STREET.poster.glow);
   }
-  return [new THREE.Mesh(sheetGeometry(arches), signMaterial(shared, sheet, 'arch-sign', true)), new THREE.Mesh(sheetGeometry(posters), signMaterial(shared, posterSheet(), 'poster', true))];
+  return [new THREE.Mesh(sheetGeometry(arches), signMaterial(shared, sheet, 'arch-sign')), new THREE.Mesh(sheetGeometry(posters), signMaterial(shared, posterSheet(), 'poster'))];
 }
 
 export interface ShopMeshes {
@@ -128,5 +128,5 @@ export function buildShopfronts(street: StreetPlan, shared: MirageUniforms, shee
   const fabric = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SHOPFRONT.cloth.rough, side: THREE.DoubleSide }), shared, 'awning', {
     world: 'night', fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.cloth.through.join(', ')});`,
   });
-  return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, sheet, 'shop-sign', false)), new THREE.Mesh(cloth.geometry(), fabric)], metal };
+  return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, sheet, 'shop-sign')), new THREE.Mesh(cloth.geometry(), fabric)], metal };
 }

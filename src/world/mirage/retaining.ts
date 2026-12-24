@@ -123,7 +123,7 @@ export function planRetaining(track: Track, walls: Solid): RetainingPlan {
       }
     }
     const pier = standBeside(track, arch.from, face), high = top(arch.from);
-    plan.parts.push(pier.stand.part(0, 0.11, pier.lift + high / 2, [post.wide, high, post.deep], paint, { near: true }), pier.stand.part(0, 0.17, pier.lift + post.foot[1] / 2, post.foot, paint, { near: true }), pier.stand.part(0, 0.16, pier.lift + spring, post.cap, paint, { near: true }));
+    plan.parts.push(pier.stand.part(0, 0.11, pier.lift + high / 2, [post.wide, high, post.deep], paint, { near: true, courses: true }), pier.stand.part(0, 0.17, pier.lift + post.foot[1] / 2, post.foot, paint, { near: true }), pier.stand.part(0, 0.16, pier.lift + spring, post.cap, paint, { near: true }));
     if (i % lamp.every === 0) {
       plan.lamps.push(pier.stand.part(0, 0.36, pier.lift + lamp.y, lamp.size, [1, 1, 1]));
       plan.iron.push(pier.stand.part(0, 0.28, pier.lift + lamp.y + 0.18, [0.26, 0.06, 0.34], iron, { near: true }), pier.stand.part(0, 0.36, pier.lift + lamp.y - 0.18, [0.24, 0.04, 0.17], iron, { near: true }));
@@ -145,7 +145,7 @@ export function retainingMaterial(shared: MirageUniforms): THREE.MeshStandardMat
   const { tile, tint, wash, pool, lamp, from, to, bay, bleach } = RETAINING, wide = (to - from) / Math.floor((to - from) / bay) * lamp.every;
   const map = tiledTexture('mirage/city/blocks-colour.webp', true, 1 / tile, 1 / tile), normalMap = tiledTexture('mirage/city/blocks-normal.webp', false, 1 / tile, 1 / tile);
   return finish(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1), color: new THREE.Color().setRGB(...tint), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide }), shared, 'retaining', {
-    world: 'night', near: true, baked: true,
+    world: 'night', baked: true,
     vertex: { declare: 'varying vec2 vWall;', body: 'vWall = uv;' }, declare: 'varying vec2 vWall;',
     fragment: `float damp = texture2D(map, vec2(vWall.x * 0.083, vWall.y * 0.017)).g, blotch = texture2D(map, vWall * 0.061 + 0.3).g;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.87) * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), ${glslNumber(bleach)});

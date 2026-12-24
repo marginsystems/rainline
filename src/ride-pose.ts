@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { clamp, damp, lerp, smoothstep } from '../sim/math.ts';
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { wheelRoadOffset, type RideSample, type WheelFootprint } from '../sim/suspension.ts';
 import type { Track } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
@@ -7,9 +7,11 @@ import { wheelSurface } from '../sim/track-surface.ts';
 export const RIDE_POSE = {
   wheelbase: 1.32,
   groundRate: 16,
-  airRate: 2.6,
-  airPitchShare: 0.42,
+  airRate: 4.5,
+  airPitchShare: 1.2,
   maxAirPitch: 0.16,
+  airRoll: { least: 0.036, most: 0.09, rate: 13, quickest: 0.4, climb: [2, 5], level: 0.55, turnRate: 7 },
+  touchdown: [0, 0.4],
   ledge: 1.2,
   squat: 0.03,
   liftFade: [0.6, 1.2],
@@ -26,7 +28,7 @@ export interface RidePose {
 }
 
 export function createRidePose(): RidePose {
-  let before = 0, height = 0, pitch = 0, climb = 0, lift = 0, grade = 0;
+  let before = 0, height = 0, pitch = 0, roll = 0, climb = 0, lift = 0, grade = 0, flying = false, leap = 0, side = 1, turning = 0, heading: number | null = null;
   const offsets = new Float32Array(4);
   return {
     get height() { return height; },
@@ -34,7 +36,9 @@ export function createRidePose(): RidePose {
     settle(ride) { before = ride.bodyY ?? 0; },
     reset(ride) {
       before = height = ride.bodyY ?? 0;
-      pitch = climb = lift = grade = 0;
+      pitch = roll = climb = lift = grade = leap = turning = 0;
+      flying = false;
+      heading = null;
     },
     pose(root, track, index, ride, speed, alpha, dt) {
       const body = lerp(before, ride.bodyY ?? 0, alpha), road = wheelSurface(track, index, root.position.x, root.position.z);
@@ -45,12 +49,25 @@ export function createRidePose(): RidePose {
       height = shown;
       const { x, z } = root.position, yaw = root.rotation.y, sine = Math.sin(yaw) * RIDE_POSE.wheelbase, cosine = Math.cos(yaw) * RIDE_POSE.wheelbase;
       const rise = wheelSurface(track, index, x + sine, z + cosine) - wheelSurface(track, index, x - sine, z - cosine), slope = Math.atan2(rise, 2 * RIDE_POSE.wheelbase);
-      const arc = Math.max(-RIDE_POSE.maxAirPitch, Math.min(RIDE_POSE.maxAirPitch, Math.atan2(climb, Math.max(speed, 1)) * RIDE_POSE.airPitchShare));
-      pitch = ride.grounded && Math.abs(rise) < RIDE_POSE.ledge ? damp(pitch, -slope, RIDE_POSE.groundRate, dt) : damp(pitch, -arc, RIDE_POSE.airRate, dt);
+      const { airRoll, airRate, groundRate, maxAirPitch } = RIDE_POSE, level = Math.abs(rise) < RIDE_POSE.ledge;
+      if (dt > 0) turning = damp(turning, heading === null ? 0 : wrapAngle(yaw - heading) / dt, airRoll.turnRate, dt);
+      heading = yaw;
+      if (!ride.grounded && !flying) {
+        leap = Math.max(climb, 0);
+        side = turning < 0 ? -1 : 1;
+      }
+      flying = !ride.grounded;
+      const free = !flying && level ? 0 : !flying || climb >= 0 ? 1 : smoothstep(...RIDE_POSE.touchdown, (height - road) / Math.max(-climb, 0.1));
+      const arc = clamp(Math.atan2(climb, Math.max(speed, 1)) * RIDE_POSE.airPitchShare, -maxAirPitch, maxAirPitch);
+      const share = climb / Math.max(leap, 1), swell = Math.max(0, (1 - share) * (share + airRoll.level)) / ((1 + airRoll.level) / 2) ** 2;
+      const lean = free * smoothstep(...airRoll.climb, leap) * Math.max(swell * airRoll.most, airRoll.least) * side;
+      pitch = ride.grounded && level ? damp(pitch, -slope, groundRate, dt) : damp(pitch, lerp(level ? -slope : 0, -arc, free), lerp(groundRate, airRate, free), dt);
+      roll += clamp(damp(roll, lean, flying ? lerp(groundRate, airRoll.rate, free) : groundRate, dt) - roll, -airRoll.quickest * dt, airRoll.quickest * dt);
       if (ride.grounded && Math.abs(rise) < RIDE_POSE.ledge) grade = rise / (2 * RIDE_POSE.wheelbase);
       root.rotation.order = 'YXZ';
       root.position.y = height;
       root.rotation.x = pitch;
+      root.rotation.z = roll;
     },
     sample(track, index, root, wheels, ride) {
       const { x, y, z } = root.position, yaw = root.rotation.y, sine = Math.sin(yaw), cosine = Math.cos(yaw);

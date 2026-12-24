@@ -10,6 +10,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cockpit_build import Cabin, Chunk, build, in_car
+from cockpit_glow import graded, sided, touching
 from cockpit_looks import FIXED, GAUGES, LOOKS, group_of, kind_of
 from cockpit_shape import Floats, Ints, unit
 from cockpit_sheet import cell_of, cells, draw
@@ -138,7 +139,7 @@ def fields_of(chunk: Chunk, group: str, points: Floats, normals: Floats, light: 
     every: Fields = {
         'POSITION': points, 'NORMAL': unit(normals), 'TEXCOORD_0': marks(chunk),
         '_OPEN': chunk.extra.get('open', np.zeros((count, 3))), '_PULL': chunk.extra.get('pull', np.zeros((count, 3))),
-        '_LIGHT': coded(np.c_[np.sqrt(np.clip(light, 0, 1)), np.ones(count)]),
+        '_LIGHT': coded(np.c_[np.sqrt(np.clip(light, 0, 1)), chunk.extra['bend'][:, 0] if 'bend' in chunk.extra else np.ones(count)]),
         '_TINT': np.tile(coded(np.array([*np.sqrt(look.colour), look.bump / BUMP])), (count, 1)),
         '_LOOK': np.tile(np.r_[coded(np.array([look.rough, look.metal])), np.array([cell_of(look.picture) if group != 'Glove' else 0, kind_of(chunk.material)], np.uint8)], (count, 1)),
     }
@@ -169,6 +170,12 @@ def pack(cabin: Cabin, file: Path, lights: Path) -> None:
         light = np.ones((len(points), 3)) * (1.0 if chunk.part in OUTSIDE else PLAIN_LIGHT)
         if baked is not None and f'c{at}' in baked.files and len(baked[f'c{at}']) == len(points):
             light = calm(chunk, baked[f'c{at}'].astype(float))
+            if not moves:
+                light = graded(*in_car(cabin, chunk), light)
+            elif chunk.material == 'Sleeve':
+                light = sided(in_car(cabin, chunk)[1], light)
+            elif chunk.part.startswith('Hand'):
+                light = touching(chunk.points, light)
         turned = [values @ TO_GLTF.T if still else values for values in (points, normals)]
         groups.setdefault(group, []).append((fields_of(chunk, group[1], turned[0], turned[1], light), chunk.faces))
     parts: dict[str, int] = {}

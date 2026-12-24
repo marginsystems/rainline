@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handOver, MIRAGE_SKY, skiesAt } from './sky.ts';
+import { BLAZE } from './finish.ts';
+import { LAUNCH_SITE } from './launch-site.ts';
+import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL } from './sky.ts';
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
   assert.equal(handOver(MIRAGE_SKY.nightTurn), 0);
@@ -28,4 +30,34 @@ test('the sky in reflections turns from one light into the next in small steps',
     before = now;
   }
   assert.deepEqual([shown(0, 0), shown(0, 1), shown(1, 1), shown(1, 0)], [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1]]);
+});
+
+const FIRE = LAUNCH_SITE.blaze.colour;
+const besideFire = (degrees: number, sky: readonly [number, number, number]): readonly [number, number, number] => {
+  const { wide, wideCurve, pale, air, airCurve, veil, veilCurve } = BLAZE.sky, toward = Math.max(Math.cos(degrees * Math.PI / 180), 0);
+  const lit = (i: 0 | 1 | 2): number => sky[i] * (1 + (veil[i] - 1) * toward ** veilCurve) + FIRE[i] * (pale[i] * wide * toward ** wideCurve + air * toward ** airCurve);
+  return [lit(0), lit(1), lit(2)];
+};
+
+test('the launch glow runs from warm to blue in small steps and never through violet', () => {
+  for (const sky of [NIGHT_SKY.high, NIGHT_SKY.low]) {
+    let before = besideFire(0, sky);
+    assert.ok(before[0] > before[1] && before[1] > before[2]);
+    for (let degrees = 1; degrees <= 100; degrees++) {
+      const now = besideFire(degrees, sky), [red, green, blue] = now;
+      assert.ok(green > Math.min(red, blue) * 0.88, `${degrees}: ${now}`);
+      for (const [i, part] of now.entries()) assert.ok(Math.abs(part - (before[i] ?? 0)) < 0.012, `${degrees}: ${before} to ${now}`);
+      before = now;
+    }
+    assert.ok(before[2] > before[1] && before[1] > before[0]);
+    const aside = besideFire(40, sky);
+    assert.ok(aside[0] + aside[1] + aside[2] < (sky[0] + sky[1] + sky[2]) * 1.3, `the launch lights the sky far beside it like day: ${aside}`);
+  }
+});
+
+test('a night cloud fades out over a wide band and takes its shape from the photo, not from a flat mask', () => {
+  const { edge, form } = NIGHT_SKY;
+  assert.ok(edge.to - edge.from > 0.5 && edge.share > 0 && edge.share < 1);
+  assert.ok(form.least < 0.5 && form.most > 1.5 && form.behind < form.open);
+  assert.ok(SKY_GLSL.fragment.includes('blazeSky(dir, cloud * pow(max(form, 0.0)'));
 });

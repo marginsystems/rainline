@@ -19,6 +19,12 @@ test('braking dives the nose and turning loads the outside, with less motion on 
   assert.ok(Math.abs(sport.heave.x) < Math.abs(stock.heave.x));
 });
 
+test('a sport car leans less than four degrees in the hardest drift, so its tyres stay under the arches', () => {
+  const sport = createSuspension(wheels), ride = { grounded: true, sport: true, landingSpeed: 0, offsets: new Float32Array(4) };
+  for (let i = 0; i < 120; i++) stepSuspension(sport, { ...parked, latAccel: 48, speed: 54 }, 1 / 120, ride);
+  assert.ok(sport.roll.x > 0.04 && sport.roll.x < 0.07, String(sport.roll.x));
+});
+
 test('wheel travel responds to an individual pothole and hangs during a jump', () => {
   const car = createSuspension(wheels);
   const ride = { grounded: true, sport: false, landingSpeed: 0, offsets: Float32Array.of(-0.065, 0, 0, 0) };

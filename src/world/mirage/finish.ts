@@ -2,17 +2,8 @@ import * as THREE from 'three';
 import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
+import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
-
-export const SHARDS = {
-  columns: 34,
-  rows: 15,
-  nearMetres: 4.6,
-  splitShare: 0.5,
-  spread: 0.66,
-  edge: 0.05,
-  edgeColour: [0.1, 0.062, 0.036],
-} as const;
 
 export const LAMPS = {
   spacing: 10,
@@ -29,13 +20,14 @@ export const LAMPS = {
   streetFloor: 0.3,
   streetSpacing: 26,
   streetFrom: 13,
+  sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.82, 0.96, 1.14], curve: 5, clearMetres: 70 } as const;
+export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.82, 0.96, 1.14], curve: 5, clearMetres: 70, near: 0.45 } as const;
 
 export const FRONT_AWAY = -1e6;
 
-export const BLAZE = { reach: 350, sky: { wide: 0.006, wideCurve: 3, air: 0.02, cloud: 0.2, curve: 20 } } as const;
+export const BLAZE = { reach: 350, sky: { wide: 0.006, wideCurve: 4, pale: [0.55, 0.95, 1.1], air: 0.023, airCurve: 13, cloud: 0.078, cloudCurve: 19, veil: [1, 0.9, 0.58], veilCurve: 4, full: 3 } } as const;
 
 export interface MirageUniforms {
   readonly uTurn: THREE.IUniform<number>;
@@ -72,51 +64,16 @@ export function createMirageUniforms(): MirageUniforms {
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
 
-export const SHARD_GLSL = `
-uniform float uTurn;
-float shardHash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-vec2 shardAt(vec3 dir){
-  if (uTurn <= 0.0) return vec2(0.0);
-  if (uTurn >= 1.0) return vec2(1.0, 0.0);
-  float azimuth = atan(dir.z, dir.x) * 0.15915494 + 0.5;
-  float height = asin(clamp(dir.y, -1.0, 1.0)) * 0.63661977 + 0.5;
-  vec2 grid = vec2(azimuth * ${glsl(SHARDS.columns)}, height * ${glsl(SHARDS.rows)});
-  grid.x += 0.5 * mod(floor(grid.y), 2.0);
-  vec2 cell = floor(grid), inside = fract(grid);
-  if (shardHash(cell + 3.7) < ${glsl(SHARDS.splitShare)}) {
-    inside *= 2.0;
-    cell = cell * 2.0 + floor(inside) + 91.0;
-    inside = fract(inside);
-  }
-  float delay = shardHash(cell) * ${glsl(SHARDS.spread)};
-  float open = clamp((uTurn - delay) / ${glsl(1 - SHARDS.spread)}, 0.0, 1.0);
-  open = open * open * (3.0 - 2.0 * open) * 1.12;
-  vec2 lean = (vec2(shardHash(cell + 1.3), shardHash(cell + 2.9)) - 0.5) * (1.0 - min(open, 1.0)) * 0.7;
-  vec2 reach = abs(inside - 0.5 - lean * 0.5) * 2.0;
-  float border = max(reach.x, reach.y);
-  float turned = step(border, open);
-  float edge = open > 0.0 && open < 1.0 ? 1.0 - smoothstep(0.0, ${glsl(SHARDS.edge)}, abs(border - open)) : 0.0;
-  return vec2(turned, edge);
-}
-vec2 shardNear(vec3 place){
-  if (uTurn <= 0.0) return vec2(0.0);
-  if (uTurn >= 1.0) return vec2(1.0, 0.0);
-  vec3 grid = place / ${glsl(SHARDS.nearMetres)} + 0.37, cell = floor(grid), reach = abs(fract(grid) - 0.5) * 2.0;
-  float delay = shardHash(cell.xz + cell.y * 7.31) * ${glsl(SHARDS.spread)};
-  float open = clamp((uTurn - delay) / ${glsl(1 - SHARDS.spread)}, 0.0, 1.0) * 1.08;
-  float border = max(reach.x, max(reach.y, reach.z));
-  float turned = step(border, open);
-  float edge = open > 0.0 && open < 1.0 ? 1.0 - smoothstep(0.0, ${glsl(SHARDS.edge)}, abs(border - open)) : 0.0;
-  return vec2(turned, edge);
-}`;
-
 export const BAKE = {
   dayRange: 1.6,
   nightRange: 2.4,
+  held: { from: 0.55, reach: 0.55, soft: 0.55, tint: [1, 0.86, 0.68], tinted: [1.2, 2.3] },
   vertex: 'attribute vec4 aBakeDay;\nattribute vec4 aBakeNight;\nvarying vec4 vBakeDay;\nvarying vec4 vBakeNight;',
   fragment: 'varying vec4 vBakeDay;\nvarying vec4 vBakeNight;\nuniform float uBaked; uniform float uDusk; uniform vec3 uDayTint;',
   lights: (turned: string, share: string): string => `
 vec3 bakedDay = vBakeDay.rgb * vBakeDay.rgb * ${BAKE.dayRange.toFixed(2)} * uDayTint, bakedNight = vBakeNight.rgb * vBakeNight.rgb * ${BAKE.nightRange.toFixed(2)};
+float bakedPeak = max(bakedNight.r, max(bakedNight.g, bakedNight.b));
+if (bakedPeak > ${glsl(BAKE.held.from)}) bakedNight *= mix(vec3(1.0), ${vec3(BAKE.held.tint)}, smoothstep(${BAKE.held.tinted.map(glsl).join(', ')}, bakedPeak)) * (${glsl(BAKE.held.from)} + ${glsl(BAKE.held.reach)} * (1.0 - exp((${glsl(BAKE.held.from)} - bakedPeak) / ${glsl(BAKE.held.soft)}))) / bakedPeak;
 vec3 bakedLight = mix(bakedDay, bakedNight, ${turned});
 float bakedShare = ${share};
 float bakedSun = mix(1.0, mix(mix(vBakeDay.a, vBakeNight.a, uDusk), 1.0, ${turned}), bakedShare);
@@ -184,30 +141,37 @@ const BLAZE_LIGHT = `if (uBlaze.r > 0.0) {
 export const BLAZE_SKY = `vec3 blazeSky(vec3 dir, float cloud){
   if (uBlaze.r <= 0.0) return vec3(0.0);
   float toward = max(dot(dir, normalize(uBlazeAt - cameraPosition)), 0.0);
-  return uBlaze * (${glsl(BLAZE.sky.wide)} * pow(max(toward, 0.0), ${glsl(BLAZE.sky.wideCurve)}) + (${glsl(BLAZE.sky.air)} + ${glsl(BLAZE.sky.cloud)} * cloud) * pow(max(toward, 0.0), ${glsl(BLAZE.sky.curve)}));
+  return uBlaze * (${vec3(BLAZE.sky.pale)} * ${glsl(BLAZE.sky.wide)} * pow(max(toward, 0.0), ${glsl(BLAZE.sky.wideCurve)}) + ${glsl(BLAZE.sky.air)} * pow(max(toward, 0.0), ${glsl(BLAZE.sky.airCurve)}) + ${glsl(BLAZE.sky.cloud)} * cloud * pow(max(toward, 0.0), ${glsl(BLAZE.sky.cloudCurve)}));
+}
+vec3 blazeVeil(vec3 dir){
+  float toward = max(dot(dir, normalize(uBlazeAt - cameraPosition)), 0.0);
+  return mix(vec3(1.0), ${vec3(BLAZE.sky.veil)}, pow(max(toward, 0.0), ${glsl(BLAZE.sky.veilCurve)}) * min(uBlaze.r / ${glsl(BLAZE.sky.full)}, 1.0));
 }`;
 
 const HAZE = `#ifdef USE_FOG
   vec3 airWay = vMirage - cameraPosition;
   float airMetres = max(length(airWay) - ${glsl(THIN_AIR.clearMetres)}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);
-  vec3 airTint = mix(vec3(1.0), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), (1.0 - uTurn) * (1.0 - uShade));
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-fogDensity * fogDensity * airMetres * airMetres));
+  float airDepth = fogDensity * airMetres, airDay = (1.0 - uTurn) * (1.0 - uShade);
+  vec3 airTint = mix(vec3(1.0), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), airDay);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-airDepth * (airDepth + ${glsl(THIN_AIR.near)} * airDay)));
 #endif`;
 
-export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, key: string, tunnel: readonly [number, number], dayGain: readonly [number, number, number], night = '', wear: { readonly pars: string; readonly body: string } = { pars: '', body: '' }): T {
+export const roadGain = (byDay: readonly [number, number, number]): string => `mix(mix(${vec3(byDay)}, ${vec3(LAMPS.duskRoad)}, uDusk), vec3(1.0), uTurn)`;
+
+export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, key: string, tunnel: readonly [number, number], dayGain: readonly [number, number, number], night = '', wear: { readonly pars: string; readonly body: string; readonly vertex?: { readonly declare: string; readonly body: string } } = { pars: '', body: '' }): T {
   const before = material.onBeforeCompile;
   material.customProgramCacheKey = () => `mirage-lit-${key}`;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vMirage;\n${LAMP_VERTEX}\n${BAKE.vertex}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMirage = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvStation = aStation;\nvMirageNormal = vec3(0.0, 1.0, 0.0);\nvBakeDay = aBakeDay;\nvBakeNight = aBakeNight;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vMirage;\n${LAMP_VERTEX}\n${BAKE.vertex}\n${wear.vertex?.declare ?? ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvMirage = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvStation = aStation;\nvMirageNormal = vec3(0.0, 1.0, 0.0);\nvBakeDay = aBakeDay;\nvBakeNight = aBakeNight;\n${wear.vertex?.body ?? ''}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${UNIFORM_GLSL}\nuniform float uTurn;\n${BAKE.fragment}\n${LAMP_GLSL}\n${wear.pars}\nvarying vec3 vMirage;\nfloat mirageInside = 0.0;`)
+      .replace('#include <common>', `#include <common>\n${UNIFORM_GLSL}\nuniform float uTurn;\n${BAKE.fragment}\n${LAMP_GLSL}\n${wear.pars}\nvarying vec3 vMirage;\nfloat mirageInside = 0.0;\nvec2 mirageShine = vec2(1.0);`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-diffuseColor.rgb *= mix(mix(${vec3(dayGain)}, ${vec3(LAMPS.duskRoad)}, uDusk), vec3(1.0), uTurn);
+diffuseColor.rgb *= ${roadGain(dayGain)};
 mirageInside = smoothstep(${glsl(tunnel[0] - 3)}, ${glsl(tunnel[0] + 9)}, vStation.x) * (1.0 - smoothstep(${glsl(tunnel[1] - 12)}, ${glsl(tunnel[1] + 2)}, vStation.x));
 ${wear.body}
 totalEmissiveRadiance += diffuseColor.rgb * lampLight(0.0) * mirageInside * ${glsl(LAMPS.roadGain)};
@@ -218,23 +182,26 @@ ${night}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 float mirageSky = mix(uOutdoor, uIndoor, mirageInside), mirageSun = mix(1.0, uShade, mirageInside);
 reflectedLight.directDiffuse *= mirageSun;
-reflectedLight.directSpecular *= mirageSun;
+reflectedLight.directSpecular *= mix(${vec3(LAMPS.sheen.cool)}, vec3(1.0), uTurn) * mirageSun;
+float sheenPeak = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
+reflectedLight.directSpecular *= mirageShine.x / (1.0 + max(sheenPeak - mix(${LAMPS.sheen.from.map(glsl).join(', ')}, uTurn), 0.0) * mix(${LAMPS.sheen.soft.map(glsl).join(', ')}, uTurn));
 irradiance *= mirageSky;
 iblIrradiance *= mirageSky;
-radiance *= mirageSky;
+radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, mix(${glsl(LAMPS.sheen.skyHue)}, 1.0, uTurn));
+radiance *= mix(vec3(1.0), ${vec3(LAMPS.sheen.night)}, uTurn) * (mirageSky * mirageShine.y);
 ${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)')}`);
   };
   return material;
 }
 
 export interface FinishOptions {
-  readonly world?: 'day' | 'night' | 'both';
+  readonly world?: Belongs;
+  readonly holds?: string;
   readonly baked?: boolean;
   readonly probes?: boolean;
   readonly open?: number;
   readonly leafy?: boolean;
   readonly vertex?: { readonly declare: string; readonly body: string };
-  readonly near?: boolean;
   readonly lean?: boolean;
   readonly indoor?: boolean;
   readonly lamps?: boolean;
@@ -261,7 +228,7 @@ function programOf(options: FinishOptions): string {
 }
 
 export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, name: string, options: FinishOptions): T {
-  const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true, sendsCut = options.world === 'both' && !options.fade, cut = options.fade ? 'fadeCut' : 'vCut';
+  const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true, sendsCut = options.world === 'both' && !options.fade;
   const program = programOf(options), place = `${options.lean ? '' : 'varying '}vec3 vMirage;`;
   material.name = name;
   material.customProgramCacheKey = () => program;
@@ -274,6 +241,7 @@ ${place}
 ${lamps ? LAMP_VERTEX : options.boxed ? 'attribute vec2 aStation;' : ''}
 ${options.vertex?.declare ?? ''}
 ${options.fade ? FADE_GLSL.vertexPars : ''}
+${options.world ? `${options.fade ? '' : 'uniform float uTurn;'}\n${LIFT_GLSL}` : ''}
 ${sendsCut ? 'attribute float aCut;\nvarying float vCut;' : ''}
 ${baked ? BAKE.vertex : ''}
 ${plates ? 'attribute vec4 aPlace;' : ''}
@@ -305,6 +273,8 @@ vMirageNormal = objectNormal;
 #ifdef USE_INSTANCING
   vMirageNormal = mat3(instanceMatrix) * vMirageNormal;
 #endif` : ''}`);
+    if (options.world) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+${liftVertex(options.world, options.fade ? 'aFade.w' : 'aCut', options.holds)}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${place}
@@ -315,14 +285,13 @@ ${UNIFORM_GLSL}
 ${lamps ? LAMP_GLSL : ''}
 ${baked ? BAKE.fragment : ''}
 ${options.probes ? `${baked ? '' : 'uniform float uDusk;'}\n${PROBE_PARS}` : ''}
-${SHARD_GLSL}
+${TURN_GLSL}
 ${options.declare ?? ''}`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 ${options.fade ? FADE_GLSL.fragment : ''}
 ${options.lean ? `${PIXEL_PLACE}\nvMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
-${options.world ? `vec2 shard = ${options.near ? 'shardNear(vMirage)' : 'shardAt(normalize(vMirage - cameraPosition))'};
-${options.world === 'both' ? `if (shard.x > 0.5 ? ${cut} > 0.5 : ${cut} < -0.5) discard;` : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
+${sendsCut ? cutFragment('vCut') : ''}`)
       .replace('#include <alphatest_fragment>', `${options.cutout ?? ''}
 #include <alphatest_fragment>`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -331,7 +300,6 @@ ${options.normal ?? ''}`)
 ${options.slim ? 'diffuseColor.rgb *= vSlim;' : ''}
 ${BLAZE_LIGHT}
 ${options.fragment ?? ''}
-${options.world && options.world !== 'both' ? `totalEmissiveRadiance += ${vec3(SHARDS.edgeColour)} * shard.y;` : ''}
 ${lamps ? `float lampShade = 0.45 + 0.55 * max(abs(vMirageNormal.x), abs(vMirageNormal.z));
 float turning = sin(lampTurn() * 3.14159265);
 totalEmissiveRadiance += diffuseColor.rgb * (lampLight(vMirage.y - roadLift(vStation.x)) * lampShade + ${vec3(options.turnGlow ?? LAMPS.turnGlow)} * turning * turning);` : ''}`)
@@ -345,7 +313,7 @@ ${indoor ? 'reflectedLight.directDiffuse *= uShade;\nreflectedLight.directSpecul
   radiance *= ${indoor ? 'uIndoor * 2.0' : 'uOutdoor'};
 #endif
 reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${options.fragment === undefined ? '6.0' : '0.8'}));
-${baked ? BAKE.lights(options.world ? 'shard.x' : 'uTurn', 'uBaked') : ''}
+${baked ? BAKE.lights(options.world === 'day' ? '0.0' : options.world === 'night' ? '1.0' : 'uTurn', 'uBaked') : ''}
 ${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}
 ${options.lit ?? ''}`)
       .replace('#include <opaque_fragment>', `${options.shown ?? ''}

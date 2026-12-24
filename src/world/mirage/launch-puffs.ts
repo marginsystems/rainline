@@ -9,15 +9,15 @@ export const PUFFS = {
   cells: 16,
   seeds: { ground: 9101, trail: 9102, vapour: 9103, landing: 9104 },
   jets: {
-    count: 150, from: -1.42, over: 6.8, ease: 1.35, leftOf: [5, 3], reach: { left: [104, 262], right: [50, 128] }, shorter: 0.42, spread: 0.62, up: { left: [0.02, 0.16], right: [0.02, 0.34] }, rise: { left: [2.6, 8.4], right: [5.5, 11.5] }, size: [15, 22], late: 0.6,
-    grown: [46, 88], life: [30, 46], drag: [0.5, 0.86], grow: [0.3, 0.5], spin: [-1.5, 1.5], density: [0.86, 1], cooler: 0.4,
+    count: 150, from: -1.42, over: 6.8, ease: 1.35, leftOf: [5, 3], reach: { left: [104, 262], right: [50, 128] }, shorter: 0.42, spread: 0.62, up: { left: [0.02, 0.16], right: [0.02, 0.34] }, rise: { left: [2.6, 8.4], right: [5.5, 11.5] }, size: [13, 24], late: 0.6,
+    grown: [42, 132], few: 1.8, life: [30, 46], drag: [0.5, 0.86], grow: [0.3, 0.5], spin: [-1.5, 1.5], density: [0.6, 1], cooler: 0.4,
   },
   splash: { count: 50, from: -1.3, over: 5.4, ease: 1.2, ring: 7, below: 1, reach: [18, 64], up: [0.06, 0.3], rise: [2.4, 8], size: [8, 14], grown: [30, 52], life: [18, 30], drag: [0.7, 1.2], grow: [0.4, 0.7], spin: [-2, 2], density: [0.7, 0.95], heat: 0.55, sunk: 3 },
   skirt: { count: 60, from: -1.2, over: 4.2, ring: [34, 5, 20], seaward: 0.62, reach: [44, 178], up: 2, deep: 0.8, rise: [0.6, 2.6], size: [15, 23], grown: [38, 66], life: [24, 40], drag: [0.36, 0.6], grow: [0.24, 0.4], spin: [-0.8, 0.8], density: [0.6, 0.86], wind: 1.2 },
   veil: { count: 20, from: -0.6, over: 4.6, at: [24, 18], right: 0.6, reach: [20, 150], up: [0.1, 0.3], aside: [-36, 36], rise: [3, 8], size: [40, 60], grown: [96, 150], life: [20, 34], drag: [0.4, 0.7], grow: [0.2, 0.34], spin: [-0.6, 0.6], density: [0.16, 0.3], wind: 1.3 },
   spray: { count: 26, from: LAUNCH_CLOCK.waterAt, over: 1.7, edge: [43, 12], along: [-8, 8], ring: 8, reach: [8, 24], up: [5, 13], rise: [-3, -1.2], size: [3, 5], grown: [12, 20], life: [2.6, 4.4], drag: [1.2, 2], grow: 0.9, spin: [-1, 1], density: [0.26, 0.46] },
   trail: {
-    first: 5, near: 320, nearStep: 5.6, farStep: 25, farOver: 900, behind: 74, sooner: 0.9, aside: [2, 9], wider: 1.4, up: [-4, 4], lean: 0.2, size: [15, 21], grown: [32, 54], high: [3.1, 2.3], life: [70, 96], sway: [[190, 0.4, 26], [83, 2.1, 11], [410, 4.6, 48]], swayOver: 260, swayTurn: 0.83,
+    first: 5, near: 320, nearStep: 5.6, farStep: 25, uneven: [0.6, 1.4], farOver: 900, behind: 74, sooner: 0.9, aside: [3, 17], wider: 1, up: [-6, 6], lean: 0.2, size: [13, 28], grown: [40, 72], high: [3.1, 2.3], life: [70, 96], sway: [[190, 0.4, 26], [83, 2.1, 11], [410, 4.6, 48]], swayOver: 260, swayTurn: 0.83,
     drag: [0.05, 0.075], rise: [-0.3, 0.7], grow: [0.12, 0.26], spin: [-1, 1], density: [0.5, 0.74], thinner: 0.3, heat: 0.18, sunk: 60, wind: 0.35, windPer: 420,
   },
   vapour: { life: [6, 8.5], size: [3.4, 4.6], grown: [15, 23], reach: [3, 7], stray: [-1.4, 1.4], loose: 0.6, rise: [-0.9, 0.1], density: [0.24, 0.46], drag: [0.5, 0.8], grow: [0.12, 0.2], spin: [-1.2, 1.2], sunk: 20, wind: [0.7, 0.86] },
@@ -65,7 +65,7 @@ export function planGround(): readonly Puff[] {
     const way = i % jets.leftOf[0] < jets.leftOf[1] ? 'left' : 'right', side = way === 'left' ? -1 : 1, share = (i / jets.count) ** jets.ease, wide = (random() + random() - 1) * jets.spread, reach = pick(random, jets.reach[way]) * (1 - share * jets.shorter), lift = pick(random, jets.up[way]);
     puffs.push({
       from: [side * PAD.duct.x, PAD.duct.y + between(random, -1, 1) * PAD.duct.half[0], between(random, -1, 1) * PAD.duct.half[1]], way: [side * Math.cos(wide) * reach, lift * reach, Math.sin(wide) * reach],
-      born: jets.from + share * jets.over, life: pick(random, jets.life), drag: pick(random, jets.drag), rise: pick(random, jets.rise[way]), size: [pick(random, jets.size) * (1 + share * jets.late), pick(random, jets.grown)],
+      born: jets.from + share * jets.over, life: pick(random, jets.life), drag: pick(random, jets.drag), rise: pick(random, jets.rise[way]), size: [pick(random, jets.size) * (1 + share * jets.late), jets.grown[0] + (jets.grown[1] - jets.grown[0]) * random() ** jets.few],
       grow: pick(random, jets.grow), spin: pick(random, jets.spin), density: pick(random, jets.density), heat: 1 - share * jets.cooler, floor: PAD.sea, wind: 1,
     });
   }
@@ -120,7 +120,7 @@ export function planTrail(): readonly Puff[] {
       size: [pick(random, trail.size) * (1 + high * (trail.high[0] - 1)), pick(random, trail.grown) * (1 + high * (trail.high[1] - 1))], grow: pick(random, trail.grow), spin: pick(random, trail.spin), density: pick(random, trail.density) * (1 - high * trail.thinner), heat: high > 0 ? 0 : trail.heat, floor: PAD.sea - trail.sunk,
       wind: trail.wind + at.y / trail.windPer,
     });
-    metres += trail.nearStep + (trail.farStep - trail.nearStep) * high;
+    metres += (trail.nearStep + (trail.farStep - trail.nearStep) * high) * pick(random, trail.uneven);
   }
   return puffs.reverse();
 }

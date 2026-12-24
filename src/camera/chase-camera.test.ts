@@ -50,6 +50,30 @@ test('low-speed and reverse turns swing the chase camera more calmly than high-s
   assert.ok(Math.abs(slowAngle) < Math.abs(fastAngle) * 0.65, `slow ${slowAngle} vs fast ${fastAngle}`);
 });
 
+test('the camera glides closer and lower while the car slides, and out again when it grips', () => {
+  const car = createCar(track), { nearer, lower, wider } = CHASE.driftClose;
+  Object.assign(car, { x: 0, z: 0, yaw: 0, vx: 0, vz: 30, speed: 30, forwardSpeed: 30 });
+  const { rig, camera } = settledCamera(car), look = (): readonly [number, number, number] => [Math.hypot(camera.position.x, camera.position.z), camera.position.y, camera.fov];
+  const run = (frames: number): number => {
+    let most = 0;
+    for (let i = 0; i < frames; i++) {
+      const [before] = look();
+      rig.update(camera, car, 0, 0, 0, DT);
+      most = Math.max(most, Math.abs(look()[0] - before));
+    }
+    return most;
+  };
+  run(120);
+  const [far, high, narrow] = look();
+  Object.assign(car, { drifting: true, slip: 0.6 });
+  const step = run(150), [near, low, wide] = look();
+  assert.ok(Math.abs(far - near - nearer) < 0.02 && Math.abs(high - low - lower) < 0.02 && Math.abs(wide - narrow - wider) < 0.05, `${far - near} nearer, ${high - low} lower, ${wide - narrow} wider`);
+  assert.ok(step < 0.06, `${step} m in one frame`);
+  Object.assign(car, { drifting: false, slip: 0 });
+  run(200);
+  assert.ok(Math.abs(look()[0] - far) < 0.02 && Math.abs(look()[1] - high) < 0.02);
+});
+
 test('drifting shifts the camera look direction toward the slide direction and confinement lifts the camera', () => {
   const car = createCar(track);
   car.x = 0;

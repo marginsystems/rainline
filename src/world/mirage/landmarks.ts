@@ -10,6 +10,7 @@ import { buildFleet } from './fleet.ts';
 import { buildHelicopter } from './helicopter.ts';
 import { launchDay } from './launch-site.ts';
 import { buildPort } from './port.ts';
+import { buildRumble } from './rumble.ts';
 import { buildTrackingStation } from './tracking-station.ts';
 
 export interface LandmarkView {
@@ -55,6 +56,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildTrackingStation,
   buildPort,
   buildFleet,
+  buildRumble,
 ];
 
 export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {

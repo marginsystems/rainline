@@ -11,10 +11,10 @@ import { CameraShutter, type Mover } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
-import { EdgeWeightsPass, smoothOutput } from './edge-smoothing.ts';
+import { EdgeWeightsPass, SMOOTH_READ, smoothOutput } from './edge-smoothing.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { clearsNearby, InsideView } from './inside-view.ts';
-import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
@@ -22,6 +22,7 @@ import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_
 import { keepShadowDepthOnly } from './shadow-depth.ts';
 import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
+import { unweaveOutput } from './streak-weave.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
 import { morphologicalAA } from './quality/morphological-aa.ts';
 import { ambientOcclusion } from './quality/ambient-occlusion.ts';
@@ -177,7 +178,7 @@ export interface Stage {
   setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4): void;
   setMovers(movers: readonly Mover[]): void;
   accompany(mover: Mover): void;
-  setLensDrops(amount: number): void;
+  setLensDrops(amount: number, speed: number): void;
   setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
   setExposure(exposure: number, bloomFollowsExposure: boolean): void;
@@ -240,13 +241,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let coastalSun: CoastalSun | undefined;
   const heat = new ExhaustHeat();
   const shutter = new CameraShutter(), companions: Mover[] = [];
-  const motion = new PixelMotionPass(shutter, scenePass.depth, camera.near, camera.far);
+  const motion = new PixelMotionPass(shutter, scenePass.depth, camera.near, camera.far, scenePass.target.texture);
   composer.addPass(motion);
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, motion, air)));
   composer.addPass(lens);
   const output = coastGradedOutput();
   gradeWorldOutput(output.material);
-  const smoothing = smoothOutput(output.material);
+  const smoothing = smoothOutput(output.material), unweave = unweaveOutput(output.material, SMOOTH_READ, shutter.screenSize);
   composer.addPass(output);
   let morphology: EdgeWeightsPass | undefined;
   const edgeAntialias = createEdgeAntialias();
@@ -306,6 +307,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     ao.enabled = ambientOcclusion(next);
     bloom.enabled = tierBloom(next);
     motion.enabled = inside.blurs = tierShutter(next);
+    unweave(motion.enabled);
     if (morphologicalAA(next) && !morphology) {
       morphology = new EdgeWeightsPass();
       composer.insertPass(morphology, composer.passes.indexOf(output));
@@ -346,7 +348,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       companions.length = 0;
     },
     accompany(mover) { if (!companions.includes(mover)) companions.push(mover); },
-    setLensDrops(amount) { setLensUniform(LENS_DROPS, inside.drops(amount)); },
+    setLensDrops(amount, speed) { setLensUniform(LENS_DROPS, inside.drops(amount) * dropsLeft(speed)); },
     setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
       heat.update(camera, model, pipes, viewHeight, ambientOcclusion(tier) ? exhaustHeat(tier) : 0, speed, throttle, wetness, dt);
       setLensUniform(LENS_HEAT_COUNT, heat.count);

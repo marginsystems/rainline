@@ -176,8 +176,8 @@ test('it flies like a machine with weight', () => {
 
 test('its nose drops when it speeds up and it leans into the bend', () => {
   const start = (DRIVES.race ?? []).slice(20, 90), bend = (DRIVES.race ?? []).filter(({ station }) => station > 880 && station < 1040);
-  assert.ok(Math.max(...start.map(({ pitch }) => pitch)) > 0.2);
-  assert.ok(bend.length > 100 && bend.every(({ roll }) => roll > 0.3));
+  assert.ok(Math.max(...start.map(({ pitch }) => pitch)) > 0.12);
+  assert.ok(bend.length > 100 && bend.every(({ roll }) => roll > 0.22));
 });
 
 test('it hovers almost still over a car that stands, and never quite', () => {

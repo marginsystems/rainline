@@ -1,15 +1,15 @@
 import { glsl, pair, vector } from './glsl.ts';
 
 export const DROPS = {
-  sizes: [{ cell: [0.0165, 0.0255], seed: 0, share: 0.8 }, { cell: [0.033, 0.05], seed: 31, share: 0.5 }],
+  sizes: [{ cell: [0.0118, 0.0182], seed: 0, share: 0.74 }, { cell: [0.0245, 0.0371], seed: 31, share: 0.44 }],
   radius: [0.09, 0.33],
   tall: [0.88, 1.08],
   uneven: [0.12, 0.08],
   born: 0.12,
-  cover: 0.8,
-  trail: { cover: 0.3, shine: 0.4, from: -1, to: -0.35 },
-  brim: { from: 0.62, dark: 0.85 },
-  lens: { across: [0.75, 1.5], up: [0.75, 1.35], middle: 0.55, turn: 0.35, lift: 0.06 },
+  cover: { middle: 0.22, brim: 0.4 },
+  trail: { cover: 0.16, shine: 0.4, from: -1, to: -0.35 },
+  brim: { from: 0.55, to: 0.95, above: 0.06, below: 1, tilt: 0.5, gain: 1.3, least: 0.02 },
+  lens: { across: [0.75, 1.5], up: [0.75, 1.35], middle: 0.55, turn: 0.35, lift: 0.06, clear: 0.42 },
   glint: { glow: 0.03, sky: 0.7, gain: 1.6, at: [-0.3, 0.42], size: 0.3 },
   street: {
     sky: 0.42, ground: 0.2, blue: [0.001, 0.008, 0.032],
@@ -62,7 +62,9 @@ vec3 streetInDrop(vec2 look, float travel, float night, float lit, float fine){
 vec4 dropLight(vec4 drop, float print, float trail, vec3 way, vec3 shine){
   float brink = dropBrim(drop.xy, drop.w), other = fract(drop.w * 57.31), lit = mix(${pair(street.lit)}, drop.w * drop.w), bend = mix(${glsl(lens.middle)}, 1.0, min(brink * brink, 1.0));
   vec2 look = way.xy * ${glsl(lens.turn)} + vec2(0.0, ${glsl(lens.lift)}) - drop.xy * bend * vec2(mix(${pair(lens.across)}, drop.w), mix(${pair(lens.up)}, other));
-  vec3 seen = streetInDrop(look, uGlassRain.z + drop.w * ${glsl(street.apart)}, uGlassRain.w, lit, max(${glsl(street.core)}, 0.6 * print)) * (1.0 - ${glsl(brim.dark)} * smoothstep(${glsl(brim.from)}, 1.0, brink));
+  float edge = smoothstep(${glsl(brim.from)}, ${glsl(brim.to)}, brink), below = mix(${glsl(brim.above)}, ${glsl(brim.below)}, smoothstep(-${glsl(brim.tilt)}, ${glsl(brim.tilt)}, -drop.y));
+  vec3 seen = streetInDrop(look, uGlassRain.z + drop.w * ${glsl(street.apart)}, uGlassRain.w, lit, max(${glsl(street.core)}, 0.6 * print)) * ${glsl(lens.clear)};
+  seen += (shine * ${glsl(brim.gain)} + ${glsl(brim.least)}) * (edge * below);
   seen += shine * (${glsl(glint.gain)} * (1.0 - smoothstep(0.0, ${glsl(glint.size)}, length(drop.xy - ${vector(glint.at)}))));
-  return vec4(mix(seen, shine * ${glsl(trail.shine)}, trail), mix(${glsl(cover)}, ${glsl(trail.cover)}, trail));
+  return vec4(mix(seen, shine * ${glsl(trail.shine)}, trail), mix(mix(${glsl(cover.middle)}, ${glsl(cover.brim)}, edge), ${glsl(trail.cover)}, trail));
 }`;

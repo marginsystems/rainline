@@ -7,6 +7,7 @@ import { SHUTTER } from '../render/camera-shutter.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES, FIRE, FLAME, flicker, JET, PIPE, POP } from './exhaust-backfire.ts';
 
 const FRAME = 1 / 60;
+const SPRING_DIVE = 2.5 * Math.PI / 180;
 const VOLLEYS = Object.values(POP.volley);
 
 function rig() {
@@ -204,6 +205,8 @@ test('fire writes depth inside the box the motion blur keeps sharp, and faint pi
     assert.ok(z < -2 && z > -long && z - FIRE.box.length > rear - deep, name);
     assert.ok(y - FIRE.box.drop > middle - tall && y + FIRE.box.lift < middle + tall && Math.abs(x) + FIRE.box.side < wide, name);
     assert.ok(Math.abs(x) + FLAME.wide * 1.6 < SHUTTER.fireBeside, name);
+    const risen = Math.sin(SPRING_DIVE) * (FIRE.box.length - z);
+    assert.ok(y + FIRE.box.lift + risen < middle + tall, `${name}: the flame leaves the sharp room when the body dives on its springs`);
   }
   assert.ok(SHUTTER.fireBeside < wide);
   const { material, flame } = rig();

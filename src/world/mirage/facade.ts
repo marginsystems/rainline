@@ -23,8 +23,11 @@ export const FACADE = {
   shopGain: 0.82,
   roomMean: 0.3,
   shopMean: 0.16,
-  warm: [[1, 0.6, 0.32], [1, 0.72, 0.46], [1, 0.84, 0.64]],
-  neutral: [[1, 0.88, 0.72], [1, 0.95, 0.86], [0.94, 0.97, 1]],
+  warm: [[1, 0.62, 0.36], [1, 0.78, 0.55], [1, 0.92, 0.79]],
+  neutral: [[1, 0.8, 0.58], [1, 0.93, 0.82], [0.86, 0.95, 1]],
+  screen: { share: 0.06, tint: [0.42, 0.62, 1], level: 0.5 },
+  strong: { share: 0.12, gain: 2.1 },
+  lean: 0.62,
   glass: [0.01, 0.012, 0.014],
   glassRough: 0.1,
   mirror: { horizon: [0.105, 0.078, 0.05], sky: [0.01, 0.0125, 0.017], spark: [0.55, 0.42, 0.27], base: 0.09, tilt: 0.035 },
@@ -137,8 +140,9 @@ if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
   } else if (office > 0.5) {
     float run = 3.0 + floor(facadeHash(vec2(cell.y, seed * 31.0)) * 6.0), team = floor((cell.x + floor(seed * 9.0)) / run), teamWho = facadeHash(vec2(team, cell.y) + seed * 91.0);
     lit = max(step(teamWho, SHARE[style] * 0.94), step(0.965, facadeHash(vec2(cell.y, seed * 17.0)))) * step(cellWho, 0.93);
-    level = 0.42 + 0.75 * facadeHash(vec2(team, cell.y) * 3.1 + 7.0);
-    tint = NEUTRAL[int(facadeHash(vec2(team, cell.y) + 4.0) * 2.99)];
+    float effort = facadeHash(vec2(team, cell.y) * 3.1 + 7.0);
+    level = (0.26 + 1.35 * effort * effort) * (0.8 + 0.4 * facadeHash(cell * 5.9 + 2.0)) * mix(1.0, ${glslNumber(FACADE.strong.gain)}, step(1.0 - ${glslNumber(FACADE.strong.share)}, facadeHash(vec2(team, cell.y) + 29.0)));
+    tint = NEUTRAL[int((facadeHash(vec2(team, cell.y) + 4.0) < ${glslNumber(FACADE.lean)} ? fract(seed * 23.1) : facadeHash(vec2(team, cell.y) + 13.0)) * 2.99)];
     float joined = size.x < 2.0 ? 3.0 : 2.0;
     roomSize = vec3(size.x * joined, size.y, ${glslNumber(FACADE.roomDepth.office)});
     from.x += mod(cell.x, joined) * size.x;
@@ -149,8 +153,9 @@ if (abs(vFace.y) < 0.5 && vFacade.y >= vTag.w) {
     float family = floor(cell.x / 2.0), familyWho = facadeHash(vec2(family, cell.y) + seed * 47.0), draw = facadeHash(cell * 3.7 + seed);
     lit = step(familyWho, SHARE[style] * 1.25 * (1.0 + ${glslNumber(FACADE.nearShare)} * step(${glslNumber(FACADE.nearTag / 2)}, vTag.z))) * step(cellWho, 0.8);
     float dim = facadeHash(cell * 2.3 + 7.0);
-    level = 0.22 + 1.1 * dim * dim;
+    level = 0.2 + 1.6 * dim * dim * dim;
     tint = WARM[int(facadeHash(cell * 1.7 + seed * 17.0) * 2.99)];
+    if (facadeHash(cell + 37.0) < ${glslNumber(FACADE.screen.share)}) { tint = ${glslVector(FACADE.screen.tint)}; level = ${glslNumber(FACADE.screen.level)}; }
     tile = ${glslNumber(ROOMS.home[0])} + floor(facadeHash(cell + 3.1) * ${glslNumber(ROOMS.home.length - 0.01)});
     float hang = draw < 0.32 ? 1.0 : draw < 0.72 ? step(0.5 - 0.3 * facadeHash(cell + 11.0), abs(pane.x - 0.5)) : 0.0;
     blind = max(hang, step(0.86, draw) * step(1.0 - 0.8 * facadeHash(cell + 19.0), pane.y));

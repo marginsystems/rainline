@@ -6,13 +6,14 @@ export const QUAY = {
   tide: [0.2, 2],
   algae: [0.42, 0.46, 0.36],
   faces: 0.6,
+  weathered: [0.84, 0.88, 0.98],
   arch: { every: 8.6, half: 2.6, spring: 3.8, sill: 0.62, deep: 0.85, ring: 0.46, stones: 0.56 },
-  ringStone: [0.6, 0.53, 0.43],
+  ringStone: [0.56, 0.52, 0.46],
   reveal: [0.3, 0.255, 0.2],
   doors: { green: [0.045, 0.13, 0.085], blue: [0.05, 0.12, 0.2], wood: [0.17, 0.095, 0.05], plank: 0.27, shares: [0.28, 0.52, 0.72] },
   vault: { dark: [0.02, 0.018, 0.017], glow: [0.95, 0.46, 0.16], lamp: 3.5, reach: 0.17 },
   shade: { under: 0.5, soft: 1.5 },
-  coping: { deep: 0.42, colour: [0.68, 0.62, 0.52] },
+  coping: { deep: 0.42, colour: [0.62, 0.59, 0.54] },
   streaks: { metres: [0.9, 5.2], from: 0.55, share: 0.42, colour: [0.24, 0.2, 0.15] },
 } as const;
 
@@ -44,7 +45,7 @@ export function quayFragment({ along, inland, start, top }: QuayWall): string {
   return `vec2 quayBrick = vec2(vMirage.x + vMirage.z, vMirage.y) / ${vector(brick)};
 quayBrick.x += 0.5 * mod(floor(quayBrick.y), 2.0);
 vec2 quayJoint = min(fract(quayBrick), 1.0 - fract(quayBrick)) * ${vector(brick)}, quayBlur = vec2(max(fwidth(vMirage.y), 0.01));
-diffuseColor.rgb *= (0.86 + 0.22 * shardHash(floor(quayBrick))) * mix(0.74, 1.0, smoothstep(0.012, 0.03 + quayBlur.x, min(quayJoint.x, quayJoint.y)));
+diffuseColor.rgb *= ${vector(QUAY.weathered)} * (0.74 + 0.4 * shardHash(floor(quayBrick))) * mix(0.74, 1.0, smoothstep(0.012, 0.03 + quayBlur.x, min(quayJoint.x, quayJoint.y)));
 float quayUp = vMirage.y - ${number(LAND.seaLevel)}, quaySoft = quayBlur.x * 1.4;
 vec3 quayWay = inverseTransformDirection(normal, viewMatrix);
 if (-dot(quayWay.xz, ${vector(inland)}) > ${number(QUAY.faces)} && vMirage.y < ${number(top)}) {

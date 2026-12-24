@@ -22,6 +22,12 @@ export interface LightGiver {
   readonly down?: boolean;
 }
 
+export interface LightBorrower {
+  readonly of: THREE.Mesh;
+  readonly from: readonly number[];
+  readonly share: readonly number[];
+}
+
 export interface LitMesh {
   readonly mesh: THREE.Mesh;
   readonly taker: LightTaker;
@@ -32,10 +38,16 @@ export const SIDE_FACES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] as cons
 export const WALL_FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0]] as const;
 export const TOP_FACES = [[0.5, 0.8, 0], [-0.5, 0.8, 0], [0, 0.8, 0.5], [0, 0.8, -0.5]] as const;
 
-const takers = new WeakMap<THREE.Object3D, LightTaker>(), givers = new WeakMap<THREE.Object3D, LightGiver>();
+const takers = new WeakMap<THREE.Object3D, LightTaker>(), givers = new WeakMap<THREE.Object3D, LightGiver>(), borrowers = new WeakMap<THREE.Object3D, LightBorrower>();
+const LIGHTS = ['aBakeDay', 'aBakeNight'] as const;
 
 export function takesLight<T extends THREE.Mesh>(mesh: T, taker: LightTaker): T {
   takers.set(mesh, taker);
+  return mesh;
+}
+
+export function borrowsLight<T extends THREE.Mesh>(mesh: T, borrower: LightBorrower): T {
+  borrowers.set(mesh, borrower);
   return mesh;
 }
 
@@ -66,10 +78,24 @@ function lightAttribute(mesh: THREE.Mesh, slots: number): THREE.BufferAttribute 
 }
 
 export function prepareLight(lit: readonly LitMesh[]): void {
-  for (const { mesh, slots } of lit) {
-    mesh.geometry.setAttribute('aBakeDay', lightAttribute(mesh, slots));
-    mesh.geometry.setAttribute('aBakeNight', lightAttribute(mesh, slots));
-  }
+  for (const { mesh, slots } of lit) for (const name of LIGHTS) mesh.geometry.setAttribute(name, lightAttribute(mesh, slots));
+}
+
+export function lendLight(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    const borrower = borrowers.get(object);
+    if (!borrower || !(object instanceof THREE.Mesh)) return;
+    const { of, from, share } = borrower, geometry: THREE.BufferGeometry = object.geometry;
+    for (const name of LIGHTS) {
+      if (!geometry.hasAttribute(name)) geometry.setAttribute(name, lightAttribute(object, from.length));
+      const lent = of.geometry.getAttribute(name), kept = geometry.getAttribute(name);
+      from.forEach((at, i) => {
+        const bright = share[i] ?? 1;
+        kept.setXYZW(i, lent.getX(at) * bright, lent.getY(at) * bright, lent.getZ(at) * bright, lent.getW(at));
+      });
+      kept.needsUpdate = true;
+    }
+  });
 }
 
 export function spreadLight(lit: readonly LitMesh[], buffer: ArrayBuffer): boolean {
@@ -78,7 +104,7 @@ export function spreadLight(lit: readonly LitMesh[], buffer: ArrayBuffer): boole
   const source = new Uint8Array(buffer, BAKED.header);
   let at = 0;
   for (const { mesh, slots } of lit) {
-    for (const name of ['aBakeDay', 'aBakeNight']) {
+    for (const name of LIGHTS) {
       const attribute = mesh.geometry.getAttribute(name);
       attribute.array.set(source.subarray(at, at + slots * 4));
       attribute.needsUpdate = true;
@@ -105,8 +131,10 @@ export function loadLight(root: THREE.Object3D, shared: MirageUniforms): BakedLi
   const lit = collectLit(root);
   let readyAt = Infinity;
   prepareLight(lit);
+  lendLight(root);
   void fetchParcel(BAKED.file).then((bytes) => {
     if (!spreadLight(lit, bytes)) throw new Error(`${BAKED.file} does not match the course`);
+    lendLight(root);
     readyAt = 0;
   }).catch(console.error);
   return {
