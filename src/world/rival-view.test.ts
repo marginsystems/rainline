@@ -9,7 +9,8 @@ import { openPack } from './mirage/pack.ts';
 import { FLEET } from './rival-fleet.ts';
 import type { RivalNote } from './rival-pack.ts';
 import { CAR_LOOK } from './car-model.ts';
-import { finishesOf, RIVAL_LOOK, rollingOn, wheelPace } from './rival-view.ts';
+import { STORM } from '../fx/storm.ts';
+import { beamOnRoad, finishesOf, RIVAL_LOOK, rollingOn, wheelPace } from './rival-view.ts';
 
 const TYRES = { halfWidth: 0.185, lost: 0.025, step: 0.01 } as const;
 
@@ -58,4 +59,13 @@ test('sunlight drowns what a tail lamp lays on the road, for the player and for 
   const most = CAR_LOOK.tailSplashBrakeOpacity;
   assert.ok(most * CAR_LOOK.tailSplashByDay < 0.04 && most * RIVAL_LOOK.splashDayShare < 0.04);
   assert.ok(CAR_LOOK.tailSplashAtNight > CAR_LOOK.tailSplashByDay * 10);
+});
+
+test('wet asphalt throws the headlights of a rival forward, so little of them lies on the road, and it comes on gently', () => {
+  const { share, full } = RIVAL_LOOK.beamWet, nightRain = Number(/rainAmount: ([\d.]+)/.exec(readFileSync('src/world/mirage/venue.ts', 'utf8'))?.[1]);
+  assert.equal(beamOnRoad(0, 0), 1);
+  assert.ok(Math.abs(beamOnRoad(0, 1) - share) < 1e-9);
+  assert.ok(full < nightRain * STORM.squallMinShare, 'the weakest squall of the night is wet enough');
+  for (let wet = 0; wet < 1; wet += 0.01) assert.ok(beamOnRoad(0, wet) >= beamOnRoad(0, wet + 0.01) && beamOnRoad(0, wet) - beamOnRoad(0, wet + 0.01) < 0.04, `${wet}`);
+  for (let day = 0; day < 1; day += 0.01) assert.ok(Math.abs(beamOnRoad(day, (1 - day) * nightRain) - beamOnRoad(day + 0.01, (0.99 - day) * nightRain)) < 0.04, `${day}`);
 });

@@ -9,6 +9,7 @@ import { BRIDGE, BRIDGE_SKINS, bridgePlace, bridgeRail, cableHeight, planBridge,
 import { createMirageUniforms } from './finish.ts';
 import { LAND } from './ground-plan.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
+import { PROBES } from './probes.ts';
 import { SKIN } from './steel-skin.ts';
 import { Steelwork } from './steelwork.ts';
 
@@ -94,6 +95,30 @@ test('the ropes keep their shape in the blur, hide nothing behind them and are d
   assert.equal(wire.depthWrite, false);
   assert.ok(BRIDGE_LOOK.hanger.sides > 4 && BRIDGE_LOOK.hanger.order < 0);
   assert.ok(Object.values(LAUNCH_SITE.order).every((order) => order < BRIDGE_LOOK.hanger.order));
+});
+
+const fragmentOf = (material: THREE.Material): string => {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  return shader.fragmentShader;
+};
+
+test('ropes and lamps above the deck take the light of the open sky, not the light stored under the deck', () => {
+  const stored = LAND.seaLevel + PROBES.lift, above: string[] = [], below: string[] = [];
+  for (const { station, low } of planHangers()) assert.ok(low > stored + 3 && deckHeight(station) > stored + 3, `${station}`);
+  buildBridge(track, createMirageUniforms()).group.traverse((object) => {
+    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) (fragmentOf(object.material).includes('probeLight(') ? below : above).push(object.material.name);
+  });
+  assert.ok(above.includes('bridge-hanger') && above.includes('bridge-rope'));
+  assert.deepEqual(below, [BRIDGE_LOOK.footing.name]);
+});
+
+test('by day the ropes are grey steel that thins out with distance, at night they keep their dark colour', () => {
+  const text = fragmentOf(ropeWire(createMirageUniforms())), { galvanised, hanger, haze } = BRIDGE_LOOK, dark = new THREE.Color(hanger.colour).toArray();
+  assert.ok(text.includes(', diffuseColor.rgb / max(vSlim, 0.02), uTurn);') && text.includes('* (1.0 - uTurn) * smoothstep('));
+  galvanised.forEach((part, i) => assert.ok(part > (dark[i] ?? 1) * 1.7 && part < 0.4));
+  assert.ok(Math.max(...galvanised) - Math.min(...galvanised) < 0.02, 'steel has no colour of its own');
+  assert.ok(haze.share < 0.5 && haze.metres[0] < haze.metres[1]);
 });
 
 test('the light plan still sees the square ropes it was baked with, the game draws round ones', () => {

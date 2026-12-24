@@ -3,6 +3,7 @@ import { sendUvOnce } from '../render/lean-vertices.ts';
 
 export const COAT = {
   mirror: 0.09,
+  day: { face: 1.4, sky: 1.4, film: 0.55, rise: [0, 0.4] },
   baseGraze: 0.8,
   gloss: { face: 0.04, graze: 0.62, blaze: 0, spill: 1 },
   blaze: [0.5, 1.15],
@@ -174,10 +175,11 @@ if (uCarNight > 0.0) {
 bodyRoad *= sunlitRoad(vRest, bodyMirror) * ${glsl(COAT.road.seen)};
 bodyRoad += bodyWet;
 #if defined( RE_IndirectSpecular )
-  radiance = max(radiance * bodySheen + bodyGlow, bodyRoad)${sky};
+  float bodySky = smoothstep(${list(COAT.day.rise)}, bodyMirror.y) * (1.0 - uCarNight);
+  radiance = max(radiance * bodySheen * (1.0 + ${glsl(COAT.day.sky)} * bodySky) + bodyGlow, bodyRoad)${sky};
   #ifdef USE_CLEARCOAT
     clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
-    clearcoatRadiance = max(clearcoatRadiance * bodySheen + bodyLamps, bodyRoad)${sky};
+    clearcoatRadiance = max(clearcoatRadiance * bodySheen * (1.0 + ${glsl(COAT.day.film)} * bodySky) + bodyLamps, bodyRoad)${sky};
   #endif
 #endif`;
 }
@@ -192,7 +194,7 @@ export function coatFragment(source: string, { declare, surface, spill, tucked, 
   next = swap(next, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 material.specularF90 *= ${glsl(COAT.baseGraze)};
 #ifdef USE_CLEARCOAT
-  material.clearcoatF0 = vec3(uCarGloss.x);
+  material.clearcoatF0 = vec3(uCarGloss.x * mix(${glsl(COAT.day.face)}, 1.0, uCarNight));
   material.clearcoatF90 = uCarGloss.y;
 #endif`);
   if (finish) next = swap(next, '#include <opaque_fragment>', `#include <opaque_fragment>\n${finish}`);

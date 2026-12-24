@@ -141,6 +141,7 @@ test('spokes and disc fit the car shader, share the speed of their wheel and kee
     const spokes = spunSpokes(base, spin, SPOKES.strada), disc = spunDisc(base, spin, SPOKES.strada), tyre = rubber(base);
     assert.equal(new Set([base.key, spokes.key, disc.key, tyre.key]).size, 4);
     assert.ok(coatFragment(fragmentShader, tyre).includes(tyre.surface) && tyre.surface.startsWith(base.surface));
+    assert.ok(SPIN.byDay.shade > SPIN.rubber && SPIN.byDay.tread > 1 && tyre.surface.includes(`coatShade *= mix(${SPIN.byDay.shade}, ${SPIN.rubber}, uCarNight);`));
     assert.ok(disc.finish && coatFragment(fragmentShader, disc).includes(disc.finish));
     for (const dressing of [spokes, disc]) {
       assert.equal(dressing.uniforms['uSpun'], spin.uSpun);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { coatFragment } from './car-coat.ts';
 import { LIVERIES } from './car-livery.ts';
 import { CAR_PAINTS } from './car-model.ts';
-import { createPaintShop } from './car-paint.ts';
+import { createPaintShop, METAL_BY_DAY } from './car-paint.ts';
 
 test('one paint shader serves every finish, so changing paint compiles nothing', () => {
   const shop = createPaintShop(null), source = coatFragment(THREE.ShaderLib.physical.fragmentShader, shop.dressing);
@@ -18,4 +18,14 @@ test('one paint shader serves every finish, so changing paint compiles nothing',
     assert.equal(layers?.value, livery?.layers.length ?? 0, paint.id);
     assert.equal(marks?.value, livery?.marks.length ?? 0, paint.id);
   }
+});
+
+test('in daylight an ink shows the metal it holds: much of it in the teal, some in the orange, none in the white, and nothing changes at night', () => {
+  const { gain, most } = METAL_BY_DAY, byDay = (metal: number): number => Math.max(metal, Math.min(gain * metal * metal, most));
+  const [orange, teal, white] = (Object.values(LIVERIES)[0]?.inks ?? []).map(({ metalness }) => ({ night: metalness, day: byDay(metalness) }));
+  assert.ok(orange && teal && white);
+  assert.ok(teal.day > 0.85 && teal.day > teal.night * 1.8, `${teal.day}`);
+  assert.ok(orange.day > orange.night && orange.day < 0.6, `${orange.day}`);
+  assert.equal(white.day, white.night);
+  assert.ok(createPaintShop(null).dressing.surface.includes(`metalnessFactor = mix(max(wrapSheen.x, min(${gain} * wrapSheen.x * wrapSheen.x, ${most})), wrapSheen.x, uCarNight);`));
 });

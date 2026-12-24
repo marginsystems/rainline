@@ -23,9 +23,9 @@ test('a sunlit road is the least a low panel can reflect, and it is gone at nigh
   const lights = coatLights(THREE.ShaderChunk.lights_fragment_maps), sun = lights.slice(lights.indexOf('bodyRoad = vec3(1.0,'), lights.indexOf('#endif', lights.indexOf('bodyRoad = vec3(1.0,')));
   assert.match(sun, /\(1\.0 - uCarNight\)/);
   assert.match(sun, /directionalLights\[0\]\.color/);
-  assert.match(lights, /\n {2}radiance = max\(radiance \* bodySheen \+ bodyGlow, bodyRoad\);/);
+  assert.match(lights, /\n {2}radiance = max\(radiance \* bodySheen \* [^;]+ \+ bodyGlow, bodyRoad\);/);
   assert.match(lights, /bodyRoad \*= sunlitRoad\(vRest, bodyMirror\) \* 0\.34;/);
-  assert.match(lights, /clearcoatRadiance = max\(clearcoatRadiance \* bodySheen \+ bodyLamps, bodyRoad\);/);
+  assert.match(lights, /clearcoatRadiance = max\(clearcoatRadiance \* bodySheen \* [^;]+ \+ bodyLamps, bodyRoad\);/);
   assert.match(lights, /- irradiance - iblIrradiance, vec3\(0\.0\)\);/);
   assert.ok(COAT.road.share * COAT.road.seen < 0.06 && COAT.road.edge[0] < COAT.road.edge[1]);
 });
@@ -90,8 +90,16 @@ test('every car has its own lacquer, and one that asks for nothing keeps the usu
   assert.ok(face === 0.04 && blaze === 0 && spill === 1);
   assert.deepEqual(createCoatUniforms(undefined, gloss).uCarGloss.value.toArray(), [0.2, 1, 2, 0.1]);
   const source = coatFragment(fragmentShader, BARE);
-  assert.match(source, /material\.clearcoatF0 = vec3\(uCarGloss\.x\);\n {2}material\.clearcoatF90 = uCarGloss\.y;/);
+  assert.match(source, /material\.clearcoatF0 = vec3\(uCarGloss\.x \* mix\([\d.]+, 1\.0, uCarNight\)\);\n {2}material\.clearcoatF90 = uCarGloss\.y;/);
   assert.ok(source.indexOf('clearcoatRadiance *= 1.0 + uCarGloss.z') < source.indexOf('clearcoatRadiance = max(') && source.includes('* uCarGloss.w * share'));
+});
+
+test('by day the sky slides over the metal under the lacquer more than over the lacquer, so a colour stays a colour, and the night is left alone', () => {
+  const lights = coatLights(THREE.ShaderChunk.lights_fragment_maps), { face, sky, film, rise: [level, up] } = COAT.day;
+  assert.ok(face > 1 && face < 2 && sky > film * 2 && film > 0 && level < up && up < 1);
+  assert.match(lights, /float bodySky = smoothstep\(0\.0, 0\.4, bodyMirror\.y\) \* \(1\.0 - uCarNight\);/);
+  assert.ok(lights.includes(`radiance = max(radiance * bodySheen * (1.0 + ${sky} * bodySky) + bodyGlow, bodyRoad)`));
+  assert.ok(lights.includes(`clearcoatRadiance = max(clearcoatRadiance * bodySheen * (1.0 + ${film} * bodySky) + bodyLamps, bodyRoad)`));
 });
 
 test('a finish may shade a part of the car, and every light on it follows', () => {

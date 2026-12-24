@@ -127,7 +127,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
     }
     stripe.setAttribute('aBolder', new THREE.Float32BufferAttribute(bolder, 3));
   }
-  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: PAINT_WEAR_PARS, body: `${PAINT_WEAR_BODY}\n${FIRE_ON_ROAD}`, vertex: BOLDER_BY_DAY })), { key: 'paint' });
+  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: PAINT_WEAR_PARS, body: `${PAINT_WEAR_BODY}\n${FIRE_ON_ROAD}`, vertex: BOLDER_BY_DAY })), { key: 'paint' });
   lines.receiveShadow = true;
   lines.layers.set(UNREFLECTED_LAYER);
   group.add(lines);

@@ -20,7 +20,7 @@ import { leanAboutTheDoors } from './car-lean.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
-import { CARBON, CLEAR, HOUSING, LENS, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
+import { CARBON, CLEAR, HOUSING, LENS, PLASTIC, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
 import { closeGaps, stradaPaint } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
@@ -266,7 +266,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const bay = createBayUniforms(), dressings: Readonly<Record<string, Dressing>> = {
     Bay: bayDressing(bay), BayGlass: paneDressing(bay), Paint: stradaPaint(paintShop.dressing), Accent: CARBON, Taillight: LENS, BrakeLens: LENS, Undertray: UNDERTRAY,
     TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR, Tyre: rubber(BARE),
-    Bumper: CLEAR, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
+    Bumper: PLASTIC, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
   };
   for (const material of coated) {
     const dressing = dressings[material.name] ?? BARE;

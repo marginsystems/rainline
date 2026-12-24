@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { DROPS, windAt } from './drops.ts';
 import { blankUniforms } from './light.ts';
 import { paneThrough } from './openings.ts';
 import { GLASS, glassFragment, glassSky, printFragment, Windscreen } from './windscreen.ts';
@@ -41,20 +42,16 @@ test('dots, wipers and drops on the glass count as part of the car, the clear gl
   assert.ok(mesh.children.includes(print) && print.geometry === mesh.geometry);
   assert.ok(material.depthWrite && material.depthTest && !material.colorWrite && material.transparent);
   assert.ok(mesh.material instanceof THREE.ShaderMaterial);
-  for (const name of ['uGlassRain', 'uWiper']) assert.equal(material.uniforms[name], mesh.material.uniforms[name]);
+  for (const name of ['uGlassRain', 'uGlassWind', 'uWiper']) assert.equal(material.uniforms[name], mesh.material.uniforms[name]);
   for (const side of [false, true]) {
     const text = printFragment(side);
     assert.doesNotMatch(text, /NaN|undefined|pointLights/);
-    assert.ok(text.includes(`if (solid < ${GLASS.solid}) discard;`) && text.includes('max(black, blade)') && text.includes('waterAt(at, wiped, since, streak)'));
+    assert.ok(text.includes(`if (solid < ${GLASS.solid}) discard;`) && text.includes('max(black, blade)') && text.includes('waterAt(at, wiped, since)'));
   }
 });
 
 test('the runs of rain go on where they were when their clock starts again', () => {
-  const { wrap, turns, pace, down, up } = GLASS.run, mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), glass = new Windscreen(panes, blankUniforms()), second = down + wet.speedKmh * up;
-  for (let i = 0; i < pace.steps; i++) {
-    const rounds = wrap * (pace.least + pace.step * i) / turns;
-    assert.ok(Math.abs(rounds - Math.round(rounds)) < 1e-9, `pace ${i} makes ${rounds} rounds`);
-  }
+  const { wrap, turns, down, up } = DROPS.pace, mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), glass = new Windscreen(panes, blankUniforms()), second = down + wet.speedKmh * up;
   glass.fit(mesh, false);
   assert.ok(mesh.material instanceof THREE.ShaderMaterial && mesh.material.fragmentShader.includes(`mod(floor(along), ${turns}.0)`));
   const clock: unknown = mesh.material.uniforms['uGlassRain']?.value;
@@ -68,6 +65,30 @@ test('the runs of rain go on where they were when their clock starts again', () 
     last = clock.y;
   }
   assert.equal(wraps, 2);
+});
+
+test('the drops have their shape from the first picture on and lose it slowly in a crash', () => {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), glass = new Windscreen(panes, blankUniforms());
+  glass.fit(mesh, false);
+  const blows = (): number => {
+    const value: unknown = mesh.material instanceof THREE.ShaderMaterial ? mesh.material.uniforms['uGlassWind']?.value : null;
+    assert.ok(typeof value === 'number');
+    return value;
+  };
+  glass.update(wet, 1 / 60);
+  assert.equal(blows(), windAt(wet.speedKmh));
+  for (let i = 0, last = blows(); i < 120; i++, last = blows()) {
+    glass.update({ ...wet, speedKmh: 0 }, 1 / 60);
+    assert.ok(blows() <= last && last - blows() < 0.05);
+  }
+  assert.ok(blows() < 0.01);
+});
+
+test('the view of the driver has fewer drops than the edges of the glass', () => {
+  const { calm } = GLASS, away = (x: number, y: number): number => Math.hypot((x - calm.at[0]) / calm.size[0], (y - calm.at[1]) / calm.size[1]);
+  assert.ok(calm.least > 0 && calm.least < 0.5 && calm.from < calm.to);
+  assert.ok(away(-0.34, 0.74) < calm.from && away(0.6, 1.05) > calm.to && away(-0.34, 1.09) > 1);
+  assert.ok(glassFragment(panes, false).includes('wetAt(at, ') && glassFragment(panes, true).includes('wetAt(at.yx, 0.0, '));
 });
 
 test('only the windscreen has wipers, and no loop over the lamps declares a number twice', () => {

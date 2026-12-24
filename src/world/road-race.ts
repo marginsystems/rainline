@@ -180,7 +180,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
       if (racing && rivals) {
         hide(rivals);
         if (sprayed !== paint()) rivals.spray(sprayed = paint());
-        rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, glint, exhaust });
+        rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, wet, glint, exhaust });
       }
       if (racing && pools && fx) {
         hide(pools);

@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { coatFragment } from './car-coat.ts';
-import { CARBON, CLEAR, LENS, TAIL_LAMP, UNDERTRAY, WEAVE } from './car-rear.ts';
+import { CARBON, CLEAR, LENS, PLASTIC, PLASTIC_BY_DAY, TAIL_LAMP, UNDERTRAY, WEAVE } from './car-rear.ts';
 
 const { fragmentShader } = THREE.ShaderLib.physical;
 
 test('every rear finish fits the physical shader under its own key', () => {
-  const finishes = [CARBON, UNDERTRAY, LENS, CLEAR];
+  const finishes = [CARBON, UNDERTRAY, LENS, CLEAR, PLASTIC];
   for (const finish of finishes) assert.ok(coatFragment(fragmentShader, finish).includes(finish.surface), finish.key);
   assert.equal(new Set(finishes.map(({ key }) => key)).size, finishes.length);
+});
+
+test('the bumper is darker in the sun than its lamplit plastic at night, so it never turns to grey foam', () => {
+  assert.ok(PLASTIC_BY_DAY > 0.4 && PLASTIC_BY_DAY < 0.8);
+  assert.equal(PLASTIC.surface, `diffuseColor.rgb *= mix(${PLASTIC_BY_DAY}, 1.0, uCarNight);`);
 });
 
 test('the undertray keeps the weave but takes no red light from the lamps above it', () => {

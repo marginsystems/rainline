@@ -39,19 +39,20 @@ test('the first row of the picture is the nose, as the plane on the ground lies'
   assert.ok(data && (data[(10 * across + middle) * 4 + 3] ?? 0) < 20 && (data[((down - 20) * across + middle) * 4 + 3] ?? 0) > 60);
 });
 
-test('by day the contact is darker under the sills and tighter around them', () => {
+test('by day the contact is dark but never pitch black under the car and keeps close to its sills', () => {
   const byDay = (shade: number): number => smoothstep(...FOOT_BY_DAY.curve, shade * 0.88);
-  assert.ok(byDay(at(0, 0)) > 0.95);
-  assert.ok(byDay(at(HULL.halfWidth - 0.1, 0)) > at(HULL.halfWidth - 0.1, 0) * 0.88 + 0.08);
-  assert.ok(byDay(at(HULL.halfWidth + 0.1, 0)) < at(HULL.halfWidth + 0.1, 0) * 0.88);
-  assert.ok(byDay(at(HULL.halfWidth + 0.4, 0)) < at(HULL.halfWidth + 0.4, 0) * 0.88 / 2);
+  const [middle, sill, beside, far] = [0, HULL.halfWidth - 0.1, HULL.halfWidth + 0.1, HULL.halfWidth + 0.4].map((x) => byDay(at(x, 0)));
+  assert.ok(middle !== undefined && middle > 0.8 && middle < 0.95, `${middle}`);
+  assert.ok(sill !== undefined && sill > 0.5 && sill < middle, `${sill}`);
+  assert.ok(beside !== undefined && beside < at(HULL.halfWidth + 0.1, 0) * 0.88 / 2, `${beside}`);
+  assert.equal(far, 0);
 });
 
 test('the shadow keeps its shape at speed by day and is untouched at night', () => {
   const { material, setDay } = footMaterial(new THREE.Texture(), 0.88);
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
-  assert.match(shader.fragmentShader, /diffuseColor\.a = mix\(diffuseColor\.a, smoothstep\(0\.1, 0\.9, diffuseColor\.a\), uFootDay\)/);
+  assert.ok(shader.fragmentShader.includes(`diffuseColor.a = mix(diffuseColor.a, smoothstep(${FOOT_BY_DAY.curve.join(', ')}, diffuseColor.a), uFootDay)`));
   setDay(0);
   assert.equal(material.blending, THREE.NormalBlending);
   assert.deepEqual(shader.uniforms, { uFootDay: { value: 0 } });

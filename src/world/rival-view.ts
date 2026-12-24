@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { clamp, damp, lerp, wrapAngle } from '../../sim/math.ts';
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
 import { LOOSE, type Loose } from '../../sim/mirage/rival-loose.ts';
 import { RIVALS, type Rival } from '../../sim/mirage/rivals.ts';
 import { sampleAt, type Track } from '../../sim/track.ts';
@@ -52,6 +52,7 @@ export const RIVAL_LOOK = {
   droopRate: 9,
   poolFade: 0.7,
   splashDayShare: 0.04,
+  beamWet: { share: 0.3, full: 0.3 },
   brakeRate: 18,
   plain: { color: 0x0b0c0e, roughness: 0.5 },
   finishes: { TipMetal: { colour: 0xcecbc7, metalness: 0.95, roughness: 0.24 } },
@@ -127,6 +128,7 @@ export interface RivalFrame {
   readonly alpha: number;
   readonly dt: number;
   readonly daylight: number;
+  readonly wet: number;
   readonly glint: number | null;
   readonly exhaust?: OfferExhaust | undefined;
 }
@@ -140,6 +142,9 @@ export interface RivalView {
   settle(rivals: readonly Rival[]): void;
   update(rivals: readonly Rival[], track: Track, frame: RivalFrame): void;
 }
+
+export const beamOnRoad = (daylight: number, wet: number): number =>
+  headlightShare(daylight, HEADLIGHT_DAY.beamShare) * lerp(1, RIVAL_LOOK.beamWet.share, smoothstep(0, RIVAL_LOOK.beamWet.full, wet));
 
 export function wheelPace(pace: number, front: boolean, loose: Pick<Loose, 'phase' | 'front' | 'rear'> | null): number {
   if (!loose) return pace;
@@ -303,7 +308,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         if (car) car.before = poseOf(rival);
       });
     },
-    update(rivals, track, { alpha, dt, daylight, glint, exhaust }) {
+    update(rivals, track, { alpha, dt, daylight, wet, glint, exhaust }) {
       setGlint(glint === null ? null : glint * RIVAL_LOOK.glint);
       for (const { from, to, kept } of tracked) {
         to.envMap = from.envMap;
@@ -359,7 +364,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
           spin.rotation.x = (spin.rotation.x - side * wheelPace(pace, front, loose) * dt / rest) % (Math.PI * 2);
           if (skin) pressTyre(skin, pivot, spin, sink, car.loads.drag);
         }
-        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = headlightShare(daylight, HEADLIGHT_DAY.beamShare) * (1 - worn.dark.front), splashShare = lerp(1, look.splashDayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
+        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splashDayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
         for (const { material, kind } of car.pools) {
           material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(CAR_LOOK.tailSplashIdleOpacity, CAR_LOOK.tailSplashBrakeOpacity, car.brake) * splashShare);
         }

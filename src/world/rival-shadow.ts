@@ -13,7 +13,7 @@ export const FOOT_SHADOW = {
   border: 0.3,
 } as const;
 
-export const FOOT_BY_DAY = { curve: [0.1, 0.9] } as const;
+export const FOOT_BY_DAY = { curve: [0.24, 1.06] } as const;
 
 type Outline = Pick<CarHull, 'front' | 'rear' | 'halfWidth'>;
 

@@ -6,12 +6,12 @@ export const WIPERS = {
   from: 0.05,
   pivots: [-0.27, 0.165],
   low: -0.03,
-  reach: [0.15, 0.77],
+  reach: [0.15, 0.84],
   sweep: 1.72,
   blade: 0.0052,
   shutter: 0.007,
-  refill: 0.42,
-  most: 0.5,
+  refill: 0.3,
+  most: 0.32,
 } as const;
 
 export function wiperShare(phase: number): number {

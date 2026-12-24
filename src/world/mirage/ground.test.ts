@@ -56,3 +56,13 @@ test('by day a painted line grows by the same amount on both sides', () => {
     }
   }
 });
+
+test('the painted lines are as wet as the road they lie on', () => {
+  const lines = meshes.find((mesh) => mesh.geometry.getAttribute('aBolder'));
+  assert.ok(lines && lines.material instanceof THREE.MeshStandardMaterial);
+  const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(lines.material.onBeforeCompile, lines.material, [shader, null]);
+  assert.equal(shader.uniforms.uWetness, ground.road.wetness);
+  assert.equal(shader.uniforms.uMirrorGain?.value, GROUND.mirrorGain);
+  for (const name of ['uniform float uWetness;', 'uniform float uMirror;', 'varying vec3 vRoadWorld;', 'varying vec4 vReflectionCoord;']) assert.equal(shader.fragmentShader.split(name).length, 2, name);
+});

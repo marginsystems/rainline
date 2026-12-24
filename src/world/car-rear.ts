@@ -57,6 +57,10 @@ totalEmissiveRadiance *= mix(${glsl((1 + TAIL_LAMP.ribFloor) / 2)}, mix(${glsl(T
 
 export const CLEAR: Dressing = { key: 'clear', declare: '', surface: '', uniforms: {}, spill: false };
 
+export const PLASTIC_BY_DAY = 0.58;
+
+export const PLASTIC: Dressing = { ...CLEAR, key: 'plastic', surface: `diffuseColor.rgb *= mix(${glsl(PLASTIC_BY_DAY)}, 1.0, uCarNight);` };
+
 export const HOUSING: Dressing = { ...CLEAR, key: 'housing', tucked: 'under' };
 
 export const SLAT: Dressing = { ...CLEAR, key: 'slat', tucked: 'behind' };

@@ -3,6 +3,7 @@ import { clamp, smoothstep } from '../../sim/math.ts';
 import type { Dressing } from './car-coat.ts';
 
 export const SPIN = {
+  byDay: { shade: 0.95, tread: 2 },
   haze: [9, 36],
   melt: [24, 58],
   quickest: 160,
@@ -117,7 +118,7 @@ ${POLISH}`,
 gl_FragColor.rgb *= spunInk / max(diffuseColor.a, ${glsl(SPIN.gone)});`,
 });
 
-export const rubber = (base: Dressing): Dressing => ({ ...base, key: `${base.key}-rubber`, surface: `${base.surface}\ncoatShade *= ${glsl(SPIN.rubber)};` });
+export const rubber = (base: Dressing): Dressing => ({ ...base, key: `${base.key}-rubber`, surface: `${base.surface}\ncoatShade *= mix(${glsl(SPIN.byDay.shade)}, ${glsl(SPIN.rubber)}, uCarNight);\ndiffuseColor.rgb *= mix(${glsl(SPIN.byDay.tread)}, 1.0, uCarNight);` });
 
 export function spunShape({ rings }: Spokes): THREE.BufferGeometry {
   const { rounds, proud } = SPIN, position: number[] = [], normal: number[] = [], cover: number[] = [], index: number[] = [];

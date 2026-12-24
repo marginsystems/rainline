@@ -10,6 +10,8 @@ export const FLAKE = {
   fade: 0.75,
 } as const;
 
+export const METAL_BY_DAY = { gain: 5.5, most: 0.9 } as const;
+
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
 const FLAKE_GLSL = `
@@ -35,7 +37,7 @@ if (uWrapLayers > 0) wrapAt(vRest, restAcross, restDown, wrapColour, wrapSheen);
 else { wrapColour = uInk[0].rgb; wrapSheen = uInkSheen[0]; }
 stampMarks(vRest, restAcross, restDown, normalize(vRestNormal), wrapColour, wrapSheen);
 diffuseColor.rgb = wrapColour;
-metalnessFactor = wrapSheen.x;
+metalnessFactor = mix(max(wrapSheen.x, min(${glsl(METAL_BY_DAY.gain)} * wrapSheen.x * wrapSheen.x, ${glsl(METAL_BY_DAY.most)})), wrapSheen.x, uCarNight);
 roughnessFactor = max(wrapSheen.y, roughness);
 normal = normalize(normal + normalMatrix * flakeTilt(vRest, max(length(restAcross), length(restDown))) * wrapSheen.x);`;
 

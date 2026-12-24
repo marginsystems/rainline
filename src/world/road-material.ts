@@ -55,9 +55,12 @@ export const STREAK = {
   gritMiddle: 0.228,
   gritRange: [-0.7, 1.1],
   matte: [0.25, 0.34],
+  roll: { from: 0.6, most: 1 },
   basin: [0.36, 0.2],
   still: 0.72,
 } as const;
+
+export const WET_PAINT = { film: [0.76, 0.96], smooth: 0.6 } as const;
 
 export const SOFT_GRAIN = { texels: 1024, most: 3.2, rate: 5, flat: 0.24 } as const;
 
@@ -191,9 +194,25 @@ ${TAR_SEAL}`;
 
 const ONE_SAMPLE = 'vec3 roadSample = textureLod(tReflection, roadUv, max(surfaceMip, footprintMip)).rgb;';
 
-const STREAKED = `float roadSpread = mix(${STREAK.spread.join(', ')}, puddle), roadRise = max(cameraPosition.y - vRoadWorld.y, 0.0) / max(vReflectionCoord.w, 0.0001) * ${glsl(STREAK.below)};
+const MIRROR_VIEW = `vec3 roadView = normalize(cameraPosition - vRoadWorld);
+  float roadFresnel = 0.025 + 0.975 * pow(max(1.0 - roadView.y, 0.0), 5.0);`;
+
+export const MIRROR_ROLL = `float roadGlance = roadFresnel * uMirrorGain;
+  roadGlance = min(roadGlance, ${glsl(STREAK.roll.from)}) + ${glsl(STREAK.roll.most - STREAK.roll.from)} * (1.0 - exp(min(${glsl(STREAK.roll.from)} - roadGlance, 0.0) / ${glsl(STREAK.roll.most - STREAK.roll.from)}));`;
+
+const MIRROR_BLUR = `vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));
+  vec2 roadTexels = fwidth(roadUv) * vec2(textureSize(tReflection, 0));
+  float footprintMip = log2(max(1.0, length(roadTexels)));
+  float puddleMip = mix(${ROAD.puddleMip.join(', ')}, distanceFilter);
+  float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle) + uMirrorLevel;`;
+
+const MIRROR_SPREAD = `float roadSpread = mix(${STREAK.spread.join(', ')}, puddle), roadRise = max(cameraPosition.y - vRoadWorld.y, 0.0) / max(vReflectionCoord.w, 0.0001) * ${glsl(STREAK.below)};`;
+
+const mirrorTaps = (grit: string): string => `vec3 roadSample = ${STREAK.taps.map(([at, share]) => `textureLod(tReflection, roadUv - vec2(0.0, max((${glsl(at)}${grit}) * roadSpread, -roadRise) * ${glsl(STREAK.height)}), roadMip).rgb * ${glsl(share)}`).join('\n    + ')};`;
+
+const STREAKED = `${MIRROR_SPREAD}
   float roadGrit = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')}) * ${glsl(STREAK.grit)} * (1.0 - distanceFilter), roadMip = max(surfaceMip, footprintMip);
-  vec3 roadSample = ${STREAK.taps.map(([at, share]) => `textureLod(tReflection, roadUv - vec2(0.0, max((${glsl(at)} + roadGrit) * roadSpread, -roadRise) * ${glsl(STREAK.height)}), roadMip).rgb * ${glsl(share)}`).join('\n    + ')};`;
+  ${mirrorTaps(' + roadGrit')}`;
 
 const TAIL_SHEEN = `
 if (uWetness > 0.0) {
@@ -209,21 +228,31 @@ if (uWetness > 0.0) {
 }`;
 
 const roadReflection = (retained: boolean, streaked: boolean): string => `if (uMirror > 0.0) {
-  vec3 roadView = normalize(cameraPosition - vRoadWorld);
-  float roadFresnel = 0.025 + 0.975 * pow(max(1.0 - roadView.y, 0.0), 5.0);
+  ${MIRROR_VIEW}
   vec2 roadRipple = ${streaked ? 'mapN.xy' : '(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0)'} * mix(0.033, 0.003, puddle) * (1.0 - distanceFilter);
   vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001) + roadRipple + tireSlope * ${WAKE.distortion};
-  vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));
-  vec2 roadTexels = fwidth(roadUv) * vec2(textureSize(tReflection, 0));
-  float footprintMip = log2(max(1.0, length(roadTexels)));
-  float puddleMip = mix(${ROAD.puddleMip.join(', ')}, distanceFilter);
-  float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle) + uMirrorLevel;
-  ${streaked ? STREAKED : ONE_SAMPLE}
+  ${MIRROR_BLUR}
+  ${streaked ? `${STREAKED}\n  ${MIRROR_ROLL}` : ONE_SAMPLE}
   vec3 roadMirror = ${finiteRgb('roadSample')};
   if (vReflectionCoord.w > 0.0) {
-    outgoingLight += roadMirror * roadFresnel * mix(${glsl(STREAK.matte[streaked ? 1 : 0])}, 1.04, puddle) * ${retained ? 'max(damp, puddle)' : 'damp'} * uMirror * uMirrorGain * roadBorder.x * roadBorder.y;
+    outgoingLight += roadMirror * ${streaked ? `roadGlance * mix(${glsl(STREAK.matte[1])}, 1.0, puddle)` : `roadFresnel * mix(${glsl(STREAK.matte[0])}, 1.04, puddle)`} * ${retained ? 'max(damp, puddle)' : 'damp'} * uMirror${streaked ? '' : ' * uMirrorGain'} * roadBorder.x * roadBorder.y;
   }
 }${streaked ? TAIL_SHEEN : ''}`;
+
+const PAINT_MIRROR = `if (uMirror * uWetness > 0.0) {
+  float puddle = ${glsl(WET_PAINT.smooth)}, distanceFilter = smoothstep(${ROAD.rippleFootprint.join(', ')}, paintFootprint);
+  ${MIRROR_VIEW}
+  vec2 roadUv = vReflectionCoord.xy / max(vReflectionCoord.w, 0.0001);
+  ${MIRROR_BLUR}
+  ${MIRROR_SPREAD}
+  float roadMip = max(surfaceMip, footprintMip);
+  ${mirrorTaps('')}
+  ${MIRROR_ROLL}
+  vec3 roadMirror = ${finiteRgb('roadSample')};
+  if (vReflectionCoord.w > 0.0) {
+    outgoingLight += roadMirror * roadGlance * mix(${WET_PAINT.film.join(', ')}, paintWeather) * uWetness * uMirror * roadBorder.x * roadBorder.y;
+  }
+}`;
 
 export interface RoadSurface {
   readonly material: THREE.MeshStandardMaterial;
@@ -315,7 +344,26 @@ reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0
   } };
 }
 
-export function roadPaint(colour: number, roughness: number): THREE.MeshStandardMaterial {
+export interface WetPaint {
+  readonly reflection: PlanarReflection;
+  readonly wetness: THREE.IUniform<number>;
+  readonly gain: number;
+}
+
+function mirrorPaint(shader: Parameters<THREE.Material['onBeforeCompile']>[0], { reflection, wetness, gain }: WetPaint): void {
+  Object.assign(shader.uniforms, {
+    tReflection: { value: reflection.target.texture }, uReflectionMatrix: { value: reflection.textureMatrix },
+    uWetness: wetness, uMirror: reflection.strength, uMirrorLevel: reflection.level, uMirrorGain: { value: gain },
+  });
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform mat4 uReflectionMatrix;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;')
+    .replace('vPaintAcross = uv.x;', 'vPaintAcross = uv.x;\nvRoadWorld = (modelMatrix * paintPosition).xyz;\nvReflectionCoord = uReflectionMatrix * vec4(vRoadWorld, 1.0);');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform sampler2D tReflection;\nuniform float uWetness;\nuniform float uMirror;\nuniform float uMirrorLevel;\nuniform float uMirrorGain;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;')
+    .replace('#include <opaque_fragment>', `${PAINT_MIRROR}\n#include <opaque_fragment>`);
+}
+
+export function roadPaint(colour: number, roughness: number, wet?: WetPaint): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     color: colour, roughness, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -339,6 +387,8 @@ float paintWeather = filteredRoadNoise(vPaintWorld * 3.6, paintFootprint * 3.6);
 float edgeDistance = min(vPaintAcross, 1.0 - vPaintAcross);
 float chipped = smoothstep(0.56, 0.82, flecks * 0.66 + paintWeather * 0.34 - edgeDistance * 0.32);
 diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.2 * paintWeather), vec3(0.078, 0.079, 0.081), chipped * nearPaint * 0.85);`);
+    if (wet) mirrorPaint(shader, wet);
   };
+  if (wet) material.customProgramCacheKey = () => 'wet-road-paint';
   return material;
 }

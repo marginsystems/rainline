@@ -4,12 +4,18 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { HELD } from '../render/pixel-motion.ts';
 import { PlanarReflection } from '../render/reflection.ts';
-import { createRoadSurface, grainBlur, ROAD, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES } from './road-material.ts';
+import { createRoadSurface, grainBlur, MIRROR_ROLL, ROAD, roadPaint, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES, WET_PAINT, type WetPaint } from './road-material.ts';
 
 const compiled = (streaked: boolean) => {
   const road = createRoadSurface(new PlanarReflection(), 3.5, 7, 1, false, streaked), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   Reflect.apply(road.material.onBeforeCompile, road.material, [shader, null]);
   return { road, shader };
+};
+
+const painted = (wet?: WetPaint) => {
+  const material = roadPaint(0xd6d2c6, 0.62, wet), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  return { material, shader };
 };
 
 const SEAL_LINES = ['float tarSnake', 'float tarCrack', 'float tarSeal', 'diffuseColor.rgb = mix('];
@@ -94,4 +100,34 @@ test('the tail lamps mirror towards the viewer, only on a wet road and only seen
   assert.match(fragmentShader, /if \(uWetness > 0\.0\) \{\s+vec2 tailAway/);
   assert.ok(light.includes('float tailFar = max(length(tailWay), 0.01);') && light.includes('-dot(tailWay, uTail.zw))'));
   assert.ok(TAIL_ON_ROAD.seen[0] > 0 && TAIL_ON_ROAD.gain * TAIL_ON_ROAD.matte < 0.1, 'matte asphalt only glows');
+});
+
+test('a wet road never shows a thing brighter than the thing itself, and mirrors close up as before', () => {
+  const { from, most } = STREAK.roll, rolled = (strength: number): number => Math.min(strength, from) + (most - from) * (1 - Math.exp(Math.min(from - strength, 0) / (most - from)));
+  assert.ok(most <= 1 && from < most);
+  assert.ok(MIRROR_ROLL.includes(`min(roadGlance, ${from}) + ${most - from} * (1.0 - exp(min(${from} - roadGlance, 0.0) / ${most - from}))`));
+  for (let strength = 0; strength < 6; strength += 0.01) {
+    const now = rolled(strength), next = rolled(strength + 0.01);
+    assert.ok(now <= most && next >= now && next - now < 0.0101, `${strength}`);
+    if (strength <= from) assert.ok(Math.abs(now - strength) < 1e-12, `${strength}`);
+  }
+  const road = compiled(true).shader.fragmentShader, plain = compiled(false).shader.fragmentShader;
+  assert.ok(road.includes(MIRROR_ROLL) && road.includes('roadMirror * roadGlance * mix(0.34, 1.0, puddle) * damp * uMirror * roadBorder.x'));
+  assert.ok(!plain.includes('roadGlance') && plain.includes('roadMirror * roadFresnel * mix(0.25, 1.04, puddle) * damp * uMirror * uMirrorGain * roadBorder.x'), 'other roads keep their mirror');
+});
+
+test('a wet line mirrors like the asphalt beside it, a dry one and the lines of other courses stay plain paint', () => {
+  const reflection = new PlanarReflection(), wetness = { value: 0 }, wet = painted({ reflection, wetness, gain: 4.6 }), dry = painted(), { fragmentShader, vertexShader, uniforms } = wet.shader;
+  assert.ok(!/tReflection|uWetness|vReflectionCoord/.test(dry.shader.fragmentShader + dry.shader.vertexShader));
+  assert.notEqual(wet.material.customProgramCacheKey(), dry.material.customProgramCacheKey());
+  assert.equal(uniforms.uWetness, wetness);
+  assert.equal(uniforms.uMirror, reflection.strength);
+  assert.equal(uniforms.uMirrorLevel, reflection.level);
+  assert.equal(uniforms.tReflection?.value, reflection.target.texture);
+  assert.equal(uniforms.uMirrorGain?.value, 4.6);
+  assert.ok(vertexShader.includes('vReflectionCoord = uReflectionMatrix * vec4(vRoadWorld, 1.0);'));
+  assert.ok(fragmentShader.includes('if (uMirror * uWetness > 0.0) {') && fragmentShader.includes(MIRROR_ROLL), 'a dry night costs nothing');
+  assert.match(fragmentShader, /outgoingLight \+= roadMirror \* roadGlance \* mix\(0\.76, 0\.96, paintWeather\) \* uWetness \* uMirror[^;]*;\s+\}\s+\}\s+#include <opaque_fragment>/);
+  assert.equal(fragmentShader.split('textureLod(tReflection').length - 1, STREAK.taps.length);
+  assert.ok(WET_PAINT.film[0] > STREAK.matte[1] * 2 && WET_PAINT.film[1] <= STREAK.roll.most, 'a line in a glare is no dark slab');
 });

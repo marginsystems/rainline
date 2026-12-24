@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../../../sim/math.ts';
-import { BEADS_GLSL, DROPS, DROPS_GLSL, dropTravel } from './drops.ts';
+import { dropFlow, DROPS, DROPS_GLSL, dropTravel, soaked, WATER_GLSL, windAt, windGlides } from './drops.ts';
 import { glsl, pair, vector } from './glsl.ts';
 import { SHADOW_ASIDE, type CabinUniforms } from './light.ts';
 import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
@@ -17,7 +17,7 @@ export const GLASS = {
   lamp: { near: 0.0005, core: 0.0075, wide: 9, tight: 110 },
   dash: { height: -0.236, near: 0.8, far: 1.4, half: 0.86, colour: [0.085, 0.082, 0.084], seam: 0.862, slot: 1.255, gain: 2.6 },
   solid: 0.3,
-  run: { cell: 0.043, length: 0.52, share: 0.42, slim: [0.014, 0.068], sway: { wave: 12, wide: 0.2 }, up: 0.0034, down: -0.07, wrap: 1000, turns: 50, pace: { least: 0.55, step: 0.05, steps: 19 } },
+  calm: { at: [-0.34, 0.72], size: [0.5, 0.32], least: 0.3, from: 0.45, to: 1.35 },
   sky: { day: [0.5, 0.6, 0.74], dusk: [0.5, 0.33, 0.24], night: [0.022, 0.024, 0.034], shelter: 0.88 },
 } as const;
 
@@ -67,7 +67,7 @@ const PIVOTS = WIPERS.pivots.map((x, i) => `wiperAt(at, vec2(${glsl(x)}, ${glsl(
 const pane = (side: boolean): typeof GLASS.side | typeof GLASS.front => side ? GLASS.side : GLASS.front;
 
 function surface(side: boolean): string {
-  const { wide, tall } = pane(side), { band, run, sensor } = GLASS, { trail, sizes: [small, large] } = DROPS;
+  const { wide, tall } = pane(side), { band, calm, sensor } = GLASS;
   return `
 varying vec2 vGlass;
 uniform vec4 uGlassRain;
@@ -77,14 +77,7 @@ float glassNoise(vec2 p){
   vec2 home = floor(p), part = fract(p), ease = part * part * (3.0 - 2.0 * part);
   return mix(mix(glassHash(home), glassHash(home + vec2(1.0, 0.0)), ease.x), mix(glassHash(home + vec2(0.0, 1.0)), glassHash(home + vec2(1.0, 1.0)), ease.x), ease.y);
 }
-${BEADS_GLSL}
-vec3 runs(vec2 at, float seed, float density, float flow){
-  float column = at.x / ${glsl(run.cell)} + seed, home = floor(column), along = at.y / ${glsl(run.length)} - flow * (${glsl(run.pace.least)} + ${glsl(run.pace.step)} * floor(glassHash(vec2(home, seed)) * ${glsl(run.pace.steps)})) + glassHash(vec2(home, seed + 5.0)) * 7.0;
-  float turn = mod(floor(along), ${glsl(run.turns)}), part = fract(along), shown = step(glassHash(vec2(home, turn + seed)), density * ${glsl(run.share)});
-  float body = smoothstep(0.35, 0.9, part) * (1.0 - smoothstep(0.92, 0.945, part)), slim = mix(${pair(run.slim)}, body * body);
-  float aside = fract(column) - 0.5 - (glassNoise(vec2(at.y * ${glsl(run.sway.wave)}, home)) - 0.5) * ${glsl(run.sway.wide)}, print = max(fwidth(column), 0.0001);
-  return vec3(aside / slim, (part - 0.9) * 9.0, (1.0 - smoothstep(slim - print * 0.5, slim + print, abs(aside))) * body * shown);
-}
+${WATER_GLSL}
 vec3 wiperAt(vec2 at, vec2 pivot, float turn){
   vec2 from = at - pivot;
   float far = length(from), share = atan(max(from.y, -1.0), from.x * turn) / ${glsl(WIPERS.sweep)}, print = max(fwidth(far), 0.0001);
@@ -96,13 +89,12 @@ vec3 wiperAt(vec2 at, vec2 pivot, float turn){
   float since = uWiper.z >= down ? uWiper.z - down : uWiper.z >= up ? uWiper.z - up : uWiper.z + 1.0 - down;
   return vec3(inside, blade, since * ${glsl(WIPERS.seconds)});
 }
-vec4 waterAt(vec2 at, float wiped, float since, out float streak){
-  float density = uGlassRain.x * mix(1.0, min(since * ${glsl(WIPERS.refill)}, ${glsl(WIPERS.most)}), wiped);
-  vec4 drop = bead(at, ${vector(small.cell)}, ${glsl(small.seed)}, density * ${glsl(small.share)}), big = bead(at, ${vector(large.cell)}, ${glsl(large.seed)}, density * ${glsl(large.share)});
-  vec3 run = runs(${side ? 'vec2(at.y, at.x)' : 'at'}, 3.0, density, uGlassRain.y);
-  drop = big.z > drop.z ? big : drop;
-  streak = run.z > drop.z ? 1.0 - smoothstep(${pair([trail.from, trail.to])}, run.y) : 0.0;
-  return run.z > drop.z ? vec4(run, 0.5) : drop;
+Water waterAt(vec2 at, float wiped, float since){
+  float density = uGlassRain.x * mix(1.0, min(since * ${glsl(WIPERS.refill)}, ${glsl(WIPERS.most)}), wiped), fine = 0.5 * (fwidth(at.x) + fwidth(at.y));
+  ${side ? `Water water = wetAt(at.yx, 0.0, vec2(1.0, 0.0), density, fine);
+  water.at = water.at.yx;` : `density *= mix(${glsl(calm.least)}, 1.0, smoothstep(${glsl(calm.from)}, ${glsl(calm.to)}, length((at - ${vector(calm.at)}) / ${vector(calm.size)})));
+  Water water = wetAt(at, ${glsl(DROPS.wind.spread)}, vec2(0.0, 1.0), density, fine);`}
+  return water;
 }
 float blackAt(vec2 at){
   float high = ${glsl(tall)} - at.y, edge = min(min(at.y, high), (0.5 - abs(vGlass.x - 0.5)) * mix(${pair(wide)}, vGlass.y));
@@ -130,14 +122,17 @@ void main(){
 export const printFragment = (side: boolean): string => `
 #include <common>
 ${surface(side)}${opening(side)}
-  float solid = max(black, blade), streak = 0.0;
-  if (uGlassRain.x > 0.0) solid = max(solid, waterAt(at, wiped, since, streak).z * (1.0 - streak));
+  float solid = max(black, blade);
+  if (uGlassRain.x > 0.0) {
+    Water water = waterAt(at, wiped, since);
+    solid = max(solid, water.solid * (1.0 - water.streak));
+  }
   if (solid < ${glsl(GLASS.solid)}) discard;
   gl_FragColor = vec4(0.0);
 }`;
 
 function fragment(panes: readonly Pane[], side: boolean): string {
-  const { tall } = pane(side), { band, shade, dust, lamp, dash } = GLASS, { glint } = DROPS;
+  const { tall } = pane(side), { band, shade, dust, lamp, dash } = GLASS, { shine } = DROPS;
   return `
 #include <common>
 #include <bsdfs>
@@ -192,13 +187,11 @@ ${surface(side)}${DROPS_GLSL}${opening(side)}
   }
   float wet = 0.0;
   if (uGlassRain.x > 0.0) {
-    float streak;
-    vec4 drop = waterAt(at, wiped, since, streak);
-    float fine = fwidth(drop.y);
-    if (drop.z > 0.0) {
-      vec4 light = dropLight(drop, fine, streak, way, glow * ${glsl(glint.glow)} + uGlassSky * ${glsl(glint.sky)});
-      added += drop.z * light.rgb;
-      wet = drop.z * light.a;
+    Water water = waterAt(at, wiped, since);
+    if (water.solid > 0.0) {
+      vec4 light = dropLight(water, way, glow * ${glsl(shine.glow)} + uGlassSky * ${glsl(shine.sky)});
+      added += water.solid * light.rgb;
+      wet = water.solid * light.a;
     }
   }
   float hidden = max(black, blade), cover = 1.0 - (1.0 - hidden) * (1.0 - tint) * ${glsl(1 - GLASS.clear)} * (1.0 - wet);
@@ -218,8 +211,10 @@ export class Windscreen {
   private readonly uniforms = {
     uGlassSky: { value: new THREE.Vector3() },
     uGlassRain: { value: new THREE.Vector4() },
+    uGlassWind: { value: 0 },
     uWiper: { value: new THREE.Vector3() },
   };
+  private wind: number | null = null;
   private readonly panes: readonly Pane[];
   private readonly shared: Pick<CabinUniforms, 'uCabinFrom' | 'uCabinTurn'>;
 
@@ -261,12 +256,14 @@ export class Windscreen {
   }
 
   update(weather: Weather, dt: number): void {
-    const { uGlassSky, uGlassRain, uWiper } = this.uniforms, { run } = GLASS, rain = clamp(weather.rain, 0, 1);
+    const { uGlassSky, uGlassRain, uGlassWind, uWiper } = this.uniforms, rain = clamp(weather.rain, 0, 1);
     uGlassSky.value.set(...glassSky(weather));
-    uGlassRain.value.x = rain;
-    uGlassRain.value.y = (uGlassRain.value.y + (run.down + weather.speedKmh * run.up) * dt) % run.wrap;
+    uGlassRain.value.x = soaked(rain);
+    uGlassRain.value.y = dropFlow(uGlassRain.value.y, weather.speedKmh, dt);
     uGlassRain.value.z = dropTravel(uGlassRain.value.z, weather.speedKmh, dt);
     uGlassRain.value.w = clamp(weather.night, 0, 1);
+    this.wind = this.wind === null ? windAt(weather.speedKmh) : windGlides(this.wind, weather.speedKmh, dt);
+    uGlassWind.value = this.wind;
     this.wipers.step(rain, dt);
     uWiper.value.set(this.wipers.share, this.wipers.pace, this.wipers.phase);
   }
