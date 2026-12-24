@@ -148,9 +148,10 @@ transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), co
     },
     declare: `varying vec4 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec3 uLeafLight;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
     fragment: `${leafy ? LEVEL_GLSL.hue : ''}
-diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vLeaf.x) * (0.4 + 0.6 * vLeaf.y);
+vec3 leafSent = clamp(vLeaf.xyz, 0.0, 1.0);
+diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), leafSent.x) * (0.4 + 0.6 * leafSent.y);
 #if NUM_DIR_LIGHTS > 0
-  float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * vLeaf.z * vLeaf.y;
+  float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * leafSent.z * leafSent.y;
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.12, 0.5) * directionalLights[0].color * leafBack * uPlantGlow * 0.31831;
 #endif`,
   });
