@@ -9,7 +9,7 @@ import { speedIn, UNITS } from '../../units.ts';
 import { COURSE_SCREEN, onScreen, screenMap } from './course-screen.ts';
 import { DIAL_FACES, glyphSheet, glyphTexture, GLYPHS, needleAngle } from './dial-face.ts';
 import { GAUGE_FACE, gaugeSheet } from './gauge-sheet.ts';
-import { glsl, vector } from './glsl.ts';
+import { glsl, pair, vector } from './glsl.ts';
 import type { Dress } from './light.ts';
 import type { LampUniforms } from './trim.ts';
 
@@ -20,9 +20,11 @@ export const GAUGES = {
   kmhPerMetre: 3.6,
   onCourse: 40,
   digits: 3,
-  face: { day: 0.34, night: 0.3, colour: [1, 0.9, 0.74], rough: 0.72 },
-  screen: { day: 1.05, night: 0.42, rough: 0.16 },
-  figures: { day: 1, night: 0.62, colour: [1, 0.93, 0.8] },
+  face: { day: 0.05, night: 0.17, colour: [0.94, 0.94, 1.22], rough: 0.72 },
+  paper: { tone: [0.62, 0.54, 0.44], down: 0.13, edge: [0.62, 1.08], dark: 0.3 },
+  glass: { dome: 0.46, soft: 0.1, least: 0.07, bent: 4, most: 0.16 },
+  screen: { day: 0.72, night: 0.36, rough: 0.16 },
+  figures: { day: 0.76, night: 0.5, colour: [1, 0.93, 0.8] },
   needle: { day: 0.12, night: 0.5 },
   speed: { at: [0, 0.02], size: [0.215, 0.35] },
   gear: { at: [0, -0.325], size: [0.105, 0.17] },
@@ -98,7 +100,23 @@ const SCREEN = `
   totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(uFigures), ring * uDot.z);
   totalEmissiveRadiance = mix(totalEmissiveRadiance, ${vector(GAUGES.dot.colour)} * uFigures, core * uDot.z) + ${vector(GAUGES.dot.colour)} * (halo * uFigures * uDot.z * (1.0 - ring));`;
 
+const { paper, glass } = GAUGES;
+
+export const GLASS = `
+  vec2 rimAt = (onMain ? faceAt : fract(vMapUv * vec2(4.0, 2.0))) * 2.0 - 1.0;
+  float recess = mix(1.0, ${glsl(paper.dark)}, smoothstep(${pair(paper.edge)}, length(rimAt - vec2(0.0, ${glsl(paper.down)}))));
+  diffuseColor.rgb *= ${vector(paper.tone)} * recess;
+  vec3 glassEye = cabinWay(normalize(vViewPosition)), glassOut = cabinWay(normal);
+  vec3 glassTurned = normalize(glassOut + (vec3(rimAt.x, 0.0, 0.0) - cross(glassOut, vec3(1.0, 0.0, 0.0)) * rimAt.y) * ${glsl(glass.dome)}), glassWay = reflect(-glassEye, glassTurned);
+  vec3 glassOpen = cabinPanes(vCabinPlace, glassWay, ${glsl(glass.soft)}, vec3(1.0));
+  if (glassOpen.x > 0.0) glassOpen.x *= cabinDash(vCabinPlace, glassWay, ${glsl(glass.soft)});
+  vec3 shine = cabinOutside(glassWay) * min(glassOpen.x + glassOpen.y + glassOpen.z, 1.0) + uCabinSky[ 0 ] * glassOpen.x + uCabinSky[ 1 ] * glassOpen.y + uCabinSky[ 2 ] * glassOpen.z;
+  shine *= ${glsl(glass.least)} + ${glsl(1 - glass.least)} * pow(max(1.0 - max(dot(glassEye, glassTurned), 0.0), 0.0), ${glsl(glass.bent)});
+  totalEmissiveRadiance += shine / (1.0 + max3(shine) / ${glsl(glass.most)});`;
+
 const SURFACE = `
+if (!onScreen) {${GLASS}
+}
 totalEmissiveRadiance += diffuseColor.rgb * (onScreen ? vec3(uBacklight.y) : ${vector(GAUGES.face.colour)} * uBacklight.x);
 if (onMain) {${DIAL}
 }

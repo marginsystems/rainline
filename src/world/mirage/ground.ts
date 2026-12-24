@@ -40,7 +40,8 @@ export const GROUND = {
   plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
-  dayGain: { road: [1.04, 1.09, 1.02], paint: [1.16, 1.14, 1.14] },
+  dayGain: { road: [1.04, 1.09, 1.02], paint: [0.82, 0.8, 0.8] },
+  lampGain: { road: [2.75, 2.6, 2.6], paint: [1.25, 1.18, 1.12] },
 } as const;
 
 const laid = new THREE.Color(ROAD.tint), litAs = new THREE.Color(GROUND.plateBaked);
@@ -101,7 +102,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   };
   const surface = mergeGeometries([strip(from, to, spread, track.length), ...decks.map(([start, end]) => strip(start, end - bridge.short, bridge.spread, 0))]);
   const tunnel = [STATION.tunnelFrom, STATION.tunnelTo] as const;
-  const tarmac = takesLight(new THREE.Mesh(surface, lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, '', { pars: ROAD_WEAR_PARS, body: `${ROAD_WEAR_BODY}\n${ROAD_WET_BODY}\n${FIRE_ON_ROAD}`, vertex: ROAD_WEAR_VERTEX })), { key: 'road' });
+  const tarmac = takesLight(new THREE.Mesh(surface, lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, '', { pars: ROAD_WEAR_PARS, body: `${ROAD_WEAR_BODY}\n${ROAD_WET_BODY}\n${FIRE_ON_ROAD}`, vertex: ROAD_WEAR_VERTEX }, GROUND.lampGain.road)), { key: 'road' });
   tarmac.receiveShadow = true;
   tarmac.layers.set(UNREFLECTED_LAYER);
   group.add(tarmac);
@@ -127,7 +128,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
     }
     stripe.setAttribute('aBolder', new THREE.Float32BufferAttribute(bolder, 3));
   }
-  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: PAINT_WEAR_PARS, body: `${PAINT_WEAR_BODY}\n${FIRE_ON_ROAD}`, vertex: BOLDER_BY_DAY })), { key: 'paint' });
+  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: PAINT_WEAR_PARS, body: `${PAINT_WEAR_BODY}\n${FIRE_ON_ROAD}`, vertex: BOLDER_BY_DAY }, GROUND.lampGain.paint)), { key: 'paint' });
   lines.receiveShadow = true;
   lines.layers.set(UNREFLECTED_LAYER);
   group.add(lines);
@@ -135,7 +136,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   const half = GROUND.lineWidth / 2;
   const top = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('asphalt', 1 / ROAD.tileMetres), color: GROUND.plateBaked, roughness: 1 }), shared, 'plate-top', {
     plates: true, declare: plateWearPars(track.length), lit: PLATE_SHINE,
-    fragment: `diffuseColor.rgb *= ${glslVector(PLATE_SHADE)} * ${roadGain(GROUND.dayGain.road)};
+    fragment: `diffuseColor.rgb *= ${glslVector(PLATE_SHADE)} * ${roadGain(GROUND.dayGain.road, GROUND.lampGain.road)};
 ${ROAD_WEAR_BODY}
 vec2 platePlace = vMapUv * ${ROAD.tileMetres.toFixed(1)};
 float plateSoft = max(fwidth(platePlace.x), 0.004);

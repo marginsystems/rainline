@@ -12,18 +12,20 @@ export const PROBE = {
   height: 0.86,
   refreshTravel: 19,
   fadeSeconds: 0.26,
+  still: 0.4,
 } as const;
 
-export const PROBE_TWIN: { readonly uProbeTwin: THREE.IUniform<THREE.Texture | null>; readonly uProbeShare: THREE.IUniform<number> } = { uProbeTwin: { value: null }, uProbeShare: { value: 0 } };
+export const PROBE_TWIN: { readonly uProbeTwin: THREE.IUniform<THREE.Texture | null>; readonly uProbeShare: THREE.IUniform<number>; readonly uProbeGain: THREE.IUniform<number> } = { uProbeTwin: { value: null }, uProbeShare: { value: 0 }, uProbeGain: { value: 1 } };
 
 const ENVMAP_CHUNK = '#include <envmap_physical_pars_fragment>', ENVMAP_READ = 'textureLod( envMap, ';
 
 export const PROBE_FADE = `uniform samplerCube uProbeTwin;
 uniform float uProbeShare;
+uniform float uProbeGain;
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
   vec4 probeLook(vec3 way, float level){
     vec4 here = textureLod(envMap, way, level);
-    return uProbeShare > 0.0 ? mix(here, textureLod(uProbeTwin, way, level), uProbeShare) : here;
+    return (uProbeShare > 0.0 ? mix(here, textureLod(uProbeTwin, way, level), uProbeShare) : here) * uProbeGain;
   }
 #endif`;
 
@@ -41,6 +43,15 @@ export function fadeReflections(material: THREE.MeshStandardMaterial): void {
     shader.fragmentShader = shader.fragmentShader.replace(ENVMAP_CHUNK, fadeProbe(THREE.ShaderChunk.envmap_physical_pars_fragment));
   };
   material.customProgramCacheKey = () => `${key()}|probe-fade`;
+}
+
+export function openViews(cube: THREE.CubeCamera): void {
+  for (const view of cube.children) {
+    if (!(view instanceof THREE.PerspectiveCamera) || view.fov > 0) continue;
+    view.fov = -view.fov;
+    view.rotateZ(Math.PI);
+    view.updateProjectionMatrix();
+  }
 }
 
 type Prefilter = (cube: THREE.CubeTexture, into: THREE.WebGLCubeRenderTarget | null) => THREE.WebGLCubeRenderTarget;
@@ -76,6 +87,7 @@ export class VehicleProbe {
     this.camera.layers.set(PROBE.layer);
     this.camera.coordinateSystem = renderer.coordinateSystem;
     this.camera.updateCoordinateSystem();
+    openViews(this.camera);
     dome.layers.enable(PROBE.layer);
     const include = (object: THREE.Object3D): void => {
       if (object instanceof THREE.Light) object.layers.enable(PROBE.layer);
@@ -122,6 +134,7 @@ export class VehicleProbe {
   private fade(seconds: number): boolean {
     const share = this.interval > 0 ? smoothstep(0, PROBE.fadeSeconds, seconds - this.fadeFrom) : 1, goal = this.interval > 0 ? this.goal : 0;
     PROBE_TWIN.uProbeShare.value = goal ? share : 1 - share;
+    PROBE_TWIN.uProbeGain.value = this.interval > 0 ? 1 : PROBE.still;
     return share < 1;
   }
 

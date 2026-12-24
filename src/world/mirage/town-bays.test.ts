@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { bayCells, baysOf, baySheet, sideOf, TOWN_BAYS } from './town-bays.ts';
+import { BAY_GLSL, bayCells, baysOf, baySheet, sideOf, topCells, topsOf, TOWN_BAYS } from './town-bays.ts';
 
 interface Plate {
   readonly low: number;
@@ -47,10 +47,43 @@ test('every spot of a wall knows its nearest window', () => {
   assert.deepEqual(at(0, 3), [0, 0, 0, 0]);
 });
 
-test('the sheet has one row for every storey of every wall', () => {
-  const sheet = baySheet([front, undefined]);
-  assert.equal(sheet.image.width, TOWN_BAYS.bins);
-  assert.equal(sheet.image.height, 2 * TOWN_BAYS.sides * TOWN_BAYS.storeys);
+test('the sheet has one row for every storey of every wall and one for its upper edge', () => {
+  const { bins, sides, storeys } = TOWN_BAYS, sheet = baySheet([front, undefined]);
+  assert.equal(sheet.image.width, bins);
+  assert.equal(sheet.image.height, 2 * sides * (storeys + 1));
+  assert.ok(BAY_GLSL.includes(`textureSize(tTownBays, 0).y / ${storeys + 1} * ${storeys}`));
+});
+
+function walls(corners: readonly (readonly [x: number, y: number, z: number])[][]): THREE.BufferGeometry {
+  const made = new THREE.BufferGeometry(), index: number[] = [];
+  let first = 0;
+  for (const wall of corners) {
+    for (let i = 2; i < wall.length; i++) index.push(first, first + i - 1, first + i);
+    first += wall.length;
+  }
+  made.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(2), 3));
+  made.setAttribute('normal', new THREE.Float32BufferAttribute(corners.flat().flatMap(() => [0, 0, 1]), 3));
+  made.setAttribute('color', new THREE.Float32BufferAttribute(corners.flat().flatMap(() => [1, 1, 0, 1]), 4));
+  made.setIndex(index);
+  return made;
+}
+
+const gabled = walls([[[-4, -7, 4], [4, -7, 4], [4, 12, 4], [0, 15, 4], [-4, 12, 4]], [[-4, 0, 1], [2, 0, 1], [2, 20, 1], [-4, 20, 1]]]), binAt = (u: number): number => Math.floor((u + TOWN_BAYS.half) / TOWN_BAYS.half / 2 * TOWN_BAYS.bins);
+
+test('the upper edge of a wall is known everywhere, also under a gable and on a wall further back', () => {
+  const tops = topsOf(gabled), [middle, back] = tops[binAt(0.1)] ?? [], [side, none] = tops[binAt(3)] ?? [];
+  assert.ok(middle && Math.abs(middle.top - 14.9) < 0.15 && middle.plane === 4 && middle.foot === -7);
+  assert.ok(back && back.top === 20 && back.plane === 1);
+  assert.ok(side && Math.abs(side.top - 12.8) < 0.2 && none === undefined);
+  assert.deepEqual(tops[binAt(6)], []);
+});
+
+test('beside a wall the sheet repeats its last edge, so cornices and shutters that stick out find one', () => {
+  const { bins, sides, half, walls: { tall } } = TOWN_BAYS, cells = topCells([[], topsOf(gabled)]), at = (u: number): number[] => [...cells.slice((sides * bins + binAt(u)) * 4).slice(0, 4)], [top = 0, plane = 0, upper = 0, behind = 0] = at(-1);
+  assert.ok(Math.abs(top / 255 * tall - 14.25) < 0.2 && Math.abs(plane / 255 * half * 2 - half - 4) < 0.05);
+  assert.ok(Math.abs(upper / 255 * tall - 20) < 0.1 && Math.abs(behind / 255 * half * 2 - half - 1) < 0.05);
+  assert.deepEqual(at(8), at(3.9));
+  assert.deepEqual([...cells.slice(0, 4)], [0, 0, 0, 0]);
 });
 
 test('a wall is named by the way it looks', () => {

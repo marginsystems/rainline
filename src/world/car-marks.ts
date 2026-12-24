@@ -10,6 +10,7 @@ export const MARKS = {
   lean: 0.2,
   inset: 10,
   facing: 0.42,
+  clear: 0.06,
 } as const;
 
 interface Cell {
@@ -96,6 +97,7 @@ uniform vec4 uMarkAt[${WRAP.marks}];
 uniform vec4 uMarkCell[${WRAP.marks}];
 uniform vec3 uMarkKind[${WRAP.marks}];
 uniform int uMarks;
+float markClear = 0.0;
 vec2 markPlane(vec3 p, float face, float side){
   return face < 0.5 ? vec2(-p.x, p.y) : face < 1.5 ? vec2(-side * p.z, p.y) : vec2(-p.x, p.z);
 }
@@ -111,7 +113,9 @@ void stampMarks(vec3 p, vec3 across, vec3 down, vec3 way, inout vec3 colour, ino
     mat2 fit = mat2(at.z, -at.w, at.w, at.z);
     vec2 local = fit * (markPlane(p, face, side) - middle);
     local.y /= uMarkKind[i].z;
-    if (abs(local.x) > 0.5 || abs(local.y) > 0.5) continue;
+    vec2 beyond = max(abs(local) - 0.5, 0.0) * vec2(1.0, uMarkKind[i].z);
+    markClear = max(markClear, 1.0 - smoothstep(0.0, ${MARKS.clear}, length(beyond) / length(at.zw)));
+    if (beyond.x + beyond.y > 0.0) continue;
     vec2 alongX = fit * markPlane(across, face, side), alongY = fit * markPlane(down, face, side);
     alongX.y /= uMarkKind[i].z;
     alongY.y /= uMarkKind[i].z;

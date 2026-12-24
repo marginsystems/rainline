@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { PROBE, PROBE_TWIN, VehicleProbe, fadeProbe, fadeReflections } from './vehicle-probe.ts';
+import { PROBE, PROBE_TWIN, VehicleProbe, fadeProbe, fadeReflections, openViews } from './vehicle-probe.ts';
 
 const SIDES = 6, STEP = 1 / 60;
+const AHEAD = [[0.4, 0.3, -4], [-3, 1, -5], [2, -6, -7]] as const, EXACT = 1e-6;
 
 function probed() {
   const renderer: THREE.WebGLRenderer = Object.create(THREE.WebGLRenderer.prototype);
@@ -32,6 +33,28 @@ test('a capture keeps the shadow maps on, so it draws with the programs of the m
   assert.ok(observed.every(([enabled, update]) => enabled && !update));
   assert.equal(mirror.value, 1);
   assert.deepEqual(shadowMap, { enabled: true, needsUpdate: true });
+});
+
+test('each side of the reflection is drawn with an upright lens and shows the same picture, so a wire that keeps a width in pixels stays a wire', () => {
+  const [plain, open] = [0, 1].map(() => {
+    const cube = new THREE.CubeCamera(PROBE.near, PROBE.far, new THREE.WebGLCubeRenderTarget(4));
+    cube.coordinateSystem = THREE.WebGLCoordinateSystem;
+    cube.updateCoordinateSystem();
+    return cube;
+  });
+  assert.ok(plain && open);
+  openViews(open);
+  for (const cube of [plain, open]) cube.updateMatrixWorld(true);
+  assert.equal(open.children.length, SIDES);
+  open.children.forEach((view, side) => {
+    const before = plain.children[side];
+    assert.ok(view instanceof THREE.PerspectiveCamera && before instanceof THREE.PerspectiveCamera);
+    assert.ok(before.projectionMatrix.elements[5] < 0 && view.projectionMatrix.elements[0] > 0 && view.projectionMatrix.elements[5] > 0);
+    for (const spot of AHEAD) {
+      const place = new THREE.Vector3(...spot).applyMatrix4(before.matrixWorld);
+      assert.ok(place.clone().project(before).distanceTo(place.project(view)) < EXACT, `${side}`);
+    }
+  });
 });
 
 test('the car has its reflection from the first frame, then one side is redrawn per frame', () => {
@@ -88,13 +111,16 @@ test('a new reflection fades in over the old one and never jumps', () => {
   assert.equal(PROBE_TWIN.uProbeTwin.value, developed[1]);
 });
 
-test('without a probe the shader reads one picture only', () => {
+test('without a probe the shader reads one picture only, and a still one, which knows no cliffs and no walls, is turned down', () => {
   const { probe, mirror } = probed();
   probe.setInterval(0.4);
   for (let frame = 0; frame < 45; frame++) probe.update(frame, 0, 0, frame * STEP, mirror);
+  assert.equal(PROBE_TWIN.uProbeGain.value, 1);
   probe.setInterval(0);
   probe.update(0, 0, 0, 1, mirror);
   assert.equal(PROBE_TWIN.uProbeShare.value, 0);
+  assert.equal(PROBE_TWIN.uProbeGain.value, PROBE.still);
+  assert.ok(PROBE.still > 0.2 && PROBE.still < 1);
 });
 
 test('every read of the reflection in the shader goes through the fade', () => {
@@ -116,6 +142,7 @@ test('a reflecting finish keeps its own shader changes and gains the fade', () =
   assert.equal(earlier, 1);
   assert.equal(shader.uniforms.uProbeShare, PROBE_TWIN.uProbeShare);
   assert.equal(shader.uniforms.uProbeTwin, PROBE_TWIN.uProbeTwin);
+  assert.equal(shader.uniforms.uProbeGain, PROBE_TWIN.uProbeGain);
   assert.ok(shader.fragmentShader.includes('vec4 probeLook(vec3 way, float level)') && !shader.fragmentShader.includes('#include <envmap_physical_pars_fragment>'));
   assert.notEqual(material.customProgramCacheKey(), plain);
   assert.throws(() => Reflect.apply(material.onBeforeCompile, material, [{ uniforms: {}, vertexShader: '', fragmentShader: 'void main() {}' }, null]));

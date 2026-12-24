@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FACE_CODE, LIVERIES, WRAP, type PlacedMark } from './car-livery.ts';
-import { createMarkUniforms, MARK_CELLS, MARKS, markAspect, placeMarks } from './car-marks.ts';
+import { createMarkUniforms, MARK_CELLS, MARKS, MARKS_GLSL, markAspect, placeMarks } from './car-marks.ts';
 
 const boxes = Object.values(MARK_CELLS).map(({ box }) => box);
 
@@ -25,6 +25,13 @@ test('placing marks keeps their shape, size and ink', () => {
   assert.equal(uniforms.uMarks.value, 1);
   assert.deepEqual(uniforms.uMarkAt.value[0]?.toArray(), [0.1, 0.6, 2, 0]);
   assert.deepEqual(uniforms.uMarkKind.value[0]?.toArray(), [FACE_CODE.side, 2, markAspect('number')]);
+});
+
+test('the paint knows how near the lettering is, so whatever settles on the car can keep off it', () => {
+  const near = MARKS_GLSL.indexOf('markClear = max(markClear, 1.0 - smoothstep('), skipped = MARKS_GLSL.indexOf('if (beyond.x + beyond.y > 0.0) continue;');
+  assert.match(MARKS_GLSL, /\nfloat markClear = 0\.0;\n/);
+  assert.ok(near > MARKS_GLSL.indexOf('vec2 beyond = max(abs(local) - 0.5, 0.0)') && skipped > near);
+  assert.ok(MARKS.clear > 0.02 && MARKS.clear < 0.12);
 });
 
 test('taking the wrap off clears its marks and a long list stops at the last slot', () => {

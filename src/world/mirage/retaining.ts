@@ -5,6 +5,7 @@ import { frameAlong, type Track } from '../../../sim/track.ts';
 import { seededRandom } from '../random.ts';
 import { tiledTexture } from '../surfaces.ts';
 import { FACADE } from './facade.ts';
+import { lampSplit } from './facade-light.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import type { Part } from './parts.ts';
@@ -30,9 +31,11 @@ export const RETAINING = {
   pier: { wide: 0.74, deep: 0.22, foot: [0.92, 0.8, 0.34], cap: [0.92, 0.24, 0.32] },
   pipe: { across: 0.52, wide: 0.11, colour: [0.2, 0.15, 0.11] },
   tint: [0.82, 0.8, 0.77],
-  bleach: 0.68,
+  bleach: 0.8,
+  grey: [1, 0.965, 0.905],
+  split: { plain: 0.66, lamp: [0.09, 0.62], glow: [1.08, 1.02, 0.95], low: [0.6, 0.75, 0.92], high: [0.46, 0.63, 0.86], climb: [3, 12] },
   wash: [0.24, 0.2, 0.155],
-  pool: [0.44, 0.34, 0.24],
+  pool: [0.44, 0.36, 0.27],
   iron: [0.045, 0.047, 0.05],
   door: [[0.12, 0.07, 0.04], [0.06, 0.1, 0.08], [0.16, 0.15, 0.14]],
   stone: [0.42, 0.4, 0.36],
@@ -76,7 +79,7 @@ export function standBeside(track: Track, station: number, lateral: number): { r
 
 export interface RetainingPlan {
   readonly stone: Solid;
-  readonly fronts: { readonly corners: Triple[]; readonly index: number }[];
+  readonly fronts: { readonly corners: Triple[]; readonly index: number; readonly open: boolean }[];
   readonly lamps: Part[];
   readonly parts: Part[];
   readonly iron: Part[];
@@ -108,7 +111,7 @@ export function planRetaining(track: Track, walls: Solid): RetainingPlan {
       const which = (i * 7 + 3) % SHOPS.length, uv = (share: number, y: number): readonly [number, number] => [(i * 2 + share) * FACADE.shopBay, y], half = opening / 2;
       walls.face([at(right, back, 0), at(right, back, crown), at(left, back, crown), at(left, back, 0)], [uv(0, 0), uv(0, crown), uv(1, crown), uv(1, 0)], { tag: [arch.seed, FACADE.shopStyle + which, arch.fill === 'shutter' ? FACADE.nearTag : FACADE.shopHeight, 0], colour: [0.3, 0.27, 0.23] });
       const wide = half * board.half, high = wide * 2 / board.shape, { low } = board;
-      plan.fronts.push({ index: which, corners: [at(middle - wide, back - 0.1, low), at(middle + wide, back - 0.1, low), at(middle + wide, back - 0.1, low + high), at(middle - wide, back - 0.1, low + high)] });
+      plan.fronts.push({ index: which, open: arch.fill === 'shop', corners: [at(middle - wide, back - 0.1, low), at(middle + wide, back - 0.1, low), at(middle + wide, back - 0.1, low + high), at(middle - wide, back - 0.1, low + high)] });
       plan.parts.push(stand.part(0, 0.04, lift + low + high / 2, [wide * 2 + board.border, high + board.border, 0.1], iron, { near: true }));
     } else {
       wall(left, right, ground, () => crown, back);
@@ -142,13 +145,13 @@ export function planRetaining(track: Track, walls: Solid): RetainingPlan {
 }
 
 export function retainingMaterial(shared: MirageUniforms): THREE.MeshStandardMaterial {
-  const { tile, tint, wash, pool, lamp, from, to, bay, bleach } = RETAINING, wide = (to - from) / Math.floor((to - from) / bay) * lamp.every;
+  const { tile, tint, wash, pool, lamp, from, to, bay, bleach, grey, split } = RETAINING, wide = (to - from) / Math.floor((to - from) / bay) * lamp.every;
   const map = tiledTexture('mirage/city/blocks-colour.webp', true, 1 / tile, 1 / tile), normalMap = tiledTexture('mirage/city/blocks-normal.webp', false, 1 / tile, 1 / tile);
   return finish(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1), color: new THREE.Color().setRGB(...tint), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide }), shared, 'retaining', {
-    world: 'night', baked: true,
+    world: 'night', baked: true, lit: lampSplit(split),
     vertex: { declare: 'varying vec2 vWall;', body: 'vWall = uv;' }, declare: 'varying vec2 vWall;',
     fragment: `float damp = texture2D(map, vec2(vWall.x * 0.083, vWall.y * 0.017)).g, blotch = texture2D(map, vWall * 0.061 + 0.3).g;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.87) * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), ${glslNumber(bleach)});
+diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(grey)} * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), ${glslNumber(bleach)});
 diffuseColor.rgb *= (0.5 + 0.7 * blotch) * mix(1.0, 0.6, smoothstep(0.36, 0.62, damp));
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.42), 1.0 - smoothstep(0.1, 1.3, vWall.y + damp));
 float lampGap = (fract((vWall.x - ${glslNumber(from)}) / ${glslNumber(wide)} + 0.5) - 0.5) * ${glslNumber(wide)}, lampDrop = vWall.y - ${glslNumber(lamp.y - 0.7)};

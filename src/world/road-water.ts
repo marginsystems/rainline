@@ -1,6 +1,6 @@
 import { lerp, smoothstep } from '../../sim/math.ts';
 
-export const HEADLIGHT_ON_WATER = { wet: [0, 0.3], share: 0.25 } as const;
+export const HEADLIGHT_ON_WATER = { wet: [0, 0.3], share: 0.5 } as const;
 
 export const headlightOnRoad = { share: 1 };
 

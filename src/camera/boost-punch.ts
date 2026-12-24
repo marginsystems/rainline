@@ -4,11 +4,11 @@ import { damp } from '../../sim/math.ts';
 
 export const PUNCH = {
   fov: 5.1,
-  distance: 0.68,
+  distance: -0.2,
   drop: 0.055,
   nod: 0.0055,
   jolt: { fov: 0.9, distance: 0.27 },
-  swell: { fov: 1.5, distance: 0.15 },
+  swell: { fov: 1.5, distance: 0 },
   tremble: { steady: 0.0022, swell: 0.0085 },
   cabinShare: 0.42,
   followRate: 24,

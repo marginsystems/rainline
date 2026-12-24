@@ -9,6 +9,7 @@ import type { MirageUniforms } from './finish.ts';
 import { buildFleet } from './fleet.ts';
 import { buildHelicopter } from './helicopter.ts';
 import { launchDay } from './launch-site.ts';
+import { buildNightMarks } from './night-marks.ts';
 import { buildPort } from './port.ts';
 import { buildRiseDust } from './rise-dust.ts';
 import { buildRumble } from './rumble.ts';
@@ -55,6 +56,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   launchDay,
   buildHelicopter,
   buildTrackingStation,
+  buildNightMarks,
   buildPort,
   buildFleet,
   buildRumble,

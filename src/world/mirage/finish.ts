@@ -23,7 +23,7 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.82, 0.96, 1.14], curve: 5, clearMetres: 70, near: 0.45 } as const;
+export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45 } as const;
 
 export const FRONT_AWAY = -1e6;
 
@@ -70,11 +70,11 @@ export const BAKE = {
   held: { from: 0.55, reach: 0.55, soft: 0.55, tint: [1, 0.86, 0.68], tinted: [1.2, 2.3] },
   vertex: 'attribute vec4 aBakeDay;\nattribute vec4 aBakeNight;\nvarying vec4 vBakeDay;\nvarying vec4 vBakeNight;',
   fragment: 'varying vec4 vBakeDay;\nvarying vec4 vBakeNight;\nuniform float uBaked; uniform float uDusk; uniform vec3 uDayTint;',
-  lights: (turned: string, share: string): string => `
+  lights: (turned: string, share: string, lamps = 'vec3(1.0)'): string => `
 vec3 bakedDay = vBakeDay.rgb * vBakeDay.rgb * ${BAKE.dayRange.toFixed(2)} * uDayTint, bakedNight = vBakeNight.rgb * vBakeNight.rgb * ${BAKE.nightRange.toFixed(2)};
 float bakedPeak = max(bakedNight.r, max(bakedNight.g, bakedNight.b));
 if (bakedPeak > ${glsl(BAKE.held.from)}) bakedNight *= mix(vec3(1.0), ${vec3(BAKE.held.tint)}, smoothstep(${BAKE.held.tinted.map(glsl).join(', ')}, bakedPeak)) * (${glsl(BAKE.held.from)} + ${glsl(BAKE.held.reach)} * (1.0 - exp((${glsl(BAKE.held.from)} - bakedPeak) / ${glsl(BAKE.held.soft)}))) / bakedPeak;
-vec3 bakedLight = mix(bakedDay, bakedNight, ${turned});
+vec3 bakedLight = mix(bakedDay, bakedNight * ${lamps}, ${turned});
 float bakedShare = ${share};
 float bakedSun = mix(1.0, mix(mix(vBakeDay.a, vBakeNight.a, uDusk), 1.0, ${turned}), bakedShare);
 reflectedLight.directDiffuse *= bakedSun;
@@ -156,9 +156,12 @@ const HAZE = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-airDepth * (airDepth + ${glsl(THIN_AIR.near)} * airDay)));
 #endif`;
 
-export const roadGain = (byDay: readonly [number, number, number]): string => `mix(mix(${vec3(byDay)}, ${vec3(LAMPS.duskRoad)}, uDusk), vec3(1.0), uTurn)`;
+type Gain = readonly [number, number, number];
+const EVEN: Gain = [1, 1, 1];
 
-export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, key: string, tunnel: readonly [number, number], dayGain: readonly [number, number, number], night = '', wear: { readonly pars: string; readonly body: string; readonly vertex?: { readonly declare: string; readonly body: string } } = { pars: '', body: '' }): T {
+export const roadGain = (byDay: Gain, byNight = EVEN): string => `mix(mix(${vec3(byDay)}, ${vec3(LAMPS.duskRoad)}, uDusk), ${vec3(byNight)}, uTurn)`;
+
+export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, key: string, tunnel: readonly [number, number], dayGain: Gain, night = '', wear: { readonly pars: string; readonly body: string; readonly vertex?: { readonly declare: string; readonly body: string } } = { pars: '', body: '' }, lampGain = EVEN): T {
   const before = material.onBeforeCompile;
   material.customProgramCacheKey = () => `mirage-lit-${key}`;
   material.onBeforeCompile = (shader, renderer) => {
@@ -189,7 +192,7 @@ irradiance *= mirageSky;
 iblIrradiance *= mirageSky;
 radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, mix(${glsl(LAMPS.sheen.skyHue)}, 1.0, uTurn));
 radiance *= mix(vec3(1.0), ${vec3(LAMPS.sheen.night)}, uTurn) * (mirageSky * mirageShine.y);
-${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)')}`);
+${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)', vec3(lampGain))}`);
   };
   return material;
 }

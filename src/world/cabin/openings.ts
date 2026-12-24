@@ -6,10 +6,11 @@ export const OPENINGS = {
   middle: 0.34,
   blur: 0.004,
   least: 0.0001,
+  graze: 0.12,
   over: [0, 0.14],
   rim: { radius: 0.178, half: 0.015, hub: 0.062, clear: [0.02, 0.055], touch: 0.002 },
   dash: { hood: -0.187, bend: 2.9, pad: -0.226, back: -0.813, fall: 0.16, under: [0.006, 0.02] },
-  soft: { sun: 0.008, lamp: 0.07, shine: 0.03, rough: 0.6 },
+  soft: { sun: 0.01, lamp: 0.11, shine: 0.03, rough: 0.6 },
 } as const;
 
 export type PaneName = 'front' | 'left' | 'right';
@@ -39,7 +40,7 @@ export function paneThrough(name: PaneName, corners: Corners, inside = new THREE
 export function throughPane(pane: Pane, at: THREE.Vector3, way: THREE.Vector3, soft: number): number {
   const high = pane.outward.dot(at) - pane.level, climb = pane.outward.dot(way);
   if (high * climb >= 0) return high > 0 ? 1 : 0;
-  const reach = -high / climb, spot = at.clone().addScaledVector(way, reach), blur = OPENINGS.blur + soft * reach;
+  const reach = -high / climb, spot = at.clone().addScaledVector(way, reach), blur = OPENINGS.blur + soft * reach / Math.max(Math.abs(climb), OPENINGS.graze);
   const open = smoothstep(-blur, blur, Math.min(...pane.edges.map((edge) => edge.x * spot.x + edge.y * spot.y + edge.z * spot.z + edge.w)));
   return high > 0 ? (1 - open) * smoothstep(...OPENINGS.over, way.y) : open;
 }
@@ -89,12 +90,14 @@ float cabinPane(vec3 at, vec3 way, float soft, vec3 outward, float level, vec4 a
   if (high * climb >= 0.0) return high > 0.0 ? 1.0 : 0.0;
   float reach = -high / ${away};
   vec4 spot = vec4(at + way * reach, 1.0);
-  float blur = ${glsl(OPENINGS.blur)} + soft * reach;
+  float blur = ${glsl(OPENINGS.blur)} + soft * reach / max(abs(climb), ${glsl(OPENINGS.graze)});
   float open = smoothstep(-blur, blur, min(min(dot(a, spot), dot(b, spot)), min(dot(c, spot), dot(d, spot))));
   return high > 0.0 ? (1.0 - open) * smoothstep(${pair(OPENINGS.over)}, way.y) : open;
 }
-vec3 cabinPanes(vec3 at, vec3 way, float soft){
-  return vec3(${panes.map(call).join(',\n    ')});
+vec3 cabinPanes(vec3 at, vec3 way, float soft, vec3 wanted){
+  vec3 open = vec3(0.0);
+${panes.map((pane, i) => `  if (wanted[ ${i} ] > 0.0) open[ ${i} ] = ${call(pane)};`).join('\n')}
+  return open;
 }
 float cabinDash(vec3 at, vec3 way, float soft){
   float rise = max(${glsl(dash.hood)} - ${glsl(dash.bend)} * abs(at.x * at.x * at.x), ${glsl(dash.pad)}) - at.y;

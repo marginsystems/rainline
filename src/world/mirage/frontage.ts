@@ -31,6 +31,7 @@ export const FRONTAGE = {
   shopSeed: [0.03, 0.94],
   odds: { solid: 0.35, shutters: 0.8, cooler: 0.13, attic: 0.45 },
   pale: 1.12,
+  flooded: { at: [1033, 1111, 1193], glow: 0.42 },
   deco: { every: 2, inset: 0.32, above: 0.8 },
   palette: {
     shutters: [[0.06, 0.11, 0.085], [0.13, 0.085, 0.055], [0.2, 0.21, 0.2], [0.09, 0.12, 0.14]],
@@ -54,6 +55,7 @@ export interface ShopFront {
 
 export interface Blade {
   readonly index: number;
+  readonly open: boolean;
   readonly stand: Stand;
   readonly yaw: number;
   readonly across: number;
@@ -77,9 +79,10 @@ interface Plot {
   readonly depth: number;
   readonly base: number;
   readonly shops: boolean;
+  readonly flooded: boolean;
 }
 
-export function plotBetween(track: Track, from: number, to: number, lateral: number, depth: number): Omit<Plot, 'base' | 'shops'> {
+export function plotBetween(track: Track, from: number, to: number, lateral: number, depth: number): Omit<Plot, 'base' | 'shops' | 'flooded'> {
   const [a, b] = [from, to].map((station): readonly [number, number] => {
     const sample = sampleAt(track, Math.round(station)), along = station - Math.round(station);
     return [sample.x + sample.nx * lateral + sample.tx * along, sample.z + sample.nz * lateral + sample.tz * along];
@@ -133,11 +136,13 @@ function shopRow(plan: CityPlan, street: StreetPlan, plot: Plot, next: { value: 
   for (const side of [-1, 1]) plan.stone.push(stand.part(side * (width / 2 - 0.15), 0, base + shopStorey / 2, [0.3, shopStorey, depth - 0.1], stone, { near: true }));
 }
 
+export const floodAt = (climbs: number): number => Math.exp(-Math.max(climbs, 0) / FACADE.flood.fall);
+
 function upper(plan: CityPlan, street: StreetPlan, plot: Plot, storeys: number, random: Random): void {
   const style = choose<StyleName>(random, ['stone', 'stone', 'brick', 'stone', 'homes', 'deco'], 'stone'), { bay, storey, sill, head, jamb } = STYLES[style], { palette, shutter, odds, deco } = FRONTAGE, { stand, width, depth } = plot, seed = random();
   const paints: readonly Triple[] = style === 'deco' || style === 'brick' ? TOWER.paints.stone : TOWER.paints.render, colour = choose<Triple>(random, paints, TOWER.paints.render[0]), low = plot.base + (plot.shops ? FRONTAGE.shopStorey : 0), top = low + storeys * storey, front = depth / 2, bays = Math.max(1, Math.round(width / bay)), wide = width / bays, dark = choose(random, palette.shutters, palette.shutters[0]);
-  raiseMass(plan.walls, { outline: footprint(plot.x, plot.z, plot.yaw, width, depth), low, high: top, seed, style, sides: 'party', colour, cell: FRONTAGE.cell, near: true });
-  const near = { near: true }, solid = random() < odds.solid, rhythm = Math.floor(random() * 3), shuttered = style === 'stone' && random() < odds.shutters, pale: Triple = [Math.min(1, colour[0] * FRONTAGE.pale), Math.min(1, colour[1] * FRONTAGE.pale), Math.min(1, colour[2] * FRONTAGE.pale)];
+  raiseMass(plan.walls, { outline: footprint(plot.x, plot.z, plot.yaw, width, depth), low, high: top, seed, style, sides: 'party', colour, cell: FRONTAGE.cell, near: true, flooded: plot.flooded });
+  const first = plan.stone.length, near = { near: true }, solid = random() < odds.solid, rhythm = Math.floor(random() * 3), shuttered = style === 'stone' && random() < odds.shutters, pale: Triple = [Math.min(1, colour[0] * FRONTAGE.pale), Math.min(1, colour[1] * FRONTAGE.pale), Math.min(1, colour[2] * FRONTAGE.pale)];
   for (let floor = 0; floor < storeys; floor++) for (let k = 0; k < bays; k++) {
     const across = -width / 2 + (k + 0.5) * wide, foot = low + floor * storey, opening = wide * (1 - jamb * 2);
     const balconied = style === 'homes' ? k % 2 === 0 : style !== 'deco' && (rhythm === 0 ? k % 3 === 1 : rhythm === 1 ? floor === 1 || floor === storeys - 1 : (k + floor) % 4 === 0);
@@ -157,9 +162,16 @@ function upper(plan: CityPlan, street: StreetPlan, plot: Plot, storeys: number, 
   plan.stone.push(stand.part(0, front + 0.24, top - 0.16, [width + 0.1, 0.3, 0.7], pale, near), stand.part(0, front + 0.12, top - 0.46, [width, 0.3, 0.36], pale, near), stand.part(0, front - 0.14, top + 0.48, [width, 0.96, 0.3], colour, near));
   for (const side of [-1, 1]) plan.stone.push(stand.part(side * (width / 2 - 0.15), 0, top + 0.48, [0.3, 0.96, depth], colour, near));
   plan.round.push(stand.part(width / 2 - 0.26, front + 0.09, (low + top) / 2, [0.13, top - low, 0.13], palette.pipe, near));
+  if (plot.flooded) for (let k = first; k < plan.stone.length; k++) {
+    const part = plan.stone[k];
+    if (part) plan.stone[k] = { ...part, glow: FRONTAGE.flooded.glow * floodAt(part.y - low) };
+  }
   roofPlant(plan, stand, width, depth, top, random);
   if (random() < odds.attic) raiseMass(plan.walls, { outline: footprint(...stand.at(0, -depth * 0.16), plot.yaw, width * 0.62, depth * 0.5), low: top, high: top + STYLES.homes.storey, seed: seed * 0.6, style: 'homes', sides: 'party', colour, near: true });
-  if (plot.shops && random() < FRONTAGE.blade.chance) street.blades.push({ index: Math.floor(random() * SHOPS.length), stand, yaw: plot.yaw, across: (random() < 0.5 ? -1 : 1) * (width / 2 - 0.9), front, low: plot.base + FRONTAGE.blade.low });
+  if (plot.shops && random() < FRONTAGE.blade.chance) {
+    const row = street.shops.filter((shop) => shop.stand === stand), shop = row[Math.floor(random() * row.length)], side = random() < 0.5 ? -1 : 1;
+    if (shop) street.blades.push({ index: shop.index, open: shop.open, stand, yaw: plot.yaw, across: side * (width / 2 - 0.9), front, low: plot.base + FRONTAGE.blade.low });
+  }
 }
 
 export function raiseFrontage(track: Track, plan: CityPlan, random: Random): StreetPlan {
@@ -170,7 +182,7 @@ export function raiseFrontage(track: Track, plan: CityPlan, random: Random): Str
     if (!banked && station < shopsFrom) station = shopsFrom;
     const long = between(random, ...FRONTAGE.width), until = banked ? Math.min(station + long, bankUntil + 1) : Math.min(station + long, to);
     if (until - station > 7) {
-      const lateral = FRONTAGE.lateral + between(random, ...FRONTAGE.step) + (banked ? 1 : 0), plot: Plot = { ...plotBetween(track, station, until, lateral, between(random, ...FRONTAGE.depth)), base: banked ? bankTop((station + until) / 2) - 0.6 : 0.16, shops: !banked };
+      const lateral = FRONTAGE.lateral + between(random, ...FRONTAGE.step) + (banked ? 1 : 0), plot: Plot = { ...plotBetween(track, station, until, lateral, between(random, ...FRONTAGE.depth)), base: banked ? bankTop((station + until) / 2) - 0.6 : 0.16, shops: !banked, flooded: FRONTAGE.flooded.at.some((at) => at > station && at < until) };
       if (plot.shops) shopRow(plan, street, plot, next, random);
       upper(plan, street, plot, Math.floor(between(random, ...FRONTAGE.storeys)), random);
     }

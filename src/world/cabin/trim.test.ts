@@ -7,6 +7,7 @@ import { RENDER } from '../../render/stage.ts';
 import { blankUniforms, cabinDeclare, cabinFragment, cabinVertex } from './light.ts';
 import { paneThrough } from './openings.ts';
 import { sheetMarks, TRIM, trimDress } from './trim.ts';
+import { WEAR, WEAR_SHINE, WEAR_SURFACE } from './wear.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const front = paneThrough('front', [at(-0.57, -0.24, -1.16), at(1.25, -0.24, -1.16), at(1.04, 0.18, -0.44), at(-0.36, 0.18, -0.44)]);
@@ -36,6 +37,23 @@ test('one shader draws leather, metal, lamps and needles', () => {
   for (const text of [vertex, fragment]) assert.doesNotMatch(text, /NaN|undefined/);
   assert.equal(dress.uniforms?.['uLamps'], lamps.uLamps);
   assert.equal(Object.keys(blankUniforms()).some((name) => name in (dress.uniforms ?? {})), false);
+});
+
+test('bright tan leather is dyed a calm brown and the wear lies on top of the pictures', () => {
+  const dress = trimDress(sheetMarks({ name: 'Trim', userData: { cells, bump: 1.5 } }), new THREE.Texture(), { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } }), { standard } = THREE.ShaderLib;
+  const vertex = cabinVertex(standard.vertexShader, dress), [from, to] = TRIM.leather.chroma, [red, green, blue] = TRIM.leather.colour;
+  assert.ok(vertex.includes(`_look.b * 255.0 + 0.5) == ${TRIM.leather.cell}) vTone = mix(vTone, `) && from < to);
+  assert.ok(red > green && green > blue && (red - blue) / red < 0.7);
+  assert.ok(vertex.indexOf('transformed += (vec3(around.x') > vertex.indexOf('#include <begin_vertex>') && vertex.indexOf('transformed += (vec3(around.x') < vertex.indexOf('#include <project_vertex>'));
+  const place = dress.swaps?.['#include <normal_fragment_maps>'] ?? '';
+  assert.ok(place.startsWith('normal = normalize(tbn * relief);') && place.endsWith(WEAR_SURFACE));
+  assert.ok(vertex.includes(`_look.g > ${TRIM.metal} ? ${WEAR.marks.metal}.0`) && dress.swaps?.['#include <lights_fragment_end>']?.endsWith(WEAR_SHINE));
+  assert.ok(vertex.includes(`_look.r > ${TRIM.vinyl} ? ${WEAR.marks.vinyl}.0 : 0.0);`));
+  const { fade, chroma } = TRIM.enamel;
+  assert.ok(vertex.includes('_look.a * 255.0 + 0.5) == 0) vTone *= mix(vec3(1.0), ') && chroma[0] < chroma[1] && chroma[1] < 1);
+  assert.ok(fade[0] > 0.3 && fade[0] < fade[1] && fade[1] < fade[2] && fade[2] <= 1);
+  for (const way of ['vec4 vWear', 'vec3 vTwist']) assert.ok(vertex.includes(`varying ${way};`) && dress.declare?.includes(`varying ${way};`));
+  assert.ok(Math.max(...WEAR.sleeve.wool) < 0.1);
 });
 
 test('a sleeve that comes closer than the camera can see is drawn whole, not cut open', () => {

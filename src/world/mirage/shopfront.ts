@@ -1,20 +1,22 @@
 import * as THREE from 'three';
 import { POINT_SCALE } from '../../render/point-size.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { glslNumber, glslVector } from './glsl.ts';
 import { FRONTAGE, type Blade, type ShopFront, type StreetPlan } from './frontage.ts';
 import type { Part } from './parts.ts';
-import { SHOPS, type SignKind } from './shop-list.ts';
+import { SHOPS, type ShopNight, type ShopSign, type SignKind } from './shop-list.ts';
 import type { RetainingPlan } from './retaining.ts';
 import { posterSheet, SHOP_SHEET } from './signs.ts';
 import { posterCell, STREET, type Furniture } from './street.ts';
 import { Solid, type Triple } from './solid.ts';
 
 export const SHOPFRONT = {
-  glow: { box: 0.52, board: 0.34, letters: 0.95 } satisfies Readonly<Record<SignKind, number>>,
+  glow: { box: 0.15, board: 0.12, letters: 0.3 } satisfies Readonly<Record<SignKind, number>>,
+  hours: { open: 1, display: 0.6, shutter: 0 } satisfies Readonly<Record<ShopNight, number>>,
   light: [1, 0.86, 0.68],
   aspect: SHOP_SHEET.width / SHOP_SHEET.height,
   steel: [0.07, 0.07, 0.072],
-  cloth: { rough: 0.95, through: [0.2, 0.15, 0.1] },
+  cloth: { rough: 0.95, wet: 0.62, through: [0.12, 0.09, 0.06] },
   base: 0.16,
 } as const;
 
@@ -29,22 +31,24 @@ function addQuad(into: Quads, corners: readonly Triple[], uvs: readonly (readonl
   }
 }
 
+export const signGlow = ({ kind, night }: ShopSign, open: boolean): number => open ? SHOPFRONT.glow[kind] * SHOPFRONT.hours[night] : 0;
+
 export function sheetCell(index: number): readonly [number, number, number, number] {
   const { columns, rows } = SHOP_SHEET, column = index % columns, row = Math.floor(index / columns) % rows, inset = 0.002;
   return [column / columns + inset, 1 - (row + 1) / rows + inset, (column + 1) / columns - inset, 1 - row / rows - inset];
 }
 
 function boardSign(into: Quads, front: ShopFront): void {
-  const { sign, fascia } = FRONTAGE, { aspect, glow, base } = SHOPFRONT, wide = Math.min(front.width * sign.share, sign.height * aspect), high = wide / aspect, middle = base + (fascia.low + fascia.high) / 2, [left, low, right, top] = sheetCell(front.index);
+  const { sign, fascia } = FRONTAGE, { aspect, base } = SHOPFRONT, wide = Math.min(front.width * sign.share, sign.height * aspect), high = wide / aspect, middle = base + (fascia.low + fascia.high) / 2, [left, low, right, top] = sheetCell(front.index);
   const corner = (across: number, y: number): Triple => {
     const [x, z] = front.stand.at(front.across + across, front.front + sign.out);
     return [x, middle + y, z];
   };
-  addQuad(into, [corner(-wide / 2, -high / 2), corner(wide / 2, -high / 2), corner(wide / 2, high / 2), corner(-wide / 2, high / 2)], [[left, low], [right, low], [right, top], [left, top]], [Math.sin(front.yaw), 0, Math.cos(front.yaw)], front.open ? glow[front.shop.kind] : 0);
+  addQuad(into, [corner(-wide / 2, -high / 2), corner(wide / 2, -high / 2), corner(wide / 2, high / 2), corner(-wide / 2, high / 2)], [[left, low], [right, low], [right, top], [left, top]], [Math.sin(front.yaw), 0, Math.cos(front.yaw)], signGlow(front.shop, front.open));
 }
 
 function bladeSign(into: Quads, metal: Part[], blade: Blade): void {
-  const { width, height } = FRONTAGE.blade, { glow, steel } = SHOPFRONT, [left, low, right, top] = sheetCell(blade.index), middle = blade.front + 0.22 + width / 2, thick = 0.16, shop = SHOPS[blade.index];
+  const { width, height } = FRONTAGE.blade, { steel } = SHOPFRONT, [left, low, right, top] = sheetCell(blade.index), middle = blade.front + 0.22 + width / 2, thick = 0.16, shop = SHOPS[blade.index];
   metal.push(blade.stand.part(blade.across, middle, blade.low + height / 2, [thick - 0.02, height + 0.08, width + 0.08], steel));
   for (const y of [0.4, height - 0.4]) metal.push(blade.stand.part(blade.across, blade.front + 0.14, blade.low + y, [0.05, 0.05, 0.34], steel));
   for (const side of [-1, 1]) {
@@ -52,7 +56,7 @@ function bladeSign(into: Quads, metal: Part[], blade: Blade): void {
       const [x, z] = blade.stand.at(blade.across + side * thick / 2, middle + forward);
       return [x, blade.low + y, z];
     };
-    addQuad(into, [corner(-side * -width / 2, 0), corner(-side * width / 2, 0), corner(-side * width / 2, height), corner(-side * -width / 2, height)], [[left, top], [left, low], [right, low], [right, top]], [Math.cos(blade.yaw) * side, 0, -Math.sin(blade.yaw) * side], shop ? glow[shop.kind] : 0);
+    addQuad(into, [corner(-side * -width / 2, 0), corner(-side * width / 2, 0), corner(-side * width / 2, height), corner(-side * -width / 2, height)], [[left, top], [left, low], [right, low], [right, top]], [Math.cos(blade.yaw) * side, 0, -Math.sin(blade.yaw) * side], shop ? signGlow(shop, blade.open) : 0);
   }
 }
 
@@ -93,6 +97,18 @@ export const signMaterial = (shared: MirageUniforms, map: THREE.Texture, key: st
 totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.light.join(', ')}) * (vSignGlow + 0.06);`,
 });
 
+const WET = `diffuseColor.rgb *= mix(1.0, ${glslNumber(SHOPFRONT.cloth.wet)}, uTurn);`;
+
+export function wetCloth(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const before = material.onBeforeCompile, program = `${material.customProgramCacheKey()}-wet`;
+  material.customProgramCacheKey = () => program;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${WET}`);
+  };
+  return material;
+}
+
 const facingOf = (corners: readonly Triple[]): Triple => {
   const [a, b, , d] = corners;
   if (!a || !b || !d) return [0, 1, 0];
@@ -102,9 +118,9 @@ const facingOf = (corners: readonly Triple[]): Triple => {
 
 export function streetSigns(retaining: RetainingPlan, furniture: Furniture, shared: MirageUniforms, sheet: THREE.Texture): THREE.Mesh[] {
   const blank = (): Quads => ({ positions: [], normals: [], uvs: [], glows: [] }), arches = blank(), posters = blank();
-  for (const { corners, index } of retaining.fronts) {
+  for (const { corners, index, open } of retaining.fronts) {
     const [left, low, right, top] = sheetCell(index), shop = SHOPS[index];
-    addQuad(arches, corners, [[left, low], [right, low], [right, top], [left, top]], facingOf(corners), shop ? SHOPFRONT.glow[shop.kind] * 0.8 : 0);
+    addQuad(arches, corners, [[left, low], [right, low], [right, top], [left, top]], facingOf(corners), shop ? signGlow(shop, open) * 0.8 : 0);
   }
   for (const { corners, index } of furniture.posters) {
     const [left, right] = posterCell(index);
@@ -126,7 +142,8 @@ export function buildShopfronts(street: StreetPlan, shared: MirageUniforms, shee
   }
   for (const blade of street.blades) bladeSign(quads, metal, blade);
   const fabric = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SHOPFRONT.cloth.rough, side: THREE.DoubleSide }), shared, 'awning', {
-    world: 'night', fragment: `totalEmissiveRadiance += diffuseColor.rgb * vec3(${SHOPFRONT.cloth.through.join(', ')});`,
+    world: 'night', fragment: `${WET}
+totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(SHOPFRONT.cloth.through)};`,
   });
   return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, sheet, 'shop-sign')), new THREE.Mesh(cloth.geometry(), fabric)], metal };
 }

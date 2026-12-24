@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { smoothstep } from '../../sim/math.ts';
+import { lerp, smoothstep } from '../../sim/math.ts';
 import { HELD } from '../render/pixel-motion.ts';
 import { PlanarReflection } from '../render/reflection.ts';
 import { createRoadSurface, grainBlur, LAMP_PULL, ROAD, roadPaint, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES, WET_MIRROR, WET_PAINT, WET_SHARE, type WetPaint } from './road-material.ts';
@@ -124,8 +124,8 @@ test('the tail lamps mirror towards the viewer, only on a wet road and only seen
 });
 
 const shareAt = (steep: number, film: number, gain = 4.6): number => {
-  const { water, most: [stone, wet], gain: [dull, clear] } = WET_SHARE, most = stone + (wet - stone) * film;
-  return most * (1 - Math.exp(-(water + (1 - water) * (1 - steep) ** 5) * gain * (dull + (clear - dull) * film) / most));
+  const { water, most: [stone, wet], gain: [dull, clear], near } = WET_SHARE, most = stone + (wet - stone) * film, close = lerp(1, near.keep, smoothstep(...near.steep, steep));
+  return most * (1 - Math.exp(-(water + (1 - water) * (1 - steep) ** 5) * gain * close * (dull + (clear - dull) * film) / most));
 };
 
 test('a wet road is never a sheet of ice: its mirror stays well below the thing itself, and damp stone below the film', () => {
@@ -137,6 +137,7 @@ test('a wet road is never a sheet of ice: its mirror stays well below the thing 
     assert.ok(shareAt(steep, 0) < shareAt(steep, 1) * 0.72);
   }
   assert.ok(shareAt(0.05, 1) > 0.55, 'a film far ahead still carries the lamps');
+  assert.ok(shareAt(0.45, 1) < 0.17 && shareAt(0.45, 0) < 0.08 && shareAt(0.45, 1) > 0.045, 'beside the car a lamp in the road is hardly more than water really mirrors, so it cannot blink');
   const road = compiled(true).shader.fragmentShader, plain = compiled(false).shader.fragmentShader;
   assert.ok(road.includes(WET_MIRROR) && road.includes('roadMirror * wetShare(roadEye, puddle) * damp * uMirror * roadBorder.x'));
   assert.ok(!plain.includes('wetShare') && plain.includes('roadMirror * roadFresnel * mix(0.25, 1.04, puddle) * damp * uMirror * uMirrorGain * roadBorder.x'), 'other roads keep their mirror');

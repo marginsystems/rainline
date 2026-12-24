@@ -30,7 +30,7 @@ export const STREET = {
   plates: { from: 948, every: 47, lateral: 15.95, high: 2.35, disc: 0.6, red: [0.3, 0.028, 0.02], face: [0.5, 0.49, 0.46] },
   shelters: [989, 1163],
   posters: [957, 1062, 1131, 1229],
-  poster: { proud: 0.09, size: [1.24, 1.86], low: 0.62, glow: 1.15 },
+  poster: { proud: 0.09, size: [1.24, 1.86], low: 0.62, glow: 0.17 },
   terrace: { lateral: 18.6, chance: 0.75, rooms: [0, 1, 4, 5, 9, 13] },
   steel: [0.075, 0.077, 0.08],
   green: [0.05, 0.075, 0.062],

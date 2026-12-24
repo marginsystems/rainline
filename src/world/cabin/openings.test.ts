@@ -77,6 +77,7 @@ test('the shade of the dashboard moves up the cabin without a jump', () => {
 test('the shader carries the same windows, the dashboard and the wheel', () => {
   const text = openingsGlsl([front, left, left], { at: at(0, -0.305, -0.62), axis: at(0, 0.4067, 0.9135) });
   assert.equal(text.split('cabinPane(at, way, soft').length, 4);
+  for (let i = 0; i < 3; i++) assert.ok(text.includes(`if (wanted[ ${i} ] > 0.0) open[ ${i} ] = cabinPane(at, way, soft`));
   assert.match(text, /vec3\(0\.0, -0\.305, -0\.62\)/);
   assert.match(text, /float cabinDash\(vec3 at, vec3 way, float soft\)/);
   assert.doesNotMatch(text, /NaN|undefined/);

@@ -7,6 +7,7 @@ import { FACADE, facadeMaterial } from './facade.ts';
 import { FACADE_LIGHT } from './facade-light.ts';
 import { STYLES } from './facade-styles.ts';
 import { createMirageUniforms } from './finish.ts';
+import { shopShut } from './frontage.ts';
 import { riseLift, sinkLift } from './turning.ts';
 
 test('a lit window blurs into its wall at the same distance in a smaller mirror as in a full one', () => {
@@ -39,4 +40,30 @@ test('street light on a tower fades upwards from the street over about twenty me
   const { level, fade } = FACADE_LIGHT.street, left = (metres: number): number => Math.exp(-Math.max(metres - level, 0) / fade);
   assert.equal(left(level), 1);
   assert.ok(left(level + 20) < 0.4 && left(level + 20) > 0.3 && left(level + 60) < 0.06);
+});
+
+test('buildings and blocks of floors differ in how many windows are lit, and a melted tower keeps the middle of them', () => {
+  const { house, stack, most } = FACADE.mood, steps = 200;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) for (let k = 0; k < steps; k++) sum += Math.min(most, (house[0] + (house[1] - house[0]) * (i + 0.5) / steps) * (stack[0] + (stack[1] - stack[0]) * (k + 0.5) / steps));
+  assert.ok(Math.abs(sum / steps / steps - 1) < 0.03, String(sum / steps / steps));
+  assert.ok(house[1] > house[0] * 2 && stack[1] > stack[0] * 2);
+});
+
+test('a television is dim beside a lamp, and light behind closed cloth is weaker than an open room', () => {
+  const { screen, kitchen, drape, stair } = FACADE;
+  assert.ok(screen.level < kitchen.level / 2);
+  assert.ok(drape.dim + drape.halo + drape.fold < 0.6 && drape.dim < drape.halo / 2);
+  assert.ok(stair.home < kitchen.level && stair.office < kitchen.level);
+});
+
+test('a shop that is shut for the baked light is shut in the picture too', () => {
+  const { shut } = FACADE.trade;
+  for (let seed = 1; seed < 400; seed += 0.37) assert.equal((seed * 13.7) % 1 < shut, shopShut(seed), String(seed));
+});
+
+test('a shop window or a lit room beside the road never ends in flat white, and a dim shop still shows its goods', () => {
+  const { held, trade } = FACADE;
+  assert.ok(1 / held.shop < 0.3 && 1 / held.near < 0.3, `${1 / held.shop} ${1 / held.near}`);
+  assert.ok(trade.dim[1] < trade.full[0] / 2 && trade.show[0] > trade.dim[0] && trade.show[1] > trade.show[0]);
 });

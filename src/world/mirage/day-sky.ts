@@ -6,18 +6,18 @@ export const DAY_SKY = {
   file: 'mirage/sky/breaking.webp',
   sunAt: 0.602,
   sunHigh: 15.6,
-  gain: 0.74,
+  gain: 0.62,
   tint: [1.05, 0.98, 0.95],
   encodeGain: 4,
   encodeStops: 6.7,
   calmMip: 6.4,
   calmFloor: 0.02,
   tone: { bend: 1.02, knee: 0.74, most: 1.12 },
-  detail: 1.45,
+  detail: 1.62,
   detailMost: 2.2,
-  sun: { disc: [0.9992, 0.99988], bright: 4.2, glow: [1, 0.8, 0.56], tight: 420, wide: 22, tightGain: 0.42, wideGain: 0.07 },
-  rays: { taps: 12, reach: 0.9, mip: 3.2, from: 1.1, to: 5, cone: [0.52, 0.93], colour: [1, 0.86, 0.66], gain: 0.3, fade: 0.9, power: 1.7 },
-  haze: { near: [0.88, 0.74, 0.62], far: [0.6, 0.63, 0.67], fall: 15, share: 0.84, curve: 3 },
+  sun: { disc: [0.9992, 0.99988], bright: 4.2, glow: [1, 0.8, 0.56], tight: 420, wide: 22, tightGain: 0.4, wideGain: 0.05 },
+  rays: { taps: 12, reach: 0.9, mip: 3.2, from: 1.1, to: 5, cone: [0.52, 0.93], colour: [1, 0.86, 0.68], gain: 0.25, fade: 0.9, power: 1.7 },
+  haze: { near: [0.75, 0.64, 0.545], far: [0.52, 0.535, 0.55], fall: 15, share: 0.84, curve: 3 },
 } as const;
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));

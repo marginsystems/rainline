@@ -16,10 +16,11 @@ export const TYRE_SMOKE = {
   push: { from: 0.04, full: 0.42, least: 0.5, slow: 0.2, fast: 62 },
   spread: { fast: 42, size: 0.46, life: 0.72 },
   contact: [0.1, 0.02],
+  rush: { over: [18, 54], share: 0.36 },
   cells: { across: 4, down: 4, wisp: 3 },
   cellShare: 0.985,
   drag: 1.6,
-  dry: { life: [0.8, 1.7], carry: [0.77, 0.86], aside: 0.9, rise: [0.4, 1.9], lift: [0.8, 2.6], start: [0.3, 0.5], end: [1.2, 3.4], few: 1.8, grow: 3, alpha: [0.28, 0.52], wisps: 0.25, stretch: [2.4, 0.3], loosen: 3, swirl: 0.9, gust: 0.45, thins: 0 },
+  dry: { life: [0.8, 1.7], carry: [0.77, 0.86], aside: 0.9, rise: [0.6, 2.9], lift: [1.2, 3.6], start: [0.3, 0.5], end: [1.2, 3.4], few: 1.8, grow: 3, alpha: [0.28, 0.52], wisps: 0.25, stretch: [2.4, 0.3], loosen: 3, swirl: 0.9, gust: 0.45, thins: 0 },
   wet: { life: [0.42, 0.95], carry: [0.62, 0.88], aside: 1.7, rise: [1, 5.8], lift: [-6.5, -3], start: [0.13, 0.3], end: [0.7, 2], few: 1.4, grow: 4.2, alpha: [0.38, 0.78], wisps: 0.7, stretch: [4.5, 2.1], loosen: 1.7, swirl: 0.25, gust: 0.9, thins: 0.55 },
   soaked: { over: [0.04, 0.4], more: 0.7, vapour: 0.14, thin: 0.6, stays: 0.25 },
   drop: { each: 1, life: [0.12, 0.32], carry: [0.55, 0.95], aside: 1.6, rise: [0.8, 4.4], wide: [0.006, 0.014], alpha: [0.16, 0.4], shutter: 0.01, least: 0.0008, drag: 0.5, falls: -9.8, light: 0.85, glint: 1.6 },
@@ -37,9 +38,9 @@ export const TYRE_SMOKE = {
   soft: { blur: { dry: 0.5, wet: 0.1 }, rim: 0.8, ground: 0.24, even: { day: 0.35, dark: 0.4 } },
   nearFade: { player: [0.7, 2.2], rival: [2, 5] },
   back: { least: 0.08, most: 0.92, thick: 3 },
-  high: { metres: [0, 1.5], share: { dry: 0.42, wet: 0.75 } },
+  high: { metres: [0, 1.5], share: { dry: 0.36, wet: 0.75 } },
   young: { tint: [0.93, 0.97, 1.03], over: [0.05, 0.5] },
-  day: { key: [0.86, 0.825, 0.765], way: [0.55, 0.4, 0.73], air: [0.13, 0.152, 0.186], ahead: 0.4 },
+  day: { key: [0.78, 0.745, 0.695], way: [0.55, 0.4, 0.73], air: [0.125, 0.144, 0.172], ahead: 0.4 },
   night: { key: [0.5, 0.47, 0.42], way: [0.2, 0.94, -0.28], air: [0.09, 0.096, 0.11] },
   spray: { key: [0.48, 0.42, 0.32], air: [0.1, 0.097, 0.092], tail: 1.9 },
   tail: { at: [0, 0.74, -2.3], colour: [0.34, 0.08, 0.025], reach: 0.75, day: 0.3, rest: 0.45 },
@@ -220,6 +221,7 @@ export function rearSmoke(demand: number, speed: number): SmokePush {
   return share > 0 ? { rate: TYRE_SMOKE.rate * lerp(least, 1, share) * lerp(slow, 1, smoothstep(0, fast, speed)), thick: Math.sqrt(share) } : { rate: 0, thick: 0 };
 }
 
+export const rushShare = (speed: number, wet: number): number => lerp(1, lerp(TYRE_SMOKE.rush.share, 1, wet), smoothstep(...TYRE_SMOKE.rush.over, speed));
 export const puffSize = (start: number, end: number, age: number, grow: number = TYRE_SMOKE.dry.grow): number => end + (start - end) * Math.exp(-grow * age);
 export const puffAlpha = (alpha: number, age: number, life: number): number => alpha * clamp(age / TYRE_SMOKE.appear, 0, 1) * (1 - smoothstep(TYRE_SMOKE.fades, 1, age / life));
 export const stretchAt = ([born, later]: Range, loosen: number, age: number): number => later + (born - later) * Math.exp(-loosen * age);
@@ -236,7 +238,7 @@ function sheetOf({ x, y, z, vx, vz, ground, thick, late, car }: TyrePuff, wet: n
   return {
     ...ways, x: x + ways.vx * late, y: y + ways.vy * late, z: z + ways.vz * late, drop: false, wet, car, ground, fresh: true, age: late, size: start, start,
     end: lerp(lerp(dry.end[0], sheet.end[0], wet), lerp(dry.end[1], sheet.end[1], wet), big) * lerp(spread.size, 1, moving), grow: share('grow'),
-    life: blend(dry.life, sheet.life, wet) * lerp(...older.life, big) * lerp(spread.life, 1, moving), alpha: clamp(blend(dry.alpha, sheet.alpha, wet) * dense * thick * thin, 0, 1),
+    life: blend(dry.life, sheet.life, wet) * lerp(...older.life, big) * lerp(spread.life, 1, moving), alpha: clamp(blend(dry.alpha, sheet.alpha, wet) * dense * thick * thin * rushShare(speed, wet), 0, 1),
     cell: Math.floor(Math.random() * cells.down) * cells.across + column, angle: Math.random() * Math.PI * 2, turn: pick(TYRE_SMOKE.turn), lift: blend(dry.lift, sheet.lift, wet), swirl: share('swirl'), phase: (x + z) * turning.along + Math.random() * turning.loose,
     way: [vx / Math.max(speed, 1), vz / Math.max(speed, 1)], stretch: [lerp(dry.stretch[0], sheet.stretch[0], wet) * drawn, lerp(dry.stretch[1], sheet.stretch[1], wet) * drawn], loosen: share('loosen'), thins: share('thins'),
   };

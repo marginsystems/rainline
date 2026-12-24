@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { skipUnlitDirectLights } from '../../render/direct-lights.ts';
-import { cabinDeclare, cabinFragment, CABIN_LIGHT, CabinLight, cabinLights, cabinVertex, streetLamps } from './light.ts';
+import { STATION } from '../../../sim/mirage/course.ts';
+import { cabinDeclare, cabinFragment, CABIN_LIGHT, CabinLight, cabinLights, cabinVertex, passing, streetLamps } from './light.ts';
 import { paneThrough } from './openings.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -38,6 +39,23 @@ test('the shaders carry the light of three windows and the glow of the gauges', 
   assert.ok(hand.includes('transformed += _open * uOpen + _pull * uPull;') && hand.includes('vNap = 1.0;'));
   assert.ok(hand.indexOf('objectNormal = wristTurned(objectNormal);') < hand.indexOf('transformed = uWrist + wristTurned(transformed - uWrist);') && hand.indexOf('attribute vec4 _light;') < hand.indexOf('vec3 wristTurned(vec3 way)'));
   assert.doesNotMatch(cabinVertex(standard.vertexShader), /uOpen|wristTurned/);
+});
+
+test('the way out of the picture into the cabin is worked out once for every point, and a window it cannot see is never asked', () => {
+  const parts = { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, text = cabinFragment(standard.fragmentShader, parts, { key: 'test' }), [, main = ''] = text.split('void main() {');
+  const turned = main.indexOf('cabinFromView = uCabinTurn * transpose(mat3(viewMatrix));'), wanted = main.indexOf('cabinWanted = smoothstep(');
+  assert.ok(turned > 0 && wanted > 0 && Math.max(turned, wanted) < main.indexOf('cabinWay('));
+  assert.ok(parts.declare.includes('return cabinFromView * way;') && !parts.declare.includes('transformDirectionByInverseViewMatrix'));
+  assert.ok(parts.declare.includes('cabinPanes(vCabinPlace, way, soft, cabinWanted)') && parts.declare.includes('if (panes.x > 0.0) panes.x *= cabinDash('));
+  assert.ok(main.includes('if (uCabinGauge.x > 0.0) cabinFill += uCabinGauge * cabinGlow('));
+});
+
+test('a street lamp reaches the front edge of the dash whole and the depth of the cabin only in part', () => {
+  const { depth: { least, from }, calm } = CABIN_LIGHT, declare = cabinDeclare(panes, wheel), text = cabinFragment(standard.fragmentShader, { panes, declare, chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
+  assert.ok(least > 0.2 && least < 1 && from[0] < from[1] && from[1] <= 1);
+  assert.ok(text.includes(`cabinDepth = mix(${least}, 1.0, smoothstep(`) && declare.includes(' * cabinDepth; }') && declare.split('cabinDepth').length === 3);
+  assert.ok(calm.share > 0 && calm.share < 1 && calm.colour[0] > calm.colour[1] && calm.colour[1] > calm.colour[2]);
+  assert.ok(text.indexOf('cabinFill = mix(cabinFill, ') < text.indexOf('cabinFill += uCabinGauge * cabinGlow('));
 });
 
 test('suede swallows most of the glare that smooth trim gives back', () => {
@@ -103,6 +121,54 @@ test('daylight fills the cabin more than the night does and bounces into its dee
   assert.ok(fill > value.x && value.x > 1 && bounce > value.y && value.y > 0);
   const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
   assert.ok(text.includes('uniform vec2 uCabinFill;') && text.includes('cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y') && text.includes('PI * uCabinFill.x'));
+});
+
+test('the sun is strong in the cabin by day, a street lamp by night, and a lamp of the tunnel is held back', () => {
+  const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel), { value } = light.uniforms.uCabinGain, { gain } = CABIN_LIGHT;
+  car.add(holder);
+  light.setNight(0);
+  light.follow(holder, car, 60);
+  assert.deepEqual(value.toArray(), [gain.sun.day, gain.lamp.day]);
+  light.setNight(1);
+  light.follow(holder, car, 926);
+  assert.deepEqual(value.toArray(), [gain.sun.night, gain.lamp.night]);
+  assert.ok(gain.sun.day > gain.sun.night && gain.lamp.night > gain.lamp.day);
+  let last = Number.NaN, least = Infinity;
+  for (let station = STATION.tunnelFrom - 40; station < STATION.tunnelTo + 60; station += 0.5) {
+    light.follow(holder, car, station);
+    if (Number.isFinite(last)) assert.ok(Math.abs(value.y - last) < gain.lamp.night * 0.04, `${last} to ${value.y} at ${station}`);
+    last = value.y;
+    least = Math.min(least, last);
+  }
+  assert.ok(Math.abs(least - gain.lamp.night * gain.tunnel) < 1e-6 && Math.abs(last - gain.lamp.night) < 1e-6);
+});
+
+test('the light of the street rises and falls along the way without a step, and not at every window at once', () => {
+  const { deep, apart } = CABIN_LIGHT.passing;
+  let low = Infinity, high = 0, unlike = 0, last = passing(900, 0);
+  for (let station = 900; station < 1200; station += 0.25) {
+    const now = passing(station, 0);
+    assert.ok(now > 1 - deep - 1e-9 && now < 1 + deep + 1e-9 && Math.abs(now - last) < 0.04, `${last} to ${now} at ${station}`);
+    assert.ok(Math.abs(passing(station, 1) - passing(station + apart, 0)) < 1e-9);
+    [low, high, unlike, last] = [Math.min(low, now), Math.max(high, now), Math.max(unlike, Math.abs(now - passing(station, 1))), now];
+  }
+  assert.ok(high - low > deep && unlike > deep / 2);
+});
+
+test('the dashboard, the dials and the screen light what faces them', () => {
+  const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
+  assert.equal(text.split('cabinGlow(').length, 5);
+  assert.ok(text.includes('uniform vec2 uCabinGain;') && text.includes('cabinOpen * uCabinGain.x;') && text.includes('( uCabinGain.y / ( 1.0 + '));
+  assert.ok(text.indexOf('radiance.gb = min(') > text.indexOf('radiance = mix(radiance, getIBLRadiance('));
+});
+
+test('a shape is moved before it is put into the picture, after the hand has bent', () => {
+  const vertex = { declare: '', shape: '\ntransformed.x += 1.0;', place: '\nvCabinPlace.x += 1.0;' };
+  for (const hand of [false, true]) {
+    const text = cabinVertex(standard.vertexShader, { hand, vertex }), moved = text.indexOf('transformed.x += 1.0;');
+    assert.ok(moved > text.indexOf('#include <begin_vertex>') && moved < text.indexOf('#include <project_vertex>') && text.indexOf('vCabinPlace.x += 1.0;') > text.indexOf('#include <project_vertex>'));
+    if (hand) assert.ok(moved > text.indexOf('transformed = uWrist + '));
+  }
 });
 
 test('the gauges glow only at night', () => {

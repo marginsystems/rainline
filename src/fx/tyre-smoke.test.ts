@@ -5,7 +5,7 @@ import { smoothstep } from '../../sim/math.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { createPuffSheets } from './puff-sheets.ts';
-import { createTyreSmoke, gustAt, puffAlpha, puffSize, rearSmoke, stretchAt, TYRE_SMOKE, type TyrePuff, type TyreSmoke, type TyreSmokeFrame } from './tyre-smoke.ts';
+import { createTyreSmoke, gustAt, puffAlpha, puffSize, rearSmoke, rushShare, stretchAt, TYRE_SMOKE, type TyrePuff, type TyreSmoke, type TyreSmokeFrame } from './tyre-smoke.ts';
 import { SPRAY } from './water-spray.ts';
 
 const STEP = 1 / 60, SPEED = 54, still = new THREE.Matrix4(), rolling = { car: still, vx: 0, vz: SPEED, daylight: 1, braking: 0 }, soaked = { ...rolling, daylight: 0 };
@@ -76,6 +76,12 @@ test('a weak slide makes thinner smoke, never single balls: at any demand and sp
       before = thick;
     }
   }
+});
+
+test('dry smoke spreads over more road the faster the car slides, so it is a veil at full speed and thick only in a slow slide', () => {
+  assert.deepEqual([rushShare(0, 0), rushShare(15, 0), rushShare(80, 1)], [1, 1, 1]);
+  for (let speed = 0; speed < 90; speed++) assert.ok(rushShare(speed + 1, 0) <= rushShare(speed, 0) && rushShare(speed, 0) - rushShare(speed + 1, 0) < 0.04, `${speed}`);
+  assert.ok(rushShare(SPEED, 0) * dry.alpha[1] < 0.25 && rushShare(SPEED, 0) * dry.alpha[0] > 0.08);
 });
 
 test('a burnout on the spot stays cheap: few small puffs, because none of them falls behind', () => {

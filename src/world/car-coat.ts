@@ -3,20 +3,21 @@ import { sendUvOnce } from '../render/lean-vertices.ts';
 
 export const COAT = {
   mirror: 0.09,
-  day: { face: 1.4, sky: 1.4, film: 0.55, rise: [0, 0.4] },
-  baseGraze: 0.8,
+  day: { face: 1.1 },
+  baseGraze: { open: 0.8, lacquered: 0.08 },
   gloss: { face: 0.04, graze: 0.62, blaze: 0, spill: 1 },
-  blaze: [0.5, 1.15],
+  blaze: [1.4, 3],
   lamp: { from: [0.46, 0.8, -1.98], to: [0.88, 0.8, -1.8], colour: [1, 0.05, 0.022], strength: 0.05, soft: 0.012 },
   brakeGain: 2.6,
   dayShare: 0.25,
   street: {
     height: 6.2, rows: [[4.6, 0, 1], [11.2, 0.5, 0.75]], spacing: 26, pitch: 13, colour: [1, 0.76, 0.5], rise: [0.015, 0.09], pixel: 0.8, soft: 1.1, farthest: 60,
-    line: { width: 0.24, reach: 3.4, strength: 10 }, halo: { width: 1.1, reach: 4.6, strength: 0.9 }, ceiling: 0.85, wet: { share: 0.24, rough: 0.5 },
+    line: { width: 0.24, reach: 3.4, strength: 10 }, halo: { width: 1.1, reach: 4.6, strength: 0.9 }, ceiling: 0.85, wet: { share: 0.08, rough: 0.5 },
   },
   shops: { side: 11, height: [0.5, 3.2], soft: 0.35, pitch: 6.5, half: 2.35, colour: [1, 0.84, 0.6], strength: 1.5, uneven: 0.35, seen: [0.012, 0.09], nearest: 0.05 },
-  wet: { tint: [1, 0.86, 0.7], share: 0.2, matte: 0.045, under: 0.5, pool: { at: -3.5, size: [1.35, 1.5], strength: 0.24, braked: 1.6 } },
-  road: { tint: [1, 0.94, 0.86], share: 0.16, matte: 0.35, seen: 0.34, shadow: [0.95, 2.1], edge: [-0.15, 0.75], spread: 1.6, slope: 0.15, sag: 0.6, cave: [0.08, 0.6] },
+  wet: { tint: [1, 0.86, 0.7], share: 0.032, matte: 0.01, under: 0.5, pool: { at: -3.5, size: [1.35, 1.5], strength: 0.09, braked: 1.6 } },
+  lift: { below: 0.055, tint: [1, 1, 0.45] },
+  road: { tint: [1, 0.94, 0.86], share: 0.05, matte: 0.35, seen: 0.34, shadow: [0.95, 2.1], edge: [-0.15, 0.75], spread: 1.6, slope: 0.15, sag: 0.6, cave: [0.08, 0.6] },
   tucked: { ahead: [-0.1, 0.2], flat: [0.8, 0.97], raised: [0.4, 0.7], open: [0, 0.35] },
 } as const;
 
@@ -82,6 +83,14 @@ uniform float uCarTravel;
 uniform vec3 uCarLampFrom;
 uniform vec3 uCarLampTo;
 uniform vec4 uCarGloss;
+float coatDull = 0.0;
+float coatClear = 0.0;
+float coatHue = 0.0;
+float coatLift = 0.0;
+vec3 placeLift(vec3 light){
+  float bright = dot(light, vec3(0.2126, 0.7152, 0.0722)) / ${glsl(COAT.lift.below)};
+  return 1.0 + ${vec3(COAT.lift.tint)} * coatLift * uCarNight / (1.0 + bright * bright);
+}
 vec3 lampSpill(vec3 p, vec3 way){
   vec3 here = vec3(abs(p.x), p.yz), facing = vec3(way.x * sign(p.x), way.yz);
   vec3 along = uCarLampTo - uCarLampFrom;
@@ -135,7 +144,7 @@ export function tuckedLights(chunk: string, tucked: 'behind' | 'under'): string 
 
 export function coatLights(chunk: string, tucked?: Dressing['tucked']): string {
   const sky = tucked === 'under' ? ` * (1.0 - tuckedFloor(${COAT.tucked.flat.map(glsl).join(', ')}))` : '';
-  return `${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) )`)}
+  return `${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull )`)}
 float bodyFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
 float bodySheen = clamp(pow(max(bodyFacing + coatShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + coatShade, 0.0, 1.0);
 vec3 bodyWay = normalize(vRestNormal), bodyMirror = reflect(-normalize(vRestView), bodyWay);
@@ -171,15 +180,22 @@ if (uCarNight > 0.0) {
   iblIrradiance *= coatShade;
   irradiance += ${vec3(wet.tint)} * ${glsl(wet.matte)} * PI * (0.5 - 0.5 * bodyWay.y) * uCarNight * smoothstep(${list(COAT.road.cave)}, coatShade);
   irradiance += max(bodyRoad * PI * ${glsl(COAT.road.matte)} * (0.5 - 0.5 * bodyWay.y) * sunlitRoad(vRest, normalize(bodyWay - vec3(0.0, ${glsl(COAT.road.sag)}, 0.0))) - irradiance - iblIrradiance, vec3(0.0));
+  vec3 bodyLift = placeLift((irradiance + iblIrradiance) * RECIPROCAL_PI);
+  irradiance *= bodyLift;
+  iblIrradiance *= bodyLift;
 #endif
 bodyRoad *= sunlitRoad(vRest, bodyMirror) * ${glsl(COAT.road.seen)};
 bodyRoad += bodyWet;
 #if defined( RE_IndirectSpecular )
-  float bodySky = smoothstep(${list(COAT.day.rise)}, bodyMirror.y) * (1.0 - uCarNight);
-  radiance = max(radiance * bodySheen * (1.0 + ${glsl(COAT.day.sky)} * bodySky) + bodyGlow, bodyRoad)${sky};
+  #ifdef USE_CLEARCOAT
+    radiance = mix(radiance, clearcoatRadiance, coatClear);
+  #endif
+  radiance *= placeLift(radiance);
+  radiance = max(radiance * bodySheen + bodyGlow, bodyRoad)${sky};
   #ifdef USE_CLEARCOAT
     clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
-    clearcoatRadiance = max(clearcoatRadiance * bodySheen * (1.0 + ${glsl(COAT.day.film)} * bodySky) + bodyLamps, bodyRoad)${sky};
+    clearcoatRadiance = max(clearcoatRadiance * bodySheen + bodyLamps, bodyRoad)${sky};
+    clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.0001)), coatHue);
   #endif
 #endif`;
 }
@@ -188,15 +204,17 @@ export function coatVertex(source: string, vertex: Dressing['vertex'] = { declar
   return swap(swap(source, '#include <common>', `#include <common>\n${VERTEX_DECLARE}\n${vertex.declare}`), '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}\n${vertex.body}`);
 }
 
-export function coatFragment(source: string, { declare, surface, spill, tucked, finish }: Dressing): string {
+export function coatFragment(source: string, { declare, surface, spill, tucked, settled, finish }: Dressing): string {
   let next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}\n${declare}`);
   next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat coatShade = vShade;\n${surface}${spill ? '\ntotalEmissiveRadiance += diffuseColor.rgb * lampSpill(vRest, normalize(vRestNormal)) * coatShade;' : ''}`);
   next = swap(next, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-material.specularF90 *= ${glsl(COAT.baseGraze)};
 #ifdef USE_CLEARCOAT
+  material.specularF90 *= mix(${glsl(COAT.baseGraze.open)}, ${glsl(COAT.baseGraze.lacquered)}, material.clearcoat);
   material.clearcoatF0 = vec3(uCarGloss.x * mix(${glsl(COAT.day.face)}, 1.0, uCarNight));
   material.clearcoatF90 = uCarGloss.y;
-#endif`);
+#else
+  material.specularF90 *= ${glsl(COAT.baseGraze.open)};
+#endif${settled ?? ''}`);
   if (finish) next = swap(next, '#include <opaque_fragment>', `#include <opaque_fragment>\n${finish}`);
   if (tucked) next = swap(next, '#include <lights_fragment_begin>', tuckedLights(THREE.ShaderChunk.lights_fragment_begin, tucked));
   return swap(next, '#include <lights_fragment_maps>', coatLights(THREE.ShaderChunk.lights_fragment_maps, tucked));
@@ -209,11 +227,24 @@ export interface Dressing {
   readonly uniforms: Readonly<Record<string, THREE.IUniform>>;
   readonly spill: boolean;
   readonly tucked?: 'behind' | 'under';
+  readonly settled?: string;
   readonly finish?: string;
   readonly vertex?: { readonly declare: string; readonly body: string };
 }
 
 export const BARE: Dressing = { key: 'bare', declare: '', surface: '', uniforms: {}, spill: true };
+
+export interface Metal {
+  readonly clear: number;
+  readonly hue: number;
+  readonly lift: number;
+}
+
+export const metallic = (base: Dressing, { clear, hue, lift }: Metal): Dressing => ({
+  ...base,
+  key: `${base.key}-metal-${clear}-${hue}-${lift}`,
+  surface: `${base.surface}\ncoatClear = ${glsl(clear)};\ncoatHue = ${glsl(hue)};\ncoatLift = ${glsl(lift)};`,
+});
 
 export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms, dressing: Dressing): void {
   const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);

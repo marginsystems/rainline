@@ -11,6 +11,7 @@ export interface GradeLook {
   readonly vibrance: number;
   readonly bright: GradeTint;
   readonly pale: number;
+  readonly yellow: number;
 }
 
 export const WORLD_GRADE = {
@@ -21,9 +22,10 @@ export const WORLD_GRADE = {
   whiteFade: [0.72, 0.98],
   pale: { luma: [0.04, 0.3], colourful: [0.3, 0.6], bright: [0.3, 0.75], calm: 0.6 },
   calm: { perGain: 0.85, colourful: [0.45, 0.9], luma: [0.12, 0.5] },
+  yellow: { share: [0.1, 0.45], warm: [0.05, 0.2], bright: [0.4, 0.72], paint: [0.42, 0.66], leaf: [0.02, 0.08], cream: [1.05, 0.985, 0.93] },
 } as const;
 
-export const PLAIN_LOOK: GradeLook = { shadows: [1, 1, 1], lights: [1, 1, 1], contrast: 1, saturation: 1, vibrance: 0, bright: [1, 0, 1], pale: 0 };
+export const PLAIN_LOOK: GradeLook = { shadows: [1, 1, 1], lights: [1, 1, 1], contrast: 1, saturation: 1, vibrance: 0, bright: [1, 0, 1], pale: 0, yellow: 0 };
 
 const mixTint = (from: GradeTint, to: GradeTint, share: number): GradeTint => [lerp(from[0], to[0], share), lerp(from[1], to[1], share), lerp(from[2], to[2], share)];
 
@@ -38,19 +40,21 @@ export function blendLooks(from: GradeLook, to: GradeLook, share: number): Grade
     vibrance: lerp(from.vibrance, to.vibrance, share),
     bright: mixTint(from.bright, to.bright, share),
     pale: lerp(from.pale, to.pale, share),
+    yellow: lerp(from.yellow, to.yellow, share),
   };
 }
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const list = (values: readonly number[]): string => values.map(glsl).join(', ');
 
-const UNIFORMS = { shadows: 'uLookShadows', lights: 'uLookLights', shape: 'uLookShape', bright: 'uLookBright', pale: 'uLookPale', graded: 'uLookGraded' } as const;
+const UNIFORMS = { shadows: 'uLookShadows', lights: 'uLookLights', shape: 'uLookShape', bright: 'uLookBright', pale: 'uLookPale', yellow: 'uLookYellow', graded: 'uLookGraded' } as const;
 
 export const WORLD_GRADE_GLSL = `uniform vec3 ${UNIFORMS.shadows};
 uniform vec3 ${UNIFORMS.lights};
 uniform vec3 ${UNIFORMS.shape};
 uniform vec3 ${UNIFORMS.bright};
 uniform float ${UNIFORMS.pale};
+uniform float ${UNIFORMS.yellow};
 uniform float ${UNIFORMS.graded};
 vec3 lookCurve(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 worldGrade(vec3 scene){
@@ -71,6 +75,10 @@ vec3 worldGrade(vec3 scene){
   float level = ${glsl(WORLD_GRADE.pivot)} * pow(max(luma, 0.0) / ${glsl(WORLD_GRADE.pivot)}, ${UNIFORMS.shape}.x);
   level = mix(level, luma, smoothstep(${list(WORLD_GRADE.lightRange)}, luma));
   toned *= level / max(luma, 0.00001);
+  float strongest = max(max(toned.r, max(toned.g, toned.b)), 0.00001), redder = (toned.r - toned.g) / strongest;
+  float golden = ${UNIFORMS.yellow} * smoothstep(${list(WORLD_GRADE.yellow.share)}, (min(toned.r, toned.g) - toned.b) / strongest) * max(smoothstep(${list(WORLD_GRADE.yellow.warm)}, redder), smoothstep(${list(WORLD_GRADE.yellow.bright)}, level)) * (1.0 - smoothstep(${list(WORLD_GRADE.yellow.paint)}, redder)) * (1.0 - smoothstep(${list(WORLD_GRADE.yellow.leaf)}, -redder));
+  const vec3 cream = vec3(${list(WORLD_GRADE.yellow.cream)});
+  toned = mix(toned, cream * (level / dot(cream, weights)), golden);
   float most = max(toned.r, max(toned.g, toned.b)), least = min(toned.r, min(toned.g, toned.b));
   float colourful = (most - least) / max(most, 0.00001);
   float amount = ${UNIFORMS.shape}.y + ${UNIFORMS.shape}.z * (1.0 - colourful) * colourful * 4.0;
@@ -92,12 +100,13 @@ export function gradeWorldOutput(material: THREE.RawShaderMaterial | THREE.Shade
   material.uniforms[UNIFORMS.shape] = { value: [1, 1, 0] };
   material.uniforms[UNIFORMS.bright] = { value: [...PLAIN_LOOK.bright] };
   material.uniforms[UNIFORMS.pale] = { value: PLAIN_LOOK.pale };
+  material.uniforms[UNIFORMS.yellow] = { value: PLAIN_LOOK.yellow };
   material.uniforms[UNIFORMS.graded] = { value: 0 };
 }
 
 export function setWorldLook(material: THREE.RawShaderMaterial | THREE.ShaderMaterial, look: GradeLook | null): void {
-  const { [UNIFORMS.shadows]: shadows, [UNIFORMS.lights]: lights, [UNIFORMS.shape]: shape, [UNIFORMS.bright]: bright, [UNIFORMS.pale]: pale, [UNIFORMS.graded]: graded } = material.uniforms;
-  if (!shadows || !lights || !shape || !bright || !pale || !graded) return;
+  const { [UNIFORMS.shadows]: shadows, [UNIFORMS.lights]: lights, [UNIFORMS.shape]: shape, [UNIFORMS.bright]: bright, [UNIFORMS.pale]: pale, [UNIFORMS.yellow]: yellow, [UNIFORMS.graded]: graded } = material.uniforms;
+  if (!shadows || !lights || !shape || !bright || !pale || !yellow || !graded) return;
   graded.value = look ? 1 : 0;
   if (!look) return;
   shadows.value = look.shadows;
@@ -105,4 +114,5 @@ export function setWorldLook(material: THREE.RawShaderMaterial | THREE.ShaderMat
   shape.value = [look.contrast, look.saturation, look.vibrance];
   bright.value = look.bright;
   pale.value = look.pale;
+  yellow.value = look.yellow;
 }

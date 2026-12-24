@@ -164,7 +164,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
       for (const print of prints) print.visible = inside.blurs;
       const station = gauges.follow(car.matrixWorld.elements[12] ?? 0, car.matrixWorld.elements[14] ?? 0, passed);
       rideWith(root, eye, ridePose(CABIN_FEEL, seconds, speedKmh));
-      light.follow(holder, car);
+      light.follow(holder, car, station);
       const { dusk, shelter } = station === null ? { dusk: 0, shelter: 0 } : worldAt(station);
       glass.update({ rain: inside.rain, night, dusk, shelter, speedKmh }, passed);
       passed = 0;

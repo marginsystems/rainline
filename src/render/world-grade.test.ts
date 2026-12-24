@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { blendLooks, gradeWorldOutput, PLAIN_LOOK, setWorldLook, WORLD_GRADE_GLSL, type GradeLook } from './world-grade.ts';
 
-const WARM: GradeLook = { shadows: [0.8, 1, 1.2], lights: [1.1, 1, 0.9], contrast: 1.2, saturation: 1.3, vibrance: 0.4, bright: [1.4, 0, 0.2], pale: 0.6 };
+const WARM: GradeLook = { shadows: [0.8, 1, 1.2], lights: [1.1, 1, 0.9], contrast: 1.2, saturation: 1.3, vibrance: 0.4, bright: [1.4, 0, 0.2], pale: 0.6, yellow: 0.5 };
 
 test('a blend starts at one look, ends at the other and passes half way', () => {
   assert.equal(blendLooks(PLAIN_LOOK, WARM, 0), PLAIN_LOOK);
@@ -15,6 +15,7 @@ test('a blend starts at one look, ends at the other and passes half way', () => 
   assert.ok(Math.abs(half.vibrance - 0.2) < 1e-9);
   assert.ok(Math.abs(half.bright[0] - 1.2) < 1e-9);
   assert.ok(Math.abs(half.pale - 0.3) < 1e-9);
+  assert.ok(Math.abs(half.yellow - 0.25) < 1e-9);
 });
 
 test('the grade replaces the ACES branch of the output pass and only shows with a look', () => {
@@ -28,6 +29,7 @@ test('the grade replaces the ACES branch of the output pass and only shows with 
   assert.deepEqual(material.uniforms['uLookShape']?.value, [1.2, 1.3, 0.4]);
   assert.deepEqual(material.uniforms['uLookBright']?.value, WARM.bright);
   assert.equal(material.uniforms['uLookPale']?.value, WARM.pale);
+  assert.equal(material.uniforms['uLookYellow']?.value, WARM.yellow);
   setWorldLook(material, null);
   assert.equal(material.uniforms['uLookGraded']?.value, 0);
 });
@@ -46,6 +48,18 @@ test('a brighter look rolls its highlights off to white without clipping or fold
     }
     assert.ok(Math.abs(roll(gain, gain) - 1) < 1e-9);
   }
+});
+
+test('yellow light turns to cream while leaves, orange paint and greys keep their colour', () => {
+  const [, redder] = /redder = (.+);/.exec(WORLD_GRADE_GLSL) ?? [], [, golden] = /float golden = (.+);/.exec(WORLD_GRADE_GLSL) ?? [];
+  assert.ok(redder && golden);
+  const share = new Function('r', 'g', 'b', `const { min, max } = Math, smoothstep = (from, to, value) => { const t = min(max((value - from) / (to - from), 0), 1); return t * t * (3 - 2 * t); }, uLookYellow = 1, toned = { r, g, b }, strongest = max(r, g, b), level = r * 0.2126 + g * 0.7152 + b * 0.0722, redder = ${redder}; return ${golden};`) as (r: number, g: number, b: number) => number;
+  assert.ok(share(0.5, 0.33, 0.15) > 0.7, 'a stone wall under a lamp');
+  assert.ok(share(0.9, 0.8, 0.5) > 0.6, 'the sky beside the sun');
+  assert.ok(share(0.2, 0.26, 0.05) < 0.01, 'a vine leaf');
+  assert.ok(share(0.74, 0.81, 0.3) < 0.01, 'a vine leaf in full sun');
+  assert.ok(share(0.7, 0.16, 0.04) < 0.01, 'orange paint');
+  assert.equal(share(0.5, 0.5, 0.5), 0);
 });
 
 test('a changed output shader fails loudly', () => {

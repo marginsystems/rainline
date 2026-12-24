@@ -39,6 +39,12 @@ test('most shops are open and each one shows its own sign', () => {
   }
 });
 
+test('a hanging sign names a shop of its own house and shares its shutter', () => {
+  const { shops, blades } = city.street;
+  assert.ok(blades.length > 0);
+  for (const { index, open, stand } of blades) assert.ok(shops.some((shop) => shop.stand === stand && shop.index === index && shop.open === open), `${SHOPS[index]?.name} ${open}`);
+});
+
 test('windows stay mostly dark', () => {
   for (const name of STYLE_NAMES) assert.ok(STYLES[name].share < 0.5 && meanGlow(STYLES[name], 1) < 0.3, name);
 });
@@ -51,6 +57,8 @@ test('an arch fits under the wall it stands in', () => {
 
 test('arch shops light up and shuttered arches stay dark', () => {
   for (const { fill, seed } of planArches()) if (fill === 'shop' || fill === 'shutter') assert.equal(shopShut(seed), fill === 'shutter', `${fill} ${seed}`);
+  const fronts = planArches().filter(({ fill }) => fill === 'shop' || fill === 'shutter');
+  assert.deepEqual(planRetaining(track, new Solid()).fronts.map(({ open }) => open), fronts.map(({ fill }) => fill === 'shop'));
 });
 
 test('the arcade wall faces the road', () => {

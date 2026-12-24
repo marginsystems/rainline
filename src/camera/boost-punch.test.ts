@@ -13,17 +13,17 @@ function run(frames: number, boost: (tick: number) => { boosting: boolean; boost
   return { punch, seen };
 }
 
-test('the camera is thrown back at the start and comes to rest a little wider', () => {
+test('the camera is thrown back at the start, then rests closer and wider, so the world rushes past and the car stays large', () => {
   const { punch, seen } = run(90, () => ({ boosting: true, boost: 1 }));
   assert.deepEqual(seen.map(({ lit }) => lit).filter(Boolean), [true]);
-  assert.ok(Math.max(...seen.slice(0, 18).map(({ distance }) => distance)) > PUNCH.distance * 1.1);
+  assert.ok(Math.max(...seen.slice(0, 18).map(({ distance }) => distance)) > PUNCH.jolt.distance * 0.3 && PUNCH.distance < 0);
   assert.ok(Math.abs(punch.distance - PUNCH.distance) < 0.01 && Math.abs(punch.fov - PUNCH.fov) < 0.1);
 });
 
-test('the turbo pulls the camera back evenly instead of throwing it in the first two frames', () => {
+test('the turbo moves the camera evenly instead of throwing it in the first two frames', () => {
   const { seen } = run(12, () => ({ boosting: true, boost: 1 })), steps = seen.map(({ distance }, tick) => distance - (seen[tick - 1]?.distance ?? 0));
-  assert.ok(Math.max(...steps) < 0.13, `one frame moved ${Math.max(...steps)} m`);
-  assert.ok((steps[0] ?? 1) < (steps[1] ?? 0) && Math.min(...steps.slice(1, 6)) > 0.06);
+  assert.ok(Math.max(...steps.map(Math.abs)) < 0.1, `one frame moved ${Math.max(...steps.map(Math.abs))} m`);
+  steps.forEach((step, tick) => assert.ok(tick === 0 || Math.abs(step - (steps[tick - 1] ?? 0)) < 0.06, `${tick}`));
 });
 
 test('no frame widens the view so far that the motion blur takes it for a cut', () => {

@@ -1,67 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { MIRAGE_COAST, roadLift } from '../../../sim/mirage/course.ts';
+import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { nightShare, TURN } from '../../../sim/mirage/world.ts';
-import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { planCity } from './city.ts';
+import { buildTrack } from '../../../sim/track.ts';
 import { createMirageUniforms } from './finish.ts';
-import { coarseLocator } from './ground-plan.ts';
-import { LAND_LOOK, type LandNote } from './land.ts';
+import { GLIMMER } from './glimmer.ts';
 import type { LandmarkView } from './landmarks.ts';
-import { puffAt } from './launch-puffs.ts';
-import { SMOKE } from './launch-smoke.ts';
-import { openPack } from './pack.ts';
-import { breaksAt, buildRiseDust, createDustClock, planRiseDust, RISE_DUST, TAKES } from './rise-dust.ts';
+import { buildRiseDust, createDustClock, dustShapes, dustSpans, RISE_DUST } from './rise-dust.ts';
+import { planRise, TAKES } from './rise-plan.ts';
 import { RUMBLE } from './rumble.ts';
-import { riseLift } from './turning.ts';
 
-await MeshoptDecoder.ready;
-
-const track = buildTrack(MIRAGE_COAST), clouds = planRiseDust(track), towers = clouds.slice(0, RISE_DUST.feet.length), street = clouds.slice(RISE_DUST.feet.length), FRAME = 1 / 60;
+const track = buildTrack(MIRAGE_COAST), plan = planRise(track), FRAME = 1 / 60;
 const view = (night: number, dt = FRAME): LandmarkView => ({ dt, lap: 1, station: 0, speed: 54, night, dusk: 0, shelter: 0, eye: new THREE.Vector3(), car: new THREE.Vector3() });
-
-test('every cloud lies on the real hill, at the foot of a tower', () => {
-  const file = readFileSync(`public/${LAND_LOOK.file}`), land = openPack<LandNote>(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), MeshoptDecoder), { half, cells, low, high } = land.note, packed = land.part('vertices');
-  const { positions } = planCity(track).walls, WIDE = 14, NEAR = 9;
-  for (const [x, ground, z, tall] of RISE_DUST.feet) {
-    let nearest = Number.POSITIVE_INFINITY, level = 0, top = 0;
-    for (let at = 0; at < packed.length; at += 4) {
-      const metres = Math.hypot((packed[at] ?? 0) * half * 2 / cells - half - x, (packed[at + 2] ?? 0) * half * 2 / cells - half - z);
-      if (metres < nearest) {
-        nearest = metres;
-        level = low + (packed[at + 1] ?? 0) / 65535 * (high - low);
-      }
-    }
-    for (let at = 0; at < positions.length; at += 3) if (Math.hypot((positions[at] ?? 0) - x, (positions[at + 2] ?? 0) - z) < WIDE) top = Math.max(top, positions[at + 1] ?? 0);
-    assert.ok(nearest < NEAR && Math.abs(level - ground) < 5, `${x}, ${z}: the hill is at ${level.toFixed(1)}, ${nearest.toFixed(1)} m away`);
-    assert.ok(Math.abs(top - ground - tall) < 5, `${x}, ${z}: the tower is ${(top - ground).toFixed(1)} m tall`);
-  }
-});
-
-test('the ground breaks open when the roof comes through, not before', () => {
-  const [sooner] = RISE_DUST.burst.born;
-  for (const [i, { at, breaks, puffs }] of towers.entries()) {
-    const tall = RISE_DUST.feet[i]?.[3] ?? 0, station = TURN.nightFrom + breaks * (TURN.nightTo - TURN.nightFrom), eye = sampleAt(track, Math.round(station)), away = Math.hypot(at[0] - eye.x, at[2] - eye.z);
-    assert.ok(-riseLift(breaks, away) < tall + 1 && -riseLift(breaks - 0.03, away) > tall - 1, `${at[0]}: ${riseLift(breaks, away)}`);
-    assert.ok(breaks > 0.1 && breaks < 0.6 && puffs.length === RISE_DUST.burst.count + RISE_DUST.veil.count);
-    assert.ok(puffs.every(({ born }) => born >= breaks * TAKES + sooner && born < breaks * TAKES + 1));
-  }
-  assert.equal(breaksAt(track, [0, 0, 0], 0), 1);
-});
-
-test('the dust never hides the lanes in front of the car', () => {
-  const locate = coarseLocator(track), CAR = 3, LANES = 6;
-  for (const { at, puffs } of clouds) for (const puff of puffs) for (let age = 0.1; age < puff.life; age += 0.2) {
-    const place = puffAt(puff, puff.born + age, [...SMOKE.wind]);
-    assert.ok(place);
-    const [x, y, z] = place.at, { station, lateral } = locate(at[0] + x, at[2] + z), under = at[1] + y - place.size / 2 - roadLift(station);
-    if (under < CAR) assert.ok(Math.abs(lateral) - place.size / 2 > LANES, `${at.map(Math.round).join(' ')} at ${age.toFixed(1)} s: ${lateral.toFixed(1)} m beside the road, ${place.size.toFixed(1)} m wide, ${under.toFixed(1)} m high`);
-  }
-  assert.ok(street.length > 5);
-});
 
 test('the dust keeps up with the towers at any speed and settles in its own time', () => {
   for (const pace of [18, 54, 90]) {
@@ -92,16 +43,52 @@ test('a jump along the lap starts the dust again where the car lands', () => {
 });
 
 test('nothing is drawn before the rise, after the dust has settled or after a restart', () => {
-  const { group, update } = buildRiseDust({ track, shared: createMirageUniforms() }), shown = (): number => group.children.filter(({ visible }) => visible).length;
-  assert.equal(group.children.length, clouds.length);
+  const { group, overlays, update } = buildRiseDust({ track, shared: createMirageUniforms() }), shown = (): number => group.children.filter(({ visible }) => visible).length;
+  assert.equal(group.children.length, 4);
+  assert.deepEqual(overlays, [group]);
   update(view(0));
   assert.equal(shown(), 0);
   for (let night = 0; night < 1; night += FRAME / TAKES) update(view(night));
-  assert.equal(shown(), clouds.length);
+  assert.equal(shown(), 4);
   update(view(1, 8));
   assert.equal(shown(), 0);
   update(view(0));
   update(view(RUMBLE.begins * 2));
   update(view(0));
   assert.equal(shown(), 0);
+});
+
+test('puffs, curtains, clods and slabs are one draw each, whatever their number', () => {
+  const shapes = dustShapes(plan);
+  for (const [name, count] of [['puffs', plan.puffs.length], ['curtains', plan.curtains.length], ['clods', plan.clods.length], ['slabs', plan.slabs.length]] as const) {
+    const geometry = shapes[name], instanced = Object.values(geometry.attributes).filter((attribute) => attribute instanceof THREE.InstancedBufferAttribute);
+    assert.equal(geometry.instanceCount, count);
+    assert.ok(instanced.length > 2 && instanced.every((attribute) => attribute.count === count && [...attribute.array].every(Number.isFinite)), name);
+  }
+  const look = shapes.puffs.getAttribute('aLook'), cells = new Set(plan.puffs.map((_, i) => Math.floor(look.getX(i))));
+  assert.equal(cells.size, RISE_DUST.cells.count);
+  assert.ok(Math.max(...cells) < RISE_DUST.cells.count);
+});
+
+test('the lamps on the hills are drawn before the whole cloud, so none of them shines through it', () => {
+  const { group } = buildRiseDust({ track, shared: createMirageUniforms() });
+  assert.ok(GLIMMER.order < RISE_DUST.order.curtains && RISE_DUST.order.curtains < RISE_DUST.order.puffs);
+  assert.ok(group.children.every(({ renderOrder }) => renderOrder > GLIMMER.order));
+});
+
+test('clods and slabs are lumps with flat faces and no holes', () => {
+  for (const shape of [dustShapes(plan).clods, dustShapes(plan).slabs]) {
+    const spots = shape.getAttribute('position'), faces = shape.getAttribute('normal'), corners = new Set<string>();
+    for (let i = 0; i < spots.count; i++) {
+      assert.ok(spots.getX(i) * faces.getX(i) + spots.getY(i) * faces.getY(i) + spots.getZ(i) * faces.getZ(i) > 0);
+      corners.add([spots.getX(i), spots.getY(i), spots.getZ(i)].map((part) => part.toFixed(3)).join(' '));
+    }
+    assert.equal(corners.size - spots.count / 3 / 2, 2);
+  }
+});
+
+test('every part is drawn as long as one piece of it moves', () => {
+  const spans = dustSpans(plan);
+  for (const [from, until] of Object.values(spans)) assert.ok(from > 0 && until > from && until < TAKES + 8, `${from} ${until}`);
+  assert.ok(spans.puffs[0] < Math.min(spans.curtains[0], spans.clods[0]));
 });

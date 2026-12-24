@@ -32,12 +32,14 @@ test('the loose plates are made of the same asphalt as the road below them, by d
   assert.ok(top instanceof THREE.MeshStandardMaterial);
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   Reflect.apply(top.onBeforeCompile, top, [shader, null]);
-  const gain = roadGain(GROUND.dayGain.road), road = meshes.find((mesh) => mesh.geometry.getAttribute('aRaceLine'))?.material;
-  assert.ok(shader.fragmentShader.includes(`diffuseColor.rgb *= ${glslVector(PLATE_SHADE)} * ${gain};`));
+  const { dayGain, lampGain } = GROUND, road = meshes.find((mesh) => mesh.geometry.getAttribute('aRaceLine'))?.material;
+  assert.ok(shader.fragmentShader.includes(`diffuseColor.rgb *= ${glslVector(PLATE_SHADE)} * ${roadGain(dayGain.road, lampGain.road)};`));
   assert.ok(road instanceof THREE.MeshStandardMaterial);
   const below = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   Reflect.apply(road.onBeforeCompile, road, [below, null]);
-  assert.ok(below.fragmentShader.includes(`diffuseColor.rgb *= ${gain};`));
+  assert.ok(below.fragmentShader.includes(`diffuseColor.rgb *= ${roadGain(dayGain.road)};`));
+  assert.ok(below.fragmentShader.includes(`bakedNight * ${glslVector(lampGain.road)}`), 'the street lamps reach the road through its baked light');
+  assert.ok(lampGain.road[0] > lampGain.road[1] && lampGain.road[1] >= lampGain.road[2] && lampGain.road[2] > lampGain.paint[0], 'warm lamps lift the asphalt more than the white lines on it');
   assert.equal(top.color.clone().multiply(new THREE.Color(...PLATE_SHADE)).getHex(), ROAD.tint);
 });
 

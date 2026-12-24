@@ -66,13 +66,13 @@ export const STREAK = {
   stillDamp: 0.7,
 } as const;
 
-export const WET_SHARE = { water: 0.045, most: [0.42, 0.64], gain: [0.5, 1.15] } as const;
+export const WET_SHARE = { water: 0.045, most: [0.42, 0.64], gain: [0.5, 1.15], near: { steep: [0.14, 0.42], keep: 0.36 } } as const;
 
 export const LAMP_PULL = { middle: 0.09, curve: 0.5, range: [0.55, 3.6] } as const;
 
 export const WET_PAINT = { film: [0.25, 0.75], keep: 0.8 } as const;
 
-export const SOFT_GRAIN = { texels: 1024, most: 3.2, rate: 5, flat: 0.24 } as const;
+export const SOFT_GRAIN = { texels: 1024, most: 3.2, rate: 5, flat: 0.29, grit: 0.26 } as const;
 
 export const TAIL_ON_ROAD = {
   behind: 2.05,
@@ -152,7 +152,7 @@ export const WET_MIRROR = `uniform float uMirrorStretch;
 float roadLamps = 1.0, roadBroken = 0.0;
 float wetShare(vec3 eye, float film){
   float steep = clamp(eye.y / max(length(eye), 0.01), 0.0, 1.0), most = mix(${WET_SHARE.most.map(glsl).join(', ')}, film);
-  return most * (1.0 - exp(-(${glsl(WET_SHARE.water)} + ${glsl(1 - WET_SHARE.water)} * pow(max(1.0 - steep, 0.0), 5.0)) * uMirrorGain * mix(${WET_SHARE.gain.map(glsl).join(', ')}, film) / most));
+  return most * (1.0 - exp(-(${glsl(WET_SHARE.water)} + ${glsl(1 - WET_SHARE.water)} * pow(max(1.0 - steep, 0.0), 5.0)) * uMirrorGain * mix(1.0, ${glsl(WET_SHARE.near.keep)}, smoothstep(${WET_SHARE.near.steep.map(glsl).join(', ')}, steep)) * mix(${WET_SHARE.gain.map(glsl).join(', ')}, film) / most));
 }
 vec3 wetMirror(vec2 at, vec3 eye, float ahead, float film, float grit){
   vec2 size = vec2(textureSize(tReflection, 0));
@@ -238,7 +238,7 @@ const MIRROR_BLUR = `${MIRROR_BORDER}
   float puddleMip = mix(${ROAD.puddleMip.join(', ')}, distanceFilter);
   float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle) + uMirrorLevel;`;
 
-const STREAKED = `float roadGrit = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')}) * (1.0 - distanceFilter) + roadBroken;
+const STREAKED = `float roadGrit = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')}) * (1.0 - distanceFilter) * (1.0 - uGrain * ${glsl(SOFT_GRAIN.grit)}) + roadBroken;
   vec3 roadSample = wetMirror(roadUv, roadEye, vReflectionCoord.w, puddle, roadGrit);`;
 
 const TAIL_SHEEN = `

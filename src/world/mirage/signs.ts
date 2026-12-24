@@ -60,7 +60,7 @@ export const ROAD_SIGNS: readonly RoadSign[] = [
   { ground: '#12407c', lines: [['PONTE MOBILE', '↑'], ['LUNGOMARE', '↖']] },
 ];
 
-export const LIGHT_BOARD = { columns: 144, rows: 48, cell: 8, dot: 3.2, ground: '#0b0c0c', off: '#1b1812', on: '#ffb347', core: '#ffe2a8', font: '700 21px Arial, Helvetica, sans-serif', lines: [13, 36], lit: 118 } as const;
+export const LIGHT_BOARD = { columns: 144, rows: 48, cell: 8, dot: 3.2, ground: '#0b0c0c', off: '#0e0c08', on: '#a96a20', core: '#a98955', font: '700 21px Arial, Helvetica, sans-serif', lines: [13, 36], lit: 118 } as const;
 
 export function lightDots(lines: readonly string[]): boolean[] {
   const { columns, rows, font, lines: heights, lit } = LIGHT_BOARD, canvas = document.createElement('canvas');

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { JUMP, MIRAGE_COAST, STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { SHUTTER } from '../../render/camera-shutter.ts';
-import { SOFT_GRAIN } from '../road-material.ts';
+import { ROAD, SOFT_GRAIN } from '../road-material.ts';
+import { GROUND } from './ground.ts';
 import { FIRE_ON_ROAD, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), line = planRoadLine(track), stations = Array.from({ length: Math.floor(track.length / 10) }, (_, i) => i * 10);
@@ -28,8 +30,8 @@ test('the road carries more rubber through a bend and where cars land than along
 });
 
 test('what runs along the road is longer than the way a car goes while one picture is taken', () => {
-  const { sway, wheel, oil, marks, patch, joint, strip } = ROAD_WEAR;
-  for (const metres of [sway.run, wheel.run, oil.run, ...marks.runs, patch.every, joint.run, joint.runs, strip.run]) assert.ok(metres > REACH * 3, String(metres));
+  const { sway, wheel, oil, marks, patch, joint, strip, sun } = ROAD_WEAR;
+  for (const metres of [sway.run, wheel.run, oil.run, ...marks.runs, patch.every, joint.run, joint.runs, strip.run, sun.seam.every, sun.seam.run, ...sun.tyre.runs, sun.mend.half[0] * 2]) assert.ok(metres > REACH * 3, String(metres));
 });
 
 test('the soft patches of the road are as wide as they are long and do not come back within sight', () => {
@@ -48,7 +50,7 @@ test('the wheel tracks are only a little darker and shinier than the road betwee
   shine.worn.forEach((worn, i) => assert.ok(worn - (shine.rough[i] ?? 0) > 0.1 && worn - (shine.rough[i] ?? 0) < 0.25, `${i}`));
   assert.ok(wheel.dark + traffic.dark < 0.25 && strip.tone + strip.drift < 0.25);
   const [slow, fast] = ROAD_WEAR.grain.tone;
-  assert.ok(slow > 0 && fast < 0 && 1 + fast > 0.5, 'the grain is strongest on a slow road and never turns inside out');
+  assert.ok(slow > 0 && fast < 0 && 1 + fast > 0.2 && 1 + fast < 0.4, 'the grain is strongest on a slow road, all but gone on a fast one and never turns inside out');
 });
 
 test('water lies in the wheel tracks and the hollows, the crowns between them stay damp, and the ground breaks both up', () => {
@@ -101,21 +103,29 @@ test('a far fire costs the road nothing while it is out and never blinds it whil
 
 test('by day tracks, oil line and paver strips give the asphalt soft bands, and none is a stripe', () => {
   const { strip, track: { dark, wide }, oil } = ROAD_WEAR.sun, lightest = 1 + strip / 2, darkest = (1 - strip / 2) * (1 - Math.max(dark, oil.dark));
-  assert.ok(lightest / darkest > 1.2 && lightest / darkest < 1.4, `${lightest / darkest}`);
+  assert.ok(lightest / darkest > 1.12 && lightest / darkest < 1.35, `${lightest / darkest}`);
   assert.ok(wide > 0.4 && oil.wide > 0.4);
 });
 
-test('the short streaks of a fast dry road bridge the gaps between two looks of the shutter and stay thin', () => {
-  const { size: [wide, long], most } = ROAD_WEAR.sun.streak, across = wide / SOFT_GRAIN.texels, along = long / SOFT_GRAIN.texels;
+test('the streaks bridge the gaps between two looks of the shutter, and by day they are as wide as a hand and never like hair', () => {
+  const { size: [wide, long], least, gain, most, wet } = ROAD_WEAR.sun.streak, across = wide / SOFT_GRAIN.texels, along = long / SOFT_GRAIN.texels;
   assert.ok(along > 60 * SHUTTER.exposureSeconds / SHUTTER.velocitySamples, `${along}`);
   assert.ok(across < 0.01 && along / across < 15, `${across} ${along}`);
-  assert.ok(most <= 0.3);
+  assert.ok(least >= 0.08 && least <= 0.15 && most <= 0.1 && gain < 0.7, `${least} ${most} ${gain}`);
+  assert.ok(ROAD_WEAR_BODY.includes(`, ${(least / across).toFixed(2)}))).g`) && ROAD_WET_BODY.includes(`, ${(wet.least / across).toFixed(2)}))).g`), 'neither a dry nor a wet road draws a line thinner than its own');
 });
 
-test('at speed the stones break up what a wet road mirrors, in the same thin streaks as by day', () => {
+test('a fast dry road loses its stones, a car standing still sees every one of them', () => {
+  const { grain, sun } = ROAD_WEAR;
+  assert.ok(1 + sun.grain < 0.6 && 1 + sun.grain > 0.2 && sun.flat < 1);
+  assert.ok(ROAD_WEAR_BODY.includes(`mix(mix(${grain.tone[0]}, mix(${sun.grain}, ${grain.tone[1]}, uTurn), uGrain / ${SOFT_GRAIN.most})`), 'the speed alone takes the stones away');
+  assert.ok(ROAD_WEAR_BODY.includes(`(uGrain / ${SOFT_GRAIN.most}) * ${sun.flat} * wearDry`));
+});
+
+test('at speed the stones break up what a wet road mirrors in soft streaks a hand wide, never like combed hair', () => {
   const { size, wet, most } = ROAD_WEAR.sun.streak, look = `textureLod(map, wearAt / vec2(${size[0]}, ${size[1]}.0)`;
   assert.ok(ROAD_WET_BODY.includes(look) && ROAD_WEAR_BODY.includes(look));
-  assert.ok(wet[1] > most && wet[1] <= 0.6 && /roadBroken = clamp\(.*\) \* \(uGrain \/ .*\) \* uWetness;/.test(ROAD_WET_BODY));
+  assert.ok(wet.least >= 0.08 && wet.least <= 0.15 && wet.gain <= 1 && wet.most > most && wet.most <= 0.25 && /roadBroken = clamp\(.*\) \* \(uGrain \/ .*\) \* uWetness;/.test(ROAD_WET_BODY));
 });
 
 test('in the evening the sky lies on the polished tracks and on the stones, not over the whole road', () => {
@@ -134,14 +144,40 @@ test('the low sun shines along the polished tracks, faint from above and strong 
   assert.ok(polish.fresh < 1 && polish.rubber < 1);
 });
 
-test('a seam by day wanders, breaks off and is thinner and paler than at night', () => {
+test('by day a few long seams wander along the road, thin and faded, never a painted black stripe', () => {
   const { seam, crack, marks } = ROAD_WEAR.sun;
-  assert.ok(seam.sway > ROAD_WEAR.joint.sway * 3 && seam.run > REACH * 3 && seam.every > REACH * 3);
-  for (const share of [seam.keep, seam.thin, seam.pale, crack.thin, crack.pale, marks]) assert.ok(share > 0 && share < 0.8, `${share}`);
+  assert.ok(seam.sway > ROAD_WEAR.joint.sway * 3 && seam.run > REACH * 3 && seam.every > REACH * 10);
+  assert.ok(seam.wide[0] >= 0.03 && seam.wide[1] > seam.wide[0] && seam.wide[1] <= 0.08 && seam.keep > 0.5 && seam.keep < 0.85, 'most joints of the paver stay shut by day');
+  for (const share of [seam.solid, crack.pale]) assert.ok(share > 0.7 && share <= 1, `${share}`);
+  assert.ok(seam.pale > 0.4 && seam.pale < 0.65 && ROAD_WEAR.sun.mend.sealed < 0.5);
+  assert.ok(crack.thin < 0.8 && marks < 0.8);
+});
+
+test('a repair is a clean cut strip inside its lane with a line of tar around it, and no two follow at the same distance', () => {
+  const { mend, cut } = ROAD_WEAR.sun, lane = ROAD_WEAR.strip.wide[1];
+  assert.ok(mend.half[1] * 2 < mend.every * 0.6 && mend.half[1] > mend.half[0] * 3 && mend.share < 0.6);
+  for (const place of mend.place) assert.ok(Math.min(place, 1 - place) * lane > mend.wide[1], `${place}`);
+  assert.ok(mend.tones[0] < 0.85 && mend.tones[1] < 1.2 && mend.seal > 0.05 && mend.seal < 0.16 && cut < 0.1);
+  assert.match(ROAD_WEAR_BODY, /mendRun = wearAt\.y \/ [\d.]+ \+ wearHash\(stripWho/);
+  assert.match(ROAD_WEAR_BODY, /mendSeal \* [\d.]+ \* wearDry/);
+});
+
+test('tyres leave long black marks before and through the bends, few along a straight, none at night', () => {
+  const { tyre } = ROAD_WEAR.sun, chance = (load: number): number => Math.min(1, Math.max(0, load * tyre.share + tyre.base));
+  assert.ok(chance(1) === 1 && chance(ROAD_LINE.easy) < 0.35 && chance(ROAD_LINE.easy) > 0.15);
+  assert.ok(tyre.dark > 0.5 && tyre.dark < 0.8 && tyre.wide > 0.18 && tyre.soft >= 0.1);
+  assert.ok(new Set(tyre.runs).size === tyre.runs.length && tyre.runs.every((run) => run > 50));
+  assert.match(ROAD_WEAR_BODY, /tyreSoft = max\(wearSoft\.x, [\d.]+\), tyres = .* \* wearDay;/);
+  for (const text of [ROAD_WEAR_PARS, GLSL.plates]) assert.equal(text.split('float wearTyre(').length, 2);
+});
+
+test('the daylight road is as bright as worn asphalt really is, and neither blue nor brown', () => {
+  const laid = new THREE.Color(ROAD.tint).toArray().map((share, i) => share * ROAD_WEAR.grain.middle * (ROAD_WEAR.day[i] ?? 0) * (GROUND.dayGain.road[i] ?? 0));
+  assert.ok(Math.min(...laid) > 0.09 && Math.max(...laid) < 0.14 && Math.max(...laid) / Math.min(...laid) < 1.12, `${laid}`);
 });
 
 test('what daylight does to the road costs the night nothing', () => {
   const from = ROAD_WEAR_BODY.indexOf('if (wearDry > 0.0)');
   assert.ok(from > 0);
-  for (const name of ['sunTone', 'sheenFlat', 'polish']) assert.ok(!ROAD_WEAR_BODY.slice(0, from).includes(name) && ROAD_WEAR_BODY.slice(from).includes(name), name);
+  for (const name of ['sunTone', 'sheenFlat', 'polish', 'mended', 'tyres']) assert.ok(!ROAD_WEAR_BODY.slice(0, from).includes(name) && ROAD_WEAR_BODY.slice(from).includes(name), name);
 });

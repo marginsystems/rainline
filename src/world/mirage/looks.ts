@@ -2,11 +2,11 @@ import { tilePhase, WAVES, type WorldMoment } from '../../../sim/mirage/world.ts
 import { blendLooks, type GradeLook } from '../../render/world-grade.ts';
 
 export const LOOKS = {
-  riviera: { shadows: [0.95, 1, 1.06], lights: [1.12, 0.95, 0.9], contrast: 1.24, saturation: 1.05, vibrance: 0.44, bright: [1.32, 0, 0.05], pale: 0.75 },
-  amber: { shadows: [1.02, 0.98, 1.02], lights: [1.05, 0.98, 0.92], contrast: 1.02, saturation: 1.08, vibrance: 0.2, bright: [1.22, 0, 0.08], pale: 0 },
-  gallery: { shadows: [0.9, 1.02, 1.05], lights: [1.02, 1.01, 0.97], contrast: 1.14, saturation: 1.24, vibrance: 0.4, bright: [1.22, 0, 0.08], pale: 0 },
-  sunset: { shadows: [0.98, 1.01, 0.96], lights: [1.09, 0.965, 0.91], contrast: 1.12, saturation: 1.05, vibrance: 0.3, bright: [1.38, 0, 0.05], pale: 0.45 },
-  downtown: { shadows: [0.9, 0.98, 1.12], lights: [0.98, 0.995, 1.045], contrast: 1.08, saturation: 1.12, vibrance: 0.36, bright: [1.4, 0.02, 0.2], pale: 0 },
+  riviera: { shadows: [0.9, 0.99, 1.14], lights: [1.09, 0.972, 0.93], contrast: 1.46, saturation: 1.1, vibrance: 0.46, bright: [1.36, 0, 0.05], pale: 0.5, yellow: 0.78 },
+  amber: { shadows: [1, 0.98, 1.05], lights: [1.03, 0.985, 0.95], contrast: 1.1, saturation: 1.05, vibrance: 0.2, bright: [1.28, 0, 0.08], pale: 0, yellow: 0.4 },
+  gallery: { shadows: [0.9, 1.02, 1.05], lights: [1.02, 1.01, 0.97], contrast: 1.18, saturation: 1.18, vibrance: 0.4, bright: [1.28, 0, 0.08], pale: 0, yellow: 0.3 },
+  sunset: { shadows: [0.93, 1, 1.08], lights: [1.03, 0.98, 1], contrast: 1.3, saturation: 1.02, vibrance: 0.32, bright: [1.44, 0, 0.05], pale: 0.2, yellow: 0.65 },
+  downtown: { shadows: [0.89, 0.985, 1.13], lights: [0.94, 0.993, 1.14], contrast: 1.2, saturation: 1.08, vibrance: 0.4, bright: [1.5, 0.02, 0.2], pale: 0, yellow: 0.8 },
 } as const satisfies Record<string, GradeLook>;
 
 export function lookAt(moment: WorldMoment): GradeLook {

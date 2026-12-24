@@ -11,6 +11,7 @@ import { HILLSIDE_GLSL } from './hillside.ts';
 import { bored, HORIZON, Horizon, reliefOf, type Gap, type Spot } from './horizon.ts';
 import { openPack } from './pack.ts';
 import { growScrub, SCRUB_SHEET } from './scrub-sheet.ts';
+import { TORN_GLSL } from './torn-ground.ts';
 import { TURNING } from './turning.ts';
 
 export interface LandNote {
@@ -245,7 +246,7 @@ export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: Tun
     holds: `aSide > 0.0 ? min(${float(TURNING.streetLevel)} - vMirage.y, 0.0) : ${float(-TURNING.sink.metres)}`,
     vertex: { declare: 'attribute float aSide;\nvarying float vSide;', body: 'vSide = aSide;' },
     uniforms: { ...assets.ground, tLandNormal: { value: assets.normal }, tLandMask: { value: assets.mask } },
-    declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}`,
+    declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}\n${TORN_GLSL}`,
     normal: `if (vSide > ${float(LAND_LOOK.road[0])} && vSide < ${float(LAND_LOOK.road[1])}) discard;
 vec2 landOut = vMirage.xz - vec2(${mouth.x.toFixed(3)}, ${mouth.z.toFixed(3)});
 float landBefore = dot(landOut, vec2(${(-mouth.tx).toFixed(5)}, ${(-mouth.tz).toFixed(5)})), landLeft = dot(landOut, vec2(${mouth.tz.toFixed(5)}, ${(-mouth.tx).toFixed(5)}));
@@ -259,6 +260,7 @@ vec3 landUp = normalize(vec3(landLean.x, sqrt(max(1.0 - dot(landLean, landLean),
 vec3 landMask = texture2DGradEXT(tLandMask, landAt, landX, landY).rgb;
 Ground land = groundAt(vMirage, landUp, landMask, landMetres);
 if (uTurn < 1.0) clothe(land.colour, land.up, vMirage, landUp, landMask, uDayWay, landMetres, landPrint);
+tearGround(land.colour, land.up, vMirage, landPrint);
 diffuseColor.rgb = land.colour;
 normal = normalize((viewMatrix * vec4(land.up, 0.0)).xyz);
 nonPerturbedNormal = normalize((viewMatrix * vec4(landUp, 0.0)).xyz);`,

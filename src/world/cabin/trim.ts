@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { HandUniforms } from './driver.ts';
-import { glsl, vector } from './glsl.ts';
-import type { CabinLight, Dress } from './light.ts';
+import { glsl, pair, vector } from './glsl.ts';
+import type { CabinLight, Dress, Extra } from './light.ts';
 import type { CabinPictures } from './pictures.ts';
+import { GLOVE_DECLARE, GLOVE_SURFACE, GLOVE_VERTEX, WEAR, WEAR_DECLARE, WEAR_SHINE, WEAR_SURFACE, wearVertex } from './wear.ts';
 
 export const TRIM = {
   cells: 8,
@@ -11,6 +12,12 @@ export const TRIM = {
   rough: [0.07, 1],
   kinds: { nap: 1, lamp: 2, needle: 3, paint: 4, sleeve: 5 },
   pile: [0.56, 0.49, 0.44],
+  stitches: 6,
+  grain: 1.5,
+  leather: { cell: 1, colour: [0.138, 0.09, 0.058], chroma: [0.5, 0.8] },
+  metal: 0.5,
+  vinyl: 0.55,
+  enamel: { fade: [0.52, 0.8, 0.9], chroma: [0.7, 0.92] },
   close: 0.36,
   lamps: { colours: [[1, 0.5, 0.1], [1, 0.4, 0.06], [1, 0.17, 0.03], [1, 0.05, 0.02]], off: 0.004, cap: 0.35 },
   lifted: { factor: -1, units: -4 },
@@ -52,19 +59,27 @@ const code = (channel: string): string => `int(_look.${channel} * ${glsl(TRIM.co
 
 export const isKind = (kind: keyof typeof TRIM.kinds): string => `${code('a')} == ${TRIM.kinds[kind]}`;
 
-const { lamps } = TRIM;
+const { lamps, leather, enamel } = TRIM, wear = wearVertex({ nap: isKind('nap'), sleeve: isKind('sleeve'), leather: `${code('b')} == ${leather.cell}`, stitch: `${code('b')} >= ${TRIM.stitches}`, metal: `_look.g > ${glsl(TRIM.metal)}`, vinyl: `${code('b')} == 0 && ${code('a')} == 0 && _look.r > ${glsl(TRIM.vinyl)}` });
 
-const vertex = (bump: number): { readonly declare: string; readonly place: string } => ({
+const vertex = (bump: number): Extra & { readonly shape: string } => ({
   declare: `${LOOK_DECLARE}
 uniform vec4 uCells[ ${TRIM.cells} ];
 uniform vec4 uLamps;
 uniform vec2 uGlow;
 varying vec4 vCell;
-varying vec3 vGlow;`,
+varying vec3 vGlow;${wear.declare}`,
+  shape: wear.shape,
   place: `
 vTone = _tint.rgb * _tint.rgb;
-vFinish = vec4(_look.rg, _tint.a * ${glsl(bump)}, ${isKind('nap')} ? 1.0 : 0.0);
+vFinish = vec4(_look.rg, _tint.a * ${glsl(bump)}, ${isKind('nap')} || ${isKind('sleeve')} ? 1.0 : 0.0);
+vFinish.z *= 1.0 + ${glsl(TRIM.grain - 1)} * vFinish.w;
+if (${isKind('sleeve')}) {
+  vTone = ${vector(WEAR.sleeve.wool)};
+  vFinish.z *= ${glsl(WEAR.sleeve.crumple)};
+}
 vCell = uCells[ ${code('b')} ];
+if (${code('b')} == ${leather.cell}) vTone = mix(vTone, ${vector(leather.colour)}, smoothstep(${pair(leather.chroma)}, (vTone.r - vTone.b) / max(vTone.r, 0.001)));
+if (${code('b')} == 0 && ${code('a')} == 0) vTone *= mix(vec3(1.0), ${vector(enamel.fade)}, smoothstep(${pair(enamel.chroma)}, (vTone.r - vTone.b) / max(vTone.r, 0.001)));
 vGlow = vec3(0.0);
 if (${isKind('lamp')}) {
   float place = floor(clamp(uv.x, 0.0, 0.9999) * 8.0), inward = min(place, 7.0 - place);
@@ -83,7 +98,7 @@ uniform sampler2D uSheet;
 varying vec3 vTone;
 varying vec4 vFinish;
 varying vec4 vCell;
-varying vec3 vGlow;`;
+varying vec3 vGlow;${WEAR_DECLARE}`;
 
 const SWAPS = {
   '#include <color_fragment>': `
@@ -103,7 +118,8 @@ float roughnessFactor = vFinish.x * sheet.g;
 roughnessFactor *= roughnessFactor;
 roughnessFactor = clamp(sqrt(sqrt(roughnessFactor * roughnessFactor + ${glsl(TRIM.loose)} * loose)), ${glsl(TRIM.rough[0])}, ${glsl(TRIM.rough[1])});`,
   '#include <metalnessmap_fragment>': 'float metalnessFactor = vFinish.y;',
-  '#include <normal_fragment_maps>': 'normal = normalize(tbn * relief);',
+  '#include <normal_fragment_maps>': `normal = normalize(tbn * relief);${WEAR_SURFACE}`,
+  '#include <lights_fragment_end>': `#include <lights_fragment_end>${WEAR_SHINE}`,
 } as const;
 
 export function trimDress({ cells, bump }: SheetMarks, sheet: THREE.Texture, { uLamps, uGlow }: LampUniforms): Dress {
@@ -117,8 +133,8 @@ export function createCoats(light: Pick<CabinLight, 'coat'>, marks: SheetMarks, 
   for (const material of [trim, stitch]) light.coat(material, dress);
   const glove = (hand: HandUniforms): THREE.MeshStandardMaterial => {
     const material = new THREE.MeshStandardMaterial({ name: 'Glove', map: of['glove-colour'], normalMap: of['glove-normal'], roughnessMap: of['glove-orm'], aoMap: of['glove-orm'], metalness: 0, roughness: 1, fog: false });
-    material.normalScale.set(1, -1);
-    light.coat(material, { key: 'glove', hand: true, uniforms: { ...hand } });
+    material.normalScale.set(WEAR.glove.relief, -WEAR.glove.relief);
+    light.coat(material, { key: 'glove', hand: true, vertex: GLOVE_VERTEX, declare: GLOVE_DECLARE, surface: GLOVE_SURFACE, uniforms: { ...hand } });
     return material;
   };
   return { trim, stitch, right: glove(hands.right), left: glove(hands.left) };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RENDER } from '../../render/stage.ts';
 import { speedIn } from '../../units.ts';
-import { engineSpeed, GAUGES, shiftLamp, speedDigits } from './gauges.ts';
+import { engineSpeed, GAUGES, GLASS, shiftLamp, speedDigits } from './gauges.ts';
 
 test('the speed is written with as many figures as it has', () => {
   assert.deepEqual(speedDigits(0), [0, 0, 0, 1]);
@@ -30,4 +30,12 @@ test('the shift lamps light one pair after another, from the ends to the middle'
 test('the figures and the course stay under the bloom, so they are sharp by day and by night', () => {
   const light = ([red, green, blue]: readonly [number, number, number]): number => 0.2126 * red + 0.7152 * green + 0.0722 * blue, white = [1, 1, 1] as const;
   for (const { day, night, colour } of [GAUGES.figures, GAUGES.face, { ...GAUGES.screen, colour: white }]) assert.ok(Math.max(day, night) * light(colour) < RENDER.bloomThreshold);
+});
+
+test('the glass over a dial gives back a little of what stands outside, never enough to hide the figures', () => {
+  const { glass, face, paper } = GAUGES;
+  assert.ok(glass.most <= 0.2 && glass.least < 0.1 && face.day + glass.most < RENDER.bloomThreshold);
+  assert.ok(paper.dark > 0.2 && Math.min(...paper.tone) > 0.4 && paper.tone[0] > paper.tone[2]);
+  assert.ok(GLASS.includes('cabinPanes(vCabinPlace, glassWay, ') && GLASS.includes('glassOpen.x *= cabinDash(') && GLASS.includes(`max3(shine) / ${glass.most})`));
+  assert.doesNotMatch(GLASS, /NaN|undefined|texture2D|texture\(/);
 });

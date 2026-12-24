@@ -7,7 +7,7 @@ export const FLAKE = {
   size: 0.0011,
   tilt: 0.5,
   pixels: 1.6,
-  fade: 0.75,
+  fade: 0.95,
 } as const;
 
 export const METAL_BY_DAY = { gain: 5.5, most: 0.9 } as const;

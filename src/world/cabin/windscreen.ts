@@ -182,7 +182,7 @@ ${surface(side)}${DROPS_GLSL}${opening(side)}
     vec3 dash = vPlace + bounce * ((${glsl(dash.height)} - vPlace.y) / min(bounce.y, -0.02));
     float deep = -dash.z, on = smoothstep(${glsl(dash.near[0])}, ${glsl(dash.near[1])}, deep) * (1.0 - smoothstep(${glsl(dash.far - 0.12)}, ${glsl(dash.far)}, deep)) * (1.0 - smoothstep(${glsl(dash.half - 0.08)}, ${glsl(dash.half)}, abs(dash.x - ${glsl(OPENINGS.middle)})));
     float seam = 1.0 - smoothstep(0.004, 0.011, abs(deep - ${glsl(dash.seam)})), slot = 1.0 - smoothstep(0.014, 0.022, abs(deep - ${glsl(dash.slot)}));
-    float lit = cabinPanes(dash, sunWay, ${glsl(OPENINGS.soft.sun)}).x * max(sunWay.y, 0.0) * RECIPROCAL_PI, mirrored = 0.04 + 0.96 * pow(max(1.0 - abs(dot(way, face)), 0.0), 5.0);
+    float lit = cabinPanes(dash, sunWay, ${glsl(OPENINGS.soft.sun)}, vec3(1.0, 0.0, 0.0)).x * max(sunWay.y, 0.0) * RECIPROCAL_PI, mirrored = 0.04 + 0.96 * pow(max(1.0 - abs(dot(way, face)), 0.0), 5.0);
     added += (${vector(dash.colour)} * (1.0 - 0.8 * slot) * (0.85 + 0.3 * glassNoise(dash.xz * 60.0)) + 0.09 * seam) * (sunlight * lit + uGlassSky * 0.5) * (on * fall * mirrored * ${glsl(dash.gain)});
   }
   float wet = 0.0;

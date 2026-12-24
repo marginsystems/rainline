@@ -48,8 +48,6 @@ export interface Livery {
 export const NEVER: Plane = [0, 0, 0, -1];
 export const ALWAYS: Plane = [0, 0, 0, 1];
 
-const ORANGE: Ink = { colour: 0xfb5200, metalness: 0.3, roughness: 0.3, tone: 0.05 };
-const LAGOON: Ink = { colour: 0x008d96, metalness: 0.42, roughness: 0.26, tone: 0.42 };
 const CHALK: Ink = { colour: 0xece9e1, metalness: 0.06, roughness: 0.3, tone: 0.04 };
 const JET: Ink = { colour: 0x0b0d11, metalness: 0.35, roughness: 0.22, tone: 0.25 };
 const SIGNAL: Ink = { colour: 0xdc1408, metalness: 0.3, roughness: 0.3, tone: 0.08 };
@@ -57,6 +55,10 @@ const COBALT: Ink = { colour: 0x0052c0, metalness: 0.5, roughness: 0.26, tone: 0
 const SKYLINE: Ink = { colour: 0x1b9ce0, metalness: 0.4, roughness: 0.28, tone: 0.2 };
 const GRAPHITE: Ink = { colour: 0x39424e, metalness: 0.72, roughness: 0.3, tone: 0.55 };
 const AMBER: Ink = { colour: 0xffa400, metalness: 0.2, roughness: 0.3, tone: 0.06 };
+const EMBER: Ink = { colour: 0xe25616, metalness: 0.32, roughness: 0.28, tone: 0.05 };
+const DEEP: Ink = { colour: 0x0c7f86, metalness: 0.44, roughness: 0.26, tone: 0.3 };
+const BONE: Ink = { colour: 0xdedacd, metalness: 0.16, roughness: 0.3, tone: 0.04 };
+const PITCH: Ink = { colour: 0x090a0c, metalness: 0.2, roughness: 0.22, tone: 0.2 };
 
 const FAULT = [0.62, -0.42, -0.66] as const;
 const SILL = [0, -1, -0.3] as const;
@@ -71,7 +73,7 @@ export const LIVERIES: Readonly<Record<LiveryId, Livery>> = {
   faultline: {
     seed: 3.1,
     grain: 1.2,
-    inks: [ORANGE, LAGOON, CHALK, JET, AMBER],
+    inks: [EMBER, DEEP, BONE, PITCH, AMBER],
     layers: [
       { ink: 2, from: beyond(SILL, -0.33), to: ALWAYS, spread: 0.02, share: 1, mirrored: true },
       { ink: 1, from: beyond(SILL, -0.22), to: ALWAYS, spread: 0.06, share: 1, mirrored: true },

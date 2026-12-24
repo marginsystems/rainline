@@ -1,5 +1,5 @@
 import { between, type Random } from '../random.ts';
-import { FACADE } from './facade.ts';
+import { FACADE, LANES } from './facade.ts';
 import { STYLES, styleIndex, type StyleName } from './facade-styles.ts';
 import type { Part } from './parts.ts';
 import { cellsAcross, footprint, type Quad, type Solid, type Triple } from './solid.ts';
@@ -75,16 +75,15 @@ export interface Mass {
   readonly colour: Triple;
   readonly cell?: readonly [number, number];
   readonly near?: boolean;
+  readonly flooded?: boolean;
   readonly buried?: number;
 }
-
-const LANES = 64;
 
 export function raiseMass(solid: Solid, mass: Mass): void {
   const { outline, low, seed, colour } = mass, cell = mass.cell ?? TOWER.farCell, topOf = (corner: number): number => typeof mass.high === 'number' ? mass.high : mass.high(corner % outline.length);
   outline.forEach((from, i) => {
     const to = outline[(i + 1) % outline.length] ?? from, wide = Math.hypot(to[0] - from[0], to[1] - from[1]), name = i % 2 === 1 && mass.sides ? mass.sides : mass.style, { bay } = STYLES[name];
-    const bays = Math.max(1, Math.round(wide / bay)), first = i * LANES * bay, tag: Quad = [seed, styleIndex(name), mass.near ? FACADE.nearTag : 0, mass.buried ?? 0];
+    const bays = Math.max(1, Math.round(wide / bay)), first = i * LANES * bay, tag: Quad = [seed, styleIndex(name), mass.flooded ? FACADE.flood.tag : mass.near ? FACADE.nearTag : 0, mass.buried ?? 0];
     const a = topOf(i) - low, b = topOf(i + 1) - low, columns = cellsAcross(wide, cell[0]), rows = cellsAcross(Math.max(a, b), cell[1]);
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
       const left = column / columns, right = (column + 1) / columns, corner = (share: number, up: number): { readonly spot: Triple; readonly uv: readonly [number, number] } => {

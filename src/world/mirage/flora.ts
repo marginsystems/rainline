@@ -50,7 +50,7 @@ export const LEAF_LIGHT = {
   green: { sun: [0.72, 0.9, 1.05], cap: [0.08, 0.2] },
   needle: { sun: [0.92, 0.96, 0.98], cap: [0.14, 0.4] },
   bright: { sun: [1, 1, 1], cap: [1, 2] },
-  vine: { sun: [0.94, 0.98, 1.05], cap: [0.3, 0.62] },
+  vine: { sun: [0.94, 0.98, 1.05], cap: [0.2, 0.44] },
   wood: { sun: [0.86, 0.94, 1], cap: [0.08, 0.2] },
 } as const;
 
@@ -68,7 +68,7 @@ export const FLORA = {
     umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], shade: 640, tint: [1.2, 1.16, 0.84], glow: 0.34, sway: 0.05, alone: 0.5, light: 'needle', needles: true, crown: { base: 6.6, away: [150, 500], sink: [0.12, 0.35], thick: [0.3, 0.35] }, trunk: [0.15, 5] },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], shade: 560, tint: [0.6, 0.68, 0.56], glow: 0.15, sway: 0.05, alone: 0.55, light: 'green' },
     olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], shade: 420, tint: [0.84, 0.86, 0.72], glow: 0.4, sway: 0.04, alone: 0.5, light: 'green', trunk: [0.15, 1.2] },
-    vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], shade: 34, tint: [1.04, 1, 2.05], glow: 0.8, sway: 0.03, alone: 0.86, light: 'vine', wild: 'vine', bark: [0.6, 0.5, 0.41] },
+    vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], shade: 34, tint: [1.04, 1, 1.55], glow: 0.8, sway: 0.03, alone: 0.86, light: 'vine', wild: 'vine', bark: [0.6, 0.5, 0.41] },
     bougain: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [24, 64, 170, 460], shade: 64, tint: [0.88, 0.8, 0.86], glow: 0.4, sway: 0.03, alone: 0.55, light: 'bright', wild: 'flowers' },
     agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], shade: 36, tint: [0.7, 0.76, 0.6], glow: 0.16, sway: 0, alone: 0.7, light: 'green' },
     grass: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [8, 24, 70, 210], shade: 24, tint: [0.84, 0.8, 1.42], glow: 0.35, sway: 0.09, alone: 0.92, light: 'bright' },

@@ -24,6 +24,7 @@ import { buildRocks } from './rocks.ts';
 import { buildPoles } from './poles.ts';
 import { buildTown } from './town.ts';
 import { buildTownLife } from './town-life.ts';
+import { withTownPlants } from './town-plants.ts';
 import { buildTunnelFront } from './tunnel-front.ts';
 import { buildVineyard } from './vineyard.ts';
 import { ROCK_WALL, wallTop } from './wall.ts';
@@ -84,7 +85,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
   };
   const dress = withMouthDress(track, assets.land.geometry, assets.dress);
   const mouth = { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }, horizon = horizonOf(track, assets.land.geometry, mouth);
-  const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withSlopePlants(track, assets.land.geometry, withEdgePlants(track, dress)), shared, horizon), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
+  const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withEdgePlants(track, dress))), shared, horizon), town = buildTown(assets.town, assets.dress, shared), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets);
   group.add(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   unshaded.push(land, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');

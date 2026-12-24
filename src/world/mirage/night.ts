@@ -18,7 +18,7 @@ import { buildParkedCars } from './parked.ts';
 import { boxShape, partField, partMaterial, partMatrix, PARTS, roundShape } from './parts.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { planRetaining, RETAINING, retainingMaterial } from './retaining.ts';
-import { buildShopfronts, streetSigns } from './shopfront.ts';
+import { buildShopfronts, streetSigns, wetCloth } from './shopfront.ts';
 import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
 import { buildStreetTrees } from './street-trees.ts';
 import { jumpBoardMaterial } from './jump-board.ts';
@@ -166,7 +166,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim'));
   show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal'), false);
   show(partField(furniture.round, nearMetal, roundShape(), 'part-metal'), false);
-  show(partField(furniture.cones, partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true }), coneShape(), 'plaster'));
+  show(partField(furniture.cones, wetCloth(partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true })), coneShape(), 'plaster'));
   show(takesLight(new THREE.Mesh(retaining.stone.geometry(), retainingMaterial(shared)), { key: 'bank' }));
   const late: { readonly mesh: THREE.InstancedMesh; readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [];
   const warming = (geometry: THREE.BufferGeometry, colour: Triple, count: number): THREE.InstancedMesh => {
