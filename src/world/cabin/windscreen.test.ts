@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { blankUniforms } from './light.ts';
 import { paneThrough } from './openings.ts';
-import { GLASS, glassFragment, glassSky, Windscreen } from './windscreen.ts';
+import { GLASS, glassFragment, glassSky, printFragment, Windscreen } from './windscreen.ts';
 import { WIPERS } from './wipers.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -28,6 +28,19 @@ test('the glass keeps its place for the shader and is nothing for the shading of
   assert.deepEqual(Array.from(geometry.getAttribute('aPlace').array), before);
   assert.ok(Array.from(geometry.getAttribute('position').array).every((value) => value === 0));
   assert.ok(mesh.material instanceof THREE.ShaderMaterial && mesh.material.transparent && !mesh.material.depthWrite);
+});
+
+test('dots, wipers and drops on the glass count as part of the car, the clear glass does not', () => {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), print = new Windscreen(panes, blankUniforms()).fit(mesh, false), { material } = print;
+  assert.ok(mesh.children.includes(print) && print.geometry === mesh.geometry);
+  assert.ok(material.depthWrite && material.depthTest && !material.colorWrite && material.transparent);
+  assert.ok(mesh.material instanceof THREE.ShaderMaterial);
+  for (const name of ['uGlassRain', 'uWiper']) assert.equal(material.uniforms[name], mesh.material.uniforms[name]);
+  for (const side of [false, true]) {
+    const text = printFragment(side);
+    assert.doesNotMatch(text, /NaN|undefined|pointLights/);
+    assert.ok(text.includes(`if (solid < ${GLASS.solid}) discard;`) && text.includes('max(black, blade)') && text.includes('waterAt(at, wiped, since, streak)'));
+  }
 });
 
 test('the runs of rain go on where they were when their clock starts again', () => {

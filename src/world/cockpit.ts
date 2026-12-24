@@ -23,7 +23,7 @@ export const COCKPIT = {
   url: 'models/cockpit.glb',
   font: '700 100px "Barlow Condensed"',
   mirrorTint: 0.86,
-  order: { solid: -20, glass: 50 },
+  order: { solid: -20, glass: 50, print: 51 },
   near: [0.3, 0.9],
   pauseMs: 60,
   loopSeconds: Math.PI * 200,
@@ -98,8 +98,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
     geometry.setAttribute('uv', mirrorCoordinates(geometry.getAttribute('position')));
     return mirror;
   });
-  for (const mesh of looks.get('Windscreen') ?? []) glass.fit(mesh, false);
-  for (const mesh of looks.get('SideWindow') ?? []) glass.fit(mesh, true);
+  const prints = [...(looks.get('Windscreen') ?? []).map((mesh) => glass.fit(mesh, false)), ...(looks.get('SideWindow') ?? []).map((mesh) => glass.fit(mesh, true))];
   const meshes = [...looks.values()].flat();
   for (const mesh of meshes) {
     mesh.layers.set(MIRROR_LAYER);
@@ -107,6 +106,11 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.renderOrder = mesh.name.startsWith('Glass') ? COCKPIT.order.glass : COCKPIT.order.solid;
+  }
+  for (const print of prints) {
+    print.layers.set(MIRROR_LAYER);
+    print.frustumCulled = false;
+    print.renderOrder = COCKPIT.order.print;
   }
 
   const root = new THREE.Group(), holder = new THREE.Group(), seat = new THREE.Vector3(...CABIN.seat), eye = new THREE.Vector3(...CABIN.eye), spot = new THREE.Vector3();
@@ -130,7 +134,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
         stage.renderer.initTexture(texture);
         await pause(COCKPIT.pauseMs);
       }
-      for (const mesh of onePerLook(meshes)) await stage.compile(mesh);
+      for (const mesh of [...onePerLook(meshes), ...prints]) await stage.compile(mesh);
     },
     update(state, dt) {
       speedKmh = state.speedKmh;
@@ -157,6 +161,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
       inside.share = shows.cabin ? 1 - smoothstep(...COCKPIT.near, away) : 0;
       inside.shade = veilShade(away, boarding);
       if (!shows.cabin) return;
+      for (const print of prints) print.visible = inside.blurs;
       const station = gauges.follow(car.matrixWorld.elements[12] ?? 0, car.matrixWorld.elements[14] ?? 0, passed);
       rideWith(root, eye, ridePose(CABIN_FEEL, seconds, speedKmh));
       light.follow(holder, car);

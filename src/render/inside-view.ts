@@ -8,6 +8,7 @@ export class InsideView {
   readonly occlusion: THREE.IUniform<number> = { value: 0 };
   rain = 0;
   shade = 0;
+  blurs = false;
 
   get share(): number {
     return this.occlusion.value;

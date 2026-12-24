@@ -303,7 +303,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     scenePass.setSamples(samples);
     ao.enabled = ambientOcclusion(next);
     bloom.enabled = tierBloom(next);
-    motion.enabled = tierShutter(next);
+    motion.enabled = inside.blurs = tierShutter(next);
     if (morphologicalAA(next) && !morphology) {
       morphology = new EdgeWeightsPass();
       composer.insertPass(morphology, composer.passes.indexOf(output));
