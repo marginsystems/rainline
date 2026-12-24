@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { keepSunPlace, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
+import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
@@ -57,13 +57,14 @@ export interface MirageUniforms {
   readonly uBlaze: THREE.IUniform<THREE.Color>;
   readonly uBlazeAt: THREE.IUniform<THREE.Vector3>;
   readonly uWatch: THREE.IUniform<THREE.Vector4>;
+  readonly uEye: THREE.IUniform<THREE.Vector4>;
 }
 
 export function createMirageUniforms(): MirageUniforms {
   return {
     uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
     uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
-    tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) },
+    tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) }, uEye: { value: new THREE.Vector4() },
     uBlaze: { value: new THREE.Color(0, 0, 0) }, uBlazeAt: { value: new THREE.Vector3(0, 0, 0) },
   };
 }
@@ -251,7 +252,7 @@ export interface FinishOptions {
   readonly uniforms?: Readonly<Record<string, THREE.IUniform>>;
 }
 
-const recipes = new Map<string, string>();
+const recipes = new Map<string, string>(), viewport = new THREE.Vector4();
 
 function programOf(options: FinishOptions): string {
   const recipe = JSON.stringify({ ...options, uniforms: undefined }), known = recipes.get(recipe) ?? `mirage-${recipes.size}`;
@@ -260,10 +261,11 @@ function programOf(options: FinishOptions): string {
 }
 
 export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, name: string, options: FinishOptions): T {
-  const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true;
+  const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true, sendsCut = options.world === 'both' && !options.fade, cut = options.fade ? 'fadeCut' : 'vCut';
   const program = programOf(options), place = `${options.lean ? '' : 'varying '}vec3 vMirage;`;
   material.name = name;
   material.customProgramCacheKey = () => program;
+  if (options.lean) material.onBeforeRender = (renderer, _scene, camera) => { eyeOf(camera, renderer.getCurrentViewport(viewport), shared.uEye.value); };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, options.uniforms ?? {});
     shader.vertexShader = shader.vertexShader
@@ -272,7 +274,7 @@ ${place}
 ${lamps ? LAMP_VERTEX : options.boxed ? 'attribute vec2 aStation;' : ''}
 ${options.vertex?.declare ?? ''}
 ${options.fade ? FADE_GLSL.vertexPars : ''}
-${options.world === 'both' ? `${options.fade ? '' : 'attribute float aCut;\n'}varying float vCut;` : ''}
+${sendsCut ? 'attribute float aCut;\nvarying float vCut;' : ''}
 ${baked ? BAKE.vertex : ''}
 ${plates ? 'attribute vec4 aPlace;' : ''}
 ${options.slim ? 'uniform float uTall;\nvarying float vSlim;' : ''}`)
@@ -296,7 +298,7 @@ vec4 miragePlace = vec4(transformed, 1.0);
 vMirage = (modelMatrix * miragePlace).xyz;
 ${options.vertex?.body ?? ''}
 ${options.fade ? FADE_GLSL.vertex(options.fade, options.slim === true) : ''}
-${options.world === 'both' ? `vCut = ${options.fade ? 'aFade.w' : 'aCut'};` : ''}
+${sendsCut ? 'vCut = aCut;' : ''}
 ${baked ? 'vBakeDay = aBakeDay;\nvBakeNight = aBakeNight;' : ''}
 ${lamps ? `vStation = aStation;
 vMirageNormal = objectNormal;
@@ -306,7 +308,7 @@ vMirageNormal = objectNormal;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${place}
-${options.world === 'both' ? 'varying float vCut;' : ''}
+${sendsCut ? 'varying float vCut;' : ''}
 ${options.fade ? FADE_GLSL.fragmentPars : ''}
 ${options.slim ? 'varying float vSlim;' : ''}
 ${UNIFORM_GLSL}
@@ -318,9 +320,9 @@ ${options.declare ?? ''}`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 ${options.fade ? FADE_GLSL.fragment : ''}
-${options.lean ? `vMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
+${options.lean ? `${PIXEL_PLACE}\nvMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
 ${options.world ? `vec2 shard = ${options.near ? 'shardNear(vMirage)' : 'shardAt(normalize(vMirage - cameraPosition))'};
-${options.world === 'both' ? 'if (shard.x > 0.5 ? vCut > 0.5 : vCut < -0.5) discard;' : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
+${options.world === 'both' ? `if (shard.x > 0.5 ? ${cut} > 0.5 : ${cut} < -0.5) discard;` : `if (shard.x ${options.world === 'day' ? '>' : '<'} 0.5) discard;`}` : ''}`)
       .replace('#include <alphatest_fragment>', `${options.cutout ?? ''}
 #include <alphatest_fragment>`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -348,7 +350,10 @@ ${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}
 ${options.lit ?? ''}`)
       .replace('#include <opaque_fragment>', `${options.shown ?? ''}
 #include <opaque_fragment>`);
-    if (options.lean) keepSunPlace(shader);
+    if (options.lean) {
+      keepSunPlace(shader);
+      keepViewPlace(shader);
+    }
   };
   sendUvOnce(material);
   return material;

@@ -31,6 +31,16 @@ test('a lean surface works out its world place and sun place per pixel, and the 
   assert.match(full.vertexShader, /#include <shadowmap_pars_vertex>/);
 });
 
+test('a lean surface knows how the camera looks before it is drawn, whatever picture it is drawn into', () => {
+  const shared = createMirageUniforms(), lean = finish(new THREE.MeshStandardMaterial(), shared, 'probe', { lean: true }), camera = new THREE.PerspectiveCamera(60, 2, 0.1, 100);
+  const drawn = (x: number, y: number, wide: number, tall: number): THREE.Vector4 => {
+    Reflect.apply(lean.onBeforeRender, lean, [{ getCurrentViewport: (into: THREE.Vector4) => into.set(x, y, wide, tall) }, null, camera]);
+    return shared.uEye.value.clone();
+  };
+  assert.deepEqual(drawn(0, 0, 800, 400).toArray().slice(2), [400, 200]);
+  assert.deepEqual(drawn(100, 50, 400, 200).toArray().slice(2), [300, 150]);
+});
+
 test('a fire far away lights every finished material and costs nothing while it is out', () => {
   const material = finish(new THREE.MeshStandardMaterial(), createMirageUniforms(), 'fire', {}), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
@@ -48,8 +58,8 @@ function sourcesOf(options: FinishOptions): { readonly vertex: string; readonly 
 
 test('a fading finish works out both weights and drops the pixels of the other version', () => {
   const { vertex, fragment } = sourcesOf({ fade: 'detail', world: 'both' });
-  for (const part of ['attribute vec4 aFade;', 'vFade = vec2(fadeFrom, fadeTo);', 'vCut = aFade.w;']) assert.ok(vertex.includes(part), part);
-  for (const part of ['varying vec2 vFade;', 'fadeNoise < vFade.x || fadeNoise >= vFade.y', 'vCut < -0.5']) assert.ok(fragment.includes(part), part);
+  for (const part of ['attribute vec4 aFade;', 'vFade = (fadeFrom > 0.0 ? fadeFrom : fadeTo - 1.0) + 4.0 * aFade.w;']) assert.ok(vertex.includes(part), part);
+  for (const part of ['varying float vFade;', 'fadeCut = floor(vFade / 4.0 + 0.5)', 'fadeNoise < fadeKept || fadeNoise >= 1.0 + fadeKept', 'fadeCut < -0.5']) assert.ok(fragment.includes(part), part);
   assert.ok(!vertex.includes('attribute float aCut;'));
   const plain = sourcesOf({ world: 'both' });
   assert.ok(plain.vertex.includes('attribute float aCut;') && !plain.vertex.includes('aFade') && !plain.fragment.includes('vFade'));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
-import { fadeEnd, fadeHolds, fadeWhole, watch, type FadeMeasure } from './crossfade.ts';
+import { fadeEnd, fadeHolds, fadesApart, fadeWhole, watch, type FadeMeasure } from './crossfade.ts';
 import { beside, coneOf, createStepper, faces, sweeps, type Cone, type Facing } from './facing.ts';
 import type { MirageUniforms } from './finish.ts';
 import { MIRAGE_SKY } from './sky.ts';
@@ -196,6 +196,7 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
   return {
     add({ name, spots, patches, parts, kept = [], step, inner = 0, outer = 0, shade = 0, casts = false, mirrored = false, share, phase = (herds.length * HERD.spread) % 1 }) {
       const { matrices, size, room, tall, cut } = spots, rows = patches.list.flatMap((patch) => [...patch.rows]), sizes = rows.map((row) => size[row] ?? 1), biggest = sizes.reduce((most, value) => Math.max(most, value), 0), smallest = sizes.reduce((least, value) => Math.min(least, value), Infinity), roomiest = rows.reduce((most, row) => Math.max(most, room[row] ?? 0), 0);
+      if (sizes.some((large) => [outer, casts ? shade : 0].some((edge) => !fadesApart(inner * large, edge * large)))) throw new Error(`${name} leaves before it has come`);
       const most = Math.max(1, mostWithin(spots, rows, outer === 0 ? Infinity : fadeEnd(outer * biggest) + step)), held = new Int32Array(most).fill(-1), used = SHOWN_FIRST.map(() => 0);
       picks.forEach((pick, group) => { if (pick.length < rows.length) picks[group] = new Int32Array(rows.length); });
       const places = instanced(most, 16), fades = instanced(most, 4), copies = kept.map((one) => ({ ...one, into: instanced(most, one.wide) })), counts = { shown: 0, cast: 0, wide: 0, all: 0 };

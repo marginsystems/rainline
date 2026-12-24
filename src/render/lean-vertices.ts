@@ -6,8 +6,10 @@ export interface ShaderSource {
 }
 
 const FIRST_UV = 'vMapUv';
+const VIEW_PLACE = 'varying vec3 vViewPosition;';
 const SUN_PLACE = 'vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];';
 
+export const PIXEL_PLACE = 'vViewPosition = vec3( ( uEye.zw - gl_FragCoord.xy ) * uEye.xy, 1.0 ) / gl_FragCoord.w;';
 export const WORLD_PLACE = 'cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz';
 
 export const sunPlaces = (place: string): string => `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -48,6 +50,15 @@ export function sendUvOnce(material: THREE.MeshStandardMaterial): void {
     shareUvs(shader, repeatedUvs(material));
   };
   material.customProgramCacheKey = () => [key(), ...repeatedUvs(material)].join('|');
+}
+
+export function eyeOf({ projectionMatrix: { elements: p } }: THREE.Camera, { x, y, z: wide, w: tall }: THREE.Vector4, into: THREE.Vector4): THREE.Vector4 {
+  return into.set(2 / (wide * p[0]), 2 / (tall * p[5]), x + wide * (1 - p[8]) / 2, y + tall * (1 - p[9]) / 2);
+}
+
+export function keepViewPlace(shader: ShaderSource): void {
+  shader.vertexShader = swap(shader.vertexShader, VIEW_PLACE, 'vec3 vViewPosition;');
+  shader.fragmentShader = swap(shader.fragmentShader, VIEW_PLACE, 'uniform vec4 uEye;\nvec3 vViewPosition;');
 }
 
 export function keepSunPlace(shader: ShaderSource): void {

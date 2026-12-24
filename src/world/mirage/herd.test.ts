@@ -180,3 +180,10 @@ test('houses cut into patches are the same houses as in one piece', () => {
     assert.ok(one?.some((held) => held.length > 0), `${step}`);
   }
 });
+
+test('a version that would leave before it has fully come is refused', () => {
+  const { spots, rows } = field(), patches = patchesOf(spots, rows, 24), herds = createHerds(createMirageUniforms()), parts = [{ geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() }], plan = { name: 'field', spots, patches, parts, step: 3 };
+  assert.throws(() => herds.add({ ...plan, inner: 14, outer: 15 }), /field leaves before it has come/);
+  assert.throws(() => herds.add({ ...plan, inner: 14, outer: 42, casts: true, shade: 15 }), /field leaves before it has come/);
+  assert.equal(herds.add({ ...plan, inner: 14, outer: 42, shade: 15 }).length, 1);
+});

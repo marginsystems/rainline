@@ -104,8 +104,8 @@ export async function loadFlora(): Promise<FloraAssets> {
 
 const SWAY = `attribute float aGrow;
 attribute vec4 color;
-varying vec4 vLeaf; varying float vAlone;
-uniform float uSway; uniform float uTime;`;
+varying vec4 vLeaf;
+uniform float uSway; uniform float uTime;`, LEAF_LEVEL = 'floor(vLeaf.w * 0.5 + 0.25)', LEAF_ALONE = `(vLeaf.w - 2.0 * ${LEAF_LEVEL})`, LAST_LEVEL = glslNumber(LEVEL_NAMES.length - 1);
 
 const CROWN_PARS = 'uniform vec3 uCrown; uniform vec4 uCrownShape;', CROWN = `float crownFar = smoothstep(uCrown.y, uCrown.z, distance(uWatch.xy, instanceMatrix[3].xz)), crownSink = mix(uCrownShape.x, uCrownShape.y, crownFar), crownOver = transformed.y - uCrown.x;
 transformed.y = crownOver > 0.0 ? uCrown.x * (1.0 - crownSink) + crownOver * (1.0 + mix(uCrownShape.z, uCrownShape.w, crownFar)) : transformed.y * (1.0 - crownSink);`;
@@ -119,7 +119,7 @@ transformed += objectNormal * max(mix(${FLORA.trunk.pixels.map(glslNumber).join(
 
 const NO_TRUNK: Pair = [0, 1];
 
-const LEAF_LIT = 'reflectedLight.directDiffuse *= mix(uLeafSun * mix(uLeafLight.x, 1.0, probeCast * vAlone), vec3(1.0), uTurn);', LEAF_SHOWN = `float leafPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), leafOver = max(leafPeak - uLeafLight.y, 0.0), leafRoom = uLeafLight.z - uLeafLight.y;
+const LEAF_LIT = `reflectedLight.directDiffuse *= mix(uLeafSun * mix(uLeafLight.x, 1.0, probeCast * ${LEAF_ALONE}), vec3(1.0), uTurn);`, LEAF_SHOWN = `float leafPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), leafOver = max(leafPeak - uLeafLight.y, 0.0), leafRoom = uLeafLight.z - uLeafLight.y;
 outgoingLight *= mix((leafPeak - leafOver + leafRoom * (1.0 - exp(-leafOver / leafRoom))) / max(leafPeak, 0.0001), 1.0, uTurn);`;
 
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
@@ -132,7 +132,7 @@ function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: Mi
     fade: 'detail',
     lit: LEAF_LIT,
     shown: LEAF_SHOWN,
-    ...(leafy ? { cutout: LEVEL_GLSL.cut('vLeaf.w') } : {}),
+    ...(leafy ? { cutout: LEVEL_GLSL.cut(`${LEAF_LEVEL} / ${LAST_LEVEL}`) } : {}),
     uniforms: {
       ...(crown ? crownUniforms(crown) : {}), uTrunk: { value: new THREE.Vector2(...(trunk ?? NO_TRUNK)) }, uLevelCut: levelCuts(name), uLevelHue: levelHues(name), uSway: { value: sway },
       uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow }, uLeafSun: { value: new THREE.Vector3(...sun) }, uLeafLight: { value: new THREE.Vector3(leafy ? alone : 1, ...cap) },
@@ -141,12 +141,12 @@ function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: Mi
       declare: `${SWAY}\n${crown ? CROWN_PARS : ''}\n${thickens ? TRUNK_PARS : ''}`,
       body: `${crown ? CROWN : ''}
 ${thickens ? TRUNK : ''}
-vLeaf = vec4(aGrow, color.r, color.b, color.a);
-vAlone = (aFade.z < 0.0 ? 0.0 : aFade.z == 0.0 ? 1.0 : 1.0 - fadeShare(aFade.z, distance(uWatch.xy, instanceMatrix[3].xz) / uWatch.z));
+float leafAlone = aFade.z < 0.0 ? 0.0 : aFade.z == 0.0 ? 1.0 : 1.0 - fadeShare(aFade.z, distance(uWatch.xy, instanceMatrix[3].xz) / uWatch.z);
+vLeaf = vec4(aGrow, color.r, color.b, leafAlone + 2.0 * floor(color.a * ${LAST_LEVEL} + 0.5));
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,
     },
-    declare: `varying vec4 vLeaf; varying float vAlone; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec3 uLeafLight;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+    declare: `varying vec4 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec3 uLeafLight;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
     fragment: `${leafy ? LEVEL_GLSL.hue : ''}
 diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), vLeaf.x) * (0.4 + 0.6 * vLeaf.y);
 #if NUM_DIR_LIGHTS > 0

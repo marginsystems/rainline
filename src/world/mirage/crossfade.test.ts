@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { LOD_FADE } from '../../render/lod-fade.ts';
-import { CROSSFADE, FADE_GLSL, fadedDepth, fadeEnd, fadeHolds, fadeKeeps, fadeOf, fadeShare, fadeWhole, fadeWidth, watch, type ShadeOptions } from './crossfade.ts';
+import { CROSSFADE, FADE_GLSL, fadedDepth, fadeEnd, fadeHolds, fadeKeeps, fadeOf, fadesApart, fadeSent, fadeShare, fadeWhole, fadeWidth, sentKeeps, watch, type ShadeOptions } from './crossfade.ts';
 import { createMirageUniforms } from './finish.ts';
 
 const EDGES = [0, 14, 42, 120, 460] as const, LEAVES = EDGES.length - 2, STEP = 0.05;
@@ -15,6 +15,22 @@ test('two versions share every pixel: one of them draws it, never both and never
   for (const detail of [1, 0.6]) for (let away = 0; away < 400; away += 0.37) for (let noise = 0; noise < 1; noise += 0.083) {
     assert.equal(levelsAt(away, detail).filter((fade) => fadeKeeps(fade, noise)).length, 1, `at ${away} with noise ${noise}`);
   }
+});
+
+test('one number says which pixels a version draws, and which day it belongs to', () => {
+  for (let away = 0; away < 400; away += 0.37) for (const fade of levelsAt(away)) {
+    if (fade.size === 0 || fade.to <= fade.from) continue;
+    for (const cut of [-1, 0, 1]) {
+      const sent = Math.fround(fadeSent(fade) + CROSSFADE.cutStep * cut), read = Math.floor(sent / CROSSFADE.cutStep + 0.5), kept = sent - CROSSFADE.cutStep * read;
+      assert.equal(read, cut, `at ${away}`);
+      for (let noise = 0; noise < 1; noise += 0.083) assert.equal(sentKeeps(kept, noise), fadeKeeps(fade, noise), `at ${away} with noise ${noise}`);
+    }
+  }
+});
+
+test('one number is enough only while a version has fully come before it starts to leave', () => {
+  assert.ok(fadesApart(0, 5) && fadesApart(14, 42) && fadesApart(14, 0) && fadesApart(14, -17));
+  assert.ok(!fadesApart(14, 16) && !fadesApart(14, -15) && !fadesApart(40, 45));
 });
 
 test('driving five centimetres never changes a version by more than a few percent', () => {
@@ -66,7 +82,7 @@ function depthShader(source: THREE.MeshStandardMaterial, options: ShadeOptions):
 test('the shadow of a fading thing fades with it and never thins out twice', () => {
   const leafy = new THREE.MeshStandardMaterial({ alphaTest: 0.4, side: THREE.DoubleSide }), { vertexShader, fragmentShader, uniforms } = depthShader(leafy, { fade: 'detail', world: 'both', body: 'transformed.y += 0.0;' });
   for (const part of ['attribute vec4 aFade;', 'varying vec3 vShade;', 'transformed.y += 0.0;', 'fadeShare(aFade.z, fadeSeen)', 'vShade = vec3(', '1.0 - uTurn']) assert.ok(vertexShader.includes(part), part);
-  for (const part of ['varying vec3 vShade;', 'shadeNoise >= vShade.z', 'shadeNoise < vFade.x', '#include <map_fragment>']) assert.ok(fragmentShader.includes(part), part);
+  for (const part of ['varying vec3 vShade;', 'shadeNoise >= vShade.z', 'shadeNoise < vFade || shadeNoise >= 1.0 + vFade', '#include <map_fragment>']) assert.ok(fragmentShader.includes(part), part);
   assert.ok('uWatch' in uniforms && 'uTurn' in uniforms);
   assert.ok(vertexShader.indexOf('#include <begin_vertex>') < vertexShader.indexOf('transformed.y += 0.0;'));
 });

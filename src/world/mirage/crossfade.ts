@@ -13,6 +13,7 @@ export const CROSSFADE = {
   glidePerSecond: 0.4,
   shadowCell: 0.07,
   shadowWrap: 256,
+  cutStep: 4,
 } as const;
 
 export type FadeMeasure = 'detail' | 'metres';
@@ -38,6 +39,10 @@ export function fadeOf(inner: number, outer: number, away: number, detail = 1): 
 
 export const fadeKeeps = ({ from, to, size }: Fade, noise: number): boolean => size > 0 && noise >= from && noise < to;
 
+export const fadeSent = ({ from, to }: Fade): number => (from > 0 ? from : to - 1);
+export const sentKeeps = (sent: number, noise: number): boolean => noise >= sent && noise < 1 + sent;
+export const fadesApart = (inner: number, outer: number): boolean => inner === 0 || outer === 0 || fadeEnd(inner) <= Math.abs(outer);
+
 export function fadeHolds(inner: number, outer: number, away: number, detail: number, room: number): boolean {
   if (inner > 0 && away + room <= inner * detail) return false;
   return outer === 0 || away - room < fadeEnd(outer) * (outer < 0 ? 1 : detail);
@@ -58,7 +63,7 @@ const noiseGlsl = (spot: string): string => `fract(${glslNumber(LOD_FADE.noiseSc
 const FADE_PARS = `attribute vec4 aFade;
 uniform vec4 uWatch;
 uniform float uTurn;
-varying vec2 vFade;
+varying float vFade;
 float fadeShare(float edge, float away){
   float begins = abs(edge), share = clamp((away - begins) / max(${glslNumber(CROSSFADE.least)}, begins * ${glslNumber(CROSSFADE.share)}), 0.0, 1.0);
   return share * share * (3.0 - 2.0 * share);
@@ -73,16 +78,18 @@ const leave = (shrunk: string): string => `if (aFade.y < 0.0) {
 }
 if (fadeTo <= fadeFrom) transformed = vec3(0.0);`;
 
+const CUT_STEP = glslNumber(CROSSFADE.cutStep), SENT = 'fadeFrom > 0.0 ? fadeFrom : fadeTo - 1.0', gone = (noise: string, sent: string): string => `if (${noise} < ${sent} || ${noise} >= 1.0 + ${sent}) discard;`;
+
 export const FADE_GLSL = {
   vertexPars: FADE_PARS,
   vertex: (measure: FadeMeasure, slim: boolean): string => `${fadeWeights(measure)}
 if (cameraPosition.y < ${glslNumber(LAND.seaLevel)}) fadeTo = 1.0;
 if (aFade.w > 0.5 ? uTurn >= 1.0 : aFade.w < -0.5 && uTurn <= 0.0) fadeTo = 0.0;
 ${leave(slim ? 'vSlim' : 'transformed')}
-vFade = vec2(fadeFrom, fadeTo);`,
-  fragmentPars: 'varying vec2 vFade;',
-  fragment: `float fadeNoise = ${noiseGlsl('floor(gl_FragCoord.xy)')};
-if (fadeNoise < vFade.x || fadeNoise >= vFade.y) discard;`,
+vFade = (${SENT}) + ${CUT_STEP} * aFade.w;`,
+  fragmentPars: 'varying float vFade;',
+  fragment: `float fadeCut = floor(vFade / ${CUT_STEP} + 0.5), fadeKept = vFade - ${CUT_STEP} * fadeCut, fadeNoise = ${noiseGlsl('floor(gl_FragCoord.xy)')};
+${gone('fadeNoise', 'fadeKept')}`,
 } as const;
 
 export interface ShadeOptions {
@@ -119,18 +126,18 @@ if (aFade.z > 0.0) fadeFrom = max(fadeFrom, fadeShare(aFade.z, fadeSeen));
 float shadePresent = ${world ? PRESENT[world] : '1.0'};
 if (shadePresent <= 0.0) fadeTo = 0.0;
 ${leave('transformed')}
-vFade = vec2(fadeFrom, fadeTo);
+vFade = ${SENT};
 vShade = vec3((mat3(viewMatrix) * (modelMatrix * (instanceMatrix * vec4(transformed, 1.0))).xyz).xy, shadePresent);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec2 vFade;
+varying float vFade;
 varying vec3 vShade;
 ${pars}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 float shadeNoise = ${noiseGlsl(`mod(floor(vShade.xy / ${glslNumber(CROSSFADE.shadowCell)}), ${glslNumber(CROSSFADE.shadowWrap)})`)};
 if (shadeNoise >= vShade.z) discard;
 shadeNoise /= max(vShade.z, 0.001);
-if (shadeNoise < vFade.x || shadeNoise >= vFade.y) discard;`)
+${gone('shadeNoise', 'vFade')}`)
       .replace('#include <map_fragment>', holed ? '#include <map_fragment>' : '')
       .replace('#include <alphatest_fragment>', `${cutout}\n#include <alphatest_fragment>`);
   };
