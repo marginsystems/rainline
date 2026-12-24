@@ -19,6 +19,7 @@ import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityT
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
 import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, roadDrawn, UNREFLECTED_LAYER, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
+import { keepShadowDepthOnly } from './shadow-depth.ts';
 import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
@@ -200,6 +201,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  keepShadowDepthOnly(renderer);
   const sharpener = openPictureDesk(renderer, () => document.body.dataset['scene'] === 'shown');
 
   const scene = new THREE.Scene();
