@@ -155,6 +155,7 @@ export interface CarVisual {
   readonly overlays: THREE.Object3D[];
   readonly damage: CarDamage;
   readonly wheels: readonly WheelPoint[];
+  readonly treads?: THREE.Vector4;
   readonly exhausts: readonly THREE.Vector3[];
   readonly backfires?: number;
   readonly debrisColours: readonly THREE.Color[];
@@ -220,6 +221,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const articulate = body ? articulateBody(body, true, CAR_LOOK.shellHalfLength) : undefined;
   const pilot = cockpit(chassis);
   const corners = wheels.map(wheel => corner(root, axle.scene, wheel.pivot));
+  const treads = new THREE.Vector4(0, 0, 0, 0);
   chassis.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     if (node.material.name === 'Optic') node.material.depthWrite = false;
@@ -396,6 +398,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...backfire.flames, ...embers.sparks],
     damage,
     wheels: wheelPoints,
+    treads,
     exhausts,
     get backfires() { return backfire.puffs; },
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
@@ -493,6 +496,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         const flat = (1 - (fault?.pressure ?? 1)) * CHASSIS.sink, loose = ride?.bodyY === undefined ? 0 : Math.max(0, travel - (ride.offsets[i] ?? 0));
         const sink = wheel.skin ? Math.max(0, tyreSink(wheel.skin.shape, loads.share(wheel.front, wheel.pivot.position.x), flat) - loose) : flat;
         wheel.pivot.position.y = wheel.restY + travel - sink;
+        treads.setComponent(i, travel);
         wheel.pivot.rotation.y = (wheel.front ? clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle) : 0) + (fault?.toe ?? 0);
         wheel.pivot.rotation.z = (fault?.toe ?? 0) * 0.74;
         const locked = !wheel.front && input.handbrake;

@@ -685,7 +685,7 @@ async function boot(): Promise<void> {
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
-    stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt);
+    stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt, active.carVisual.treads);
 
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
     wrongWaySeconds = !active.roam && mode === 'racing' && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;

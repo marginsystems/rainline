@@ -6,7 +6,13 @@ export const MOTION_GLSL = `uniform sampler2D uHeatDepth; uniform vec2 uHeatClip
 uniform mat4 uPreviousClip, uVehicleFromClip;
 uniform int uMovers;
 uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
-uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}];
+uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}], uMoverTreads[${SHUTTER.movers}], uTreads;
+bool withinCar(vec3 place, vec3 reach, float middle, vec4 treads){
+  vec2 axle = place.z > 0.0 ? treads.xy : treads.zw;
+  float along = abs(place.z) - ${SHUTTER.tyreAxle}, tread = (place.x < 0.0 ? axle.x : axle.y) + along * along * ${SHUTTER.tyreRound} + ${SHUTTER.tyreClear};
+  float underside = middle - reach.y, low = abs(place.x) > reach.x - ${SHUTTER.tyreReach} ? min(underside, tread) : underside;
+  return place.y > low && place.y < middle + reach.y && all(lessThan(abs(place.xz), reach.xz));
+}
 vec3 vehiclePlace(vec2 uv, float depth){
   vec4 local = uVehicleFromClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
   return depth >= 1.0 || local.w <= 0.0 ? vec3(uHeatClip.y) : local.xyz / max(local.w, 0.000001);
@@ -16,7 +22,7 @@ bool exhaustFire(vec3 place){
 }
 bool insideVehicle(vec2 uv, float depth){
   vec3 place = vehiclePlace(uv, depth);
-  return all(lessThan(abs(place - vec3(0.0, ${SHUTTER.carCentreY}, 0.0)), vec3(${SHUTTER.carHalfExtents.join(', ')}))) || exhaustFire(place);
+  return withinCar(place, vec3(${SHUTTER.carHalfExtents.join(', ')}), ${SHUTTER.carCentreY}, uTreads) || exhaustFire(place);
 }
 int moverAt(vec2 uv, float depth){
   if(depth >= 1.0) return -1;
@@ -26,8 +32,7 @@ int moverAt(vec2 uv, float depth){
     if(uv.x < bounds.x || uv.y < bounds.y || uv.x > bounds.z || uv.y > bounds.w) continue;
     vec4 local = uMoverFromClip[i] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
     if(local.w <= 0.0) continue;
-    vec3 body = local.xyz / max(local.w, 0.000001) - vec3(0.0, uMoverSizes[i].w, 0.0);
-    if(all(lessThan(abs(body), uMoverSizes[i].xyz))) return i;
+    if(withinCar(local.xyz / max(local.w, 0.000001), uMoverSizes[i].xyz, uMoverSizes[i].w, uMoverTreads[i])) return i;
   }
   return -1;
 }
@@ -71,6 +76,7 @@ export class PixelMotionPass extends Pass {
       uHeatDepth: { value: depth }, uHeatClip: { value: new THREE.Vector2(near, far) }, uScreenSize: { value: shutter.screenSize }, uShutter: { value: 0 },
       uPreviousClip: { value: shutter.previousClipFromClip }, uVehicleFromClip: { value: shutter.vehicleFromClip },
       uMovers: { value: 0 }, uMoverFromClip: { value: shutter.moverFromClip }, uMoverPreviousClip: { value: shutter.moverPreviousClip }, uMoverBounds: { value: shutter.moverBounds }, uMoverSizes: { value: shutter.moverSizes },
+      uTreads: { value: shutter.treads }, uMoverTreads: { value: shutter.moverTreads },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,

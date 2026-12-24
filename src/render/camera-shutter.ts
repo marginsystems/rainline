@@ -21,6 +21,10 @@ export const SHUTTER = {
   longerTrail: 1.002,
   carHalfExtents: [1.14, 0.84, 2.34],
   carCentreY: 0.94,
+  tyreReach: 0.62,
+  tyreAxle: 1.34,
+  tyreRound: 1.45,
+  tyreClear: 0.012,
   fireCentre: [0, 0.47, -2.97],
   fireHalfExtents: [0.5, 0.36, 0.7],
   fireBeside: 0.32,
@@ -35,6 +39,7 @@ export interface Mover {
   readonly matrix: THREE.Matrix4;
   readonly half: readonly [number, number, number];
   readonly centreY: number;
+  readonly treads?: THREE.Vector4 | undefined;
 }
 
 interface Past {
@@ -44,6 +49,12 @@ interface Past {
 
 const slots = <T>(make: () => T): T[] => Array.from({ length: SHUTTER.movers }, make);
 
+export function standOn(into: THREE.Vector4, underside: number, treads?: THREE.Vector4): number {
+  if (treads) into.copy(treads);
+  else into.setScalar(underside);
+  return Math.min(underside, into.x, into.y, into.z, into.w);
+}
+
 export class CameraShutter {
   readonly previousClipFromClip = new THREE.Matrix4();
   readonly vehicleFromClip = new THREE.Matrix4();
@@ -52,6 +63,8 @@ export class CameraShutter {
   readonly moverPreviousClip = slots(() => new THREE.Matrix4());
   readonly moverBounds = slots(() => new THREE.Vector4());
   readonly moverSizes = slots(() => new THREE.Vector4());
+  readonly treads = new THREE.Vector4();
+  readonly moverTreads = slots(() => new THREE.Vector4());
   private readonly tracks = new WeakMap<object, Past>();
   private readonly clipFromMover = new THREE.Matrix4();
   private turn = 0;
@@ -70,7 +83,7 @@ export class CameraShutter {
   private previousFov = 0;
   private active = false;
 
-  update(camera: THREE.PerspectiveCamera, vehicle: THREE.Matrix4, seconds: number, speed: number, enabled: boolean): number {
+  update(camera: THREE.PerspectiveCamera, vehicle: THREE.Matrix4, seconds: number, speed: number, enabled: boolean, treads?: THREE.Vector4): number {
     const engaged = enabled && Math.abs(speed) > SHUTTER.engageSpeed[0] && seconds > 0 && seconds <= SHUTTER.maxInterval;
     const continuous = this.active && engaged
       && camera.position.distanceToSquared(this.position) < SHUTTER.cutTravel ** 2
@@ -79,6 +92,7 @@ export class CameraShutter {
     this.active = engaged;
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
+    standOn(this.treads, SHUTTER.carCentreY - SHUTTER.carHalfExtents[1], treads);
     if (!engaged) return 0;
     this.previousTurn.copy(camera.quaternion).slerp(this.rotation, SHUTTER.turnShare);
     this.previousViewProjection.compose(this.position, this.previousTurn, this.unit).invert().premultiply(camera.projectionMatrix);
@@ -112,10 +126,10 @@ export class CameraShutter {
     return seen;
   }
 
-  private place(camera: THREE.PerspectiveCamera, { key, matrix, half: [wide, tall, long], centreY }: Mover, slot: number): boolean {
-    const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], bounds = this.moverBounds[slot], sizes = this.moverSizes[slot];
+  private place(camera: THREE.PerspectiveCamera, { key, matrix, half: [wide, tall, long], centreY, treads }: Mover, slot: number): boolean {
+    const fromClip = this.moverFromClip[slot], previousClip = this.moverPreviousClip[slot], bounds = this.moverBounds[slot], sizes = this.moverSizes[slot], standing = this.moverTreads[slot];
     this.clipFromMover.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(matrix);
-    if (!fromClip || !previousClip || !bounds || !sizes || !screenBounds(this.clipFromMover, [-wide, centreY - tall, -long], [wide, centreY + tall, long], bounds)) return false;
+    if (!fromClip || !previousClip || !bounds || !sizes || !standing || !screenBounds(this.clipFromMover, [-wide, standOn(standing, centreY - tall, treads), -long], [wide, centreY + tall, long], bounds)) return false;
     const track = this.tracks.get(key), now = matrix.elements, then = track?.matrix.elements;
     const steady = track !== undefined && then !== undefined && track.turn === this.turn - 1 && Math.hypot(now[12] - then[12], now[13] - then[13], now[14] - then[14]) < SHUTTER.moverCut;
     fromClip.copy(matrix).invert().multiply(this.worldFromClip);

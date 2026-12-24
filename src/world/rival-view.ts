@@ -105,6 +105,7 @@ interface RivalCar {
   readonly shop: PaintShop;
   readonly coats: CoatUniforms;
   readonly worn: Wear;
+  readonly treads: THREE.Vector4;
   readonly pools: readonly { readonly material: THREE.MeshBasicMaterial; readonly kind: 'shadow' | 'beam' | 'splash' }[];
   before: Pose;
   returns: number;
@@ -243,7 +244,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
     overlays.push(shadow, beam, splash);
     group.add(root, ground);
     return {
-      shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), lit, shop, coats, worn, before: { distance: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, returns: -1 },
+      shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), before: { distance: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, returns: -1 },
       pools: [{ material: shadow.material, kind: 'shadow' }, { material: beam.material, kind: 'beam' }, { material: splash.material, kind: 'splash' }],
       returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, heave: 0, heaveRate: 0, falling: 0, airborne: false,
     };
@@ -266,7 +267,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   return {
     group,
     overlays,
-    movers: cars.map((car) => ({ key: car, matrix: car.root.matrixWorld, half: car.shape.half, centreY: car.shape.middle })),
+    movers: cars.map((car) => ({ key: car, matrix: car.root.matrixWorld, half: car.shape.half, centreY: car.shape.middle, treads: car.treads })),
     wheels: cars.map(({ pivots }) => pivots.map(({ pivot }): WheelPlace => [pivot.position.x, pivot.position.z])),
     spray(playerPaint) {
       const free = RIVAL_LOOK.paints.filter((id) => id !== playerPaint);
@@ -321,6 +322,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         chassis.rotation.set(car.squat, 0, -lerp(before.roll, rival.roll, share));
         leanAboutTheDoors(chassis);
         const clear = rival.airborne ? Math.max(0, height - surface) : 0;
+        car.treads.setScalar(-car.droop);
         for (const { pivot, spin, skin, side, front, rest } of car.pivots) {
           const sink = skin ? Math.max(0, tyreSink(skin.shape, car.loads.share(front, side), 0) - clear) : 0;
           pivot.position.y = rest - car.droop - sink;

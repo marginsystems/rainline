@@ -136,6 +136,26 @@ test('a companion far ahead keeps a slot of its own beside the nearest cars', ()
   assert.ok(own && roof.project(camera).applyMatrix4(own).distanceTo(new THREE.Vector3(0, 0.8, 0)) < 1e-4);
 });
 
+test('the outline of a car follows the tread of each wheel, also when the wheels hang in the air', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), road = new THREE.Matrix4(), underside = SHUTTER.carCentreY - SHUTTER.carHalfExtents[1], ahead = 9;
+  const hanging = new THREE.Vector4(-0.05, -0.06, -0.075, -0.07);
+  camera.position.y = 1.4;
+  camera.updateMatrixWorld();
+  shutter.update(camera, road, 1 / 60, 40, true);
+  assert.deepEqual(shutter.treads.toArray(), [underside, underside, underside, underside]);
+  shutter.update(camera, road, 1 / 60, 40, true, hanging);
+  assert.deepEqual(shutter.treads.toArray(), hanging.toArray());
+  const lowest = (treads?: THREE.Vector4): number => {
+    assert.equal(shutter.follow(camera, [{ key: {}, matrix: new THREE.Matrix4().makeTranslation(0, 0, -ahead), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY, treads }]), 1);
+    return shutter.moverBounds[0]?.y ?? Number.NaN;
+  };
+  const foot = new THREE.Vector3(0, hanging.z, SHUTTER.carHalfExtents[2] - ahead).project(camera).y * 0.5 + 0.5;
+  assert.ok(lowest(hanging) <= foot);
+  assert.deepEqual(shutter.moverTreads[0]?.toArray(), hanging.toArray());
+  assert.ok(lowest() > foot);
+  assert.deepEqual(shutter.moverTreads[0]?.toArray(), [underside, underside, underside, underside]);
+});
+
 test('a car behind the camera takes no slot, and the ones in view keep their own motion', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), clip = new THREE.Vector3();
   camera.updateMatrixWorld();

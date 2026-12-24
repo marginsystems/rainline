@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { SHUTTER } from './camera-shutter.ts';
+import { CameraShutter, SHUTTER } from './camera-shutter.ts';
 import { createLensShader } from './lens-pass.ts';
 import { MOTION_FRAGMENT, OWN_CAR, PixelMotionPass } from './pixel-motion.ts';
 
@@ -27,6 +27,13 @@ test('the lens and the motion picture follow the same shutter, cars and depth', 
   for (const [name, uniform] of Object.entries(motion.uniforms)) assert.equal(uniforms[name], uniform, name);
   assert.equal(uniforms['uHeatDepth']?.value, depth);
   assert.deepEqual(uniforms['uHeatClip']?.value.toArray(), [0.5, 900]);
+});
+
+test('the player and every followed car are cut out along their own tyres', () => {
+  assert.ok(MOTION_FRAGMENT.includes('uTreads) || exhaustFire(place);') && MOTION_FRAGMENT.includes('uMoverSizes[i].w, uMoverTreads[i])) return i;'));
+  const shutter = new CameraShutter(), { uniforms } = new PixelMotionPass(shutter);
+  assert.equal(uniforms['uTreads']?.value, shutter.treads);
+  assert.equal(uniforms['uMoverTreads']?.value, shutter.moverTreads);
 });
 
 test('two trails of the same length stay the same length once stored, so rounding never picks a longer one', () => {

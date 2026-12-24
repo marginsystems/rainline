@@ -152,7 +152,7 @@ export interface Stage {
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
-  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number): void;
+  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4): void;
   setMovers(movers: readonly Mover[]): void;
   accompany(mover: Mover): void;
   setLensDrops(amount: number): void;
@@ -305,9 +305,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
     resetShutter() { shutter.reset(); },
-    setLens(rush, boosting, forwardSpeed, vehicle, seconds) {
+    setLens(rush, boosting, forwardSpeed, vehicle, seconds, treads) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
-      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier)), surge = heat.boost(boosting, seconds);
+      const shutterScale = shutter.update(camera, vehicle, seconds, forwardSpeed, tierShutter(tier), treads), surge = heat.boost(boosting, seconds);
       setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
       setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
       setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge));
