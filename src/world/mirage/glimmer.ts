@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { roadLift } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
+import { POINT_GLSL, POINT_SCALE } from '../../render/point-size.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { coarseLocator, inHeadland, LAND, layeredNoise, overWater } from './ground-plan.ts';
@@ -53,12 +54,12 @@ const VERTEX = `attribute vec3 aTone;
 varying vec3 vTone;
 varying float vFade;
 uniform float uHeight;
+${POINT_GLSL}
 void main(){
   vTone = aTone;
   vec4 seen = modelViewMatrix * vec4(position, 1.0);
   float size = ${GLIMMER.metres.toFixed(2)} * uHeight * projectionMatrix[1][1] * 0.5 / max(-seen.z, 0.1);
-  gl_PointSize = clamp(size, ${GLIMMER.least.toFixed(1)}, ${GLIMMER.most.toFixed(1)});
-  vFade = min(1.0, max(size, 0.32) / ${GLIMMER.least.toFixed(1)}) * smoothstep(14.0, 60.0, -seen.z);
+  vFade = min(1.0, max(size, 0.32) / ${GLIMMER.least.toFixed(1)}) * smoothstep(14.0, 60.0, -seen.z) * pointSize(clamp(size, ${GLIMMER.least.toFixed(1)}, ${GLIMMER.most.toFixed(1)}));
   gl_Position = projectionMatrix * seen;
 }`;
 
@@ -74,7 +75,7 @@ export function buildGlimmer(track: Track, land: THREE.BufferGeometry, height: (
   const plan = planGlimmer(track, land.getAttribute('position').array), geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(plan.places.flat(), 3));
   geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(plan.tones.flatMap((tone) => [...(GLIMMER.tones[tone] ?? GLIMMER.tones[0])]), 3));
-  const uniforms = { uNight: { value: 0 }, uHeight: { value: 720 } };
+  const uniforms = { uNight: { value: 0 }, uHeight: { value: 720 }, uPointScale: POINT_SCALE };
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
   points.frustumCulled = false;
   points.layers.set(UNREFLECTED_LAYER);

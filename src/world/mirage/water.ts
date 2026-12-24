@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
-import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
+import { UNREFLECTED_LAYER, WATER_DRAWN, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import type { MirageUniforms } from './finish.ts';
@@ -125,6 +125,7 @@ function shoreTexture(track: Track, real: Uint8Array): THREE.DataTexture {
 }
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+export const drawnLevel = (level: number): number => Number((level + Math.log2(WATER_DRAWN)).toFixed(3));
 
 const VERTEX = `#include <common>
 #include <fog_pars_vertex>
@@ -177,7 +178,7 @@ void main(){
   way.y = abs(way.y) + 0.01;
   float least = max((cameraPosition.y - vPlace.y) * ((away + ${glsl(WATER.reachMetres)}) / max(away, ${glsl(WATER.farShore)}) - 1.0) / ${glsl(WATER.reachMetres)}, 0.0) + ${glsl(WATER.least)};
   float far = smoothstep(20.0, 420.0, away);
-  float smear = mix(${WATER.smear.map(glsl).join(', ')}, far), mip = mix(${WATER.mips.map(glsl).join(', ')}, far);
+  float smear = mix(${WATER.smear.map(glsl).join(', ')}, far), mip = mix(${WATER.mips.map(drawnLevel).map(glsl).join(', ')}, far);
   vec3 sky = mirrored(way, least, mip) * 0.34;
   sky += (mirrored(way + vec3(0.0, smear, 0.0), least, mip) + mirrored(way - vec3(0.0, smear, 0.0) * 0.7, least, mip)) * 0.21;
   sky += (mirrored(way + vec3(0.0, smear * 2.6, 0.0), least, mip + 0.8) + mirrored(way + vec3(0.0, smear * 4.6, 0.0), least, mip + 1.2)) * 0.12;

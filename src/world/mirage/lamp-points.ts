@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
+import { POINT_GLSL, POINT_SCALE } from '../../render/point-size.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 
 export const LAMP_POINTS = {
@@ -31,13 +32,13 @@ attribute vec2 aGlow;
 varying vec3 vTone;
 uniform float uHeight;
 uniform float uSeconds;
+${POINT_GLSL}
 void main(){
   vec4 seen = modelViewMatrix * vec4(position, 1.0);
   float size = aGlow.x * uHeight * projectionMatrix[1][1] * 0.5 / max(-seen.z, 0.1);
   float wave = 0.5 + 0.5 * sin((uSeconds * ${float(pulse.pace)} + aGlow.y) * 6.2832);
   float beat = aGlow.y < 0.0 ? 1.0 : mix(${float(pulse.low)}, 1.0, wave * wave);
-  gl_PointSize = clamp(size, ${pixels.map(float).join(', ')});
-  vTone = aTone * beat * min(1.0, size / ${float(pixels[0])});
+  vTone = aTone * beat * min(1.0, size / ${float(pixels[0])}) * pointSize(clamp(size, ${pixels.map(float).join(', ')}));
   gl_Position = projectionMatrix * seen;
 }`;
 
@@ -50,7 +51,7 @@ void main(){
 }`;
 
 export function buildLampPoints(spots: readonly LampSpot[]): LampPoints {
-  const geometry = new THREE.BufferGeometry(), uniforms = { uNight: { value: 0 }, uHeight: { value: 720 }, uSeconds: { value: 0 } }, places = new THREE.Float32BufferAttribute(spots.flatMap(({ at }) => [...at]), 3);
+  const geometry = new THREE.BufferGeometry(), uniforms = { uNight: { value: 0 }, uHeight: { value: 720 }, uSeconds: { value: 0 }, uPointScale: POINT_SCALE }, places = new THREE.Float32BufferAttribute(spots.flatMap(({ at }) => [...at]), 3);
   geometry.setAttribute('position', places);
   geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(spots.flatMap(({ colour }) => [...colour]), 3));
   geometry.setAttribute('aGlow', new THREE.Float32BufferAttribute(spots.flatMap(({ metres, pulse: beat = -1 }) => [metres, beat]), 2));

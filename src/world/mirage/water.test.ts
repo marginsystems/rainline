@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
-import { bedDepth, plannedShore, shoreMaps, WATER } from './water.ts';
+import { bedDepth, drawnLevel, plannedShore, shoreMaps, WATER } from './water.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
   const depth = (lateral: number): number => bedDepth({ station: 1200, lateral }, 0, 0);
@@ -20,4 +20,9 @@ test('the night sea follows the real coast on the land side and keeps the planne
   const track = buildTrack(MIRAGE_COAST), locate = coarseLocator(track), size = WATER.shoreTexture, across = (cell: number): number => ((cell + 0.5) / size * 2 - 1) * WATER.shoreHalf;
   const dry = plannedShore(track, new Uint8Array(size * size)), wet = plannedShore(track, new Uint8Array(size * size).fill(255));
   for (let i = 0; i < wet.length; i += 97) assert.equal(wet[i], locate(across(i % size), across(Math.floor(i / size))).lateral > 0 ? 255 : dry[i]);
+});
+
+test('the sea never asks for a finer picture than its mirror holds', () => {
+  assert.ok(Math.min(...WATER.mips.map(drawnLevel)) >= 0);
+  assert.equal(drawnLevel(WATER.mips[1]), WATER.mips[1] - 1);
 });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
+import { POINT_GLSL, POINT_SCALE } from '../../render/point-size.ts';
 import { WATER_LAYER } from '../../render/reflection.ts';
 import { BRIDGE, cableHeight, planHangers } from './bridge-plan.ts';
 import { tileAt } from './place.ts';
@@ -42,13 +43,13 @@ attribute vec3 aGlow;
 varying vec3 vTone;
 uniform float uHeight;
 uniform float uSeconds;
+${POINT_GLSL}
 void main(){
   vec4 seen = modelViewMatrix * vec4(position, 1.0);
   float size = aGlow.x * uHeight * projectionMatrix[1][1] * 0.5 / max(-seen.z, 0.1);
   float wave = sin(aGlow.y / ${CABLE_LIGHTS.shimmer.metres[0].toFixed(1)} - uSeconds * ${CABLE_LIGHTS.shimmer.pace[0].toFixed(2)} * 6.2832) * sin(position.y / ${CABLE_LIGHTS.shimmer.metres[1].toFixed(1)} + uSeconds * ${CABLE_LIGHTS.shimmer.pace[1].toFixed(2)} * 6.2832);
   float held = mix(mix(${CABLE_LIGHTS.shimmer.floor.toFixed(2)}, 1.0, wave * 0.5 + 0.5), 1.0, aGlow.z);
-  gl_PointSize = clamp(size, ${CABLE_LIGHTS.pixels[0].toFixed(1)}, ${CABLE_LIGHTS.pixels[1].toFixed(1)});
-  vTone = aTone * held * min(1.0, max(size, 0.3) / ${CABLE_LIGHTS.pixels[0].toFixed(1)});
+  vTone = aTone * held * min(1.0, max(size, 0.3) / ${CABLE_LIGHTS.pixels[0].toFixed(1)}) * pointSize(clamp(size, ${CABLE_LIGHTS.pixels[0].toFixed(1)}, ${CABLE_LIGHTS.pixels[1].toFixed(1)}));
   gl_Position = projectionMatrix * seen;
 }`;
 
@@ -67,7 +68,7 @@ export function buildCableLights(track: Track): CableLightsView {
     tones.push(...kind.colour.map((part) => part * kind.gain));
     glows.push(kind.metres, station, pearl ? 1 : 0);
   }
-  const geometry = new THREE.BufferGeometry(), uniforms = { uNight: { value: 0 }, uHeight: { value: 720 }, uSeconds: { value: 0 } };
+  const geometry = new THREE.BufferGeometry(), uniforms = { uNight: { value: 0 }, uHeight: { value: 720 }, uSeconds: { value: 0 }, uPointScale: POINT_SCALE };
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(places, 3));
   geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(tones, 3));
   geometry.setAttribute('aGlow', new THREE.Float32BufferAttribute(glows, 3));

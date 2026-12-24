@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lerp, mod, smoothstep } from '../../../sim/math.ts';
+import { POINT_GLSL, POINT_SCALE } from '../../render/point-size.ts';
 
 type Triple = readonly [number, number, number];
 type Pair = readonly [number, number];
@@ -66,6 +67,7 @@ attribute vec4 aGlow;
 uniform float uHeight;
 uniform float uBeats[${BEATS.length}];
 varying vec3 vTone;
+${POINT_GLSL}
 void main(){
   vec4 place = modelMatrix * vec4(position, 1.0);
   vec4 seen = viewMatrix * place;
@@ -73,8 +75,7 @@ void main(){
   float facing = smoothstep(aGlow.y, aGlow.z, dot(normalize(mat3(modelMatrix) * aWay), normalize(cameraPosition - place.xyz)));
   float power = uBeats[int(aGlow.w + 0.5)] * facing * facing;
   float size = aGlow.x * uHeight * projectionMatrix[1][1] * 0.5 / away;
-  gl_PointSize = clamp(size, ${pixels.map(float).join(', ')});
-  vTone = aTone * power * min(1.0, size / ${float(pixels[0])});
+  vTone = aTone * power * min(1.0, size / ${float(pixels[0])}) * pointSize(clamp(size, ${pixels.map(float).join(', ')}));
   seen.xyz *= max(1.0 - ${float(toward)} / away, 0.5);
   gl_Position = power > 0.002 ? projectionMatrix * seen : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -92,7 +93,7 @@ export interface HullLights {
 }
 
 export function buildHullLights(lights: readonly HullLight[]): HullLights {
-  const geometry = new THREE.BufferGeometry(), uniforms = { uHeight: { value: 1080 }, uBeats: { value: BEATS.map(() => 0) } };
+  const geometry = new THREE.BufferGeometry(), uniforms = { uHeight: { value: 1080 }, uBeats: { value: BEATS.map(() => 0) }, uPointScale: POINT_SCALE };
   const row = (name: string, wide: number, values: (light: HullLight) => readonly number[]): void => { geometry.setAttribute(name, new THREE.Float32BufferAttribute(lights.flatMap((light) => [...values(light)]), wide)); };
   row('position', 3, ({ at }) => at);
   row('aTone', 3, ({ colour }) => colour);

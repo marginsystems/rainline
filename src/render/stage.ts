@@ -18,7 +18,7 @@ import { barrelStrength, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeiling
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
-import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
+import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
 import { createShownFirst } from './shown-first.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { msaaSamples } from './quality/msaa-samples.ts';
@@ -192,7 +192,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const gl = renderer.getContext();
   const sampleCounts = 'getInternalformatParameter' in gl ? hdrSampleCounts(gl) : [];
   const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
-  const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true);
+  const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true, WATER_DRAWN);
   waterReflection.enabled = false;
   const rearView = new RearView();
   const inside = new InsideView();

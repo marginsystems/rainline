@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { POINT_SCALE } from '../../render/point-size.ts';
 import { createMirageUniforms } from './finish.ts';
 import { buildLaunchLamps, LAUNCH_LAMPS, readLamps, redPulse } from './launch-lamps.ts';
 
@@ -20,4 +21,10 @@ test('all lamps are one draw and the red ones breathe slowly without going out',
   const seen = Array.from({ length: 240 }, (_, i) => redPulse(i / 60));
   assert.ok(Math.min(...seen) >= LAUNCH_LAMPS.pulse.low - 1e-9 && Math.max(...seen) <= 1 + 1e-9);
   assert.ok(seen.every((value, i) => i === 0 || Math.abs(value - (seen[i - 1] ?? 0)) < 0.05));
+});
+
+test('in a smaller mirror a lamp keeps its size in pixels and gives no more light for it', () => {
+  const { uniforms, vertexShader } = buildLaunchLamps(readLamps(VALUES), createMirageUniforms(), 0).mesh.material;
+  assert.equal(uniforms.uPointScale, POINT_SCALE);
+  for (const part of ['held = max(size, least / uPointScale), share = size / held;', '* share * share;', 'seen.xy += position.xy * held;']) assert.ok(vertexShader.includes(part), part);
 });

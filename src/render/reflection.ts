@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { shrinkPoints } from './point-size.ts';
 
 export const REFLECTED_LAYER = 0;
 export const UNREFLECTED_LAYER = 1;
 export const WATER_LAYER = 2;
 export const MIRROR_LAYER = 5;
 export const REFLECTION_MSAA_SAMPLES = 4;
+export const WATER_DRAWN = 0.5;
 export const COLOR_ONLY_RESOLVE: Pick<THREE.RenderTargetOptions, 'resolveDepthBuffer' | 'resolveStencilBuffer'> = { resolveDepthBuffer: false, resolveStencilBuffer: false };
 
 export class PlanarReflection {
@@ -14,6 +16,7 @@ export class PlanarReflection {
   height = 0;
   enabled = true;
   private readonly clipped: boolean;
+  private readonly drawn: number;
   private readonly clip = new THREE.Vector4();
   private readonly corner = new THREE.Vector4();
   private readonly plane = new THREE.Plane();
@@ -22,15 +25,16 @@ export class PlanarReflection {
   private readonly rotation = new THREE.Matrix4();
   private readonly ahead = new THREE.Vector3();
 
-  constructor(samples = REFLECTION_MSAA_SAMPLES, layers: readonly number[] = [REFLECTED_LAYER], clipped = false) {
+  constructor(samples = REFLECTION_MSAA_SAMPLES, layers: readonly number[] = [REFLECTED_LAYER], clipped = false, drawn = 1) {
     this.clipped = clipped;
+    this.drawn = drawn;
     this.target = new THREE.WebGLRenderTarget(2, 2, { ...COLOR_ONLY_RESOLVE, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples });
     this.mirrored.layers.disableAll();
     for (const layer of layers) this.mirrored.layers.enable(layer);
   }
 
   setSize(width: number, height: number): void {
-    this.target.setSize(Math.max(2, Math.floor(width)), Math.max(2, Math.floor(height)));
+    this.target.setSize(Math.max(2, Math.floor(width * this.drawn)), Math.max(2, Math.floor(height * this.drawn)));
   }
 
   update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
@@ -55,7 +59,7 @@ export class PlanarReflection {
     try {
       inspectFramebuffer(renderer, this.target, 'mirror');
       renderer.clear();
-      renderer.render(scene, mirrored);
+      shrinkPoints(this.drawn, () => { renderer.render(scene, mirrored); });
     } finally {
       renderer.setRenderTarget(previous);
     }

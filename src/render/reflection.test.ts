@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTION_MSAA_SAMPLES } from './reflection.ts';
+import * as THREE from 'three';
+import { POINT_SCALE } from './point-size.ts';
+import { COLOR_ONLY_RESOLVE, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
 
 test('the multisampled reflection resolves only its colour, because nothing reads its depth', () => {
   const reflection = new PlanarReflection();
@@ -8,4 +10,15 @@ test('the multisampled reflection resolves only its colour, because nothing read
   assert.equal(reflection.target.resolveDepthBuffer, false);
   assert.equal(reflection.target.resolveStencilBuffer, false);
   assert.equal(reflection.target.depthBuffer, true);
+});
+
+test('the sea mirror draws half of each side, and its points shrink with it only while it is drawn', () => {
+  const sea = new PlanarReflection(REFLECTION_MSAA_SAMPLES, [REFLECTED_LAYER, WATER_LAYER], true, WATER_DRAWN), road = new PlanarReflection();
+  for (const mirror of [sea, road]) mirror.setSize(1728, 1032);
+  assert.deepEqual([sea.target.width, sea.target.height, road.target.width, road.target.height], [864, 516, 1728, 1032]);
+  const camera = new THREE.PerspectiveCamera(), scales: number[] = [], renderer = { getRenderTarget: () => null, setRenderTarget: () => undefined, clear: () => undefined, render: () => { scales.push(POINT_SCALE.value); } };
+  camera.position.y = 2;
+  camera.updateMatrixWorld();
+  for (const mirror of [sea, road]) Reflect.apply(mirror.update, mirror, [renderer, new THREE.Scene(), camera]);
+  assert.deepEqual([...scales, POINT_SCALE.value], [WATER_DRAWN, 1, 1]);
 });
