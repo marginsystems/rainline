@@ -61,6 +61,14 @@ test('only thin outer leaves let the sun through, and what comes through is gold
   assert.ok(COAT_GLSL.through.includes('leafSent.y'));
 });
 
+test('blossoms come in crimson, pink, coral and blush, never violet, and green leaves and brown twigs stay as they are', () => {
+  const { from, to, pink, coral, blush, pinksFrom, coralsFrom, blushesFrom } = COAT.bloom, redness = ([r = 0, g = 0, b = 0]: Tone): number => 1 - Math.max(g, b) / r;
+  for (const [red, green, blue] of [pink, coral, blush]) assert.ok(red >= 1 && green < red && blue < red * 0.75);
+  assert.ok(redness([0.5, 0.03, 0.06]) > to);
+  for (const plain of [LEAF, [0.3, 0.2, 0.1], ...BUSHES.flatMap((name) => [kinds.olive, kinds.sage, kinds.khaki, kinds.brown].map((kind) => wearing(name, kind)))]) assert.ok(redness(plain) < from);
+  assert.ok(0.3 < pinksFrom[0] && pinksFrom[1] < coralsFrom[0] && coralsFrom[1] < blushesFrom[0] && blushesFrom[1] < 0.95);
+});
+
 test('what a plant is given by lot is drawn once per plant, so it cannot flip between two pixels', () => {
   assert.ok(COAT_GLSL.vertex.includes('fract(aGrow'));
   assert.ok(!COAT_GLSL.body.includes('fract('));

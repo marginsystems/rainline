@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createChassis, strikeBodyAt } from '../../sim/chassis.ts';
+import { CHASSIS, createChassis, strikeBodyAt } from '../../sim/chassis.ts';
 import { CarDamage } from './car-damage.ts';
-import { articulateBody, isChassisArticulated, panelMotion, splitBody } from './crash-body.ts';
+import { articulateBody, frameGeometry, isChassisArticulated, panelMotion, showsFrame, splitBody } from './crash-body.ts';
 
 test('detached bodywork stays on the road and the windshield disappears on just the ejected car', () => {
   const body = new THREE.Matrix4().makeTranslation(1, 0, 10);
@@ -109,4 +109,31 @@ test('front nose damage hinges the hood upward to expose the engine bay and deta
   assert.ok(Math.abs(flying.determinant() - 1) < 1e-4);
   const movedBody = new THREE.Matrix4().makeTranslation(15, 0, 25);
   assert.ok(move(movedBody, 'hood', f).equals(flying));
+});
+
+test('the frame under the body only shows once a panel hangs or has come off, never after a light knock', () => {
+  const body = new THREE.Group();
+  body.add(new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.72, 4.45, 10, 5, 24).translate(0, 0.48, 0), new THREE.MeshStandardMaterial({ name: 'Paint' })));
+  const update = articulateBody(body), rail = body.children.find((child) => child instanceof THREE.Mesh && !child.material.name), frame = createChassis('supercar');
+  assert.ok(rail);
+  for (const [bend, shown] of [[0, false], [CHASSIS.drag * 0.9, false], [CHASSIS.drag, true]] as const) {
+    frame.crush.tail = bend;
+    update(frame);
+    assert.equal(rail.visible, shown, String(bend));
+  }
+  frame.crush.tail = 0;
+  assert.equal(showsFrame(frame), false);
+  frame.debris.left = { x: 1, y: 0.2, z: 0, vx: 0, vz: 0, age: 0, yaw: 0 };
+  assert.ok(showsFrame(frame));
+  assert.equal(showsFrame(undefined), false);
+});
+
+test('the crossbars end before the bumper curves away', () => {
+  const bars = frameGeometry(), places = bars.getAttribute('position');
+  let reach = 0;
+  for (let i = 0; i < places.count; i++) if (Math.abs(places.getZ(i)) > 1.8) {
+    reach = Math.max(reach, Math.abs(places.getX(i)));
+    assert.ok(Math.abs(places.getZ(i)) < 1.93, String(places.getZ(i)));
+  }
+  assert.ok(reach > 0.5 && reach < 0.65, `${reach}`);
 });

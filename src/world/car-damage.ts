@@ -20,6 +20,7 @@ export const DAMAGE = {
   bulletCreaseBase: 0.55,
   bulletCreaseSpan: 0.9,
   bulletSag: 0.16,
+  leastTurn: -0.5,
 } as const;
 
 export function worldToCarLocal(
@@ -40,9 +41,45 @@ interface Panel {
   readonly attribute: THREE.BufferAttribute;
   readonly geometry: THREE.BufferGeometry;
   readonly rest: Float32Array;
+  readonly facing: { readonly attribute: THREE.BufferAttribute; readonly rest: Float32Array } | null;
+  lying: Float32Array | null;
 }
 
 const fold = (x: number, y: number, z: number): number => 0.5 + 0.5 * Math.sin(x * DAMAGE.foldsPerMetre + z * 7.3 + y * 5.1) * Math.sin(z * DAMAGE.foldsPerMetre * 1.3 - x * 4.1 + y * 3.3);
+
+export function facesOf(positions: ArrayLike<number>, corners: ArrayLike<number> | null): Float32Array {
+  const faces = new Float32Array(positions.length), count = corners?.length ?? positions.length / 3;
+  const at = (i: number): number => (corners?.[i] ?? i) * 3;
+  for (let i = 0; i + 2 < count; i += 3) {
+    const a = at(i), b = at(i + 1), c = at(i + 2), ax = positions[a] ?? 0, ay = positions[a + 1] ?? 0, az = positions[a + 2] ?? 0;
+    const ux = (positions[b] ?? 0) - ax, uy = (positions[b + 1] ?? 0) - ay, uz = (positions[b + 2] ?? 0) - az, vx = (positions[c] ?? 0) - ax, vy = (positions[c + 1] ?? 0) - ay, vz = (positions[c + 2] ?? 0) - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const o of [a, b, c]) {
+      faces[o] = (faces[o] ?? 0) + nx;
+      faces[o + 1] = (faces[o + 1] ?? 0) + ny;
+      faces[o + 2] = (faces[o + 2] ?? 0) + nz;
+    }
+  }
+  for (let o = 0; o < faces.length; o += 3) {
+    const x = faces[o] ?? 0, y = faces[o + 1] ?? 0, z = faces[o + 2] ?? 0, long = Math.hypot(x, y, z), share = long > 0 ? 1 / long : 0;
+    faces[o] = x * share;
+    faces[o + 1] = y * share;
+    faces[o + 2] = z * share;
+  }
+  return faces;
+}
+
+export function tilt(into: { [at: number]: number }, normals: ArrayLike<number>, lying: ArrayLike<number>, dented: ArrayLike<number>): void {
+  for (let o = 0; o < normals.length; o += 3) {
+    const nx = normals[o] ?? 0, ny = normals[o + 1] ?? 0, nz = normals[o + 2] ?? 0, ax = lying[o] ?? 0, ay = lying[o + 1] ?? 0, az = lying[o + 2] ?? 0, bx = dented[o] ?? 0, by = dented[o + 1] ?? 0, bz = dented[o + 2] ?? 0;
+    const same = ax * bx + ay * by + az * bz, turns = same > DAMAGE.leastTurn && same < 1, share = turns ? 1 / (1 + same) : 0;
+    const vx = turns ? ay * bz - az * by : 0, vy = turns ? az * bx - ax * bz : 0, vz = turns ? ax * by - ay * bx : 0;
+    const cx = vy * nz - vz * ny, cy = vz * nx - vx * nz, cz = vx * ny - vy * nx;
+    into[o] = nx + cx + (vy * cz - vz * cy) * share;
+    into[o + 1] = ny + cy + (vz * cx - vx * cz) * share;
+    into[o + 2] = nz + cz + (vx * cy - vy * cx) * share;
+  }
+}
 
 export class CarDamage {
   private frame: Chassis | undefined;
@@ -57,7 +94,8 @@ export class CarDamage {
       const attribute = child.geometry.getAttribute('position');
       if (!(attribute instanceof THREE.BufferAttribute)) return;
       attribute.setUsage(THREE.DynamicDrawUsage);
-      this.panels.push({ attribute, geometry: child.geometry, rest: Float32Array.from(attribute.array) });
+      const normal = child.geometry.getAttribute('normal'), facing = normal instanceof THREE.BufferAttribute && normal.array instanceof Float32Array ? { attribute: normal, rest: Float32Array.from(normal.array) } : null;
+      this.panels.push({ attribute, geometry: child.geometry, rest: Float32Array.from(attribute.array), facing, lying: null });
     });
   }
 
@@ -114,7 +152,7 @@ export class CarDamage {
       }
       if (!touched) continue;
       panel.attribute.needsUpdate = true;
-      panel.geometry.computeVertexNormals();
+      this.shade(panel);
     }
     this.dented = true;
     this.repairing = false;
@@ -155,7 +193,7 @@ export class CarDamage {
       }
       if (!touched) continue;
       panel.attribute.needsUpdate = true;
-      panel.geometry.computeVertexNormals();
+      this.shade(panel);
       anyTouched = true;
     }
     if (anyTouched) {
@@ -182,15 +220,32 @@ export class CarDamage {
         array[i] = (array[i] ?? 0) + gap * blend;
       }
       panel.attribute.needsUpdate = true;
+      if (!panel.facing) continue;
+      const { attribute: { array: normals }, rest: faced } = panel.facing;
+      for (let i = 0; i < normals.length; i++) normals[i] = (normals[i] ?? 0) + ((faced[i] ?? 0) - (normals[i] ?? 0)) * blend;
+      panel.facing.attribute.needsUpdate = true;
     }
     if (furthest <= DAMAGE.repairedWithin) this.restore();
+  }
+
+  private shade(panel: Panel): void {
+    const { attribute, geometry, rest, facing } = panel, corners = geometry.getIndex()?.array ?? null;
+    if (!facing) {
+      geometry.computeVertexNormals();
+      return;
+    }
+    panel.lying ??= facesOf(rest, corners);
+    tilt(facing.attribute.array, facing.rest, panel.lying, facesOf(attribute.array, corners));
+    facing.attribute.needsUpdate = true;
   }
 
   private restore(): void {
     for (const panel of this.panels) {
       panel.attribute.array.set(panel.rest);
       panel.attribute.needsUpdate = true;
-      panel.geometry.computeVertexNormals();
+      panel.facing?.attribute.array.set(panel.facing.rest);
+      if (panel.facing) panel.facing.attribute.needsUpdate = true;
+      else panel.geometry.computeVertexNormals();
     }
     this.repairing = false;
     this.dented = false;

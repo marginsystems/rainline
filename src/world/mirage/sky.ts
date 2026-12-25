@@ -22,7 +22,7 @@ interface ActLight {
   readonly exposure: number;
 }
 
-export const DAY: ActLight = { sun: [0.313, 0.4, 0.859], sunColour: 0xffd4a4, sunIntensity: 4.9, environment: 0.95, fog: [0.42, 0.405, 0.385], fogDensity: 0.00088, exposure: 1 };
+export const DAY: ActLight = { sun: [0.313, 0.4, 0.859], sunColour: 0xffd4a4, sunIntensity: 4.9, environment: 0.95, fog: [0.42, 0.405, 0.385], fogDensity: 0.00044, exposure: 1 };
 export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.38, 0.272, 0.222], fogDensity: 0.00092, exposure: 1.06 };
 export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.05, 0.0545, 0.068], fogDensity: 0.0013, exposure: 1.52 };
 

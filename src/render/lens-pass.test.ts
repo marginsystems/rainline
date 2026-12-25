@@ -4,10 +4,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { TAIL_LAMP } from '../world/car-rear.ts';
 import { SHUTTER } from './camera-shutter.ts';
-import { QUALITY_TIERS } from './quality.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_NEAR_FOCUS, LENS_SPEED_LINES, SPEED_LINES, speedLineStrength, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
+import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_NEAR_FOCUS, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
 import { MOTION_FRAGMENT } from './pixel-motion.ts';
-import { speedLines } from './quality/speed-lines.ts';
 import { RENDER } from './stage.ts';
 import { gradeWorldOutput } from './world-grade.ts';
 
@@ -40,15 +38,8 @@ test('every tap of the lens pass goes through the finite guard', () => {
   assert.ok(fragment.includes(finiteRgb('tap')));
 });
 
-test('speed lines fade in only at high forward speed and respect the quality budget', () => {
-  assert.equal(createLensShader().uniforms[LENS_SPEED_LINES]?.value, 0);
-  for (const speed of [-50, 0, SPEED_LINES.startSpeed]) assert.equal(speedLineStrength(speed, 1), 0);
-  const midway = (SPEED_LINES.startSpeed + SPEED_LINES.fullSpeed) / 2;
-  assert.equal(speedLineStrength(midway, 1), SPEED_LINES.brightness / 2);
-  for (const tier of QUALITY_TIERS) {
-    assert.equal(speedLineStrength(SPEED_LINES.fullSpeed + 50, speedLines(tier)), speedLines(tier) * SPEED_LINES.brightness);
-    if (tier.name === 'Low' || tier.name === 'Minimum') assert.equal(speedLines(tier), 0);
-  }
+test('the lens draws no lines over the picture, speed shows in the blur alone', () => {
+  assert.ok(!/speed ?lines?/i.test(createLensShader().fragmentShader));
 });
 
 test('the lens computes its droplet layers only while drops show', () => {
@@ -106,7 +97,7 @@ test('exhaust fire stays as sharp as the car it comes from, and the road behind 
   const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'colour = shutterBlur(source, depth, colour', 'if(known < 0.5) colour = mix(colour, fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
   assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
   assert.ok(shader.includes('vec3 colour = lensTexel(at);'));
-  assert.ok(main.includes('known = 0.0;') && shader.includes('vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5);'));
+  assert.ok(main.includes('known = 0.0;') && shader.includes('vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5), front = vec4(0.0)'));
 });
 
 function wholeNumbers(shader: string): string[] {
@@ -211,6 +202,54 @@ test('the blur takes every sample without a branch and asks for the picture size
   assert.equal(SHUTTER.velocitySamples % 2, 0);
   assert.ok(loop.startsWith(`for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){`));
   assert.equal(loop.split('sum += blurTap(').length - 1, 2);
+});
+
+const BLUR = createLensShader().fragmentShader;
+const blurLine = (name: string): string => {
+  const at = BLUR.indexOf(name, BLUR.indexOf('vec2 passingTrail(')) + name.length;
+  return BLUR.slice(at, BLUR.indexOf(';', at));
+};
+const GLSL_MATHS = 'const { min, max, floor, abs } = Math, float = (value) => value, clamp = (value, low, high) => min(max(value, low), high), exp2 = (value) => 2 ** value, mod = (value, by) => value - floor(value / by) * by;';
+const probeAt = new Function('i', `${GLSL_MATHS} return ${blurLine('float share = ')};`) as (i: number) => number;
+const tapWeigh = new Function('here', 'away', 'ownRate', 'trail', 'seen', `${GLSL_MATHS} const counts = true, rate = 2 / max(trail, 0.5), gap = ${blurLine('gap = ')}, over = ${blurLine('float over = ')}, under = ${blurLine('float under = ')}, ahead = ${blurLine('float ahead = ')}; seen.w = -1; return [over - ahead + under, ahead];`) as (here: number, away: number, ownRate: number, trail: number, seen: { x: number }) => [number, number];
+const coverOf = new Function('front', 'passing', `${GLSL_MATHS} return ${blurLine('float cover = ')};`) as (front: { a: number }, passing: number) => number;
+
+interface Seen { readonly trail: number; readonly depth: number; readonly light: number }
+function blurred(at: number, scene: (spot: number) => Seen): number {
+  const mine = scene(at), taps = SHUTTER.velocitySamples, longest = 170;
+  let trail = mine.trail;
+  for (let i = 0; i < SHUTTER.nearSearch; i++) {
+    const away = longest * probeAt(i), passing = scene(at + away).trail;
+    if (passing > trail * SHUTTER.longerTrail && Math.abs(away) < passing / 2 + 1) trail = passing;
+  }
+  const ownRate = 2 / Math.max(mine.trail, 0.5), front = { a: 0, light: 0 };
+  let whole = ownRate / 2, light = mine.light * whole;
+  for (let i = 0; i < taps; i += 2) {
+    [[trail, (i + 0.5) / taps - 0.5, 1], [mine.trail, (i + 1.5) / taps - 0.5, 0]].forEach(([long = 0, share = 0, counts = 0]) => {
+      const seen = scene(at + long * share), [weight, ahead] = tapWeigh(mine.depth, long * Math.abs(share), ownRate, seen.trail, { x: seen.depth });
+      light += seen.light * weight;
+      whole += weight;
+      front.a += ahead * counts;
+      front.light += seen.light * ahead * counts;
+    });
+  }
+  return front.a > 0 ? light / whole + (front.light / front.a - light / whole) * coverOf(front, trail) : light / whole;
+}
+
+test('what passes close by smears over the world behind it, so no outline stays cut out while its inside is blurred', () => {
+  for (const [trail, slow] of [[20, 1], [40, 2], [90, 5]] as const) {
+    const wall = (at: number): Seen => at < 0 ? { trail, depth: 400 / trail, light: 1 } : { trail: slow, depth: 600, light: 0 }, seen = Array.from({ length: trail * 2 }, (_, i) => blurred(i - trail + 0.5, wall));
+    seen.forEach((light, i) => assert.ok(i === 0 || light <= (seen[i - 1] ?? 0) + 1e-9 && (seen[i - 1] ?? 0) - light < 0.32, `${trail} over ${slow}, ${i - trail}: ${seen[i - 1]} ${light}`));
+    assert.ok((seen[Math.round(trail * 0.95)] ?? 0) < 0.8 && (seen[Math.round(trail * 1.1)] ?? 0) > 0.2 && (seen[trail * 2 - 1] ?? 1) < 0.01, `${trail}`);
+  }
+});
+
+test('a pole that streaks by gives the picture as much light as one standing still', () => {
+  for (const wide of [6, 12, 20]) {
+    const pole = (at: number): Seen => Math.abs(at) < wide / 2 ? { trail: 40, depth: 10, light: 1 } : { trail: 2, depth: 600, light: 0 };
+    const whole = Array.from({ length: 120 }, (_, i) => blurred(i - 59.5, pole)).reduce((sum, light) => sum + light, 0);
+    assert.ok(whole > wide * 0.8 && whole < wide * 1.15, `${wide}: ${whole}`);
+  }
 });
 
 test('the glow of a light fades out before the light leaves the picture', () => {

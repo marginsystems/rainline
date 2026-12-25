@@ -20,7 +20,7 @@ export const SHUTTER = {
   multiSamplePixels: 0.65,
   depthTolerance: 0.06,
   velocitySamples: 40,
-  nearSearch: 5,
+  nearSearch: 12,
   nearMetres: 4.5,
   longerTrail: 1.002,
   carHalfExtents: [1.14, 0.84, 2.34],

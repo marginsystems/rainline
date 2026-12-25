@@ -10,14 +10,14 @@ const TRIM = {
   hoodMinZ: 1.32, hoodMinY: 0.51, hoodMaxX: 0.84, hoodHingeY: 0.84, hoodHingeZ: 1.32,
   hoodCrushStart: 0.14, hoodMaxPitch: 0.92, hoodLift: 0.08,
   height: 0.39, sag: 0.23, tilt: 0.14, trail: 0.08, flare: 0.26, crease: 0.1,
-  rail: 0x282830, low: 0.235, width: 0.58, railLength: 3.78, crossbar: 1.75,
+  rail: 0x282830, low: 0.235, width: 0.58, railLength: 3.64, crossbar: 1.24, crossbarAt: 1.86,
 } as const;
 
 export function frameGeometry() {
   const rails: THREE.BufferGeometry[] = [];
   for (const s of [-1, 1]) {
     rails.push(new THREE.BoxGeometry(0.106, 0.121, TRIM.railLength).translate(s * TRIM.width, TRIM.low, 0));
-    rails.push(new THREE.BoxGeometry(TRIM.crossbar, 0.132, 0.128).translate(0, 0.346, s * 1.91));
+    rails.push(new THREE.BoxGeometry(TRIM.crossbar, 0.132, 0.128).translate(0, 0.346, s * TRIM.crossbarAt));
     rails.push(new THREE.BoxGeometry(1.48, 0.096, 0.178).translate(0, TRIM.low, s * 1.23));
     rails.push(new THREE.BoxGeometry(0.092, 0.138, 2.08).translate(s * 0.786, 0.335, 0));
     rails.push(new THREE.BoxGeometry(1.29, 0.175, 0.065).translate(0, 0.509, s * 1.738));
@@ -140,6 +140,12 @@ export function isChassisArticulated(frame: Chassis | undefined): boolean {
     || Boolean(debris.nose || debris.tail || debris.left || debris.right || debris.hood);
 }
 
+export function showsFrame(frame: Chassis | undefined): boolean {
+  if (!frame) return false;
+  const { crush, debris } = frame;
+  return Object.values(debris).some(Boolean) || Math.max(crush.nose, crush.tail, crush.left, crush.right) >= CHASSIS.drag;
+}
+
 export function articulateBody(body: THREE.Object3D, includeFallbackFrame = true, bodyLength = 2.27) {
   const pieces: { tag: Section; mesh: THREE.Mesh }[] = [];
   const geometry = frameGeometry();
@@ -180,7 +186,7 @@ export function articulateBody(body: THREE.Object3D, includeFallbackFrame = true
     const active = isChassisArticulated(frame);
     intactGroup.visible = !active;
     splitGroup.visible = active;
-    rail.visible = includeFallbackFrame && active;
+    rail.visible = includeFallbackFrame && showsFrame(frame);
     if (!active && !displaced) return;
     displaced = active;
     body.updateWorldMatrix(true, false);

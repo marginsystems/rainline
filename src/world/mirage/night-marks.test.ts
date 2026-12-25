@@ -18,7 +18,7 @@ import { riseLift } from './turning.ts';
 
 await MeshoptDecoder.ready;
 
-const MOST = 12_000, ROAD = { tall: 40, cross: 19 } as const, WHOLE = /(?:[(,]|[-+*/<>?:])\s*-?\d+(?![\d.eE])\b/g, INDEX = /int\([^;]*;/g;
+const MOST = 30_000, ROAD = { tall: 40, cross: 19 } as const, WHOLE = /(?:[(,]|[-+*/<>?:])\s*-?\d+(?![\d.eE])\b/g, INDEX = /int\([^;]*;/g;
 const track = buildTrack(MIRAGE_COAST), locate = coarseLocator(track), { solid, letters } = planMarks(track), city = planCity(track), { campanile, dome, keep, hotel, crosses } = NIGHT_MARKS;
 const cornerOf = ({ positions }: Solid, i: number): Triple => [positions[i * 3] ?? 0, positions[i * 3 + 1] ?? 0, positions[i * 3 + 2] ?? 0], corners = Array.from({ length: solid.count }, (_, i) => cornerOf(solid, i));
 

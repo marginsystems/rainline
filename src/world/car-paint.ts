@@ -42,6 +42,18 @@ metalnessFactor = mix(min(${glsl(METAL_BY_DAY.pearl)} + ${glsl(METAL_BY_DAY.gain
 roughnessFactor = max(wrapSheen.y, roughness);
 normal = normalize(normal + normalMatrix * flakeTilt(vRest, max(length(restAcross), length(restDown))) * wrapSheen.x);`;
 
+export function lacquerParts(car: THREE.Object3D, names: readonly string[]): number {
+  const meshes: THREE.Mesh[] = [];
+  car.traverse((child) => {
+    if (child instanceof THREE.Mesh) meshes.push(child);
+  });
+  const lacquer = meshes.map(({ material }) => material).find((material) => !Array.isArray(material) && material.name === 'Paint');
+  if (!lacquer) return 0;
+  const parts = meshes.filter(({ name }) => names.includes(name));
+  for (const part of parts) part.material = lacquer;
+  return parts.length;
+}
+
 export interface PlainPaint {
   readonly colour: number;
   readonly metalness: number;

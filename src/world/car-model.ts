@@ -21,7 +21,7 @@ import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
 import { leanAboutTheDoors } from './car-lean.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
-import { createPaintShop } from './car-paint.ts';
+import { createPaintShop, lacquerParts } from './car-paint.ts';
 import { TAIL_LAMP } from './car-rear.ts';
 import { closeGaps } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
@@ -74,7 +74,7 @@ export const CAR_LOOK = {
   wheelspinSpeed: 15,
   environmentScale: 0.83,
   gloss: { face: 0.095, graze: 0.6, blaze: 0.34, spill: 0.5 },
-  lacquer: { rough: 0.05, under: 0.3 },
+  lacquer: { rough: 0.05, under: 0.3, parts: ['TailFrame'] },
   metal: { clear: 0.6, hue: 0.45, lift: 3 },
   glassReflection: 1.18,
   blacks: {
@@ -224,6 +224,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     return wheel ? [[node, wheel]] : [];
   })), spunFinishes = new Map([...spun.values()].flatMap(({ finishes }) => [...finishes]));
   closeGaps(gltf.scene);
+  lacquerParts(gltf.scene, CAR_LOOK.lacquer.parts);
   shapeWheels(gltf.scene);
   const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(undefined, CAR_LOOK.gloss), paintShop = createPaintShop(marks);
   const root = new THREE.Group();

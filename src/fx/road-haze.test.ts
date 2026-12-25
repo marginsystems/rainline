@@ -34,5 +34,6 @@ test('a wheel on the dry verge throws more dust than the three on the asphalt', 
   const middle = dustOf(0, 60).length, edge = dustOf(8.2, 60);
   assert.ok(edge.length > middle * 1.4 && Math.max(...edge.map(({ thick }) => thick)) > ROAD_HAZE.thick * 1.5);
   assert.equal(vergeShare(ROAD_HAZE.verge.from[0]), 0);
-  assert.ok(ROAD_HAZE.verge.from[0] < ROAD_WEAR.verge.from[1] && ROAD_HAZE.verge.from[1] < ROAD_WEAR.verge.from[0]);
+  const sand = ROAD_WEAR.dust.reach.map((metres) => ROAD_WEAR.verge.from + metres);
+  assert.ok(ROAD_HAZE.verge.from[0] >= (sand[0] ?? 0) && ROAD_HAZE.verge.from[1] < (sand[1] ?? 0), 'dust flies where the sand on the asphalt begins');
 });

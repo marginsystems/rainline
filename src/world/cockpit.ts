@@ -13,6 +13,7 @@ import { Gauges } from './cabin/gauges.ts';
 import { Bodywork, createHull } from './cabin/hull.ts';
 import { CabinLight } from './cabin/light.ts';
 import { panesOf } from './cabin/openings.ts';
+import { lengthenPillars } from './cabin/pillar-foot.ts';
 import { cabinPictures } from './cabin/pictures.ts';
 import { ridePose, rideWith } from './cabin/ride.ts';
 import { createCoats, sheetMarks } from './cabin/trim.ts';
@@ -80,6 +81,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
     if (!mesh) throw new Error(`the cabin has no ${name}`);
     return mesh;
   };
+  looks.get('Trim')?.forEach(({ parent, geometry }) => { if (parent?.name === 'Cabin') lengthenPillars(geometry.getAttribute('position')); });
   const wheel = part(scene, 'Wheel'), panes = panesOf(scene), marks = sheetMarks(first('Trim').material);
   const light = new CabinLight(panes, { at: wheel.position.clone(), axis: new THREE.Vector3(0, 0, 1).applyQuaternion(wheel.quaternion) });
   const driver = new Driver(scene), gauges = new Gauges(), bonnet = new Bonnet(), glass = new Windscreen(panes, light.uniforms), bodywork = new Bodywork(), hull = createHull();

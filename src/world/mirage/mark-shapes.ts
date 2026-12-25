@@ -1,7 +1,7 @@
 import type { Quad, Solid, Triple } from './solid.ts';
 import type { Stand } from './tower.ts';
 
-export const MARK_KIND = { stone: 0, roof: 1, window: 2, clock: 3, letter: 4, wall: 5, cross: 6, iron: 7 } as const;
+export const MARK_KIND = { stone: 0, roof: 1, window: 2, clock: 3, letter: 4, wall: 5, cross: 6, iron: 7, sign: 8 } as const;
 
 export const MARK_SHAPES = { side: [0.27, 0.73], round: 40, arch: 9, stroke: 0.2 } as const;
 
@@ -136,13 +136,24 @@ export interface Glyph {
 
 export const GLYPHS: Readonly<Record<string, Glyph>> = {
   A: { wide: 0.76, strokes: [[[0, 0], [0.21, 0], [0.45, 1], [0.27, 1]], [[0.55, 0], [0.76, 0], [0.49, 1], [0.31, 1]], slab(0.17, 0.22, 0.59, 0.37)] },
+  B: { wide: 0.7, strokes: [slab(0, 0, T, 1), slab(T, 1 - T, 0.5, 1), slab(T, 0.42, 0.5, 0.6), slab(T, 0, 0.5, T), [[0.48, 0.5], [0.66, 0.6], [0.66, 0.88], [0.48, 1]], [[0.48, 0], [0.7, 0.12], [0.7, 0.42], [0.48, 0.54]]] },
+  C: { wide: 0.76, strokes: ring(0.76, 0.22).filter((_, side) => side !== 2) },
+  D: { wide: 0.76, strokes: [slab(0, 0, T, 1), slab(T, 0, 0.42, T), slab(T, 1 - T, 0.42, 1), ...ring(0.76, 0.22).slice(0, 5)] },
   E: { wide: 0.62, strokes: [slab(0, 0, T, 1), slab(T, 1 - T, 0.62, 1), slab(T, 0.41, 0.55, 0.59), slab(T, 0, 0.62, T)] },
+  G: { wide: 0.78, strokes: [...ring(0.78, 0.22).filter((_, side) => side !== 2), slab(0.42, 0.36, 0.78, 0.52), slab(0.58, 0.2, 0.78, 0.36)] },
   H: { wide: 0.7, strokes: [slab(0, 0, T, 1), slab(0.5, 0, 0.7, 1), slab(T, 0.4, 0.5, 0.6)] },
+  I: { wide: T, strokes: [slab(0, 0, T, 1)] },
   L: { wide: 0.6, strokes: [slab(0, 0, T, 1), slab(T, 0, 0.6, T)] },
   M: { wide: 0.88, strokes: [slab(0, 0, 0.19, 1), slab(0.69, 0, 0.88, 1), [[0.19, 0.68], [0.44, 0.24], [0.44, 0.56], [0.19, 1]], [[0.44, 0.24], [0.69, 0.68], [0.69, 1], [0.44, 0.56]]] },
+  N: { wide: 0.76, strokes: [slab(0, 0, 0.19, 1), slab(0.57, 0, 0.76, 1), [[0.19, 0.7], [0.57, 0], [0.57, 0.3], [0.19, 1]]] },
   O: { wide: 0.78, strokes: ring(0.78, 0.22) },
+  P: { wide: 0.68, strokes: [slab(0, 0, T, 1), slab(T, 1 - T, 0.5, 1), slab(T, 0.38, 0.5, 0.56), [[0.48, 0.38], [0.68, 0.5], [0.68, 0.87], [0.48, 1]]] },
   R: { wide: 0.7, strokes: [slab(0, 0, T, 1), slab(T, 1 - T, 0.52, 1), slab(T, 0.4, 0.52, 0.57), [[0.5, 0.4], [0.7, 0.52], [0.7, 0.86], [0.5, 1]], [[0.27, 0.4], [0.49, 0.4], [0.7, 0], [0.47, 0]]] },
+  S: { wide: 0.68, strokes: [slab(0.08, 1 - T, 0.64, 1), [[0.1, 0.41], [0.2, 0.59], [0.2, 0.86], [0.08, 1], [0, 0.9], [0, 0.51]], slab(0.1, 0.41, 0.58, 0.59), [[0.58, 0.59], [0.48, 0.41], [0.48, 0.14], [0.6, 0], [0.68, 0.1], [0.68, 0.49]], slab(0.04, 0, 0.6, T)] },
   T: { wide: 0.68, strokes: [slab(0, 1 - T, 0.68, 1), slab(0.24, 0, 0.44, 1 - T)] },
+  U: { wide: 0.74, strokes: [slab(0, 0.2, T, 1), slab(0.54, 0.2, 0.74, 1), [[0.16, 0], [0.58, 0], [0.74, 0.2], [0.54, 0.24], [0.2, 0.24], [0, 0.2]]] },
+  V: { wide: 0.76, strokes: [[[0.27, 0], [0.45, 0], [0.21, 1], [0, 1]], [[0.31, 0], [0.49, 0], [0.76, 1], [0.55, 1]]] },
+  Z: { wide: 0.66, strokes: [slab(0, 1 - T, 0.66, 1), slab(0, 0, 0.66, T), [[0, T], [0.24, T], [0.66, 1 - T], [0.42, 1 - T]]] },
 };
 
 export function wordWidth(word: string, gap: number): number {

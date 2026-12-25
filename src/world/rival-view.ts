@@ -55,7 +55,7 @@ export const RIVAL_LOOK = {
   droop: 0.1,
   droopRate: 9,
   poolFade: 0.7,
-  splash: { size: [2.7, 3.2], back: -2.8, idle: 0.05, braked: 0.1, dayShare: 0.04 },
+  splash: { size: [2.4, 4.2], back: -4.05, idle: 0.12, braked: 0.18, dayShare: 0.04, spill: { size: 128, centres: [0.24, 0.76], centreY: 0.66, reach: 0.5, stretch: 1.3, width: 0.42 } },
   beamWet: { share: 0.3, full: 0.3 },
   brakeRate: 18,
   plain: { color: 0x0b0c0e, roughness: 0.5 },
@@ -211,7 +211,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   const [marks, ...loaded] = await Promise.all([loadMarks(START_NUMBER), ...files.map((file) => loadShapes(file, seats.find((seat) => seat.file === file)?.fins))]);
   const originals = materialsOf(source), group = new THREE.Group(), overlays: THREE.Object3D[] = [], pilot = new THREE.Group();
   const tracked: { readonly from: THREE.MeshStandardMaterial; readonly to: THREE.MeshStandardMaterial; readonly kept: boolean }[] = [], paint = originals.get('Paint');
-  const beamMap = headlightBeamTexture(), splashMap = tailGlowTexture();
+  const beamMap = headlightBeamTexture(), splashMap = tailGlowTexture(RIVAL_LOOK.splash.spill);
   cockpit(pilot);
   softenGlints([...standardMaterials(pilot)]);
 

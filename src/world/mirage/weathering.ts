@@ -17,7 +17,7 @@ export const WEATHERING = {
   wall: { calm: 0.72, cloud: [0.44, 1.4], streak: { repeat: [0.137, 0.029], level: [0.11, 0.24], left: 0.76 } },
   gable: { run: [4.3, 0.1], runs: [0.5, 0.95], left: 0.68, patch: [0.21, 0.27], edge: [0.6, 0.64], fresh: 1.16 },
   stone: 0.72,
-  cast: { calm: 0.82, spread: 0.17, cloud: [0.53, 1.48], streak: { repeat: [0.13, 0.045], level: [0.11, 0.24], left: 0.76 }, line: 0.014, dark: 0.5, tone: [0.92, 0.16], low: 1.3, lifts: { from: 0.925, every: 2.6 } },
+  cast: { calm: 0.82, spread: 0.17, cloud: [0.53, 1.48], streak: { repeat: [0.13, 0.045], level: [0.11, 0.24], left: 0.76 }, line: 0.014, dark: 0.5, tone: [0.92, 0.16], low: 1.3, lifts: { from: 0.925, every: 2.6 }, glare: { held: 1.5, up: [1, 2.6] } },
 } as const;
 
 const { scan, darkest, gable, cast } = WEATHERING, span = (values: readonly number[]): string => values.map(number).join(', ');
@@ -41,3 +41,8 @@ vec2 castGrid = vec2(castAlong - castRun.x, vMirage.y - ${number(cast.lifts.from
 vec2 castLine = (1.0 - smoothstep(vec2(${number(cast.line)}), vec2(${number(cast.line)}) + castSoft, castGap)) * min(vec2(${number(cast.line * 2)}) / castSoft, vec2(1.0));
 float castTone = fract(sin(dot(floor(castGrid), vec2(12.9898, 78.233))) * 43758.5453);
 diffuseColor.rgb *= ${calmScan(cast.calm)} * ${cloudy(cast.cloud, 'castCloud')} * ${streaked(cast.streak, 'castStreak')} * (${number(cast.tone[0])} + ${number(cast.tone[1])} * castTone) * (1.0 - ${number(cast.dark)} * max(castLine.x, castLine.y));`;
+
+export const CAST_LIT = `float castGlare = max(bakedNight.r, max(bakedNight.g, bakedNight.b)) * bakedShare * uTurn * (1.0 - smoothstep(${span(cast.glare.up)}, vMirage.y));
+#if defined( RE_IndirectDiffuse )
+  irradiance /= 1.0 + ${number(cast.glare.held)} * castGlare;
+#endif`;

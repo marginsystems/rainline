@@ -5,6 +5,7 @@ import { glslNumber as glsl, glslVector as vec } from './glsl.ts';
 import type { LandmarkMaker } from './landmarks.ts';
 import { arcade, block, lettering, MARK_KIND, panel, polygon, sweep, type Flat, type MarkFrame, type Opening, type Paint } from './mark-shapes.ts';
 import { standBeside } from './retaining.ts';
+import { raiseRoofSigns } from './roof-signs.ts';
 import { Solid, type Triple } from './solid.ts';
 import { standAt } from './tower.ts';
 
@@ -169,6 +170,7 @@ export function planMarks(track: Track): MarkPlan {
   raiseKeep(track, solid);
   const letters = hangHotel(solid);
   hangCrosses(track, solid);
+  raiseRoofSigns(solid);
   return { solid, letters };
 }
 
@@ -218,6 +220,10 @@ if (${is('clock')}) {
 if (${is('letter')}) {
   diffuseColor.rgb *= mix(1.0, ${glsl(LETTER.paint)}, markOn);
   totalEmissiveRadiance += ${vec(LETTER.glow)} * mix(${glsl(LETTER.side)}, 1.0, vMark.y) * (${glsl(LETTER.uneven[0])} + ${glsl(LETTER.uneven[1])} * stain) * markOn;
+}
+if (${is('sign')}) {
+  totalEmissiveRadiance += diffuseColor.rgb * vMark.y * (${glsl(LETTER.uneven[0])} + ${glsl(LETTER.uneven[1])} * stain) * markOn;
+  diffuseColor.rgb *= ${glsl(LETTER.paint)};
 }
 if (${is('cross')}) totalEmissiveRadiance += ${vec(NIGHT_MARKS.cross)} * markOn;
 if (${is('wall')}) {

@@ -12,23 +12,6 @@ export interface LensShader {
   readonly fragmentShader: string;
 }
 
-export const SPEED_LINES = {
-  startSpeed: 38,
-  fullSpeed: 60,
-  brightness: 0.075,
-  sideStart: 0.28,
-  sideFull: 0.49,
-  raysPerSlope: 32,
-  rayHalfWidth: 0.035,
-  pulsesPerScreen: 4,
-  cyclesPerSecond: 2,
-} as const;
-
-export function speedLineStrength(forwardSpeed: number, tierScale: number): number {
-  return tierScale * SPEED_LINES.brightness * smoothstep(SPEED_LINES.startSpeed, SPEED_LINES.fullSpeed, forwardSpeed);
-}
-
-export const LENS_SPEED_LINES = 'uSpeedLines';
 const STREET_LENS = { narrowFov: 40, wideFov: 78, mildBarrel: 0.018, wideBarrel: 0.046 } as const;
 export const EDGE_BLUR = {
   start: 0.24,
@@ -110,7 +93,7 @@ export function guardedHighPass(fragmentShader: string): string {
 
 export function createLensShader(heat = new ExhaustHeat(), motion = new PixelMotionPass(), air = new CoastalAir()): LensShader {
   return {
-    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_SPEED_LINES]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
+    uniforms: { tDiffuse: { value: null }, [LENS_BLUR]: { value: 0 }, [LENS_ABERRATION]: { value: 0 }, [LENS_VIGNETTE]: { value: 0.5 }, [LENS_SATURATION]: { value: GRADE.saturation }, [LENS_GRAIN]: { value: GRADE.grain }, [LENS_TIME]: { value: 0 }, [LENS_DROPS]: { value: 0 }, [LENS_DROP_SECONDS]: { value: 0 }, [LENS_ASPECT]: { value: 1 },
       [LENS_HEAT_COUNT]: { value: 0 }, [LENS_HEAT_STRENGTH]: { value: 0 },
       uBarrel: { value: 0 }, uMotion: { value: motion.texture }, [LENS_NEAR_FOCUS]: { value: 0 },
       ...motion.uniforms,
@@ -119,7 +102,7 @@ export function createLensShader(heat = new ExhaustHeat(), motion = new PixelMot
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `#include <packing>
-uniform sampler2D tDiffuse; uniform float uSpeedLines; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
+uniform sampler2D tDiffuse; uniform float uBlur; uniform float uAberration; uniform float uVignette; uniform float uSaturation; uniform float uGrain; uniform float uTime; uniform float uDrops; uniform float uDropSeconds; uniform float uAspect; varying vec2 vUv;
 uniform sampler2D uMotion; uniform int uHeatCount; uniform float uHeatStrength;
 uniform vec4 uHeatBounds[${EXHAUST_HEAT.plumes}], uHeatSegments[${EXHAUST_HEAT.plumes}], uHeatShapes[${EXHAUST_HEAT.plumes}];
 uniform float uBarrel;
@@ -171,7 +154,8 @@ vec2 passingTrail(vec2 uv, vec2 own, float fade){
   vec2 close = shutterTrail(uv, viewZToPerspectiveDepth(-${SHUTTER.nearMetres.toFixed(1)}, uHeatClip.x, uHeatClip.y)) * fade;
   float most = length(own * uScreenSize);
   for(int i = 0; i < ${SHUTTER.nearSearch}; i++){
-    vec2 probe = clamp(uv + close * (float(i) / ${(SHUTTER.nearSearch - 1).toFixed(1)} - 0.5), vec2(0.0), vec2(1.0));
+    float share = (0.5 - mod(float(i), 2.0)) * exp2(-floor(float(i) * 0.5));
+    vec2 probe = clamp(uv + close * share, vec2(0.0), vec2(1.0));
     vec4 seen = texelFetch(uMotion, texelAt(probe), 0);
     float pixels = length(seen.yz) * fade;
     bool longer = seen.x >= 0.0 && pixels > most * ${SHUTTER.longerTrail} && length((probe - uv) * uScreenSize) < pixels * 0.5 + 1.0;
@@ -180,16 +164,18 @@ vec2 passingTrail(vec2 uv, vec2 own, float fade){
   }
   return longest;
 }
-vec4 blurTap(vec2 tap, float away, float here, float mover, float ownRate, float fade){
+vec4 blurTap(vec2 tap, float away, float here, float mover, float ownRate, float fade, inout vec4 front){
   vec2 spot = tap * uScreenSize;
   ivec2 at = ivec2(clamp(spot, vec2(0.0), uScreenSize - 1.0));
   vec4 seen = texelFetch(uMotion, at, 0);
   vec3 colour = lensTexel(at);
   float rate = 2.0 / max(length(seen.yz) * fade, 0.5), gap = (here - seen.x) / max(min(here, seen.x) * ${SHUTTER.depthTolerance}, 0.001);
   float over = clamp(1.0 + gap, 0.0, 1.0) * clamp(1.0 - away * rate, 0.0, 1.0) * rate;
-  float under = clamp(1.0 - gap, 0.0, 1.0) * clamp(1.0 - away * ownRate, 0.0, 1.0) * ownRate;
+  float under = clamp(1.0 - gap, 0.0, 2.0) * clamp(1.0 - away * ownRate, 0.0, 1.0) * ownRate;
   bool counts = seen.x >= 0.0 && all(greaterThanEqual(spot, vec2(0.0))) && all(lessThan(spot, uScreenSize));
-  float weight = counts ? over + (seen.w < 0.0 || seen.w == mover ? under : 0.0) : 0.0;
+  float ahead = counts ? over * clamp(gap, 0.0, 1.0) : 0.0;
+  float weight = counts ? over - ahead + (seen.w < 0.0 || seen.w == mover ? under : 0.0) : 0.0;
+  front += vec4(colour, 1.0) * ahead;
   return vec4(colour * weight, weight);
 }
 ${STREAK_MARK}
@@ -201,13 +187,15 @@ vec3 shutterBlur(vec2 uv, float depth, vec3 sharp, float known, float fade){
   if(passing <= ${SHUTTER.multiSamplePixels}) return sharp;
   ${markStreak('max(passing, owned)')}
   float here = sceneDistance(depth), ownRate = 2.0 / max(owned, 0.5), id = float(mover), jitter = shutterDither(gl_FragCoord.xy) * 2.0 - 0.5;
-  vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5);
+  vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5), front = vec4(0.0), again = vec4(0.0);
   for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){
     float first = (float(i) + jitter) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5, second = (float(i + 1) + jitter) / ${SHUTTER.velocitySamples.toFixed(1)} - 0.5;
-    sum += blurTap(uv + trail * first, passing * abs(first), here, id, ownRate, fade);
-    sum += blurTap(uv + own * second, owned * abs(second), here, id, ownRate, fade);
+    sum += blurTap(uv + trail * first, passing * abs(first), here, id, ownRate, fade, front);
+    sum += blurTap(uv + own * second, owned * abs(second), here, id, ownRate, fade, again);
   }
-  return sum.a > 0.0 ? sum.rgb / sum.a : sharp;
+  vec3 behind = sum.a > 0.0 ? sum.rgb / sum.a : sharp;
+  float cover = min(front.a * passing * ${(2 / SHUTTER.velocitySamples).toFixed(3)}, 1.0);
+  return front.a > 0.0 ? mix(behind, front.rgb / front.a, cover) : behind;
 }
 vec3 swungCar(vec2 uv, float depth, vec3 colour, bool inside){
   float at = depth;
@@ -271,19 +259,6 @@ vec2 heatDisplacement(vec2 uv){
 }
 ${COASTAL_AIR_FRAGMENT}
 float dropHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float speedLine(vec2 uv){
-  vec2 offset = uv - 0.5;
-  float edge = abs(offset.x);
-  float slope = offset.y / (max(edge, ${SPEED_LINES.sideStart}) * max(uAspect, 0.01));
-  float ray = slope * ${SPEED_LINES.raysPerSlope.toFixed(1)};
-  float footprint = max(fwidth(ray), 0.0001);
-  float seed = dropHash(vec2(floor(ray), sign(offset.x)));
-  float width = ${SPEED_LINES.rayHalfWidth};
-  float crossSection = 1.0 - smoothstep(0.0, max(width, footprint), abs(fract(ray) - 0.5));
-  float phase = fract(edge * ${SPEED_LINES.pulsesPerScreen.toFixed(1)} - uTime * ${SPEED_LINES.cyclesPerSecond.toFixed(1)} + seed);
-  float pulse = smoothstep(0.1, 0.28, phase) * (1.0 - smoothstep(0.28, 0.58, phase));
-  return smoothstep(${SPEED_LINES.sideStart}, ${SPEED_LINES.sideFull}, edge) * crossSection * min(1.0, width / footprint) * pulse * seed;
-}
 vec3 dropLayer(vec2 uv, float cells, float seed){
   vec2 grid = vec2(uv.x * uAspect, uv.y) * cells;
   vec2 cell = floor(grid);
@@ -356,7 +331,6 @@ void main(){
   colour *= 1.0 - ${LENS_DROPLETS.rimDarkening.toFixed(2)} * wet * smoothstep(0.45, 1.0, length(drop.xy));
   colour += ${LENS_DROPLETS.highlight.toFixed(2)} * wet * (1.0 - smoothstep(0.0, 0.35, length(drop.xy - vec2(-0.3, 0.35))));
   colour *= mix(1.0, 1.0 - smoothstep(0.3, 0.95, reach), uVignette);
-  if(uSpeedLines > 0.0) colour += vec3(uSpeedLines * speedLine(vUv));
   float luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
   colour = max(mix(vec3(luma), colour, uSaturation), 0.0);
   float grain = fract(sin(dot(gl_FragCoord.xy + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;

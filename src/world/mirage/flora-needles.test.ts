@@ -29,5 +29,5 @@ test('umbrella pines carry needles, and the sun lifts their cushions out of the 
   assert.equal(umbrella.needles, true);
   assert.ok(LEAF_LIGHT[umbrella.light].cap[1] > LEAF_LIGHT.green.cap[1] * 1.5);
   assert.ok(LEAF_LIGHT[umbrella.light].lift > LEAF_LIGHT.green.lift && LEAF_LIGHT.needle.lift < 1.8, 'the shaded side of a cushion is dark green, not black');
-  assert.ok(umbrella.tint[1] <= umbrella.tint[0]);
+  assert.ok(Math.max(...umbrella.tint) / Math.min(...umbrella.tint) < 1.12, 'a pine is a quiet green, never a lime');
 });

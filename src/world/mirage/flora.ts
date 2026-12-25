@@ -68,7 +68,7 @@ export const FLORA = {
   trunk: { pixels: [1.4, 1], limb: [0.7, 1.3], limbRadius: 0.04, gather: [0.1, 0.22] },
   sizes: [0.7, 1.6],
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], shade: 640, tint: [1.24, 1.22, 1.12], glow: 0.34, sway: 0.05, alone: 0.5, light: 'needle', needles: true, crown: { base: 6.6, away: [150, 500], sink: [0.12, 0.35], thick: [0.3, 0.35] }, trunk: [0.15, 5] },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], shade: 640, tint: [1.2, 1.3, 1.25], glow: 0.34, sway: 0.05, alone: 0.5, light: 'needle', needles: true, crown: { base: 6.6, away: [150, 500], sink: [0.12, 0.35], thick: [0.3, 0.35] }, trunk: [0.15, 5] },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], shade: 560, tint: [0.78, 0.68, 0.66], glow: 0.15, sway: 0.05, alone: 0.55, light: 'green' },
     olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], shade: 420, tint: [0.86, 0.86, 0.6], glow: 0.4, sway: 0.04, alone: 0.5, light: 'green', trunk: [0.15, 1.2] },
     vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], shade: 34, tint: [1.34, 1.12, 1.6], glow: 0.9, sway: 0.03, alone: 0.86, light: 'vine', wild: 'vine', bark: [0.6, 0.5, 0.41] },

@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { coatFragment } from './car-coat.ts';
 import { LIVERIES } from './car-livery.ts';
-import { CAR_PAINTS } from './car-model.ts';
-import { createPaintShop, METAL_BY_DAY } from './car-paint.ts';
+import { CAR_LOOK, CAR_PAINTS } from './car-model.ts';
+import { createPaintShop, lacquerParts, METAL_BY_DAY } from './car-paint.ts';
 
 test('one paint shader serves every finish, so changing paint compiles nothing', () => {
   const shop = createPaintShop(null), source = coatFragment(THREE.ShaderLib.physical.fragmentShader, shop.dressing);
@@ -38,4 +38,19 @@ test('in daylight an ink shows the metal it holds: most of it in the teal, less 
   assert.ok(orange.day > orange.night && orange.day < 0.8 && orange.day < teal.day, `${orange.day}`);
   assert.ok(white.day > white.night && white.day < 0.5, `${white.day}`);
   assert.ok(createPaintShop(null).dressing.surface.includes(`coatWorld = 1.0 - uCarNight;\nmetalnessFactor = mix(min(${pearl} + ${gain} * wrapSheen.x, ${most}), wrapSheen.x, uCarNight);`));
+});
+
+test('the bumper wears the paint of the body, the spoiler lip on the same black stays black, and a car without paint is left alone', () => {
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' }), black = new THREE.MeshStandardMaterial({ name: 'Bumper' }), car = new THREE.Group(), part = (name: string, material: THREE.Material): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    mesh.name = name;
+    car.add(mesh);
+    return mesh;
+  };
+  const frame = part('TailFrame', black), lip = part('TailLip', black);
+  assert.equal(lacquerParts(car, CAR_LOOK.lacquer.parts), 0);
+  assert.equal(frame.material, black);
+  part('HoodSkin', paint);
+  assert.equal(lacquerParts(car, CAR_LOOK.lacquer.parts), 1);
+  assert.deepEqual([frame.material, lip.material], [paint, black]);
 });

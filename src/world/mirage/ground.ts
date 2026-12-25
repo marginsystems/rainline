@@ -21,12 +21,13 @@ const BOLDER_BY_DAY = { declare: 'attribute vec3 aBolder;\nuniform float uTurn;'
 export const GROUND = {
   step: 2,
   edge: 12.5,
-  lineLateral: 8.9,
-  lineWidth: 0.28,
-  lineBolderByDay: 0.07,
+  lineLateral: 6.6,
+  laneLateral: 2.3,
+  lineWidth: 0.17,
+  lineBolderByDay: 0.01,
   lineLift: 0.006,
   dash: [4.5, 12],
-  bridge: { spread: [-8.8, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, 8.8], edge: 8.3, lanes: [-4.15, 0, 4.15], short: 0.02 },
+  bridge: { spread: [-8.8, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, 8.8], short: 0.02 },
   paintColour: 0xd6d2c6,
   paintRoughness: 0.62,
   plateColumns: 10,
@@ -41,8 +42,8 @@ export const GROUND = {
   plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
-  dayGain: { road: [1.04, 1.09, 1.02], paint: [0.82, 0.8, 0.8] },
-  lampGain: { road: [2.88, 2.6, 2.45], paint: [1.25, 1.18, 1.12] },
+  dayGain: { road: [1.04, 1.09, 1.02], paint: [0.72, 0.71, 0.72] },
+  lampGain: { road: [1.4, 1.34, 1.32], paint: [1.25, 1.18, 1.12] },
 } as const;
 
 const laid = new THREE.Color(ROAD.tint), litAs = new THREE.Color(GROUND.plateBaked);
@@ -114,11 +115,13 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
     markStations(made, 1, back);
     stripes.push(made);
   };
-  for (const side of [-1, 1]) paint(from, to, side * GROUND.lineLateral, GROUND.step, track.length);
-  for (let station = from; station < to; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], 0, GROUND.dash[0] / 2, track.length);
-  for (const [start, end] of decks) {
-    for (const side of [-1, 1]) paint(start, end - bridge.short, side * bridge.edge, GROUND.step, 0);
-    for (const lane of bridge.lanes) for (let station = start + 1; station < end - GROUND.dash[0]; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], lane, GROUND.dash[0] / 2, 0);
+  for (const side of [-1, 1]) {
+    paint(from, to, side * GROUND.lineLateral, GROUND.step, track.length);
+    for (let station = from; station < to; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], side * GROUND.laneLateral, GROUND.dash[0] / 2, track.length);
+    for (const [start, end] of decks) {
+      paint(start, end - bridge.short, side * GROUND.lineLateral, GROUND.step, 0);
+      for (let station = start + 1; station < end - GROUND.dash[0]; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], side * GROUND.laneLateral, GROUND.dash[0] / 2, 0);
+    }
   }
   for (const stripe of stripes) {
     const place = stripe.getAttribute('uv'), edge = stripe.getAttribute('position'), bolder: number[] = [];
@@ -142,7 +145,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
 ${ROAD_WEAR_BODY}
 vec2 platePlace = vMapUv * ${ROAD.tileMetres.toFixed(1)};
 float plateSoft = max(fwidth(platePlace.x), 0.004);
-float plateLine = 1.0 - smoothstep(${half} - plateSoft, ${half} + plateSoft, min(abs(abs(platePlace.x) - ${GROUND.lineLateral}), abs(platePlace.x) + step(${GROUND.dash[0]}, mod(platePlace.y - ${(from - track.length).toFixed(2)}, ${GROUND.dash[1].toFixed(1)}))));
+float plateLine = 1.0 - smoothstep(${half} - plateSoft, ${half} + plateSoft, min(abs(abs(platePlace.x) - ${GROUND.lineLateral}), abs(abs(platePlace.x) - ${GROUND.laneLateral}) + step(${GROUND.dash[0]}, mod(platePlace.y - ${(from - track.length).toFixed(2)}, ${GROUND.dash[1].toFixed(1)}))));
 diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(GROUND.plateLine)}, plateLine * 0.9);`,
   });
   streakAsphalt(top, road.rush);

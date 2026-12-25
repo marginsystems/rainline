@@ -16,7 +16,7 @@ import { EdgeWeightsPass, SMOOTH_READ, smoothOutput } from './edge-smoothing.ts'
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { createRest, type Rest } from './gpu-rest.ts';
 import { clearsNearby, InsideView } from './inside-view.ts';
-import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_NEAR_FOCUS, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE, LENS_SPEED_LINES, speedLineStrength } from './lens-pass.ts';
+import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_NEAR_FOCUS, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
@@ -33,7 +33,6 @@ import { reflectionScale } from './quality/reflection-scale.ts';
 import { rearViewWidth } from './quality/rear-view-width.ts';
 import { waterScale } from './quality/water-scale.ts';
 import { RearView } from './rear-view.ts';
-import { speedLines } from './quality/speed-lines.ts';
 import { coastalAirSteps } from './quality/coastal-air-steps.ts';
 import { exhaustHeat } from './quality/exhaust-heat.ts';
 import { shutter as tierShutter } from './quality/shutter.ts';
@@ -415,7 +414,6 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
       setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
       setLensUniform('uSwing', shutter.swinging);
       setLensUniform(LENS_NEAR_FOCUS, inside.focus);
-      setLensUniform(LENS_SPEED_LINES, speedLineStrength(forwardSpeed, speedLines(tier)));
       setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge));
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + RENDER.nitroAberration * surge);
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + RENDER.nitroVignette * surge);

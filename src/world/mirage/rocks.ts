@@ -34,7 +34,7 @@ export const ROCK_SKIN = {
   tone: { least: 0.72, most: 1.1 },
   beds: { cool: [0.92, 1, 1.1], rust: [1.1, 0.97, 0.86], tall: 2.3, sway: [0.45, 1.1], spread: 19, share: 0.55, own: 0.75, less: 0.15 },
   grain: { from: 0.35, to: 1.7, dark: 0.76, light: 1.2 },
-  crack: { from: 0.2, to: 0.66, bent: [0.1, 0.45], bentShare: 0.55, dark: 0.44, fill: 0.35, least: 0.34 },
+  crack: { from: 0.2, to: 0.66, bent: [0.1, 0.45], bentShare: 0.55, dark: 0.38, fill: 0.1, least: 0.6 },
   streak: { wide: 8, tall: 70, from: 0.08, to: 0.1, dark: 0.62, side: [0.35, 0.75] },
   dust: { grassMetres: 5, soilMetres: 3, tint: [1.2, 1.3, 1.6], share: 0.7, metres: 0.9, rough: 1.6, less: 0.3 },
   ledge: { from: 0.42, to: 0.86, rough: 2.4, middle: 0.122, share: 0.6 },

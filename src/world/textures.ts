@@ -52,17 +52,25 @@ export function contactShadowTexture(): THREE.CanvasTexture {
   return textureOf(canvas, false);
 }
 
-const TAIL_SPILL = {
+export interface TailSpill {
+  readonly size: number;
+  readonly centres: readonly number[];
+  readonly centreY: number;
+  readonly reach: number;
+  readonly stretch: number;
+  readonly width: number;
+}
+
+const TAIL_SPILL: TailSpill = {
   size: 128,
   centres: [0.36, 0.64],
   centreY: 0.39,
   reach: 0.36,
   stretch: 1.62,
   width: 1,
-} as const;
+};
 
-export function tailGlowTexture(): THREE.CanvasTexture {
-  const { size, centres, centreY, reach, stretch, width } = TAIL_SPILL;
+export function tailGlowTexture({ size, centres, centreY, reach, stretch, width }: TailSpill = TAIL_SPILL): THREE.CanvasTexture {
   const { canvas, context } = canvasOf(size, size);
   const radius = size * reach;
   for (const centre of centres) {

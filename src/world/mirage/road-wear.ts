@@ -11,8 +11,8 @@ export const ROAD_LINE = { reach: [-12, 48], step: 6, corner: [0.0012, 0.0075], 
 
 export const ROAD_WEAR = {
   deckUntil: STATION.shoreFrom - 0.01,
-  lane: [8.9, 4.15],
-  strip: { wide: [4.45, 4.15], shift: [0.34, 0.06], tone: 0.1, run: 113, drift: 0.12 },
+  lane: 4.45,
+  strip: { wide: 4.6, shift: 2.42, tone: 0.06, run: 113, drift: 0.07 },
   broad: { across: [0.043, -0.019], along: [0.0137, 0.031], blur: 3.6, middle: 0.399, gain: 5.6, tone: 0.06, rough: 0.07 },
   grain: { middle: 0.228, tone: [0.5, -0.72], range: [-0.7, 1.1], seen: [0.05, 0.6] },
   far: { from: 5, gone: 26, tone: 0.88, rough: 0.8, shine: [0.56, 0.78], film: 0.06 },
@@ -27,29 +27,29 @@ export const ROAD_WEAR = {
   crack: { runs: [19, 5.3], sway: [1.1, 0.28], stray: 1.4, on: 41, from: [0.5, 0.56], wide: [0.05, 0.12], swell: 2.3 },
   cross: { every: 23, share: 0.42, wide: 0.03, sway: 0.55, run: 1.3 },
   tar: { colour: [0.02, 0.02, 0.021], cover: 0.8, rough: 0.56, wet: 0.4 },
-  verge: { from: [9.25, 8.36], soft: 0.2, tone: 1.12, rough: 0.05 },
-  dust: { reach: [0.2, 2.7], stray: 1.3, colour: [0.25, 0.202, 0.146], share: 0.72 },
-  damp: { reach: [0.1, 1.5], dark: 0.36, deck: 0.5, patchy: 0.14, most: 0.75 },
+  verge: { from: 6.85, soft: 0.2, tone: 1.12, rough: 0.05 },
+  dust: { reach: [0.9, 3.5], stray: 1.3, colour: [0.25, 0.202, 0.146], share: 0.72 },
+  damp: { reach: [0.3, 3.9], dark: 0.36, deck: 0.5, patchy: 0.14, most: 0.75 },
   rough: { base: 0.88, least: 0.44 },
   shine: { rough: [0.48, 0.72], worn: [0.68, 0.88], oil: 0.4, rubber: 0.6, used: 0.2, wet: 0.8, damp: 0.62, broad: [0.22, 0.14], least: 0.3, night: 0.72 },
   dusk: { near: [0.62, 0.44], far: [1, 1.3], gain: [0.5, 0.6], grit: 0.6, streak: 0.55 },
   day: [1.96, 1.92, 1.9],
   sun: {
-    grain: -0.55, quiet: -0.75, seen: [0.3, 2.2], strip: 0.06, flat: 0.82,
-    streak: { size: [7.3, 83], least: 0.12, gain: 0.6, most: 0.1, wet: { least: 0.09, gain: 0.8, most: 0.2 }, tone: 0.35 }, patch: 0.08, repaired: 0.45,
-    track: { away: 0.95, wide: 0.46, sway: 0.5, run: 61, least: 0.35, dark: 0.15, smooth: 0.1 },
-    oil: { wide: 0.5, run: 37, dark: 0.15 },
+    grain: -0.55, quiet: -0.75, seen: [0.3, 2.2], strip: 0.03, flat: 0.82,
+    streak: { size: [7.3, 83], least: 0.05, gain: 0.6, most: 0.12, wet: { least: 0.09, gain: 0.8, most: 0.2 }, tone: 0.35 }, patch: 0.08, repaired: 0.45,
+    track: { away: 0.95, wide: 0.46, sway: 0.5, run: 61, least: 0.35, dark: 0.1, smooth: 0.06 },
+    oil: { wide: 0.5, run: 37, dark: 0.1 },
     seam: { keep: 0.72, sway: 0.5, run: 31, wide: [0.03, 0.06], pale: 0.52, every: 47, broken: [0.34, 0.62], solid: 0.85 },
     crack: { thin: 0.5, pale: 0.8 }, marks: 0.7,
-    tyre: { runs: [67, 97, 131], apart: 0.79, wide: 0.27, soft: 0.13, stray: 3.6, drift: 2.4, bow: 2.2, begin: [0, 0.16], until: [0.52, 1], share: 0.9, base: 0.12, often: 0.12, dark: 0.52, torn: [0.84, 0.3] },
+    tyre: { runs: [67, 97, 131], apart: 0.79, wide: 0.17, soft: 0.08, stray: 3.6, drift: 2.4, bow: 2.2, begin: [0, 0.16], until: [0.52, 1], share: 0.95, base: 0, often: 0.12, dark: 0.4, torn: [0.84, 0.3] },
     mend: { every: 83, share: 0.34, wide: [0.42, 0.95], half: [5, 21], place: [0.27, 0.73], tones: [0.83, 1.09], pale: 0.36, cut: 0.03, seal: 0.06, sealed: 0.3, ends: 0.08 },
     cut: 0.05,
-    sheen: { curve: 4, calm: 0.85, near: [0.42, 0.5], far: [1.1, 0.9], polish: { fresh: 0.35, rubber: 0.5, oil: 0.3, patch: 0.4 }, gain: [0.75, 0.4], away: 0.45 },
+    sheen: { curve: 4, calm: 0.85, near: [0.42, 0.5], far: [1.1, 0.9], polish: { fresh: 0.35, rubber: 0.5, oil: 0.3, patch: 0.4 }, gain: [0.35, 0.2], away: 0.45 },
   },
-  film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [1.5, 0.8], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
+  film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [3.9, 0.8], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
   fire: { size: 0.02, least: 0.012, gain: 0.06, soft: 1.1 },
   drains: { every: 41, lateral: 9.62, size: [0.3, 0.62], bars: 9, colour: [0.024, 0.022, 0.02], rim: 0.05 },
-  goal: { at: COURSE_METRES, half: 8.7, across: 32, rows: 4, light: [0.5, 0.475, 0.42], dark: [0.026, 0.025, 0.025], kept: 0.95, track: 0.2, tyres: 0.5, rubber: 0.14, broad: 0.12, grit: 0.1, rough: 0.66, shine: [0.44, 0.4] },
+  goal: { at: COURSE_METRES, half: 6.5, across: 26, rows: 4, light: [0.5, 0.475, 0.42], dark: [0.026, 0.025, 0.025], kept: 0.95, track: 0.2, tyres: 0.5, rubber: 0.14, broad: 0.12, grit: 0.1, rough: 0.66, shine: [0.44, 0.4] },
 } as const;
 
 export const PAINT_WEAR = {
@@ -85,7 +85,6 @@ export function planRoadLine(track: Track): (station: number) => RoadLine {
 const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, film, fire, drains, goal } = ROAD_WEAR;
 export const GOAL_SQUARE = goal.half * 2 / goal.across;
 const goalHalf = [goal.half, goal.rows * GOAL_SQUARE / 2] as const;
-const onDeck = (pair: readonly [number, number]): string => `mix(${pair.map(n).join(', ')}, wearDeck)`;
 const streaksOver = (texels: number): string => `(textureLod(map, wearAt / ${v(sun.streak.size)}, log2(max(max(wearSoft.x * ${n(SOFT_GRAIN.texels / sun.streak.size[0])}, wearSoft.y * ${n(SOFT_GRAIN.texels / sun.streak.size[1])}), ${n(texels)}))).g / ${n(grain.middle)} - 1.0)`;
 const SUN_STREAKS = streaksOver(Number((sun.streak.least * SOFT_GRAIN.texels / sun.streak.size[0]).toFixed(2))), WET_STREAKS = streaksOver(Number((sun.streak.wet.least * SOFT_GRAIN.texels / sun.streak.size[0]).toFixed(2))), RUSH = `(uGrain / ${n(SOFT_GRAIN.most)})`;
 const run = (metres: number, seed: string): string => `wearRun(wearAt.y / ${n(metres)}, ${seed})`;
@@ -126,9 +125,10 @@ export const PLATE_SHINE = 'reflectedLight.directSpecular *= mirageShine.x;\nrad
 
 export const ROAD_WEAR_BODY = `vec2 wearAt = vMapUv * ${n(ROAD.tileMetres)} + vec2(0.0, wearFrom), wearSoft = max(fwidth(wearAt), vec2(0.004));
 float wearFar = smoothstep(${n(far.from)}, ${n(far.gone)}, wearSoft.y);
-float wearDeck = step(wearAt.y, ${n(deckUntil)}), laneWide = ${onDeck(lane)}, laneWho = floor(wearAt.x / laneWide), laneAt = wearAt.x - (laneWho + 0.5) * laneWide;
+float wearDeck = step(wearAt.y, ${n(deckUntil)}), laneWho = floor(wearAt.x / ${n(lane)} + 0.5), laneAt = wearAt.x - laneWho * ${n(lane)};
 float broad = (texture2D(roughnessMap, wearAt.x * ${v(broad.across)} + wearAt.y * ${v(broad.along)} + 0.13, ${n(broad.blur)}).r - ${n(broad.middle)}) * ${n(broad.gain)};
-float stripWide = ${onDeck(strip.wide)}, stripAt = (wearAt.x - ${onDeck(strip.shift)}) / stripWide, stripWho = floor(stripAt), jointWho = floor(stripAt + 0.5);
+const float stripWide = ${n(strip.wide)};
+float stripAt = (wearAt.x - ${n(strip.shift)}) / stripWide, stripWho = floor(stripAt), jointWho = floor(stripAt + 0.5);
 float tone = 1.0 + broad * ${n(broad.tone)} + (sampledDiffuseColor.g / ${n(grain.middle)} - 1.0) * mix(mix(${n(grain.tone[0])}, mix(${n(sun.grain)}, ${n(grain.tone[1])}, uTurn), uGrain / ${n(SOFT_GRAIN.most)}), ${n(sun.quiet)}, smoothstep(${sun.seen.map(n).join(', ')}, wearSoft.y) * (1.0 - uTurn)) + (wearHash(stripWho * 5.17 + 61.0) - 0.5) * ${n(strip.tone)} + (${run(strip.run, 'stripWho * 5.17 + 67.0')} - 0.5) * ${n(strip.drift)};
 float rough = ${n(rough.base)} + broad * ${n(broad.rough)};
 float trackMid = (stripAt - stripWho - 0.5) * stripWide + (${run(sway.run, 'stripWho * 3.1 + 13.0')} - 0.5) * ${n(sun.track.sway)}, trackAway = (abs(trackMid) - ${n(sun.track.away)}) / ${n(sun.track.wide)};
@@ -147,7 +147,7 @@ float skids = max(wearSkid(vRaceLine, wearAt.y / ${n(marks.runs[0])}, 71.0, max(
 skids *= clamp(${n(marks.torn[0])} + broad * ${n(marks.torn[1])}, 0.0, 1.0);
 tone *= (1.0 - worn * ${n(wheel.dark)} - used * ${n(traffic.dark)}) * (1.0 - oiled * ${n(oil.dark)}) * (1.0 - rubbered * ${n(rubber.dark)}) * (1.0 - skids * ${n(marks.dark)});
 rough -= worn * ${n(wheel.smooth)} + used * ${n(traffic.smooth)} + oiled * ${n(oil.smooth)} + rubbered * ${n(rubber.smooth)};
-float vergeAway = abs(wearAt.x) - ${onDeck(verge.from)}, onVerge = smoothstep(${n(-verge.soft)}, ${n(verge.soft)}, vergeAway);
+float vergeAway = abs(wearAt.x) - ${n(verge.from)}, onVerge = smoothstep(${n(-verge.soft)}, ${n(verge.soft)}, vergeAway);
 tone *= mix(1.0, ${n(verge.tone)}, onVerge);
 rough += onVerge * ${n(verge.rough)};
 float jointAway = (stripAt - jointWho) * stripWide + (${run(joint.run, 'jointWho * 8.3 + 51.0')} - 0.5) * ${n(joint.sway)} + (${run(sun.seam.run, 'jointWho * 8.3 + 59.0')} - 0.5) * ${n(sun.seam.sway)} * (1.0 - uTurn), jointSealed = smoothstep(${joint.from.map(n).join(', ')}, ${run(joint.runs, 'jointWho * 8.3 + 53.0')});
