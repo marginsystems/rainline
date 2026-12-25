@@ -4,10 +4,13 @@ import type { FarVoice } from '../../audio/far-voices.ts';
 import type { Stage } from '../../render/stage.ts';
 import { buildAqueduct } from './aqueduct.ts';
 import { buildGate } from './arrivo.ts';
+import { buildBalloons } from './balloons.ts';
 import { buildCountdown } from './countdown.ts';
+import { buildFestaFireworks } from './festa-fireworks.ts';
 import { buildLaunchSigns } from './festa-signs.ts';
 import type { MirageUniforms } from './finish.ts';
 import { buildFleet } from './fleet.ts';
+import { buildGulls } from './gulls.ts';
 import { buildHelicopter } from './helicopter.ts';
 import { launchDay } from './launch-site.ts';
 import { buildNightMarks } from './night-marks.ts';
@@ -63,6 +66,9 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildFleet,
   buildRumble,
   buildRiseDust,
+  buildBalloons,
+  buildGulls,
+  buildFestaFireworks,
 ];
 
 export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {
