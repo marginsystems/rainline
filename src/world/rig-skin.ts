@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAR_SHADE, CAR_SHADE_DECLARE, carShade, TRAFFIC_MIRROR } from './car-shade.ts';
 import { LAND_MIRROR_GLSL } from './land-mirror.ts';
 import { inksOf, markRows, MOST_INKS, MOST_MARKS, rigSheets, shadeWindow, type RigFace, type RigName } from './rig-dress.ts';
 import { grimeTexture } from './rig-grime.ts';
@@ -116,7 +117,7 @@ mat4 rigStand = modelViewMatrix * instanceMatrix;
 vRigUp = normalize(rigStand[1].xyz);
 vRigAhead = normalize(rigStand[2].xyz);${coat === 'paint' ? '\nvRigPaint = aPaint;' : ''}`;
 
-const FRAGMENT_DECLARE = `${VARYINGS}
+const FRAGMENT_DECLARE = `${VARYINGS}${CAR_SHADE_DECLARE}
 uniform sampler2D tGrime;
 uniform vec4 uRig;
 uniform vec3 uHubs;
@@ -346,6 +347,8 @@ const DECLARES: Readonly<Record<RigCoat, string>> = { paint: PAINT_DECLARE, fitt
 const SURFACES: Readonly<Record<RigCoat, string>> = { paint: PAINTED, fitted: FITTED, glass: GLAZED };
 
 const SHADED = `#include <lights_fragment_maps>
+${carShade('(vec4(vRigAhead, 0.0) * viewMatrix).xyz', 'uRig.y', CAR_SHADE.above.rig)}
+${TRAFFIC_MIRROR}
 #if defined( RE_IndirectDiffuse )
   irradiance *= rigRoom * mix(1.0, rigShade, ${glsl(room.shade)});
   iblIrradiance *= rigRoom * mix(1.0, rigShade, ${glsl(room.shade)});

@@ -5,6 +5,7 @@ import { skipUnlitDirectLights } from '../render/direct-lights.ts';
 import { BARE, bounced, COAT, coat, coatFragment, coatLights, coatVertex, createCoatUniforms, metallic, restBody, TUCK, tuckedLights } from './car-coat.ts';
 import { CAR_LOOK } from './car-model.ts';
 import { CLEAR } from './car-rear.ts';
+import { glsl } from './car-seams.ts';
 
 const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
 
@@ -110,13 +111,13 @@ test('the sky on glass and trim is the one the live reflection sees, never one t
 
 test('by day the lacquer of the paint tells sky from ground: the ground gets darker, the sky brighter, more light never looks darker, and nothing changes at night', () => {
   const { pivot, power, least, most, skimmed, brightest } = COAT.mirrored, { paint, most: strongest } = COAT.day, shown = (light: number, limit: number = most): number => light * Math.min(Math.min(Math.max((light / pivot) ** power, least), limit), Math.max(brightest / light, 1));
-  assert.ok(shown(0.09) < 0.09 * 0.4 && shown(0.5) > 0.5 * 1.4 && Math.abs(shown(pivot) - pivot) < 1e-9);
+  assert.ok(shown(0.09) < 0.09 * 0.6 && shown(0.5) > 0.5 * 1.4 && Math.abs(shown(pivot) - pivot) < 1e-9);
   for (let light = 0.01; light < 4; light += 0.01) assert.ok(shown(light) >= shown(light - 0.005) - 1e-9 && shown(light, skimmed.most) >= shown(light - 0.005, skimmed.most) - 1e-9 && shown(light) <= Math.max(light, brightest) + 1e-9, `${light}`);
-  assert.ok(skimmed.most > 0.5 && skimmed.most <= 1 && skimmed.facing[0] > 0.1 && skimmed.facing[1] < 1 && coatFragment(fragmentShader, BARE).includes(`mix(${skimmed.most}, ${most}, smoothstep(${skimmed.facing.join(', ')}, facing))), max(`), 'at a flat angle lacquer mirrors enough by itself, so a black roof stays black under the sky');
+  assert.ok(skimmed.least > least && skimmed.most < most && skimmed.facing[0] > 0.1 && skimmed.facing[1] < 1 && coatFragment(fragmentShader, BARE).includes(`mix(${glsl(skimmed.least)}, ${glsl(least)}, turned), mix(${glsl(skimmed.most)}, ${glsl(most)}, turned)), max(`), 'at a flat angle lacquer mirrors enough by itself, so there it is turned up less');
   assert.ok(CAR_LOOK.gloss.face * paint.face < strongest && strongest <= 0.3 && CAR_LOOK.gloss.graze * paint.graze > 0.95);
   const source = coatFragment(fragmentShader, BARE), sun = source.indexOf('float bodyCast = dayCast(vRest, bodyMirror, directionalLights[0].direction) * bodyLine;\n      clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, bodyCast);\n      bodyBroad *= dayMirror(bodyBroad, bodyMirror, bodyFacing, bodyCast);'), { rise, share } = COAT.mirrored.zenith;
   assert.ok(source.includes('\nfloat coatWorld = 0.0;\n') && source.includes(`return mix(1.0, gain * lit * mix(1.0, ${share}, smoothstep(${rise.join(', ')}, way.y)), coatWorld);`) && !source.includes('coatWorld = 1.0'));
-  assert.ok(share > 0.3 && share < 0.8 && rise[0] >= 0.15 && rise[1] < 1, 'what looks up shows a deeper sky than the horizon, so the colour of the paint stays');
+  assert.ok(share > 0.6 && share < 1 && rise[0] >= 0.15 && rise[1] < 1, 'what looks up shows a deeper sky than the horizon, so the colour of the paint stays');
   assert.ok(sun > source.indexOf('#if NUM_DIR_LIGHTS > 0') && sun < source.indexOf('radiance = mix(radiance, bodyBroad'));
 });
 
@@ -129,12 +130,10 @@ test('the paint shows a clear horizon in every light: dark ground below, the bri
   for (let up = -1; up < 1; up += 0.01) assert.ok(Math.abs(shown(up + 0.01, 0.2) - shown(up, 0.2)) < 0.05, `${up}`);
 });
 
-test('metallic paint scatters a part of its light from all sides, so a panel in deep shade keeps its colour, and no other finish does', () => {
-  const { day: { ground, sky, turn: [below, above] }, night } = COAT.broad, { metal } = COAT.mirrored, source = coatFragment(fragmentShader, BARE);
-  const spread = source.indexOf(`radiance = mix(radiance, (irradiance + iblIrradiance) * RECIPROCAL_PI, coatFlake * mix(${night}, mix(${ground}, ${sky}, smoothstep(${below}, ${above}, bodyUp)), coatWorld));`);
-  assert.ok(night > 0 && night < sky && sky < ground && ground < 1 && below < 0 && above > 0, 'where the mirror shows the dark road, the colour comes from the light of all sides');
-  assert.ok(metal.ground < metal.sky / 3 && metal.sky < 1 && source.includes(`coatClear * mix(1.0, mix(${metal.ground}, ${metal.sky}, bodyOver), coatWorld));`));
-  assert.ok(spread > source.indexOf('iblIrradiance *= bodyUnder * bodyDim;') && spread < source.indexOf('radiance = mix(radiance, bodyBroad, coatClear'));
+test('at night metallic paint scatters a part of its light from all sides, so a panel in deep shade keeps its colour, while by day it shows nothing but what it mirrors', () => {
+  const source = coatFragment(fragmentShader, BARE), spread = source.indexOf(`radiance = mix(radiance, (irradiance + iblIrradiance) * RECIPROCAL_PI, coatFlake * ${COAT.broad} * (1.0 - coatWorld));`);
+  assert.ok(COAT.broad > 0 && COAT.broad < 0.5, 'a flat share of light by day makes metal look like painted plastic');
+  assert.ok(spread > source.indexOf('iblIrradiance *= bodyUnder * bodyDim;') && spread < source.indexOf(`radiance = mix(radiance, bodyBroad, mix(coatClear, coatCandy * ${COAT.mirrored.crisp}, coatWorld));`));
   assert.ok(source.includes('\nfloat coatFlake = 0.0;\n') && !source.includes('coatFlake = 1.0'));
 });
 
@@ -146,17 +145,10 @@ test('a car in the air turns dark from below and leaves its shadow and the light
   assert.equal(source.match(/groundReach\(p, way, /g)?.length, 3);
 });
 
-test('by day what stands at the horizon melts together in the paint, as it does at speed, while the sky above stays clear', () => {
-  const { dull, clear: [near, high] } = COAT.calm, source = coatFragment(fragmentShader, BARE);
-  assert.ok(source.includes(`+ coatDull + dayCalm( reflect( - normalize( vRestView ), normalize( vRestNormal ) ).y ) )`));
-  assert.ok(source.includes(`return coatWorld * ${dull} * (1.0 - smoothstep(${near}, ${high}, abs(up)));`));
-  assert.ok(dull > 0.05 && COAT.mirror + dull < 0.3 && near > 0.1 && near < high && high < 0.7);
-});
-
-test('the paint mirrors one calm picture of sky and ground, taken from the smooth shape of the body, so no grain and no dent crumples it', () => {
-  const { rough, lean, day, night } = COAT.calm.broad, source = coatFragment(fragmentShader, BARE), across = source.indexOf(`vec3 bodyAcross = normalize(reflect(-geometryViewDir, nonPerturbedNormal) + viewMatrix[1].xyz * mix(-${lean}, ${lean}, bodyOver));`);
-  assert.ok(rough > COAT.mirror + COAT.calm.dull && rough < 0.6 && lean > 0 && lean < 0.7 && Math.min(day, night) > 0.4 && Math.max(day, night) < 0.9);
-  assert.ok(across > source.indexOf('bodyOver = smoothstep(') && source.indexOf(`bodyBroad = getIBLRadiance( bodyAcross, bodyAcross, ${rough} );`) > across && source.indexOf(`mix(clearcoatRadiance, bodyBroad, mix(${night}, ${day}, coatWorld));`) > across);
+test('the paint mirrors the world crisply by day and as one calm picture at night, always from the smooth shape of the body, so no grain and no dent crumples it', () => {
+  const { rough: { day, night }, lean, share } = COAT.calm, source = coatFragment(fragmentShader, BARE), across = source.indexOf(`vec3 bodyAcross = normalize(reflect(-geometryViewDir, nonPerturbedNormal) + viewMatrix[1].xyz * mix(-${lean}, ${lean}, bodyOver) * (1.0 - coatWorld));`);
+  assert.ok(day <= 0.12 && night > day * 2 && night < 0.6 && lean > 0 && lean < 0.7 && share > 0.4 && share < 0.9, 'a blurred mirror picture by day reads as plastic');
+  assert.ok(across > source.indexOf('bodyOver = smoothstep(') && source.indexOf(`bodyBroad = getIBLRadiance( bodyAcross, bodyAcross, mix(${night}, ${day}, coatWorld) );`) > across && source.indexOf(`mix(clearcoatRadiance, bodyBroad, ${share} * (1.0 - coatWorld));`) > across);
   assert.equal(source.slice(0, across).split('#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )\n  if (coatFlake > 0.0) {').length, 2, 'only the paint pays for it');
   assert.ok(source.slice(0, across).includes('#if defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )\n  bodyBroad = clearcoatRadiance;\n#endif'), 'a finish without that picture keeps its own and never turns black');
 });
@@ -194,9 +186,16 @@ test('what lies under lacquer is not seen at a grazing angle, where the lacquer 
   assert.ok(source.includes(`#else\n  material.specularF90 *= ${open};\n#endif`));
 });
 
+test('a dark paint may mirror as brightly as it likes, while a light one gives way softly, so orange never burns out to peach in full sun', () => {
+  const { reach } = COAT.mirrored, source = coatFragment(fragmentShader, BARE), shown = (light: number, ink: number): number => ink * light / (1 + light * ink / reach), [orange, teal] = [0xe25616, 0x0c7f86].map((colour) => new THREE.Color(colour)).map(({ r, g, b }) => Math.max(r, g, b));
+  assert.ok(orange && teal && shown(2.2, orange) < 1 && shown(2.2, teal) > 2.2 * teal * 0.65);
+  for (let light = 0.1; light < 6; light += 0.1) assert.ok(shown(light + 0.1, orange) > shown(light, orange) && shown(light, orange) < reach, `${light}`);
+  assert.ok(source.indexOf(`radiance /= 1.0 + coatFlake * coatWorld * dot(radiance, vec3(0.2126, 0.7152, 0.0722)) * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) / ${glsl(reach)};`) > source.indexOf('radiance = mix(radiance, bodyBroad,'));
+});
+
 test('a metallic paint mirrors a calm picture in the metal below its lacquer, and at night it alone keeps its own hue in it', () => {
   const paint = metallic(BARE, { clear: 0.6, hue: 0.4, lift: 5 }), source = coatFragment(fragmentShader, paint), plain = coatFragment(fragmentShader, BARE);
-  const mirrored = source.indexOf('radiance = mix(radiance, bodyBroad, coatClear * mix(1.0, '), tinted = source.indexOf('clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb');
+  const mirrored = source.indexOf(`radiance = mix(radiance, bodyBroad, mix(coatClear, coatCandy * ${COAT.mirrored.crisp}, coatWorld));`), tinted = source.indexOf('clearcoatRadiance *= mix(vec3(1.0), pow(max(diffuseColor.rgb / bodyMost, 0.0), ');
   for (const [name, share] of [['coatClear', '0.6'], ['coatHue', '0.4'], ['coatLift', '5.0']] as const) {
     assert.ok(source.includes(`\nfloat ${name} = 0.0;\n`) && source.includes(`\n${name} = ${share};`), name);
     assert.ok(!plain.includes(`\n${name} = `), name);
@@ -206,8 +205,9 @@ test('a metallic paint mirrors a calm picture in the metal below its lacquer, an
 });
 
 test('by day the sky in any warm paint, metallic or solid, takes on its colour, so orange stays orange in full sun, and at a flat angle the sky is white again', () => {
-  const { tinted, pale, warm: [cool, hot] } = COAT.mirrored, source = coatFragment(fragmentShader, metallic(BARE, CAR_LOOK.metal));
-  assert.ok(tinted > CAR_LOOK.metal.hue && tinted < 0.9 && pale > 0.8 && pale < 1 && cool > 0.1 && hot < 1);
+  const { tinted, pale, sheen, warm: [cool, hot] } = COAT.mirrored, source = coatFragment(fragmentShader, metallic(BARE, CAR_LOOK.metal));
+  assert.ok(tinted > CAR_LOOK.metal.hue && tinted < 1 && pale > 0.3 && pale < 1 && cool > 0.1 && hot < 1 && sheen > 0.3 && sheen < 0.7);
+  assert.ok(source.includes(`pow(max(diffuseColor.rgb / bodyMost, 0.0), vec3(mix(1.0, ${sheen}, coatWorld)))`), 'the sheen on orange is golden, neither white nor as deep as the paint');
   assert.ok(source.includes(`mix(coatHue, ${tinted} * smoothstep(${cool}, ${hot}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${pale} * bodyPale * bodyPale * bodyPale), coatWorld)`));
 });
 
@@ -227,7 +227,7 @@ test('a finish may dull its lacquer, and change what the lights will see once th
   assert.ok(known > 0 && changed > source.indexOf('material.clearcoatF90 = min(uCarGloss.y') && changed > known && changed < lit);
   assert.ok(!coatFragment(fragmentShader, CLEAR).includes('undefined'));
   assert.match(source, /\nfloat coatDull = 0\.0;\n/);
-  assert.ok(source.includes(`geometryClearcoatNormal, max( ${COAT.mirror}, geometryRoughness ) + coatDull + dayCalm( `));
+  assert.ok(source.includes(`geometryClearcoatNormal, max( ${COAT.mirror}, geometryRoughness ) + coatDull )`));
 });
 
 test('a finish may shade a part of the car, and every light on it follows', () => {

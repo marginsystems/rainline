@@ -13,27 +13,36 @@ export const PROBE = {
   refreshTravel: 19,
   fadeSeconds: 0.26,
   still: 0.4,
+  passing: { beside: 16, sky: 420, rise: [0.04, 0.5], farthest: 48 },
 } as const;
 
 export interface ProbeTwin {
   readonly uProbeTwin: THREE.IUniform<THREE.Texture | null>;
   readonly uProbeShare: THREE.IUniform<number>;
   readonly uProbeGain: THREE.IUniform<number>;
+  readonly uProbeMoved: THREE.IUniform<readonly [THREE.Vector3, THREE.Vector3]>;
 }
 
-const twin = (): ProbeTwin => ({ uProbeTwin: { value: null }, uProbeShare: { value: 0 }, uProbeGain: { value: 1 } });
+const nowhere = (): ProbeTwin['uProbeMoved'] => ({ value: [new THREE.Vector3(), new THREE.Vector3()] });
+const twin = (): ProbeTwin => ({ uProbeTwin: { value: null }, uProbeShare: { value: 0 }, uProbeGain: { value: 1 }, uProbeMoved: nowhere() });
 
 export const PROBE_TWIN: ProbeTwin = twin(), NO_TWIN: ProbeTwin = twin();
 
 const ENVMAP_CHUNK = '#include <envmap_physical_pars_fragment>', ENVMAP_READ = 'textureLod( envMap, ';
 
+const { passing } = PROBE, decimal = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
 export const PROBE_FADE = `uniform samplerCube uProbeTwin;
 uniform float uProbeShare;
 uniform float uProbeGain;
+uniform vec3 uProbeMoved[2];
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+  vec3 probeFrom(vec3 way, vec3 moved){
+    return way + envMapRotation * moved * length(cross(way, envMapRotation * moved / max(length(moved), 0.001))) / mix(${decimal(passing.beside)}, ${decimal(passing.sky)}, smoothstep(${passing.rise.map(decimal).join(', ')}, way.y));
+  }
   vec4 probeLook(vec3 way, float level){
-    vec4 here = textureLod(envMap, way, level);
-    if (uProbeShare > 0.0) here = mix(here, textureLod(uProbeTwin, way, level), uProbeShare);
+    vec4 here = textureLod(envMap, probeFrom(way, uProbeMoved[0]), level);
+    if (uProbeShare > 0.0) here = mix(here, textureLod(uProbeTwin, probeFrom(way, uProbeMoved[1]), level), uProbeShare);
     return here * uProbeGain;
   }
 #endif`;
@@ -76,8 +85,10 @@ export class VehicleProbe {
   private readonly scene: THREE.Scene;
   private readonly prefilter: Prefilter;
   private readonly looks: [THREE.WebGLCubeRenderTarget | null, THREE.WebGLCubeRenderTarget | null] = [null, null];
+  private readonly taken: readonly [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   private goal: 0 | 1 = 0;
   private fadeFrom = Number.NEGATIVE_INFINITY;
+  private readonly at = new THREE.Vector3();
   private face = 0;
   private nextCapture = Number.NEGATIVE_INFINITY;
   private interval = 0;
@@ -124,11 +135,15 @@ export class VehicleProbe {
 
   update(x: number, ground: number, z: number, seconds: number, mirror: THREE.IUniform<number>): THREE.Texture | null {
     const fading = this.fade(seconds);
-    if (this.interval <= 0) return null;
+    if (this.interval <= 0) {
+      for (const moved of PROBE_TWIN.uProbeMoved.value) moved.set(0, 0, 0);
+      return null;
+    }
+    this.at.set(x, ground + PROBE.height, z);
     if (this.face === 0) {
       const travelled = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
       if (this.ready && (fading || (seconds < this.nextCapture && travelled < PROBE.refreshTravel))) return this.shown();
-      this.camera.position.set(x, ground + PROBE.height, z);
+      this.camera.position.copy(this.at);
       this.camera.updateMatrixWorld(true);
     }
     do this.capture(seconds, mirror); while (!this.ready);
@@ -141,6 +156,7 @@ export class VehicleProbe {
   }
 
   private shown(): THREE.Texture | null {
+    PROBE_TWIN.uProbeMoved.value.forEach((moved, look) => { moved.copy(this.at).sub(this.taken[look] ?? this.at).clampLength(0, passing.farthest); });
     PROBE_TWIN.uProbeTwin.value = this.looks[1]?.texture ?? null;
     return this.looks[0]?.texture ?? null;
   }
@@ -156,6 +172,7 @@ export class VehicleProbe {
     this.goal = this.ready && this.goal === 0 ? 1 : 0;
     this.fadeFrom = this.ready ? seconds : Number.NEGATIVE_INFINITY;
     this.looks[this.goal] = this.prefilter(this.target.texture, this.looks[this.goal]);
+    this.taken[this.goal].copy(this.camera.position);
     this.nextCapture = seconds + this.interval;
     this.ready = true;
     this.fade(seconds);

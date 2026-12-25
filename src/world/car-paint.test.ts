@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { coatFragment } from './car-coat.ts';
+import { COAT, coatFragment } from './car-coat.ts';
 import { LIVERIES } from './car-livery.ts';
 import { CAR_LOOK, CAR_PAINTS } from './car-model.ts';
 import { createPaintShop, FLAKE, lacquerParts, METAL_BY_DAY } from './car-paint.ts';
+import { glsl } from './car-seams.ts';
+import { FLEET } from './rival-fleet.ts';
 
 test('one paint shader serves every finish, so changing paint compiles nothing', () => {
   const shop = createPaintShop(null), source = coatFragment(THREE.ShaderLib.physical.fragmentShader, shop.dressing);
@@ -30,14 +32,32 @@ test('a car can wear a wrap of its own that is in no list, and taking it off lea
   assert.deepEqual([uMarks?.value, uInk?.value[0].toArray()], [0, [0, 1, 0, 0]]);
 });
 
-test('in daylight an ink shows the metal it holds: most of it in the teal, less in the orange, a pearl in the white, and nothing changes at night', () => {
-  const { gain, pearl, most } = METAL_BY_DAY, byDay = (metal: number): number => Math.min(pearl + gain * metal, most);
+test('in daylight the coloured inks are candy over metal and the white one stays a solid, and nothing changes at night', () => {
+  const { solid, gain, pearl, most, rough, pigment, edge, plain } = METAL_BY_DAY, byDay = (metal: number): number => Math.min(pearl + gain * Math.max(metal - solid, 0), most);
   const [orange, teal, white] = (Object.values(LIVERIES)[0]?.inks ?? []).map(({ metalness }) => ({ night: metalness, day: byDay(metalness) }));
   assert.ok(orange && teal && white);
-  assert.ok(teal.day > 0.6 && teal.day < 0.95, `${teal.day}`);
-  assert.ok(orange.day > orange.night && orange.day < 0.8 && orange.day < teal.day, `${orange.day}`);
-  assert.ok(white.day > white.night && white.day < 0.5, `${white.day}`);
-  assert.ok(createPaintShop(null).dressing.surface.includes(`coatWorld = 1.0 - uCarNight;\nmetalnessFactor = mix(min(${pearl} + ${gain} * wrapSheen.x, ${most}), wrapSheen.x, uCarNight);`));
+  for (const { day } of [orange, teal]) assert.ok(day > 0.85 && day < 0.95, `${day}`);
+  assert.ok(white.day > white.night && white.day < 0.3, `metal in the white ink turns the lettering dark: ${white.day}`);
+  assert.ok(edge < pigment && pigment <= 1 && edge > 0.4 && rough > 0.22 && rough < 0.32, 'candy is deepest where the body turns away; a smoother metal shows every dent like chrome, a rougher one shows no world');
+  const { surface } = createPaintShop(null).dressing;
+  assert.ok(surface.includes(`vec2 wrapMetal = min(${pearl} + vec2(${glsl(plain.gain)}, ${glsl(gain)}) * max(wrapSheen.x - ${solid}, 0.0), vec2(${plain.most}, ${most}));\nmetalnessFactor = mix(mix(wrapMetal.x, wrapMetal.y, coatCandy), wrapSheen.x, uCarNight);`));
+  assert.ok(surface.includes(`metalnessFactor * coatWorld);\nroughnessFactor = mix(max(wrapSheen.y, roughness), mix(${plain.rough}, ${rough}, coatCandy), coatWorld);`));
+});
+
+test('silver, white, cream and black are no candy: a silver car shines broadly and stays light instead of mirroring the dark road like chrome', () => {
+  const { solid, pearl, plain, most, rough, candy } = METAL_BY_DAY, hue = (colour: number): number => {
+    const { r, g, b } = new THREE.Color(colour);
+    return 1 - Math.min(r, g, b) / Math.max(r, g, b);
+  };
+  const share = (colour: number): number => THREE.MathUtils.smoothstep(hue(colour), candy[0], candy[1]);
+  const plainMetal = (metal: number): number => Math.min(pearl + plain.gain * Math.max(metal - solid, 0), plain.most);
+  const silver = FLEET.flatMap(({ paint }) => paint?.wrap?.inks[0] ?? [])[0];
+  assert.ok(silver && share(silver.colour) === 0 && plainMetal(silver.metalness) > pearl && plainMetal(silver.metalness) < 0.6);
+  for (const { id, colour } of CAR_PAINTS) assert.equal(share(colour), ['white', 'silver', 'cream', 'black', 'afterdark'].includes(id) ? 0 : 1, id);
+  for (const { paint } of FLEET) if (paint && !paint.wrap) assert.equal(share(paint.colour), 1);
+  assert.ok(plain.most < most - 0.2 && plain.rough > rough + 0.05);
+  const source = coatFragment(THREE.ShaderLib.physical.fragmentShader, createPaintShop(null).dressing);
+  assert.ok(source.includes('float coatCandy = 0.0;') && source.includes(`radiance = mix(radiance, bodyBroad, mix(coatClear, coatCandy * ${COAT.mirrored.crisp}, coatWorld));`) && COAT.mirrored.crisp > 0.3 && COAT.mirrored.crisp < 0.7);
 });
 
 test('the flakes sparkle round the highlight of the sun and lie almost still elsewhere', () => {

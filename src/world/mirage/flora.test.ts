@@ -17,16 +17,16 @@ test('dry tufts beside the road stay straw brown in full sun instead of burning 
   assert.ok(Math.max(...sun) < 0.85 && cap[0] < cap[1] && cap[1] < 0.35);
 });
 
-test('leaves against the light stay green by day: they mirror little of the sun and the sky, at night all of the lamps', () => {
-  assert.ok(LEAF_SHEEN.sun > 0 && LEAF_SHEEN.sun < 0.5 && LEAF_SHEEN.sky > 0 && LEAF_SHEEN.sky < 0.5);
-  for (const line of ['reflectedLight.directSpecular *= mix(${glslNumber(LEAF_SHEEN.sun)}, 1.0, uTurn);', 'radiance *= mix(${glslNumber(LEAF_SHEEN.sky)}, 1.0, uTurn);']) assert.ok(SOURCE.includes(line), line);
+test('leaves stay green in every light: they mirror little of the sun, the sky, the moon and the lamps', () => {
+  for (const share of [...LEAF_SHEEN.sun, ...LEAF_SHEEN.sky]) assert.ok(share > 0 && share < 0.3, 'crowns with a full shine look covered in snow at night');
+  for (const line of ["reflectedLight.directSpecular *= mix(${LEAF_SHEEN.sun.map(glslNumber).join(', ')}, uTurn);", "radiance *= mix(${LEAF_SHEEN.sky.map(glslNumber).join(', ')}, uTurn);"]) assert.ok(SOURCE.includes(line), line);
 });
 
 test('a leaf is lit the same from both sides, because its crown is one body and not a pile of cards', () => {
   assert.ok(LEAF_WAY.includes('vec3 leafOut = normalize(vNormal)') && LEAF_WAY.includes('nonPerturbedNormal = leafOut;'));
   assert.ok(!LEAF_WAY.includes('gl_FrontFacing') && !LEAF_WAY.includes('faceDirection'));
   assert.ok(LEAF_WAY.includes(`max(length(leafLean), ${LEAF_BODY.least})`), 'a normal of no length would paint a black square');
-  assert.ok(LEAF_BODY.relief < 1 && LEAF_BODY.wrap > 0 && LEAF_BODY.wrap < 0.6);
+  assert.ok(LEAF_BODY.relief[0] < LEAF_BODY.relief[1] && LEAF_BODY.relief[1] < 1 && LEAF_BODY.wrap > 0 && LEAF_BODY.wrap < 0.6);
 });
 
 test('dry tufts are no round crown: they keep the light of single blades, every green plant is lit as one body', () => {

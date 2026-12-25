@@ -6,7 +6,7 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { BAKE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, THIN_AIR, type FinishOptions } from './finish.ts';
+import { BAKE, BLAZE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
@@ -54,6 +54,13 @@ test('a fire far away lights every finished material and costs nothing while it 
   assert.ok('uBlaze' in shader.uniforms && 'uBlazeAt' in shader.uniforms);
   assert.ok(shader.fragmentShader.includes('if (uBlaze.r > 0.0)'));
   assert.ok(shader.fragmentShader.indexOf('vec3 blazeWay') > shader.fragmentShader.indexOf('#include <normal_fragment_maps>'));
+});
+
+test('the fire in the distance lights leaves in their own dark colour, softly and only once', () => {
+  const tone = 'diffuseColor.rgb *= vec3(0.1);', leaves = sourcesOf({ leafy: true, fragment: tone }).fragment, wall = sourcesOf({ fragment: tone }).fragment;
+  assert.ok(leaves.indexOf('vec3 blazeWay') > leaves.indexOf(tone) && wall.indexOf('vec3 blazeWay') < wall.indexOf(tone));
+  for (const source of [leaves, wall]) assert.equal(source.split('if (uBlaze.r > 0.0)').length, 2);
+  assert.ok(leaves.includes('max(length(blazeLeaf), 0.05)') && BLAZE.leaf.gain < 1 && BLAZE.leaf.wrap > 0.2 && BLAZE.leaf.relief < 0.6);
 });
 
 function sourcesOf(options: FinishOptions): { readonly vertex: string; readonly fragment: string } {

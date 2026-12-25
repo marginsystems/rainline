@@ -25,10 +25,10 @@ export const COAT = {
   foot: [0.46, 0.4, 0.34],
   through: { colour: [0.92, 1.12, 0.55], from: 0.42, to: 0.95, gain: 1.7 },
   species: {
-    umbrella: { keep: 0.44, kinds: 0.55, foot: [-2, -1], reach: [110, 340], broad: 0.52, deep: 1 },
+    umbrella: { keep: 0.52, kinds: 0.55, foot: [-2, -1], reach: [110, 340], broad: 0.3, deep: 1 },
     cypress: { keep: 0.52, kinds: 0.5, foot: [0, 1.6], reach: [90, 280], broad: 0.7, deep: 0.8 },
-    olive: { keep: 0.52, kinds: 0.7, foot: [1.1, 2.3], reach: [70, 240], broad: 0.7, deep: 1 },
-    vine: { keep: 0.62, kinds: 0.4, foot: [0.2, 0.8] },
+    olive: { keep: 0.44, kinds: 0.7, foot: [1.1, 2.3], reach: [70, 240], broad: 0.7, deep: 1 },
+    vine: { keep: 0.55, kinds: 0.4, foot: [0.2, 0.8] },
     bougain: { keep: 0.74, kinds: 0.1, foot: [-0.6, 0.3] },
     agave: { keep: 0.56, kinds: 0.35, foot: [0, 0.35] },
     grass: { keep: 0.5, kinds: 0.6, foot: [0, 0.3] },

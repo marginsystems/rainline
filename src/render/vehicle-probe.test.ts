@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { NO_TWIN, PROBE, PROBE_TWIN, VehicleProbe, fadeProbe, fadeReflections, openViews } from './vehicle-probe.ts';
+import { NO_TWIN, PROBE, PROBE_FADE, PROBE_TWIN, VehicleProbe, fadeProbe, fadeReflections, openViews } from './vehicle-probe.ts';
 
 const SIDES = 6, STEP = 1 / 60;
 const AHEAD = [[0.4, 0.3, -4], [-3, 1, -5], [2, -6, -7]] as const, EXACT = 1e-6;
@@ -111,6 +111,39 @@ test('a new reflection fades in over the old one and never jumps', () => {
   assert.equal(PROBE_TWIN.uProbeTwin.value, developed[1]);
 });
 
+test('what stands beside the road passes by in the paint, and both pictures show it in the same place, while the sky and the road ahead stand still', () => {
+  const { beside, sky, rise: [low, high] } = PROBE.passing;
+  const seen = (way: THREE.Vector3, moved: THREE.Vector3): THREE.Vector3 => way.clone().addScaledVector(moved, new THREE.Vector3().crossVectors(way, moved.clone().normalize()).length() / THREE.MathUtils.lerp(beside, sky, THREE.MathUtils.smoothstep(way.y, low, high))).normalize();
+  const later = new THREE.Vector3(6, 0, 0), earlier = new THREE.Vector3(6 + PROBE.refreshTravel, 0, 0);
+  for (let turn = 0.1; turn < 3.1; turn += 0.1) {
+    const way = new THREE.Vector3(Math.cos(turn), 0, Math.sin(turn)), wall = way.clone().multiplyScalar(beside / Math.sin(turn));
+    for (const moved of [later, earlier]) assert.ok(seen(way, moved).distanceTo(wall.clone().add(moved).normalize()) < EXACT, `${turn}`);
+  }
+  for (const still of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0)]) assert.ok(seen(still, earlier).distanceTo(still) < EXACT);
+  assert.ok(seen(new THREE.Vector3(0, 1, 0), earlier).angleTo(new THREE.Vector3(0, 1, 0)) < 0.07);
+  assert.ok(PROBE_FADE.includes(`return way + envMapRotation * moved * length(cross(way, envMapRotation * moved / max(length(moved), 0.001))) / mix(${beside.toFixed(1)}, ${sky.toFixed(1)}, smoothstep(${low}, ${high}, way.y));`));
+});
+
+test('the paint knows how far the car has come since each picture, and without pictures nothing moves', () => {
+  const { probe, mirror } = probed(), travelled = (): number[] => PROBE_TWIN.uProbeMoved.value.map(({ x }) => Number(x.toFixed(3)));
+  probe.setInterval(0.4);
+  probe.update(0, 0, 0, 0, mirror);
+  assert.deepEqual(travelled(), [0, 0]);
+  probe.update(4, 0, 0, STEP, mirror);
+  assert.equal(travelled()[0], 4);
+  let farthest = 0;
+  for (let frame = 2; frame < 240; frame++) {
+    probe.update(4 + frame * 0.9, 0, 0, frame * STEP, mirror);
+    const shown = PROBE_TWIN.uProbeShare.value, [first = 0, second = 0] = travelled();
+    farthest = Math.max(farthest, shown < 1 ? first : 0, shown > 0 ? second : 0);
+  }
+  assert.ok(farthest > PROBE.refreshTravel && farthest < PROBE.passing.farthest, `${farthest}`);
+  probe.setInterval(0);
+  probe.update(500, 0, 0, 5, mirror);
+  assert.deepEqual(travelled(), [0, 0]);
+  assert.deepEqual(NO_TWIN.uProbeMoved.value.map((moved) => moved.length()), [0, 0]);
+});
+
 test('without a probe the shader reads one picture only, and a still one, which knows no cliffs and no walls, is turned down', () => {
   const { probe, mirror } = probed();
   probe.setInterval(0.4);
@@ -140,7 +173,7 @@ test('a finish that never fades shares the text of those that do, and always sho
   });
   assert.ok(fades && rests && fades.key === rests.key && fades.shader.fragmentShader === rests.shader.fragmentShader);
   assert.deepEqual([rests.shader.uniforms.uProbeShare?.value, rests.shader.uniforms.uProbeGain?.value], [0, 1]);
-  assert.match(rests.shader.fragmentShader, /if \(uProbeShare > 0\.0\) here = mix\(here, textureLod\(uProbeTwin, way, level\), uProbeShare\);/);
+  assert.match(rests.shader.fragmentShader, /if \(uProbeShare > 0\.0\) here = mix\(here, textureLod\(uProbeTwin, probeFrom\(way, uProbeMoved\[1\]\), level\), uProbeShare\);/);
 });
 
 test('a reflecting finish keeps its own shader changes and gains the fade', () => {

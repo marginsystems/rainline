@@ -74,8 +74,8 @@ test('cards that show their dark side are turned to face the way they are lit', 
 });
 
 test('shaping a plant marks each version and leaves the nearest one untouched', () => {
-  const pieces = LEVEL_NAMES.map((level): [string, KitMesh[]] => [`olive-a-${level}`, [part('leaf', cards([[1, 2, 0], [-1, 4, 0]], 0.5)), part('wood', cards([[0, 0.25, 0]], 0.5))]]), kit: Kit = new Map(pieces), near = pieces[0]?.[1][0]?.geometry, before = [...near?.getAttribute('position').array ?? []];
-  shapeLevels('olive', kit);
+  const pieces = LEVEL_NAMES.map((level): [string, KitMesh[]] => [`scrub-a-${level}`, [part('leaf', cards([[1, 2, 0], [-1, 4, 0]], 0.5)), part('wood', cards([[0, 0.25, 0]], 0.5))]]), kit: Kit = new Map(pieces), near = pieces[0]?.[1][0]?.geometry, before = [...near?.getAttribute('position').array ?? []];
+  shapeLevels('scrub', kit);
   assert.deepEqual([...near?.getAttribute('position').array ?? []], before);
   pieces.forEach(([, [leaf, wood]], level) => {
     assert.ok(leaf && wood);

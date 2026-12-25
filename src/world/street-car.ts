@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CAR_SHADE_DECLARE, carShade, TRAFFIC_MIRROR } from './car-shade.ts';
 import { LAND_MIRROR_GLSL } from './land-mirror.ts';
 import { grimeTexture } from './rig-grime.ts';
 import { PLATES, sharedPlates } from './traffic-plates.ts';
@@ -185,7 +186,7 @@ if (streetWheel) {
 
 const { flake, dirt, paint, plate, tread, glow, kinds, shade, wheel, lamp } = STREET_CAR;
 
-const FRAGMENT_DECLARE = `${VARYINGS}
+const FRAGMENT_DECLARE = `${VARYINGS}${CAR_SHADE_DECLARE}
 uniform sampler2D tPlates;
 uniform sampler2D tGrime;
 uniform vec4 uStreet;
@@ -335,6 +336,8 @@ const COATED = `#include <lights_physical_fragment>
 #endif`;
 
 const SHADED = `#include <lights_fragment_maps>
+${carShade('(vec4(cross(vAcross, viewMatrix[1].xyz), 0.0) * viewMatrix).xyz', 'uStreet.x')}
+${TRAFFIC_MIRROR}
 float streetFacing = max(dot(geometryNormal, geometryViewDir), 0.0), streetRoom = streetAo * mix(${glsl(shade.low)}, 1.0, smoothstep(${glsl(shade.from)}, ${glsl(shade.to)}, streetHigh));
 #if defined( RE_IndirectDiffuse )
   irradiance *= streetRoom;

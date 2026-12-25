@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { changeDirectLights } from '../render/direct-lights.ts';
 import { sendUvOnce } from '../render/lean-vertices.ts';
+import { CAR_SHADE_DECLARE, COAT_SHADE } from './car-shade.ts';
 import type { WearKind } from './rival-damage.ts';
 
 export const COAT = {
   mirror: 0.04,
-  day: { face: 1.1, paint: { face: 2, graze: 1.67 }, most: 0.3 },
+  day: { face: 1.1, paint: { face: 0.7, graze: 1.67 }, most: 0.3 },
   dark: { lamp: 0.46, shine: 0.55, side: 0.66, top: 0.72, facing: [-0.3, 0.8], mirror: 0.68, aloft: 0.79 },
-  mirrored: { pivot: 0.31, power: 1.35, least: 0.3, most: 2.6, skimmed: { most: 0.98, facing: [0.2, 0.85] }, brightest: 1.6, zenith: { rise: [0.2, 0.8], share: 0.46 }, metal: { ground: 0.12, sky: 0.72 }, pale: 0.89, warm: [0.2, 0.8], tinted: 0.72 },
+  mirrored: { pivot: 0.31, power: 1.35, least: 0.5, most: 2.4, skimmed: { least: 0.6, most: 2, facing: [0.2, 0.85] }, brightest: 1.6, zenith: { rise: [0.2, 0.8], share: 0.85 }, pale: 0.5, warm: [0.2, 0.8], tinted: 0.9, sheen: 0.45, reach: 1.36, crisp: 0.45 },
   skyline: { soft: 0.03, ground: { near: 0.55, far: 1.1, fall: 0.5 }, sky: { brink: 1.8, rise: 0.32 }, night: 0.4 },
-  broad: { day: { ground: 0.85, sky: 0.35, turn: [-0.3, 0.15] }, night: 0.25 },
+  broad: 0.25,
   aloft: { most: 3, full: 1.5, dark: 0.7, under: [-0.75, 0.3], mirror: 0.65, below: [-0.25, 0.06], bounce: 0.6 },
-  calm: { dull: 0.08, clear: [0.18, 0.5], broad: { rough: 0.36, lean: 0.35, day: 0.74, night: 0.75 } },
-  bounce: { gain: 0.27, floor: 8.5, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
+  calm: { rough: { day: 0.06, night: 0.36 }, lean: 0.35, share: 0.75 },
+  bounce: { gain: 0.05, floor: 3, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
   cast: { half: [0.95, 2.1], tall: 1.05, soft: 0.35, slope: 0.06, lowest: 0.2, level: 0.05, dark: 0.3 },
   baseGraze: { open: 0.8, lacquered: 0.08 },
   gloss: { face: 0.04, graze: 0.62, blaze: 0, spill: 1 },
@@ -81,7 +82,7 @@ vShade = _ao;
 vRestView = (cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz) * mat3(normalize(modelMatrix[0].xyz), normalize(modelMatrix[1].xyz), normalize(modelMatrix[2].xyz));
 vAhead = normalize(mat3(modelMatrix)[2]);`;
 
-const FRAGMENT_DECLARE = `
+const FRAGMENT_DECLARE = `${CAR_SHADE_DECLARE}
 varying vec3 vRest;
 varying vec3 vRestNormal;
 varying vec3 vRestView;
@@ -100,6 +101,7 @@ float coatHue = 0.0;
 float coatLift = 0.0;
 float coatWorld = 0.0;
 float coatFlake = 0.0;
+float coatCandy = 0.0;
 float coatBounce = 0.0;
 vec2 groundReach(vec3 p, vec3 way, float slope){ return p.xz + way.xz * ((max(p.y, 0.0) + uCarAloft) / max(-way.y, slope)); }
 float skyline(float up, float over){
@@ -156,10 +158,10 @@ float dayCast(vec3 p, vec3 way, vec3 sun){
   vec2 beyond = abs(hit - fall * clamp(dot(hit, fall) / max(dot(fall, fall), 0.0001), 0.0, 1.0)) - vec2(${list(cast.half)});
   return mix(${glsl(cast.dark)}, 1.0, mix(smoothstep(-${glsl(cast.soft)}, ${glsl(cast.soft)}, max(beyond.x, beyond.y)), 1.0, smoothstep(-${glsl(cast.level)}, ${glsl(cast.level)}, way.y)));
 }
-float dayCalm(float up){ return coatWorld * ${glsl(COAT.calm.dull)} * (1.0 - smoothstep(${list(COAT.calm.clear)}, abs(up))); }
 float dayMirror(vec3 light, vec3 way, float facing, float lit){
   float bright = max(dot(light, vec3(0.2126, 0.7152, 0.0722)), 0.0001);
-  float gain = min(clamp(pow(max(bright / ${glsl(mirrored.pivot)}, 0.0), ${glsl(mirrored.power)}), ${glsl(mirrored.least)}, mix(${glsl(mirrored.skimmed.most)}, ${glsl(mirrored.most)}, smoothstep(${list(mirrored.skimmed.facing)}, facing))), max(${glsl(mirrored.brightest)} / bright, 1.0));
+  float turned = smoothstep(${list(mirrored.skimmed.facing)}, facing);
+  float gain = min(clamp(pow(max(bright / ${glsl(mirrored.pivot)}, 0.0), ${glsl(mirrored.power)}), mix(${glsl(mirrored.skimmed.least)}, ${glsl(mirrored.least)}, turned), mix(${glsl(mirrored.skimmed.most)}, ${glsl(mirrored.most)}, turned)), max(${glsl(mirrored.brightest)} / bright, 1.0));
   return mix(1.0, gain * lit * mix(1.0, ${glsl(mirrored.zenith.share)}, smoothstep(${list(mirrored.zenith.rise)}, way.y)), coatWorld);
 }`;
 
@@ -186,7 +188,7 @@ export const tuckedLights = (chunk: string, tucked: Tucked): string => changeDir
 
 export function coatLights(chunk: string, tucked?: Tucked): string {
   const { before, sky } = tucked ? TUCKS[tucked] : { before: '', sky: '' };
-  return `${before}${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull + dayCalm( reflect( - normalize( vRestView ), normalize( vRestNormal ) ).y ) )`)}
+  return `${before}${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull )`)}
 float bodyFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
 float bodySheen = clamp(pow(max(bodyFacing + coatShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + coatShade, 0.0, 1.0);
 vec3 bodyWay = normalize(vRestNormal), bodyMirror = reflect(-normalize(vRestView), bodyWay);
@@ -198,9 +200,9 @@ vec3 bodyBroad = vec3(0.0);
 #endif
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )
   if (coatFlake > 0.0) {
-    vec3 bodyAcross = normalize(reflect(-geometryViewDir, nonPerturbedNormal) + viewMatrix[1].xyz * mix(-${glsl(calm.broad.lean)}, ${glsl(calm.broad.lean)}, bodyOver));
-    bodyBroad = getIBLRadiance( bodyAcross, bodyAcross, ${glsl(calm.broad.rough)} );
-    clearcoatRadiance = mix(clearcoatRadiance, bodyBroad, mix(${glsl(calm.broad.night)}, ${glsl(calm.broad.day)}, coatWorld));
+    vec3 bodyAcross = normalize(reflect(-geometryViewDir, nonPerturbedNormal) + viewMatrix[1].xyz * mix(-${glsl(calm.lean)}, ${glsl(calm.lean)}, bodyOver) * (1.0 - coatWorld));
+    bodyBroad = getIBLRadiance( bodyAcross, bodyAcross, mix(${glsl(calm.rough.night)}, ${glsl(calm.rough.day)}, coatWorld) );
+    clearcoatRadiance = mix(clearcoatRadiance, bodyBroad, ${glsl(calm.share)} * (1.0 - coatWorld));
   }
 #endif
 float bodyHigh = mix(1.0, ${glsl(dark.aloft)}, bodyAir), bodyDim = mix(1.0, mix(${glsl(dark.side)}, ${glsl(dark.top)}, smoothstep(${list(dark.facing)}, dot(nonPerturbedNormal, viewMatrix[1].xyz))) * bodyHigh, uCarNight);
@@ -211,6 +213,7 @@ vec3 bodyLamps = vec3(0.0), bodyGlow = vec3(0.0), bodyRoad = vec3(0.0), bodyLeas
 #if NUM_DIR_LIGHTS > 0
   bodyRoad = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share)} * (1.0 - uCarNight) * smoothstep(${COAT.road.cave.map(glsl).join(', ')}, coatShade) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
   bodyLeast = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share * bounce.floor)} * coatBounce * mix(${glsl(bounce.cave)}, 1.0, smoothstep(${list(COAT.road.cave)}, coatShade)) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722)) * clamp(dot(viewMatrix[1].xyz, directionalLights[0].direction) / ${glsl(bounce.high)}, 0.0, 1.0) * (1.0 - bodyAir * ${glsl(aloft.bounce)});
+  ${COAT_SHADE}
   #if defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )
     if (coatWorld > 0.0) {
       float bodyCast = dayCast(vRest, bodyMirror, directionalLights[0].direction) * bodyLine;
@@ -266,10 +269,11 @@ bodyRoad += bodyWet;
 bodyRoad *= 1.0 - bodyAir;
 #if defined( RE_IndirectSpecular )
   #if defined( RE_IndirectDiffuse )
-    radiance = mix(radiance, (irradiance + iblIrradiance) * RECIPROCAL_PI, coatFlake * mix(${glsl(broad.night)}, mix(${glsl(broad.day.ground)}, ${glsl(broad.day.sky)}, smoothstep(${list(broad.day.turn)}, bodyUp)), coatWorld));
+    radiance = mix(radiance, (irradiance + iblIrradiance) * RECIPROCAL_PI, coatFlake * ${glsl(broad)} * (1.0 - coatWorld));
   #endif
   #ifdef USE_CLEARCOAT
-    radiance = mix(radiance, bodyBroad, coatClear * mix(1.0, mix(${glsl(mirrored.metal.ground)}, ${glsl(mirrored.metal.sky)}, bodyOver), coatWorld));
+    radiance = mix(radiance, bodyBroad, mix(coatClear, coatCandy * ${glsl(mirrored.crisp)}, coatWorld));
+    radiance /= 1.0 + coatFlake * coatWorld * dot(radiance, vec3(0.2126, 0.7152, 0.0722)) * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) / ${glsl(mirrored.reach)};
   #endif
   radiance *= placeLift(radiance);
   radiance = max(radiance * bodySheen * bodyDeep + bodyGlow, bodyRoad)${sky};
@@ -277,7 +281,7 @@ bodyRoad *= 1.0 - bodyAir;
     clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
     clearcoatRadiance = max(clearcoatRadiance * bodySheen * bodyDeep + bodyLamps, bodyRoad)${sky};
     float bodyMost = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.0001)), bodyPale = 1.0 - bodyFacing;
-    clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / bodyMost, mix(coatHue, ${glsl(mirrored.tinted)} * smoothstep(${list(mirrored.warm)}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${glsl(mirrored.pale)} * bodyPale * bodyPale * bodyPale), coatWorld));
+    clearcoatRadiance *= mix(vec3(1.0), pow(max(diffuseColor.rgb / bodyMost, 0.0), vec3(mix(1.0, ${glsl(mirrored.sheen)}, coatWorld))), mix(coatHue, ${glsl(mirrored.tinted)} * smoothstep(${list(mirrored.warm)}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${glsl(mirrored.pale)} * bodyPale * bodyPale * bodyPale), coatWorld));
   #endif
 #endif`;
 }

@@ -2,33 +2,30 @@ import * as THREE from 'three';
 
 export const TOWN_PAINT = {
   washes: [
-    { name: 'chalk', colour: [0.735, 0.68, 0.615], hill: 0.07, quay: 0.05 },
-    { name: 'cream', colour: [0.705, 0.6, 0.49], hill: 0.115, quay: 0.07 },
-    { name: 'shell', colour: [0.655, 0.53, 0.455], hill: 0.12, quay: 0.03 },
-    { name: 'rose', colour: [0.615, 0.405, 0.35], hill: 0.115, quay: 0.06 },
-    { name: 'salmon', colour: [0.6, 0.375, 0.3], hill: 0.115, quay: 0.04 },
-    { name: 'terracotta', colour: [0.48, 0.29, 0.225], hill: 0.09, quay: 0.02 },
-    { name: 'brick', colour: [0.34, 0.195, 0.155], hill: 0.02, quay: 0.01 },
-    { name: 'straw', colour: [0.685, 0.56, 0.395], hill: 0.085, quay: 0.02 },
-    { name: 'ochre', colour: [0.615, 0.44, 0.265], hill: 0.105, quay: 0.02 },
-    { name: 'ash', colour: [0.56, 0.515, 0.465], hill: 0.022, quay: 0 },
-    { name: 'stone', colour: [0.47, 0.42, 0.385], hill: 0.012, quay: 0 },
-    { name: 'sage', colour: [0.435, 0.475, 0.385], hill: 0.028, quay: 0 },
-    { name: 'sea', colour: [0.385, 0.425, 0.425], hill: 0.008, quay: 0 },
-    { name: 'gold', colour: [0.71, 0.42, 0.14], hill: 0.022, quay: 0.15 },
-    { name: 'coral', colour: [0.685, 0.28, 0.18], hill: 0.022, quay: 0.13 },
-    { name: 'rosso', colour: [0.445, 0.12, 0.08], hill: 0.014, quay: 0.12 },
-    { name: 'apricot', colour: [0.735, 0.435, 0.24], hill: 0.045, quay: 0.1 },
-    { name: 'butter', colour: [0.76, 0.59, 0.305], hill: 0.018, quay: 0.09 },
-    { name: 'pistachio', colour: [0.385, 0.46, 0.285], hill: 0.006, quay: 0.05 },
-    { name: 'azure', colour: [0.305, 0.41, 0.465], hill: 0.004, quay: 0.04 },
+    { name: 'chalk', colour: [0.735, 0.68, 0.615], hill: 0.085, quay: 0.09, street: 0.22 },
+    { name: 'cream', colour: [0.705, 0.6, 0.49], hill: 0.125, quay: 0.12, street: 0.23 },
+    { name: 'shell', colour: [0.655, 0.53, 0.455], hill: 0.13, quay: 0.12, street: 0.04 },
+    { name: 'rose', colour: [0.615, 0.405, 0.35], hill: 0.15, quay: 0.15, street: 0.21 },
+    { name: 'salmon', colour: [0.6, 0.375, 0.3], hill: 0.135, quay: 0.145, street: 0.1 },
+    { name: 'terracotta', colour: [0.48, 0.29, 0.225], hill: 0.105, quay: 0.11, street: 0.17 },
+    { name: 'brick', colour: [0.34, 0.195, 0.155], hill: 0.03, quay: 0.03, street: 0 },
+    { name: 'straw', colour: [0.685, 0.56, 0.395], hill: 0.085, quay: 0.085, street: 0.16 },
+    { name: 'ochre', colour: [0.615, 0.44, 0.265], hill: 0.09, quay: 0.09, street: 0.05 },
+    { name: 'ash', colour: [0.56, 0.515, 0.465], hill: 0.022, quay: 0.012, street: 0 },
+    { name: 'stone', colour: [0.47, 0.42, 0.385], hill: 0.012, quay: 0.008, street: 0 },
+    { name: 'sage', colour: [0.435, 0.475, 0.385], hill: 0.005, quay: 0, street: 0 },
+    { name: 'gold', colour: [0.71, 0.42, 0.14], hill: 0.005, quay: 0.008, street: 0 },
+    { name: 'coral', colour: [0.685, 0.28, 0.18], hill: 0.005, quay: 0.008, street: 0 },
+    { name: 'rosso', colour: [0.445, 0.12, 0.08], hill: 0, quay: 0.008, street: 0 },
+    { name: 'apricot', colour: [0.735, 0.435, 0.24], hill: 0.014, quay: 0.02, street: 0.03 },
+    { name: 'butter', colour: [0.76, 0.59, 0.305], hill: 0.006, quay: 0.01, street: 0 },
   ],
   spread: 13.46,
   golden: 0.6180339887,
   tries: 13,
   near: 21,
-  alike: 0.05,
-  clash: { same: 1, alike: 0.4 },
+  apart: 0.3,
+  clash: { same: 1, apart: 0.35 },
   aged: [0.74, 1.06],
   agedBy: 5.9,
   old: 0.08,
@@ -38,7 +35,7 @@ export const TOWN_PAINT = {
 } as const;
 
 export type Spot = readonly [number, number];
-export type Quarter = 'hill' | 'quay';
+export type Quarter = 'hill' | 'quay' | 'street';
 
 const lumaOf = ([r, g, b]: readonly [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const LUMAS = TOWN_PAINT.washes.map(({ colour }) => lumaOf(colour));
@@ -54,9 +51,9 @@ export function washAt(pick: number, quarter: Quarter = 'hill'): number {
 }
 
 export function clashOf(wash: number, other: number): number {
-  const { clash, alike } = TOWN_PAINT;
+  const { clash, apart } = TOWN_PAINT;
   if (wash === other) return clash.same;
-  return Math.abs((LUMAS[wash] ?? 0) - (LUMAS[other] ?? 0)) < alike ? clash.alike : 0;
+  return Math.abs((LUMAS[wash] ?? 0) - (LUMAS[other] ?? 0)) > apart ? clash.apart : 0;
 }
 
 export function washHouses(places: readonly Spot[], seeds: readonly number[], pale: readonly boolean[] = [], quarters: readonly Quarter[] = []): number[] {

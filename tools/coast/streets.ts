@@ -42,7 +42,7 @@ export interface HouseSize {
   readonly height: number;
 }
 
-interface Plot { readonly x: number; readonly z: number; readonly ax: number; readonly az: number; readonly half: number; readonly deep: number }
+export interface Plot { readonly x: number; readonly z: number; readonly ax: number; readonly az: number; readonly half: number; readonly deep: number }
 
 const CELL = 18;
 

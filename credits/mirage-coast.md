@@ -20,12 +20,12 @@ The course, terrain, planting and light are made for Rainline. Rocks, plants, po
 | `public/mirage/scans/straw.bin` | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) by Rico Cilliers, Poly Haven, thinned to four detail levels by `tools/coast/plants.ts` | CC0 |
 | `public/mirage/scans/straw-leaf-colour.webp` | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) by Rico Cilliers, Poly Haven, thinned to four detail levels by `tools/coast/plants.ts` | CC0 |
 | `public/mirage/scans/straw-leaf-normal.webp` | [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) by Rico Cilliers, Poly Haven, thinned to four detail levels by `tools/coast/plants.ts` | CC0 |
-| `public/mirage/flora/umbrella.bin` | Umbrella pine, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
+| `public/mirage/flora/umbrella.bin` | Umbrella pine, its trunk grown in Blender by `blender/coast_flora.py`, its crown by `tools/coast/cushions.ts`, packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/cypress.bin` | Cypress, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/vine.bin` | Vine and its post, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/bougain.bin` | Bougainvillea, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/agave.bin` | Agave, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
-| `public/mirage/flora/olive.bin` | Olive tree, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
+| `public/mirage/flora/olive.bin` | Olive tree, its trunk grown in Blender by `blender/coast_flora.py`, its crown by `tools/coast/cushions.ts`, packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/grass.bin` | Dry grass, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/scrub.bin` | Hillside scrub, grown in Blender by `blender/coast_flora.py` and packed by `tools/coast/grown.ts` | MIT, own work |
 | `public/mirage/flora/leaf-colour.webp` | Leaves modelled and baked by `blender/coast_flora_leaves.py` (MIT, own work), with scrub leaves from [Searsia Burchellii](https://polyhaven.com/a/searsia_burchellii) by James Ray Cock and Jenelle van Heerden and [Wild Rooibos Bush](https://polyhaven.com/a/wild_rooibos_bush) by James Ray Cock and Jenelle van Heerden, Poly Haven | CC0 for the scanned leaves |

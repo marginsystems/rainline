@@ -7,13 +7,13 @@ export const SKID = {
   height: 0.004,
   minStep: 0.25,
   maxStep: 4,
-  opacity: 0.78,
+  opacity: 0.92,
   rubber: [0.013, 0.012, 0.011],
   edge: [0.14, 0.41],
   wander: { share: 0.18, perMetre: 0.45 },
   middle: { depth: 0.34, from: 0.05, to: 0.26 },
-  streaks: { count: 9, perMetre: 0.35, depth: 0.5, lost: [0.25, 0.8] },
-  patches: { perMetre: 1.1, depth: 0.55 },
+  streaks: { count: 9, perMetre: 0.35, depth: 0.38, lost: [0.25, 0.8] },
+  patches: { perMetre: 1.1, depth: 0.32 },
   lap: 1000,
 } as const;
 

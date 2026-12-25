@@ -38,7 +38,7 @@ export const cityAir = (eye: string, turned: string): string => `${turned} * (1.
 
 export const FRONT_AWAY = -1e6;
 
-export const BLAZE = { reach: 350, sky: { wide: 0.003, wideCurve: 4, pale: [0.55, 0.95, 1.1], air: 0.014, airCurve: 16, cloud: 0.018, cloudCurve: 19, veil: [1, 0.9, 0.58], veilCurve: 4, full: 3 } } as const;
+export const BLAZE = { reach: 350, leaf: { gain: 0.6, wrap: 0.35, relief: 0.4 }, sky: { wide: 0.003, wideCurve: 4, pale: [0.55, 0.95, 1.1], air: 0.014, airCurve: 16, cloud: 0.018, cloudCurve: 19, veil: [1, 0.9, 0.58], veilCurve: 4, full: 3 } } as const;
 
 export interface MirageUniforms {
   readonly uTurn: THREE.IUniform<number>;
@@ -147,6 +147,12 @@ const UNIFORM_GLSL = 'uniform vec3 uSunWay; uniform vec3 uDayWay; uniform float 
 const BLAZE_LIGHT = `if (uBlaze.r > 0.0) {
   vec3 blazeWay = uBlazeAt - vMirage;
   totalEmissiveRadiance += diffuseColor.rgb * uBlaze * max(dot(normal, normalize((viewMatrix * vec4(blazeWay, 0.0)).xyz)), 0.0) / (1.0 + dot(blazeWay, blazeWay) / ${glsl(BLAZE.reach ** 2)});
+}`;
+
+const LEAF_BLAZE = `if (uBlaze.r > 0.0) {
+  vec3 blazeWay = uBlazeAt - vMirage, blazeLeaf = mix(nonPerturbedNormal, normal, ${glsl(BLAZE.leaf.relief)});
+  float blazeFaced = dot(blazeLeaf, (viewMatrix * vec4(normalize(blazeWay), 0.0)).xyz) / max(length(blazeLeaf), 0.05);
+  totalEmissiveRadiance += diffuseColor.rgb * uBlaze * ${glsl(BLAZE.leaf.gain)} * max((blazeFaced + ${glsl(BLAZE.leaf.wrap)}) / ${glsl(1 + BLAZE.leaf.wrap)}, 0.0) / (1.0 + dot(blazeWay, blazeWay) / ${glsl(BLAZE.reach ** 2)});
 }`;
 
 export const BLAZE_SKY = `vec3 blazeSky(vec3 dir, float cloud){
@@ -363,9 +369,10 @@ ${pick((one) => (cuts(one) ? cutFragment('vCut') : ''))}`)
 ${pick((one) => one.normal)}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 ${has((one) => one.slim) ? 'diffuseColor.rgb *= vSlim;' : ''}
-${BLAZE_LIGHT}
+${options.leafy ? '' : BLAZE_LIGHT}
 ${mixed ? gathered(kin.map((one) => one.carry ?? '')) : options.carry ?? ''}
 ${pick((one) => one.fragment)}
+${options.leafy ? LEAF_BLAZE : ''}
 ${lampGlow}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 ${inside === glsl(0) ? '' : `reflectedLight.directDiffuse *= ${sun};\nreflectedLight.directSpecular *= ${sun};`}

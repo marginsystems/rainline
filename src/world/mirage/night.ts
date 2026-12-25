@@ -35,7 +35,7 @@ export const NIGHT = {
   from: STATION.plateFrom - 22,
   barrierMetres: 3.9,
   barrier: { height: 0.86, thickness: 0.46, rail: 1.14 },
-  strip: { colour: [1.7, 1.18, 0.7], height: 0.6, across: -0.236, wide: 0.03, tall: 0.05 },
+  strip: { colour: [1.35, 0.86, 0.45], height: 0.6, across: -0.236, wide: 0.03, tall: 0.05 },
   plazaTo: CITY_PLAN.street.to - 6,
   jitter: 34,
   beam: { from: 10, lateral: -19.5, y: 9.6, width: 1.5, depth: 1.7, metres: 5.8, every: 29 },
@@ -114,7 +114,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   const barrier = barrierTiles(track);
   takesLight(field(barrier.walls, concrete).mesh, { key: 'barrier', faces: WALL_FACES });
   field(barrier.rails, steel);
-  field(barrier.strips, glow(NIGHT.strip.colour), box(), true);
+  field(barrier.strips, wakesAtDusk(NIGHT.strip.colour), box(), true);
 
   const { beam, bulb } = NIGHT, beams: Tile[] = [], bulbs: Tile[] = [], holders: Tile[] = [], posts: Tile[] = [];
   for (let station: number = NIGHT.from + beam.from; station < STATION.rampFrom - 40; station += beam.metres) {

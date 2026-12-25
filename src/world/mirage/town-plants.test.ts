@@ -15,7 +15,8 @@ import { coarseLocator } from './ground-plan.ts';
 import type { Kit, KitMesh, KitNote } from './kit.ts';
 import type { LandNote } from './land.ts';
 import { openPack, type Pack } from './pack.ts';
-import { HARBOUR_GREEN, harbourPlants, TOWN_PLANTS, townPlants, withTownPlants } from './town-plants.ts';
+import { quayTop } from './harbour.ts';
+import { HARBOUR_GREEN, harbourPlants, TERRACE_GREEN, terraceGrowths, terracePlants, TOWN_PLANTS, townPlants, withTownPlants } from './town-plants.ts';
 
 await MeshoptDecoder.ready;
 
@@ -27,7 +28,7 @@ function open<Note>(path: string): Pack<Note> {
 }
 
 const track = buildTrack(MIRAGE_COAST), pack = open<DressNote>(DRESS.file), part = (name: string): Float32Array => new Float32Array(pack.part(name));
-const dress: Dress = { note: pack.note, rocks: part('rocks'), plants: part('plants'), houses: part('houses'), poles: part('poles') }, plants = townPlants(track, dress.note.plants), places = TOWN_PLANTS.growths.flatMap(({ kind, spots }) => spots.map(([x, y, z, scale]) => ({ kind, x, y, z, scale })));
+const dress: Dress = { note: pack.note, rocks: part('rocks'), plants: part('plants'), houses: part('houses'), poles: part('poles') }, plants = Float32Array.from([...townPlants(track, dress.note.plants), ...terracePlants(track, dress.note.plants)]), planted = (growths: typeof TOWN_PLANTS.growths) => growths.flatMap(({ kind, spots }) => spots.map(([x, y, z, scale]) => ({ kind, x, y, z, scale }))), slopes = planted(TOWN_PLANTS.growths), places = [...slopes, ...planted(terraceGrowths(track))];
 
 function kitOf(name: SpeciesName): Kit {
   const kit = open<KitNote>(`mirage/${FLORA.species[name].folder}/${name}.bin`), shapes = new Map<string, KitMesh[]>();
@@ -80,9 +81,20 @@ test('no plant stands inside a house, on the road or in a clearing, and no crown
 
 test('every plant stands on the land', () => {
   const land = open<LandNote>('mirage/coast/land.bin'), { half, cells, low, high } = land.note, corners = land.part('vertices'), metres = half * 2 / cells, key = (x: number, z: number): number => Math.round(x * 10) * 1e5 + Math.round(z * 10);
-  const levels = new Map(places.map(({ x, z }): [number, number[]] => [key(x, z), []]));
+  const levels = new Map(slopes.map(({ x, z }): [number, number[]] => [key(x, z), []]));
   for (let at = 0; at < corners.length; at += 4) levels.get(key((corners[at] ?? 0) * metres - half, (corners[at + 2] ?? 0) * metres - half))?.push(low + (corners[at + 1] ?? 0) / 65535 * (high - low));
-  for (const { kind, x, y, z } of places) assert.ok(y > CLEAR.sea && levels.get(key(x, z))?.some((level) => Math.abs(level - y) < CLEAR.ground), `${kind} at ${x}, ${z} is off the land`);
+  for (const { kind, x, y, z } of slopes) assert.ok(y > CLEAR.sea && levels.get(key(x, z))?.some((level) => Math.abs(level - y) < CLEAR.ground), `${kind} at ${x}, ${z} is off the land`);
+});
+
+test('the trees on the quay stand on a terrace, with their roots in it and clear of its edge', () => {
+  const TERRACES = [[-11, 10], [10, 29], [29, 48], [48, 68]] as const, EDGE = 1;
+  for (const { kind, spots } of TERRACE_GREEN.growths) for (const [lateral, back, level, scale] of spots) {
+    const [from, to] = TERRACES[level] ?? [0, 0];
+    assert.ok(back > from + EDGE && back < to - EDGE && lateral > 18 && lateral < 235 && scale > 0.5 && scale < 1.3, `${kind} at ${lateral}, ${back}`);
+  }
+  const heights = new Set(terraceGrowths(track).flatMap(({ spots }) => spots.map(([, y]) => y)));
+  for (const height of heights) assert.ok([0, 1, 2, 3].some((level) => quayTop(level) === height));
+  assert.ok(TERRACE_GREEN.sunk > 0.05 && TERRACE_GREEN.sunk < 0.4);
 });
 
 const HARBOUR = { from: 1794, to: 1870, plaster: 14.7, setBack: 15.2, doors: [[1797.05, 1799.05], [1806.95, 1807.95], [1811.95, 1813.95], [1822.95, 1823.95], [1828.15, 1829.9], [1832.65, 1833.65], [1839.55, 1841.55], [1843.8, 1844.8], [1849.45, 1850.45], [1854.45, 1856.45], [1864.15, 1866.15]], posts: [[1829, 12.94], [1843, 12.94], [1857, 12.94], [1836, 13.1], [1850, 13.1], [1864, 13.1]] } as const, POT_WIDE = 0.242;

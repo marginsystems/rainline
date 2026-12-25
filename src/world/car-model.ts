@@ -85,7 +85,7 @@ export const CAR_LOOK = {
     Slat: { colour: [0.018, 0.0185, 0.02], metalness: 0, roughness: 0.48, clearcoat: 0.5 },
   },
   carbon: { wing: 0.5, undertray: 0.95 },
-  dusty: { paint: 1, blacks: 0.05 },
+  dusty: { paint: 0.6, blacks: 0.05 },
   rainRate: 1.2,
   bayTint: 0.22,
   panelGapPaintShare: 0.04,

@@ -1,6 +1,7 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeKit } from './kit.ts';
+import { readGlb, writeKit } from './kit.ts';
+import { raiseRoofs } from './town-roofs.ts';
 
 interface GlbImages {
   readonly images: readonly { readonly bufferView: number }[];
@@ -16,4 +17,4 @@ head.images.forEach(({ bufferView }, i) => {
   if (view && name) writeFileSync(join(to, `${name}.webp`), file.subarray(body + (view.byteOffset ?? 0), body + (view.byteOffset ?? 0) + view.byteLength));
 });
 if (from !== to) copyFileSync(join(from, 'far-mask.webp'), join(to, 'far-mask.webp'));
-console.log(JSON.stringify(await writeKit(join(from, 'plain.glb'), join(to, 'houses.bin'))));
+console.log(JSON.stringify(await writeKit(readGlb(join(from, 'plain.glb')).map(raiseRoofs), join(to, 'houses.bin'))));

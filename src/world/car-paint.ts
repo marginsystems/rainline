@@ -13,7 +13,11 @@ export const FLAKE = {
   tight: 18,
 } as const;
 
-export const METAL_BY_DAY = { gain: 1.7, pearl: 0.2, most: 0.9 } as const;
+export const METAL_BY_DAY = {
+  solid: 0.16, gain: 6, pearl: 0.2, most: 0.92, rough: 0.27, pigment: 0.9, edge: 0.6,
+  candy: [0.5, 0.85],
+  plain: { gain: 1.5, most: 0.55, rough: 0.34 },
+} as const;
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
@@ -39,11 +43,13 @@ vec2 wrapSheen;
 if (uWrapLayers > 0) wrapAt(vRest, restAcross, restDown, wrapColour, wrapSheen);
 else { wrapColour = uInk[0].rgb; wrapSheen = uInkSheen[0]; }
 stampMarks(vRest, restAcross, restDown, normalize(vRestNormal), wrapColour, wrapSheen);
-diffuseColor.rgb = wrapColour;
 coatFlake = 1.0;
 coatWorld = 1.0 - uCarNight;
-metalnessFactor = mix(min(${glsl(METAL_BY_DAY.pearl)} + ${glsl(METAL_BY_DAY.gain)} * wrapSheen.x, ${glsl(METAL_BY_DAY.most)}), wrapSheen.x, uCarNight);
-roughnessFactor = max(wrapSheen.y, roughness);
+coatCandy = smoothstep(${METAL_BY_DAY.candy.map(glsl).join(', ')}, 1.0 - min(wrapColour.r, min(wrapColour.g, wrapColour.b)) / max(max(wrapColour.r, wrapColour.g), max(wrapColour.b, 0.0001)));
+vec2 wrapMetal = min(${glsl(METAL_BY_DAY.pearl)} + vec2(${glsl(METAL_BY_DAY.plain.gain)}, ${glsl(METAL_BY_DAY.gain)}) * max(wrapSheen.x - ${glsl(METAL_BY_DAY.solid)}, 0.0), vec2(${glsl(METAL_BY_DAY.plain.most)}, ${glsl(METAL_BY_DAY.most)}));
+metalnessFactor = mix(mix(wrapMetal.x, wrapMetal.y, coatCandy), wrapSheen.x, uCarNight);
+diffuseColor.rgb = wrapColour * mix(1.0, mix(${glsl(METAL_BY_DAY.edge)}, ${glsl(METAL_BY_DAY.pigment)}, clamp(dot(normalize(vRestView), normalize(vRestNormal)), 0.0, 1.0)), metalnessFactor * coatWorld);
+roughnessFactor = mix(max(wrapSheen.y, roughness), mix(${glsl(METAL_BY_DAY.plain.rough)}, ${glsl(METAL_BY_DAY.rough)}, coatCandy), coatWorld);
 float flakeNear = ${glsl(FLAKE.quiet)};
 #if NUM_DIR_LIGHTS > 0
   flakeNear = mix(${glsl(FLAKE.quiet)}, ${glsl(FLAKE.lively)}, pow(max(dot(normal, normalize(directionalLights[0].direction + normalize(vViewPosition))), 0.0), ${glsl(FLAKE.tight)}));
