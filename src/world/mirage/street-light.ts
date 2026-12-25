@@ -2,8 +2,8 @@ import { LAMPS } from './finish.ts';
 import { glslNumber as number, glslVector as vector } from './glsl.ts';
 
 export const STREET_LIGHT = {
-  wall: { low: [0.92, 0.82, 0.7], high: [0.57, 0.555, 0.55], climb: [5, 15] },
-  lamp: { colour: [1, 0.73, 0.46], power: 31, away: 10.4, height: 7.2, lies: [-0.35, 0.25], above: 0.1, under: 0.3, over: 0.7 },
+  wall: { low: [0.56, 0.47, 0.36], high: [0.31, 0.355, 0.41], climb: [5, 15] },
+  lamp: { colour: [1, 0.67, 0.37], power: 42, away: 10.4, height: 7.2, lies: [-0.35, 0.25], above: 0.1, under: 0.3, over: 0.7 },
   shop: { colour: [1, 0.66, 0.36], top: 4.3, fall: 1.6, rise: 4.6, under: 3, over: 0.15 },
 } as const;
 

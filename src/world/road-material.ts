@@ -71,6 +71,8 @@ export const WET_SHARE = { water: 0.045, most: [0.42, 0.64], gain: [0.5, 1.15], 
 
 export const LAMP_PULL = { middle: 0.09, curve: 0.5, range: [0.55, 3.6] } as const;
 
+export const MIRROR_EDGE = { gone: -0.34, whole: -0.01 } as const;
+
 export const WET_PAINT = { film: [0.25, 0.75], keep: 0.8 } as const;
 
 export const SOFT_GRAIN = { texels: 1024, most: 3.2, rate: 5, flat: 0.29, grit: 0.26 } as const;
@@ -265,7 +267,9 @@ const ONE_SAMPLE = 'vec3 roadSample = textureLod(tReflection, roadUv, max(surfac
 const MIRROR_VIEW = `vec3 roadView = normalize(cameraPosition - vRoadWorld);
   float roadFresnel = 0.025 + 0.975 * pow(max(1.0 - roadView.y, 0.0), 5.0);`;
 
-const MIRROR_BORDER = 'vec2 roadBorder = smoothstep(vec2(0.0), vec2(0.016), min(roadUv, 1.0 - roadUv));';
+export const mirrorBorder = (name: string, at: string): string => `vec2 ${name} = smoothstep(vec2(${glsl(MIRROR_EDGE.gone)}), vec2(${glsl(MIRROR_EDGE.whole)}), min(${at}, 1.0 - ${at}));`;
+
+const MIRROR_BORDER = mirrorBorder('roadBorder', 'roadUv');
 
 const MIRROR_BLUR = `${MIRROR_BORDER}
   vec2 roadTexels = fwidth(roadUv) * vec2(textureSize(tReflection, 0));

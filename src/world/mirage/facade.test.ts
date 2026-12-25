@@ -90,7 +90,9 @@ test('a shop that is shut for the baked light is shut in the picture too', () =>
 });
 
 test('a shop window or a lit room beside the road never ends in flat white, and a dim shop still shows its goods', () => {
-  const { held, trade } = FACADE;
-  assert.ok(1 / held.shop < 0.3 && 1 / held.near < 0.3, `${1 / held.shop} ${1 / held.near}`);
+  const { held, near, warm, trade } = FACADE, strongest = 1 / held.near;
+  assert.ok(1 / held.shop < 0.3 && strongest < 0.5, `${1 / held.shop} ${strongest}`);
+  for (const [red, green, blue] of warm) assert.ok(green * near.tint[1] < red * 0.66 && blue * near.tint[2] < red * 0.3, 'the strongest room is amber, not cream');
+  assert.ok(near.gain > 2 && near.more > 1.3 && STYLES.homes.share * near.more < 0.75, 'the street is awake, and some windows stay dark');
   assert.ok(trade.dim[1] < trade.full[0] / 2 && trade.show[0] > trade.dim[0] && trade.show[1] > trade.show[0]);
 });

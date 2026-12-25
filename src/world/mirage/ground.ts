@@ -42,7 +42,7 @@ export const GROUND = {
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
   dayGain: { road: [1.04, 1.09, 1.02], paint: [0.82, 0.8, 0.8] },
-  lampGain: { road: [2.75, 2.6, 2.6], paint: [1.25, 1.18, 1.12] },
+  lampGain: { road: [2.88, 2.6, 2.45], paint: [1.25, 1.18, 1.12] },
 } as const;
 
 const laid = new THREE.Color(ROAD.tint), litAs = new THREE.Color(GROUND.plateBaked);

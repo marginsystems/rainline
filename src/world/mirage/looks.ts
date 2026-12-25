@@ -6,7 +6,7 @@ export const LOOKS = {
   amber: { shadows: [1, 0.98, 1.05], lights: [1.03, 0.985, 0.95], contrast: 1.1, saturation: 1.05, vibrance: 0.2, bright: [1.28, 0, 0.08], pale: 0, yellow: 0.4 },
   gallery: { shadows: [0.9, 1.02, 1.05], lights: [1.02, 1.01, 0.97], contrast: 1.18, saturation: 1.18, vibrance: 0.4, bright: [1.28, 0, 0.08], pale: 0, yellow: 0.3 },
   sunset: { shadows: [0.93, 1, 1.08], lights: [1.03, 0.98, 1], contrast: 1.3, saturation: 1.02, vibrance: 0.32, bright: [1.44, 0, 0.05], pale: 0.2, yellow: 0.65 },
-  downtown: { shadows: [0.89, 0.985, 1.13], lights: [0.94, 0.993, 1.14], contrast: 1.2, saturation: 1.08, vibrance: 0.4, bright: [1.5, 0.02, 0.2], pale: 0, yellow: 0.8 },
+  downtown: { shadows: [0.89, 0.985, 1.13], lights: [0.955, 0.993, 1.11], contrast: 1.2, saturation: 1.08, vibrance: 0.4, bright: [1.5, 0.02, 0.2], pale: 0, yellow: 0.86 },
 } as const satisfies Record<string, GradeLook>;
 
 export function lookAt(moment: WorldMoment): GradeLook {

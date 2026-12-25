@@ -27,7 +27,7 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.4, 0.38, 0.36] } } } as const;
+export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 

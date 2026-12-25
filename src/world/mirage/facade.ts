@@ -33,7 +33,8 @@ export const FACADE = {
   crisp: [0.25, 0.82],
   office: { from: -4.3, span: 4.4, curve: 2, gain: 3.1, room: 0.32, busy: [0.05, 2.6], runs: [0.35, 0.9], own: [0.5, 1], lean: 0.42, used: 0.93 },
   home: { from: -4.3, span: 4.6, curve: 2, gain: 3, room: 0.3, taken: 1, used: 0.86 },
-  held: { shop: 3.4, near: 3.4, far: 0.55, melted: 0.7 },
+  held: { shop: 3.4, near: 2.05, far: 0.55, melted: 0.95 },
+  near: { more: 1.5, gain: 2.3, tint: [1, 0.82, 0.55] },
   mood: { house: [0.6, 1.4], stack: [0.4, 1.6], storeys: [4, 5], most: 1.9 },
   whole: { share: 0.15, from: -4.1, span: 3.4, curve: 1 },
   stair: { share: 0.6, among: 4, office: 0.34, home: 0.2, tint: [0.97, 1, 0.9], wall: [0.5, 0.36, 0.55] },
@@ -64,7 +65,7 @@ const VERTEX = {
   body: 'vTag = aTag;\nvSeat = aSeat;\nvFacade = uv;\nvFace = normal;',
 } as const;
 
-const { shopGlass, shutter, office: OFFICE, home: HOME, blind: BLIND, clutter: CLUTTER, lone: LONE, foot: FOOT, mood: MOOD, whole: WHOLE, stair: STAIR, kitchen: KITCHEN, screen: SCREEN, drape: DRAPE, stock: STOCK, spots: SPOTS, flood: FLOOD, trade: TRADE, held: HELD, people: PEOPLE } = FACADE, { coat, street, mirror, lamps: LAMPS } = FACADE_LIGHT;
+const { shopGlass, shutter, office: OFFICE, home: HOME, blind: BLIND, clutter: CLUTTER, lone: LONE, foot: FOOT, mood: MOOD, whole: WHOLE, stair: STAIR, kitchen: KITCHEN, screen: SCREEN, drape: DRAPE, stock: STOCK, spots: SPOTS, flood: FLOOD, trade: TRADE, held: HELD, near: NEAR, people: PEOPLE } = FACADE, { coat, street, mirror, lamps: LAMPS } = FACADE_LIGHT;
 const WEAR = WEATHERING.wall;
 export const FACADE_LIT = facadeLit(`step(${glsl(FACADE.nearTag / 2)}, vTag.z)`, 'vSeat');
 const openPart = (style: FacadeStyle): number => (style === STYLES.party ? FACADE.partyOpen : 1);
@@ -172,7 +173,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(FOOT.stone)} * (0.55 + 0.75 * cloud) * (1.0 - 0.4 * joint) * mix(1.0 - ${glsl(FOOT.brows[0])} * under, ${glsl(FOOT.brows[1])}, brow), band * 0.92);
   float panel = shop || lobby ? 0.0 : SPANDREL[style] * inBox(at, vec2(low.x, 0.0), vec2(high.x, size.y), soft) * (1.0 - open) * windowed;
 
-  float stack = floor((cell.y + floor(seed * 23.0)) / (${glsl(MOOD.storeys[0])} + floor(fract(seed * 43.1) * ${glsl(MOOD.storeys[1])}))), mood = mix(${span(MOOD.house)}, fract(seed * 37.7)) * mix(${span(MOOD.stack)}, facadeHash(vec2(stack, seed * 57.0)));
+  float stack = floor((cell.y + floor(seed * 23.0)) / (${glsl(MOOD.storeys[0])} + floor(fract(seed * 43.1) * ${glsl(MOOD.storeys[1])}))), mood = mix(${span(MOOD.house)}, fract(seed * 37.7)) * mix(${span(MOOD.stack)}, facadeHash(vec2(stack, seed * 57.0))) * mix(1.0, ${glsl(NEAR.more)}, beside);
   float landing = step(abs(mod(cell.x, ${glsl(LANES)}) - 1.0 - floor(fract(seed * 83.3) * ${glsl(STAIR.among)})), 0.5) * step(fract(seed * 19.9), ${glsl(STAIR.share)}) * (shop || lobby ? 0.0 : 1.0 - beside);
   float lit = 0.0, level = 1.0, busyShop = shop ? step(0.5, SHOPTRADE[which]) : 1.0, trade = mix(${glsl(TRADE.dim[1])}, 1.0, busyShop), office = shop || lobby ? 0.0 : OFFICE[style], blind = 0.0, tile = 0.0, cellWho = facadeHash(cell + seed * 53.0), hue = facadeHash(cell * 1.7 + seed * 17.0), wakes = 0.0;
   vec3 tint = TINTS[1], roomSize = vec3(size, ${glsl(FACADE.roomDepth.home)}), from = vec3(deep, 0.0), cloth = vec3(0.0);
@@ -211,6 +212,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     level = ${levelOf(HOME, 'dim')};
     if (hue < ${glsl(KITCHEN.share)}) level = max(level, ${glsl(KITCHEN.level)});
     tint = hue < ${glsl(KITCHEN.share)} ? ${vec(KITCHEN.tint)} : mix(WARM[0], WARM[2], clamp(dim * ${glsl(KITCHEN.lean[0])} + (hue - ${glsl(KITCHEN.lean[1])}) * ${glsl(KITCHEN.lean[2])}, 0.0, 1.0));
+    tint *= mix(vec3(1.0), ${vec(NEAR.tint)}, beside);
     if (facadeHash(cell + 37.0) < ${glsl(SCREEN.share)}) { tint = ${vec(SCREEN.tint)}; level = ${glsl(SCREEN.level)} * (${glsl(SCREEN.sways[0])} + ${glsl(SCREEN.sways[1])} * sin(uTime * ${glsl(SCREEN.pace[0])} + dim * 40.0) * sin(uTime * ${glsl(SCREEN.pace[1])} + draw * 40.0)); }
     tile = ${glsl(ROOMS.home[0])} + floor(facadeHash(cell + 3.1) * ${glsl(ROOMS.home.length - 0.01)});
     float side = soft.x / wide.x + 0.012, hang = draw < ${glsl(DRAPE.closed)} ? 1.0 : draw < ${glsl(DRAPE.sheer)} ? ${glsl(DRAPE.veil)} : draw < ${glsl(DRAPE.parted)} ? smoothstep(-side, side, abs(pane.x - ${glsl(DRAPE.middle[0])} - ${glsl(DRAPE.middle[1])} * facadeHash(cell + 31.0)) - ${glsl(DRAPE.open[0])} - ${glsl(DRAPE.open[1])} * facadeHash(cell + 11.0)) : 0.0, drop = 1.0 - ${glsl(BLIND.longest)} * facadeHash(cell + 19.0), hem = soft.y / wide.y + 0.006;
@@ -243,7 +245,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     bulb = vec2((fract(bulb.x / ${glsl(SPOTS.every)}) - 0.5) * ${glsl(SPOTS.every)}, bulb.y - ${glsl(SPOTS.high)});
     room += ${glsl(SPOTS.gain)} * exp(-dot(bulb, bulb) * ${glsl(SPOTS.tight)}) * (1.0 - smoothstep(0.04, 0.14, footprint));
   }
-  float gain = shop ? ${glsl(FACADE.shopGain)} : lobby ? ${glsl(FOOT.gain)} : mix(${glsl(HOME.gain)}, ${glsl(OFFICE.gain)}, office);
+  float gain = shop ? ${glsl(FACADE.shopGain)} : lobby ? ${glsl(FOOT.gain)} : mix(${glsl(HOME.gain)}, ${glsl(OFFICE.gain)}, office) * mix(1.0, ${glsl(NEAR.gain)}, beside);
   vec3 glow = mix(room * tint, cloth, blind) * lit * level * gain;
   vec2 lamp = deep + way.xy / way.z * ${glsl(LONE.deep)} - vec2(size.x * (0.25 + 0.5 * hue), ${glsl(LONE.high)});
   glow += WARM[1] * (exp(-dot(lamp, lamp) * ${glsl(LONE.wide)}) * ${glsl(LONE.gain)} + ${glsl(LONE.fill)}) * (1.0 - lit) * (1.0 - blind) * step(1.0 - ${glsl(LONE.share)}, cellWho) * (shop ? 0.0 : 1.0);

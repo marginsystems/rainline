@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Track } from '../../../sim/track.ts';
 import type { PlanarReflection } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
+import { mirrorBorder } from '../road-material.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { FRONTAGE, type StreetPlan } from './frontage.ts';
@@ -99,7 +100,8 @@ if (uStreetGain > 0.0) {
   float streetFlat = 1.0 - clamp(streetEye.y, 0.0, 1.0), streetShare = 0.03 + 0.97 * streetFlat * streetFlat * streetFlat * streetFlat * streetFlat;
   vec2 streetUv = streetAt.xy / max(streetAt.w, 0.0001) + (normal.xy - nonPerturbedNormal.xy) * 0.03;
   vec3 streetSeen = min(textureLod(tStreetMirror, streetUv, mix(uPavedMirror.z, uPavedMirror.w, puddle) + uStreetLevel).rgb, vec3(4.0));
-  if (streetAt.w > 0.0 && all(greaterThan(streetUv, vec2(0.0))) && all(lessThan(streetUv, vec2(1.0)))) totalEmissiveRadiance += streetSeen * streetShare * mix(uPavedMirror.x, uPavedMirror.y, puddle) * uStreetGain;
+  ${mirrorBorder('streetBorder', 'streetUv')}
+  if (streetAt.w > 0.0) totalEmissiveRadiance += streetSeen * streetShare * mix(uPavedMirror.x, uPavedMirror.y, puddle) * uStreetGain * streetBorder.x * streetBorder.y;
 }`,
       kind === 'slab' ? `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.spill)} * exp(-abs(vGround.x - ${glslNumber(FRONTAGE.lateral - 15.8)}) * 0.62) * (0.35 + 0.65 * groundNoise(vec2(3.0, vGround.y * 0.19))) * (1.0 - uBaked);` : '',
       `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.street)} * (1.0 - uBaked);`,

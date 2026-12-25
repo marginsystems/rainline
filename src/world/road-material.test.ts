@@ -6,7 +6,7 @@ import { HELD } from '../render/pixel-motion.ts';
 import { DRAW_ORDER } from './mirage/draw-order.ts';
 import { PAINT_WEAR_BODY } from './mirage/road-wear.ts';
 import { PlanarReflection } from '../render/reflection.ts';
-import { createRoadSurface, grainBlur, grainSmear, LAMP_PULL, PAINT_RUSH, ROAD, roadPaint, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES, WET_MIRROR, WET_PAINT, WET_SHARE, type WetPaint } from './road-material.ts';
+import { createRoadSurface, grainBlur, grainSmear, LAMP_PULL, MIRROR_EDGE, mirrorBorder, PAINT_RUSH, ROAD, roadPaint, SOFT_GRAIN, STREAK, TAIL_ON_ROAD, TAR_SEAL, TAR_SNAKES, WET_MIRROR, WET_PAINT, WET_SHARE, type WetPaint } from './road-material.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 
 const compiled = (streaked: boolean) => {
@@ -168,6 +168,14 @@ test('at night the wet road drinks the faint light and keeps the lamps, by eveni
   assert.ok(pull(0.015) < 0.6 && Math.abs(pull(LAMP_PULL.middle) - 1) < 1e-9 && pull(2) > 1.6);
   for (let bright = 0.005; bright < 4; bright *= 1.1) assert.ok(bright * 1.1 * pull(bright * 1.1) > bright * pull(bright), `${bright}`);
   assert.match(WET_MIRROR, /mix\(1\.0, clamp\(pow\(max\(bright .*, roadLamps\)/);
+});
+
+test('where a sloping road leaves the picture of its mirror, the reflection fades out over a third of the screen and never ends in a line', () => {
+  const { gone, whole } = MIRROR_EDGE, left = (at: number): number => smoothstep(gone, whole, Math.min(at, 1 - at));
+  for (let step = 0; step <= 100; step++) assert.equal(left(step / 100), 1, `${step} % of the picture`);
+  for (let at = -0.5; at < 0; at += 0.01) assert.ok(left(at + 0.01) - left(at) < 0.05, `${at.toFixed(2)}`);
+  assert.equal(left(-0.4), 0);
+  for (const streaked of [true, false]) assert.ok(compiled(streaked).shader.fragmentShader.includes(mirrorBorder('roadBorder', 'roadUv')));
 });
 
 test('the headlights fade from a road that gets wet, and only there', () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { mirrorBorder } from '../road-material.ts';
 import { createMirageUniforms } from './finish.ts';
 import { STREET, streetMaterial, WET_ASPHALT, type GroundKind } from './street.ts';
 
@@ -25,6 +26,10 @@ test('water beside the road lies in long broken patches, not in one band', () =>
   for (const [across, along] of [pools.wide, pools.fine]) assert.ok(1 / along > 1 / across * 5, `${across} ${along}`);
   assert.ok(pools.from[0] > pools.kerb && pools.from[0] < pools.from[1]);
   assert.ok(paved().asphalt.text.includes(`step(${STREET.from}.0, vGround.y)`));
+});
+
+test('the strip beside the road and the pavement let the edge of their mirror fade like the road does', () => {
+  for (const { text } of Object.values(paved())) assert.ok(text.includes(mirrorBorder('streetBorder', 'streetUv')) && !text.includes('lessThan(streetUv'));
 });
 
 test('the strip beside the road is as dark as the wet road, and only the asphalt gives up sky for its mirror', () => {
