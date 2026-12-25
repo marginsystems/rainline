@@ -16,7 +16,7 @@ export const SHUTTER = {
   middle: { share: 0.5, from: 0.15, to: 0.46 },
   beside: { half: [1, 2.25], reach: 2.2, share: 0.1, ground: [0.25, 0.6] },
   shade: { margin: 0.4, soft: 0.5, sun: 4 },
-  swing: { turning: [0.2, 0.9], gain: 2.4, pivot: [0, 0.6, 1.15], ease: 9, nearest: 2.6, most: 0.036, samples: 16, search: 4 },
+  swing: { turning: [0.2, 0.9], gain: 2.4, pivot: [0, 0.6, 1.15], ease: 9, nearest: 2.6, most: 0.036, whole: 3, samples: 16, search: 4 },
   multiSamplePixels: 0.65,
   depthTolerance: 0.06,
   velocitySamples: 40,

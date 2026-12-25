@@ -112,6 +112,7 @@ float heldShare(float solid){ return mix(${HELD.share}, 1.0, solid); }
 float sceneDistance(float depth){ return depth < 1.0 ? -perspectiveDepthToViewZ(depth, uHeatClip.x, uHeatClip.y) : uHeatClip.y; }`;
 
 export const OWN_CAR = -1;
+export const OWN_FIRE = -2;
 
 export const MOTION_FRAGMENT = `#include <packing>
 varying vec2 vUv;
@@ -119,7 +120,7 @@ ${MOTION_GLSL}
 void main(){
   float depth = texelFetch(uHeatDepth, ivec2(gl_FragCoord.xy), 0).x;
   int mover = moverAt(vUv, depth);
-  gl_FragColor = vec4(insideVehicle(vUv, depth) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth), trailOf(vUv, depth, mover) * uScreenSize * heldShare(solidShare(ivec2(gl_FragCoord.xy))), float(mover));
+  gl_FragColor = vec4(exhaustFire(vehiclePlace(vUv, depth)) ? ${OWN_FIRE.toFixed(1)} : insideVehicle(vUv, depth) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth), trailOf(vUv, depth, mover) * uScreenSize * heldShare(solidShare(ivec2(gl_FragCoord.xy))), float(mover));
 }`;
 
 export class PixelMotionPass extends Pass {

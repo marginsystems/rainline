@@ -85,7 +85,8 @@ test('edge blur builds with speed, jumps with nitro and stays off when standing 
 
 test('edge blur leaves the player car sharp with and without scene depth', () => {
   const shader = createLensShader().fragmentShader;
-  assert.ok(shader.includes('edge > 0.0) && !(uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source))'));
+  assert.ok(shader.includes('bool inside = uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source);\n  Rim rim = Rim(inside ? 1.0 : 0.0, depth, colour);'));
+  assert.ok(shader.includes('edge > 0.0) && (rim.share < 1.0 || open)){'));
 });
 
 test('exhaust fire stays as sharp as the car it comes from, and the road behind it keeps its blur', () => {
@@ -94,10 +95,11 @@ test('exhaust fire stays as sharp as the car it comes from, and the road behind 
   assert.ok(z + long > -half && z - long < -half);
   assert.ok(Math.abs(x) + wide < side / 2 && y - tall > SHUTTER.carCentreY - SHUTTER.carHalfExtents[1]);
   assert.match(shader, /bool insideVehicle[^}]+\|\| exhaustFire\(place\);/);
-  const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'colour = shutterBlur(source, depth, colour', 'if(known < 0.5) colour = mix(colour, fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
+  const steps = ['exhaustFire(place) && moverAt(source, depth) < 0', 'fire = colour;', 'depth = behindFire(source, depth, place.x);', 'behind = shutterBlur(source, rim.depth, colour, inside ? 0.0 : known', 'colour = overRim(rim, colour, behind, inside, streaked);', 'if(known < 0.5) colour = mix(colour, fire + colour * clamp(1.0 - fire.b'].map((step) => main.indexOf(step));
   assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
   assert.ok(shader.includes('vec3 colour = lensTexel(at);'));
   assert.ok(main.includes('known = 0.0;') && shader.includes('vec4 sum = vec4(sharp, 1.0) * (known * ownRate * 0.5), front = vec4(0.0)'));
+  assert.ok(shader.includes('sum.a > 0.0 ? sum.rgb / sum.a : front.a > 0.0 ? front.rgb / front.a : sharp;'), 'at the rim of the flame a blur that finds only nearer road takes its colour from that road, not from the black it starts with');
 });
 
 function wholeNumbers(shader: string): string[] {
@@ -168,7 +170,7 @@ test('colour fringes add only what the shift changes, so blurred edges keep thei
 test('what is close to the eye goes soft over the finished road behind it, and outside the car nothing is asked', () => {
   const { fragmentShader, uniforms } = createLensShader(), main = fragmentShader.slice(fragmentShader.indexOf('void main()'));
   assert.equal(uniforms[LENS_NEAR_FOCUS]?.value, 0);
-  const steps = ['colour = shutterBlur(', 'colour = swungCar(', 'colour += coastalScatter(source);', `if(${LENS_NEAR_FOCUS} > 0.0) colour = nearFocus(source, colour);`, 'float luma = dot(colour, '].map((step) => main.indexOf(step));
+  const steps = ['colour = overRim(', 'colour = swungCar(', 'colour += coastalScatter(source);', `if(${LENS_NEAR_FOCUS} > 0.0) colour = nearFocus(source, colour);`, 'float luma = dot(colour, '].map((step) => main.indexOf(step));
   assert.ok(steps.every((at, index) => at > (steps[index - 1] ?? 0)), `${steps}`);
   assert.equal(fragmentShader.split('nearFocus(').length, 3);
 });
