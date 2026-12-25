@@ -50,7 +50,7 @@ test('smoke stays above the road, falls behind the car that made it and is gone 
   assert.deepEqual([smoke.count, smoke.object.geometry.instanceCount], [0, 0]);
 });
 
-test('a new puff starts within a hand's breadth of the foot of the tyre at any frame rate, wraps part of it and is left behind by the next frame', () => {
+test('a new puff starts within a hand of the foot of the tyre at any frame rate, wraps part of it and is left behind by the next frame', () => {
   assert.ok(wraps.ahead[1] < 0.34 && wraps.beside[1] < 0.34 && wraps.beside[1] > -wraps.beside[0] * 2);
   const smoke = smokeOf(), places = smoke.object.geometry.getAttribute('aPlace');
   for (const frame of [1 / 120, 1 / 60, 1 / 20, 1 / 10]) for (const share of [0, 0.3, 0.7, 1]) {
