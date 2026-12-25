@@ -1,0 +1,49 @@
+name: Trio
+on:
+  push:
+    branches: [claude/trio-on-github]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 5cf7a6561ac29fca5a1d59f90b04264e59ba0852 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.23.0, cache: npm }
+      - run: npm ci --no-audit --no-fund && node node_modules/vite/bin/vite.js build | tail -1
+      - uses: actions/upload-artifact@v4
+        with: { name: dist-lean, path: dist, compression-level: 0 }
+  cost:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [cost-city, cost-bare, cost-rise] }
+    name: cost ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: film }
+      - uses: actions/download-artifact@v4
+        with: { name: dist-old, path: dist-old, run-id: 51777206802, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: dist-new, path: dist-new, run-id: 51777206802, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: dist-lean, path: dist-lean }
+      - run: |
+          node film/serve.mjs dist-old 5199 &
+          node film/serve.mjs dist-new 5201 &
+          node film/serve.mjs dist-lean 5203 &
+          sleep 2
+          n=0
+          for side in old:5199 old:5199 new:5201 lean:5203 lean:5203 new:5201 old:5199 new:5201 lean:5203 old:5199; do
+            n=$((n + 1)); echo "SIDE ${side%%:*} $n"
+            W=1920 H=1080 node film/stills.mjs http://localhost:${side##*:}/ film/cost.json "${{ matrix.part }}" out/$n-${side%%:*}
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "trio-${{ matrix.part }}", path: out, compression-level: 0 }

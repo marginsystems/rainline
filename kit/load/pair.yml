@@ -1,0 +1,38 @@
+name: Load pair
+on:
+  push:
+    branches: [claude/load-pair-on-github]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pair:
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ["old new old new", "new old new old"]
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: film }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.23.0 }
+      - uses: actions/download-artifact@v4
+        with: { name: dist-old, path: old, run-id: 51777206802, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: dist-new, path: new, run-id: 51777206802, github-token: "${{ github.token }}" }
+      - run: |
+          node film/serve.mjs old 5201 &
+          node film/serve.mjs new 5202 &
+          sleep 2
+          n=0
+          for which in ${{ matrix.order }}; do
+            n=$((n + 1)); port=5201; [ "$which" = new ] && port=5202
+            echo "##### round $n $which"
+            node film/load.mjs "http://localhost:$port/" "$n-$which" home || echo "round $n $which failed"
+            sleep 5
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pair-${{ strategy.job-index }}", path: out, compression-level: 6 }
