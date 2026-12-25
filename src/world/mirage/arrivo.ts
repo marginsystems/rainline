@@ -21,7 +21,7 @@ export const GATE = {
   chord: 0.054,
   lace: 0.024,
   sides: 8,
-  steel: { colour: [0.55, 0.56, 0.555], rough: 0.42, metal: 0.3, clear: 1.3, least: 0.02 },
+  steel: { colour: [0.3, 0.282, 0.252], rough: 0.5, metal: 0.3, clear: 1.3, least: 0.02 },
   cloth: { size: [13.4, 2.1], under: 0.1, off: 0.29, hem: 0.012, steps: [64, 8], free: 0.05, run: [0.5, 0.2], phases: [0.37, 0.81] },
   ties: { every: 0.96, inset: 0.08, down: 0.55 },
   ballast: { size: [1.16, 0.5, 1.3], plate: [0.74, 0.03, 0.74], colour: [0.4, 0.385, 0.35] },

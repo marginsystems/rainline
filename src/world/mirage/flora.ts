@@ -129,9 +129,15 @@ transformed += objectNormal * max(mix(${FLORA.trunk.pixels.map(glslNumber).join(
 
 const NO_TRUNK: Pair = [0, 1];
 
+export const LEAF_SHEEN = { sun: 0.3, sky: 0.35 } as const;
+
 const LEAF_LIT = `reflectedLight.directDiffuse *= mix(uLeafSun * mix(uLeafLight.x, 1.0, probeCast * ${LEAF_ALONE}), vec3(1.0), uTurn);
+reflectedLight.directSpecular *= mix(${glslNumber(LEAF_SHEEN.sun)}, 1.0, uTurn);
 #if defined( RE_IndirectDiffuse )
   irradiance *= mix(uLeafLight.w, 1.0, uTurn);
+#endif
+#if defined( RE_IndirectSpecular )
+  radiance *= mix(${glslNumber(LEAF_SHEEN.sky)}, 1.0, uTurn);
 #endif`, LEAF_SHOWN = `float leafPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), leafOver = max(leafPeak - uLeafLight.y, 0.0), leafRoom = uLeafLight.z - uLeafLight.y;
 outgoingLight *= mix((leafPeak - leafOver + leafRoom * (1.0 - exp(-leafOver / leafRoom))) / max(leafPeak, 0.0001), 1.0, uTurn);`;
 

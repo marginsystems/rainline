@@ -15,6 +15,7 @@ import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
 import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
+import { createComingAlive } from './coming-alive.ts';
 import { createCoolDown } from './cool-down.ts';
 import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
 import { createWreckSmoke, wheelPuff } from './fx/car-puffs.ts';
@@ -124,6 +125,7 @@ async function boot(): Promise<void> {
   let drift = createDriftScore();
   let activeVenue: ActiveVenue | null = null;
   let booted = false, opened = false, settlingMs = SETTLING_MS;
+  const alive = createComingAlive(capture === null);
   const drives = new Map<VenueId, CircuitDrive>();
 
   const revealScene = sceneRevealer(document.body, (show) => void requestAnimationFrame(show));
@@ -562,7 +564,7 @@ async function boot(): Promise<void> {
   }
 
   function step(frameMs: number): void {
-    const dt = Math.min(frameMs / 1000, 0.1) * camera.pace;
+    const passed = Math.min(frameMs / 1000, 0.1) * camera.pace;
     const held = stage.awake && portal.paused();
     audio.hold(held);
     if (held) {
@@ -570,13 +572,14 @@ async function boot(): Promise<void> {
       return;
     }
     if (pause.held) {
-      aim(pause.step(dt), dt);
+      aim(pause.step(passed), passed);
       settingKeys();
       controls.discard();
       audio.frame(PAUSED_SOUND);
       stage.render(0);
       return;
     }
+    const dt = passed * alive.pace(passed, opened, mode === 'countdown' || mode === 'racing');
     seconds += dt;
     malibuDriveStarted ||= Boolean(active.openWorld) && mode === 'racing';
     if (malibuDriveStarted) malibuWeatherTime += dt;
