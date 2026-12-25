@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
-import { clamp, damp, lerp } from '../../sim/math.ts';
+import { clamp, damp, lerp, smoothstep } from '../../sim/math.ts';
 import { createBoostFeel } from '../boost-feel.ts';
 import { castClose } from '../render/close-shadow.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
@@ -22,6 +22,7 @@ import { leanAboutTheDoors } from './car-lean.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop, lacquerParts } from './car-paint.ts';
+import { evenPanes } from './car-pane.ts';
 import { TAIL_LAMP } from './car-rear.ts';
 import { closeGaps } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
@@ -83,7 +84,7 @@ export const CAR_LOOK = {
     Bumper: { colour: [0.0125, 0.013, 0.014], metalness: 0, roughness: 0.4, clearcoat: 0.6 },
     Slat: { colour: [0.018, 0.0185, 0.02], metalness: 0, roughness: 0.48, clearcoat: 0.5 },
   },
-  carbon: { wing: 0.5, undertray: 0.45 },
+  carbon: { wing: 0.5, undertray: 0.95 },
   dusty: { paint: 1, blacks: 0.05 },
   rainRate: 1.2,
   bayTint: 0.22,
@@ -128,6 +129,8 @@ export const CAR_LOOK = {
   overlayHeight: 0.006,
   shadowHeight: 0.004,
   shadowOpacity: 0.88,
+  shadowGone: 2.6,
+  aloftRate: 9,
   beamSize: [7.6, 24],
   beamColour: [1, 0.94, 0.84],
   beamOpacity: 0.34,
@@ -226,6 +229,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   closeGaps(gltf.scene);
   lacquerParts(gltf.scene, CAR_LOOK.lacquer.parts);
   shapeWheels(gltf.scene);
+  evenPanes(gltf.scene, ['Glass']);
   const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(undefined, CAR_LOOK.gloss), paintShop = createPaintShop(marks);
   const root = new THREE.Group();
   const chassis = new THREE.Group();
@@ -438,7 +442,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   let brakeLevel = 0, reverseLevel = 0, lightInCargo = false;
   let lampScale = 1, beamAlpha = 1, poolLevel = 1, beamLengthScale = 1, coneLengthScale = 1, daylightBeam = 1;
-  let lastGear = 0, shiftSquat = 0, rained = false;
+  let lastGear = 0, shiftSquat = 0, aloft = 0, rained = false;
 
   return {
     root,
@@ -482,6 +486,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       loads.reset();
       chillBay(bay);
       shiftSquat = 0;
+      aloft = 0;
     },
     update(car, input, wallAheadMetres, dt, ride) {
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
@@ -525,7 +530,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       loads.step({ longAccel: car.longAccel, latAccel: car.latAccel, sideways: lateral, push: boost.push, grounded: ride?.grounded ?? true, height: root.position.y + (ride?.bodyY ?? 0), landing: ride?.landingSpeed ?? 0 }, dt);
       stepSuspension(suspension, car, dt, ride && { ...ride, landingSpeed: loads.landed });
       layFoot(contactShadow, wheelPoints, ride?.bodyY === undefined ? [] : ride.offsets, CAR_LOOK.shadowHeight);
-      foot.setDown(poolLevel);
+      aloft = damp(aloft, clamp(ride?.bodyY === undefined ? 0 : -Math.max(...ride.offsets), 0, COAT.aloft.most), CAR_LOOK.aloftRate, dt);
+      coatUniforms.uCarAloft.value = aloft;
+      foot.setDown(1 - smoothstep(0, CAR_LOOK.shadowGone, aloft));
       const { nitroSquat } = CAR_LOOK, nitroDrop = nitroSquat.drop * boost.push * poolLevel;
       const squat = suspension.pitch.x + shiftSquat - (nitroSquat.pitch * boost.push + nitroSquat.kick * boost.flash) * poolLevel;
       chassis.rotation.set(Math.max(squat, Math.min(suspension.pitch.x, nitroSquat.deepest)), 0, suspension.roll.x);

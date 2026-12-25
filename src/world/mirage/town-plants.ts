@@ -1,7 +1,8 @@
 import { mod } from '../../../sim/math.ts';
 import { COURSE_METRES } from '../../../sim/mirage/course.ts';
-import type { Track } from '../../../sim/track.ts';
+import { frameAlong, type Track } from '../../../sim/track.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
+import { POT } from './flora-pot.ts';
 import { coarseLocator } from './ground-plan.ts';
 
 type Spot = readonly [x: number, y: number, z: number, scale: number];
@@ -62,6 +63,54 @@ export const TOWN_PLANTS: { readonly turn: number; readonly seed: number; readon
   ],
 };
 
+export type HarbourSpot = readonly [station: number, lateral: number, rise: number, scale: number, seed: number];
+
+interface HarbourGrowth {
+  readonly kind: string;
+  readonly variant?: string;
+  readonly facing?: boolean;
+  readonly pot?: number;
+  readonly spots: readonly HarbourSpot[];
+}
+
+const CLIMB = [[0, 0.1, 0, 0.5], [0.12, 0.05, 0.6, 0.52], [-0.18, 0, 1.25, 0.58], [0.2, -0.05, 1.95, 0.66], [-0.3, -0.08, 2.7, 0.7]] as const;
+const climber = (station: number, lateral: number, seed: number): HarbourSpot[] => CLIMB.map(([along, out, rise, scale], i) => [station + along, lateral + out, rise, scale, seed + i * 0.0004]);
+
+export const HARBOUR_GREEN: { readonly street: number; readonly growths: readonly HarbourGrowth[] } = {
+  street: -0.04,
+  growths: [
+    { kind: 'olive', variant: 'b', pot: 1.45, spots: [[1800.95, 13.85, -0.06, 0.44, 0.6], [1809.9, 13.64, -0.06, 0.42, 0.3], [1816.9, 13.66, -0.06, 0.43, 0.2], [1821.5, 13.64, -0.06, 0.4, 0.55], [1826.75, 13.64, -0.06, 0.45, 0.4], [1838.3, 13.66, -0.06, 0.42, 0.1], [1846.6, 13.64, -0.06, 0.44, 0.35], [1852.4, 13.66, -0.06, 0.41, 0.59], [1859.8, 13.64, -0.06, 0.44, 0.39]] },
+    { kind: 'bougain', variant: 'b', facing: true, spots: [climber(1804.3, 14.95, 0.05), climber(1819.1, 14.5, 0.1), climber(1834.8, 14.5, 0.18), climber(1842.65, 14.5, 0.06), climber(1861, 14.5, 0.15)].flat() },
+    { kind: 'olive', variant: 'b', spots: [[1809.4, -14.9, -1.3, 1.02, 0.28], [1833.6, -15, -1.35, 0.96, 0.4], [1853.8, -14.9, -1.3, 1.04, 0.2]] },
+    { kind: 'bougain', variant: 'b', facing: true, spots: [[1805, -15, -1.15, 1.46, 0.05], [1815.4, -15.1, -1.15, 1.5, 0.1], [1819.2, -15, -1.15, 1.42, 0.15], [1839.6, -15.1, -1.15, 1.5, 0.11], [1843.4, -14.9, -1.15, 1.4, 0.02], [1859.4, -15.1, -1.15, 1.5, 0.18], [1868.4, -15, -1.15, 1.44, 0.06]] },
+  ],
+};
+
+export function harbourPlants(track: Track, names: readonly string[]): Float32Array {
+  const wide = Object.keys(PLANT_ROW).length, { turn } = TOWN_PLANTS, pots = names.indexOf(POT.piece);
+  return Float32Array.from(HARBOUR_GREEN.growths.flatMap(({ kind, variant, facing, pot, spots }) => {
+    const pieces = names.flatMap((name, piece) => (name.split('-')[0] === kind && (variant === undefined || name.endsWith(`-${variant}`)) ? [piece] : [])), potted = pot !== undefined && pots >= 0 ? pot : 0;
+    if (pieces.length === 0) return [];
+    return spots.flatMap(([station, lateral, rise, scale, seed], i) => {
+      const at = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), away = Math.sign(lateral);
+      const stand = (piece: number, up: number, size: number, own: number): number[] => {
+        const row = new Array<number>(wide).fill(0);
+        row[PLANT_ROW.piece] = piece;
+        row[PLANT_ROW.x] = at.x + at.nx * lateral;
+        row[PLANT_ROW.y] = HARBOUR_GREEN.street + up;
+        row[PLANT_ROW.z] = at.z + at.nz * lateral;
+        row[PLANT_ROW.yaw] = facing ? Math.atan2(-at.nx * away, -at.nz * away) : i * turn;
+        row[PLANT_ROW.scale] = size;
+        row[PLANT_ROW.station] = station;
+        row[PLANT_ROW.seed] = own;
+        return row;
+      };
+      const plant = stand(pieces[i % pieces.length] ?? 0, rise + POT.soil * potted, scale, seed);
+      return potted > 0 ? [...plant, ...stand(pots, 0, potted, seed)] : plant;
+    });
+  }));
+}
+
 export function townPlants(track: Track, names: readonly string[]): Float32Array {
   const { turn, seed, growths } = TOWN_PLANTS, locate = coarseLocator(track), wide = Object.keys(PLANT_ROW).length;
   return Float32Array.from(growths.flatMap(({ kind, sunk, spots }) => {
@@ -83,8 +132,8 @@ export function townPlants(track: Track, names: readonly string[]): Float32Array
 }
 
 export function withTownPlants(track: Track, dress: Dress): Dress {
-  const extra = townPlants(track, dress.note.plants), plants = new Float32Array(dress.plants.length + extra.length);
+  const names = [...dress.note.plants, POT.piece], extra = Float32Array.from([...townPlants(track, names), ...harbourPlants(track, names)]), plants = new Float32Array(dress.plants.length + extra.length);
   plants.set(dress.plants);
   plants.set(extra, dress.plants.length);
-  return { ...dress, plants };
+  return { ...dress, note: { ...dress.note, plants: names }, plants };
 }

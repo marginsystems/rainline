@@ -11,6 +11,12 @@ test('mist can fade out in front of the camera, sparks stay as they are', () => 
   assert.deepEqual((uniforms()['uNear']?.value as THREE.Vector2).toArray(), [0, 0]);
 });
 
+test('vapour is lighter at its top than at its foot whichever way it is turned, sparks shine alike all over', () => {
+  const shader = (additive: boolean): string => (new Particles({ capacity: 1, map: new THREE.Texture(), additive, gravity: 0, drag: 0 }).object.material as THREE.ShaderMaterial).vertexShader, light = `aColour.rgb * (1.0 + ${PARTICLE.topLight.toFixed(2)} * (position.x * s + position.y * c))`;
+  assert.ok(shader(false).includes(light) && !shader(true).includes(light));
+  assert.ok(PARTICLE.topLight > 0.4 && 1 - PARTICLE.topLight * Math.SQRT1_2 > 0.3);
+});
+
 test('gravity particles bounce off the floor and expire cleanly without uploading when idle', () => {
   const pool = new Particles({ capacity: 16, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0.4 });
   const geometry = pool.object.geometry;

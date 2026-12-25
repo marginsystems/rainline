@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
 import { buildTrack } from '../../sim/track.ts';
-import { groundPitch, groundUnder, shouldUploadInstances, trafficGroundYaw } from './traffic-view.ts';
+import { firmFoot, groundPitch, groundUnder, shouldUploadInstances, trafficGroundYaw } from './traffic-view.ts';
 
 test('trafficGroundYaw combines track yaw, oncoming reversal, and steer angle on the ground plane', () => {
   assert.equal(trafficGroundYaw(0.4, 1, 0), 0.4);
@@ -28,4 +28,10 @@ test('cars stand on the climbs with their nose along the slope, whichever way th
   delete (flat as { relief?: unknown }).relief;
   assert.equal(groundUnder(flat, climb, 4), 0);
   assert.equal(groundPitch(flat, climb, 4, 1), 0);
+});
+
+test('the shade under a vehicle ends more firmly without growing', () => {
+  const foot = { half: [0.9, 2.2], middle: 0.1, tyre: [0.8, 1.3, -1.3], gap: 0.3 } as const, firm = firmFoot(foot);
+  assert.ok(firm.gap > 0 && firm.gap < foot.gap);
+  assert.deepEqual({ ...firm, gap: foot.gap }, foot);
 });

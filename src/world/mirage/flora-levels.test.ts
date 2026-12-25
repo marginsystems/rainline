@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FLORA, speciesNames } from './flora.ts';
-import { FLORA_LEVELS, growCards, LEAF_CUT, LEVEL_GLSL, LEVEL_NAMES, levelCuts, levelHues, reachCrown, shapeLevels, swell, turnOut } from './flora-levels.ts';
+import { bodyOf, FLORA_LEVELS, growCards, LEAF_CUT, LEVEL_GLSL, LEVEL_NAMES, levelCuts, levelHues, reachCrown, ROUNDED, roundOut, shapeLevels, swell, turnOut } from './flora-levels.ts';
 import type { Kit, KitMesh } from './kit.ts';
 
 const close = (value: number, wanted: number): void => assert.ok(Math.abs(value - wanted) < 1e-5, `${value} is not ${wanted}`);
@@ -84,6 +84,32 @@ test('shaping a plant marks each version and leaves the nearest one untouched', 
     if (level > 0) assert.ok(highest(wood.geometry) > 1.75, 'the trunk reaches the crown');
   });
   assert.ok(highest(pieces[2]?.[1][0]?.geometry ?? new THREE.BufferGeometry()) > highest(near ?? new THREE.BufferGeometry()));
+});
+
+test('leaves are lit as one round crown: their normals lean away from its middle and keep their length', () => {
+  const geometry = cards([[2, 4, 0], [-2, 4, 0], [0, 6, 0]], 0.2), normals = geometry.getAttribute('normal'), body = bodyOf(new THREE.Box3(new THREE.Vector3(-2, 2, -2), new THREE.Vector3(2, 6, 2)));
+  assert.deepEqual(body, { middle: [0, 4, 0], half: [2, 2, 2] });
+  roundOut(geometry, body, 0.6);
+  assert.ok(normals.getX(0) > 0.7 && normals.getX(4) < -0.7 && normals.getY(8) > 0.7);
+  for (let i = 0; i < normals.count; i++) assert.ok(Math.abs(Math.hypot(normals.getX(i), normals.getY(i), normals.getZ(i)) - 1) < 0.02 && normals.getZ(i) > 0.3, 'a card keeps some of its own way');
+});
+
+test('twigs, and plants without a crown, keep the normals they were made with', () => {
+  const twig = cards([[2, 4, 0]], 0.2), colour = twig.getAttribute('color'), body = bodyOf(new THREE.Box3(new THREE.Vector3(-2, 2, -2), new THREE.Vector3(2, 6, 2))), before = [...twig.getAttribute('normal').array];
+  for (let i = 0; i < colour.count; i++) colour.setZ(i, 0);
+  roundOut(twig, body, 0.6);
+  assert.deepEqual([...twig.getAttribute('normal').array], before);
+  const blade = cards([[2, 4, 0]], 0.2);
+  roundOut(blade, body, ROUNDED.grass);
+  assert.deepEqual([...blade.getAttribute('normal').array], before);
+  assert.deepEqual(Object.keys(ROUNDED).sort(), speciesNames().sort());
+  assert.ok(Object.values(ROUNDED).every((share) => share >= 0 && share < 0.8));
+});
+
+test('a leaf that lies in the middle of its crown never ends up without a normal', () => {
+  const geometry = cards([[0, 4, 0]], 0), body = bodyOf(new THREE.Box3(new THREE.Vector3(-2, 2, -2), new THREE.Vector3(2, 6, 2)));
+  roundOut(geometry, body, 0.6);
+  close(geometry.getAttribute('normal').getZ(0), 1);
 });
 
 test('the shader reads one cut and two colours per version', () => {

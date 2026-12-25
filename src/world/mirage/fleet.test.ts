@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { readModel } from '../../render/models.ts';
-import { boatMatrix, FLEET, floats, litMasts, masthead, planFleet } from './fleet.ts';
+import { boatMatrix, FLEET, fitOut, floats, FRAGMENT, FRAGMENT_PARS, HULL_MAP, hullAway, hullMap, litMasts, masthead, planFleet, RIG, sheerAt, VERTEX } from './fleet.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
 import type { LandNote } from './land.ts';
@@ -87,4 +87,46 @@ test('a lamp rides at the head of the mast of every boat that carries one', () =
     }
     assert.ok(widest > RIDE.swing[0] && widest < RIDE.swing[1], `boat ${i} swings its lamp by ${widest}`);
   });
+});
+
+test('the map of the hulls tells how far the next boat is, from every side', () => {
+  const { pixels, at: [x0, z0, half] } = hullMap(fleet), step = half * 2 / HULL_MAP.size, place = new THREE.Vector3(), slack = step + (HULL_MAP.reach + HULL_MAP.inset) / 255;
+  const read = (x: number, z: number): number => (pixels[Math.floor((z - z0 + half) / step) * HULL_MAP.size + Math.floor((x - x0 + half) / step)] ?? 255) / 255 * (HULL_MAP.reach + HULL_MAP.inset) - HULL_MAP.inset;
+  for (const boat of fleet) {
+    const matrix = boatMatrix(boat);
+    place.set(0, 0, -1).applyMatrix4(matrix);
+    assert.ok(read(place.x, place.z) < 0);
+  }
+  for (const boat of fleet.filter(({ moored }) => !moored)) for (const [across, along] of [[3.4, -1], [-3.4, 1], [0, 7], [0.6, -8]] as const) {
+    place.set(across, 0, along).applyMatrix4(boatMatrix(boat));
+    assert.ok(Math.abs(read(place.x, place.z) - hullAway(across, along) * boat.size) < slack, `${across} ${along}`);
+  }
+  assert.ok([0, HULL_MAP.size - 1, pixels.length - 1].every((i) => pixels[i] === 255));
+});
+
+test('the outline of the hull is as wide as the model at the water', () => {
+  assert.ok(hullAway(0, 0) < -1.5 && hullAway(3, 0) > 1 && hullAway(0, 6) > 1 && hullAway(0, -6) > 0.8);
+  const position = shape.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    const x = Math.abs(position.getX(i)), y = position.getY(i), z = position.getZ(i);
+    if (y > 0 && y < 0.05 && x < RIG.skin.half) assert.ok(Math.abs(hullAway(x, z)) < 0.12, `${x} ${z}: ${hullAway(x, z)}`);
+  }
+});
+
+test('the rigged boat keeps every part of the model and only adds light, thin and closed ones', () => {
+  const dressed = fitOut(shape), before = shape.getAttribute('position'), after = dressed.getAttribute('position'), fit = dressed.getAttribute('_fit'), faces = dressed.getIndex(), kinds = new Map<number, number>();
+  assert.ok(faces && faces.count / 3 <= BOAT.triangles, String((faces?.count ?? 0) / 3));
+  for (let i = 0; i < before.count; i += 7) for (const read of [(from: typeof before) => from.getX(i), (from: typeof before) => from.getY(i), (from: typeof before) => from.getZ(i)]) assert.ok(Math.abs(read(before) - read(after)) < 1e-5);
+  for (let i = 0; i < fit.count; i++) {
+    kinds.set(fit.getX(i), (kinds.get(fit.getX(i)) ?? 0) + 1);
+    assert.ok(fit.getY(i) >= 0 && fit.getY(i) <= 1);
+  }
+  assert.deepEqual([...kinds.keys()].sort(), Object.values(RIG.parts));
+  for (let i = 0; i < faces.count; i += 3) assert.ok(new Set([0, 1, 2].map((k) => fit.getX(faces.getX(i + k)))).size === 1, 'a face belongs to one part only');
+  assert.ok(sheerAt(-5.4) > sheerAt(-0.74) && sheerAt(5.7) > 2 && Math.abs(sheerAt(1.48) - 1.2) < 1e-9);
+});
+
+test('the shader of the boats holds plain numbers and never divides the rigging away', () => {
+  for (const source of [VERTEX.declare, VERTEX.body, FRAGMENT_PARS, FRAGMENT]) assert.doesNotMatch(source, /undefined|NaN|Infinity|\[object|\(-?\d+[,)]|, -?\d+[,)]/);
+  assert.match(VERTEX.body, /max\(0\.0, polePixel - _fit\.z\)/);
 });

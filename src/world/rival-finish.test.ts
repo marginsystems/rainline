@@ -35,6 +35,15 @@ test('every rival on the grid shows its surroundings in its lacquer, and an unkn
   assert.deepEqual([usual.gloss, usual.lamp, usual.side.length, usual.top.length], [COAT.gloss, 1, 0, 0]);
 });
 
+test('close up at night the coloured rivals keep their colour in the dark parts, and every rival brings the numbers of its own metal', () => {
+  for (const { id } of FLEET) {
+    const { metal: { clear, hue, lift } } = styleOf(id);
+    assert.deepEqual(rivalPaint(BARE, styleOf(id)).uniforms['uFlakes']?.value.toArray(), [clear, hue, lift], id);
+    assert.ok(clear > 0.2 && clear < 0.7 && (id === 'ponente' ? hue === 0 && lift < 1.5 : hue > 0.2 && lift >= 2 && lift <= 4), id);
+  }
+  assert.deepEqual(styleOf('strada').metal, { clear: 0, hue: 0, lift: 0 });
+});
+
 test('from behind, where the roof mirrors the bright sky, red stays red and green stays green', () => {
   for (const id of ['libeccio', 'ostro']) {
     const { gloss, parts } = styleOf(id);

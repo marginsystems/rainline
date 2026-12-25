@@ -24,6 +24,7 @@ export const FOOT_BY_DAY = {
   aloft: 0.5,
 } as const;
 export const FOOT_BY_NIGHT = 1.22;
+export const FOOT_ALOFT = { blur: 4.2, pale: 0.4, border: 0.16 } as const;
 
 type Outline = Pick<CarHull, 'front' | 'rear' | 'halfWidth'>;
 type Hubs = RivalNote['hubs'];
@@ -112,10 +113,12 @@ export function footMaterial(map: THREE.Texture, opacity: number, night: number 
     shader.uniforms.uFootDown = onRoad;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uFootDay;\nuniform float uFootDown;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-float footAloft = mix(${decimal(FOOT_BY_DAY.aloft)}, 1.0, uFootDown);
+      .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = texture2D( map, vMapUv, (1.0 - uFootDown) * ${decimal(FOOT_ALOFT.blur)} );
+diffuseColor *= sampledDiffuseColor;
+vec2 footBorder = smoothstep(vec2(0.0), vec2(${decimal(FOOT_ALOFT.border)}), min(vMapUv, 1.0 - vMapUv));
+float footWithin = mix(footBorder.x * footBorder.y, 1.0, uFootDown), footAloft = mix(${decimal(FOOT_BY_DAY.aloft)}, 1.0, uFootDown) * footWithin;
 diffuseColor.rgb = vec3(0.0);
-diffuseColor.a = mix(min(diffuseColor.a * ${decimal(night)}, opacity), (1.0 - (1.0 - sampledDiffuseColor.r * ${decimal(FOOT_BY_DAY.floor.shade)} * footAloft) * (1.0 - sampledDiffuseColor.g * ${decimal(FOOT_BY_DAY.tyre.shade)} * uFootDown) * (1.0 - sampledDiffuseColor.a * ${decimal(FOOT_BY_DAY.around)} * footAloft)) * opacity / ${decimal(opacity)}, uFootDay);`);
+diffuseColor.a = mix(min(diffuseColor.a * ${decimal(night)} * mix(${decimal(FOOT_ALOFT.pale)}, 1.0, uFootDown) * footWithin, opacity), (1.0 - (1.0 - sampledDiffuseColor.r * ${decimal(FOOT_BY_DAY.floor.shade)} * footAloft) * (1.0 - sampledDiffuseColor.g * ${decimal(FOOT_BY_DAY.tyre.shade)} * uFootDown) * (1.0 - sampledDiffuseColor.a * ${decimal(FOOT_BY_DAY.around)} * footAloft)) * opacity / ${decimal(opacity)}, uFootDay);`);
   };
   return {
     material,

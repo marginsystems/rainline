@@ -4,7 +4,8 @@ import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { DAY_SKY } from './day-sky.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
-import { bedDepth, depthAt, drawnLevel, FRAGMENT, plannedShore, shoreMaps, WATER } from './water.ts';
+import { HARBOUR, harbourPlace } from './harbour.ts';
+import { bedDepth, depthAt, drawnLevel, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, waveSlopes } from './water.ts';
 import { MIRAGE_SKY } from './sky.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
@@ -41,4 +42,32 @@ test('by day the sea mirrors every cloud but not the disc of the sun, whose path
   const { day, night } = WATER.brightest, clouds = DAY_SKY.tone.most * Math.max(...MIRAGE_SKY.dayTint);
   assert.ok(day > clouds && day < DAY_SKY.sun.bright && night > 4 * day, `${clouds} ${day} ${night}`);
   assert.ok(FRAGMENT.includes(`vec3(mix(${night.toFixed(1)}, ${day.toFixed(1)}, uCoastal))`));
+});
+
+test('the water knows the block of the quay that stands in it', () => {
+  const track = buildTrack(MIRAGE_COAST), { place } = harbourPlace(track), { at: [x, z, long, deep], way } = quayBlock(track), { quay, lateral: [from, to] } = HARBOUR;
+  const away = (lateral: number, back: number): number => {
+    const [px, pz] = place(lateral, back), dx = px - x, dz = pz - z;
+    return Math.hypot(Math.max(Math.abs(dx * way[0] + dz * way[1]) - long, 0), Math.max(Math.abs(dz * way[0] - dx * way[1]) - deep, 0));
+  };
+  const front = quay.back - quay.deep / 2;
+  assert.ok(Math.abs(Math.hypot(...way) - 1) < 1e-6);
+  for (const lateral of [from, (from + to) / 2, to]) for (const metres of [0, 3, 20]) assert.ok(Math.abs(away(lateral, front - metres) - metres) < 1e-6);
+  assert.equal(away((from + to) / 2, quay.back), 0);
+});
+
+test('the waves run with one wind', () => {
+  const slopes = waveSlopes(64), wind = [Math.cos(WATER.windAngle), Math.sin(WATER.windAngle)] as const;
+  let along = 0, across = 0;
+  for (let i = 0; i < slopes.length; i += 2) {
+    const x = slopes[i] ?? 0, z = slopes[i + 1] ?? 0;
+    along += (x * wind[0] + z * wind[1]) ** 2;
+    across += (z * wind[0] - x * wind[1]) ** 2;
+  }
+  assert.ok(along > across * 2, `${along} ${across}`);
+});
+
+test('the glitter of the sun is held below white and the shader holds plain numbers only', () => {
+  assert.ok(WATER.glow.day < 1 && WATER.glow.day < WATER.glow.dark);
+  assert.doesNotMatch(FRAGMENT, /undefined|NaN|Infinity|\[object|\bcast\b/);
 });

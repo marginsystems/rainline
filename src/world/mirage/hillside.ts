@@ -10,7 +10,8 @@ export const HILLSIDE = {
   blur: [0.25, 2],
   big: { times: 1.83, metres: 411, blur: 5, over: 0.5, ragged: 0.12 },
   relief: 0.6,
-  shade: { reach: 1.25, dark: 0.44, soft: 0.08, far: 0.5 },
+  shade: { reach: 1.25, dark: 0.44, soft: 0.08, far: 0.85 },
+  quiet: { from: [200, 620], share: 0.92, relief: 0.85 },
   calm: { from: [0.35, 1.8], share: 0.85, tone: 0.5 },
   grain: { metres: 5.3, base: 0.72, gain: 1.6 },
   drift: { metres: 211, from: 0.06, to: 0.3, share: 0.3 },
@@ -23,7 +24,7 @@ export const HILLSIDE = {
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const list = (values: readonly number[]): string => values.map(glsl).join(', ');
 const triple = (values: readonly number[]): string => `vec3(${list(values)})`;
-const { wide, sparse, steep, soft, blur, big, shade, calm, grain, drift, leaves, kinds, wood, straw } = HILLSIDE;
+const { wide, sparse, steep, soft, blur, big, shade, quiet, calm, grain, drift, leaves, kinds, wood, straw } = HILLSIDE;
 
 export const HILLSIDE_GLSL = `
 uniform sampler2D tScrub;
@@ -40,7 +41,7 @@ void clothe(inout vec3 colour, inout vec3 up, vec3 place, vec3 level, vec3 mask,
   vec2 plan = vec2(dot(place, across), dot(place, along)), planX = vec2(dot(stepX, across), dot(stepX, along)), planY = vec2(dot(stepY, across), dot(stepY, along));
   vec2 toSun = normalize(vec2(dot(sunWay, across), dot(sunWay, along)) + vec2(0.0001)) * ${glsl(shade.reach)};
   bool big = textureLod(tScrub, turned / ${glsl(big.metres)}, ${glsl(big.blur)}).b + (high.a - 0.5) * ${glsl(big.ragged)} > ${glsl(big.over)};
-  float sheet = ${glsl(SCRUB_SHEET.metres)} * (big ? ${glsl(big.times)} : 1.0), far = smoothstep(${list(blur)}, print);
+  float sheet = ${glsl(SCRUB_SHEET.metres)} * (big ? ${glsl(big.times)} : 1.0), still = smoothstep(${list(quiet.from)}, metres) * ${glsl(quiet.share)}, far = max(smoothstep(${list(blur)}, print), still);
   vec2 spot = plan / sheet, spotX = planX / sheet, spotY = planY / sheet, sunny = spot + toSun / ${glsl(SCRUB_SHEET.metres)};
   vec4 low = big ? texture2DGradEXT(tScrub, spot.yx, spotX.yx, spotY.yx).grba : texture2DGradEXT(tScrub, spot, spotX, spotY);
   float growth = clamp(mask.b * (1.0 + (0.5 - high.b) * ${glsl(HILLSIDE.bunch)}), 0.0, 1.0) * smoothstep(0.0, ${glsl(sparse[1])}, mask.b) * smoothstep(${list(steep.gone)}, level.y);
@@ -56,7 +57,7 @@ void clothe(inout vec3 colour, inout vec3 up, vec3 place, vec3 level, vec3 mask,
   vec3 made = mix(colour, groundLuma(colour) * ${triple(straw.tint)} * ${glsl(straw.gain)}, ${glsl(straw.share)} * (1.0 - mask.r * ${glsl(straw.onRock)})) * (1.0 - shade * ${glsl(shade.dark)});
   made = mix(made, leaf * leafy, cover);
   made = mix(made, mix(${triple(wood.dark)}, ${triple(wood.light)}, high.a) * leafy, crowns);
-  float lift = ${glsl(+(SCRUB_SHEET.steepest * HILLSIDE.relief).toFixed(3))} * (1.0 - smoothstep(${list(calm.from)}, print) * ${glsl(calm.share)});
+  float lift = ${glsl(+(SCRUB_SHEET.steepest * HILLSIDE.relief).toFixed(3))} * (1.0 - smoothstep(${list(calm.from)}, print) * ${glsl(calm.share)}) * (1.0 - still * ${glsl(quiet.relief)});
   vec2 lean = (low.rg * 2.0 - 1.0) * cover * (1.0 - crowns) * lift, crownLean = (high.rg * 2.0 - 1.0) * turn * crowns * lift;
   colour = mix(colour, made, on);
   up = normalize(up + (across * lean.x + along * lean.y + vec3(crownLean.x, 0.0, crownLean.y)) * on);

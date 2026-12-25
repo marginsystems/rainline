@@ -3,18 +3,19 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { clearPlants, CLEARINGS } from './clearings.ts';
 import { DRESS, HOUSE_ROW, PLANT_ROW, type Dress, type DressNote } from './dress.ts';
 import { createMirageUniforms } from './finish.ts';
 import { buildFlora, FLORA, type SpeciesName } from './flora.ts';
+import { POT } from './flora-pot.ts';
 import { coarseLocator } from './ground-plan.ts';
 import type { Kit, KitMesh, KitNote } from './kit.ts';
 import type { LandNote } from './land.ts';
 import { openPack, type Pack } from './pack.ts';
-import { TOWN_PLANTS, townPlants, withTownPlants } from './town-plants.ts';
+import { HARBOUR_GREEN, harbourPlants, TOWN_PLANTS, townPlants, withTownPlants } from './town-plants.ts';
 
 await MeshoptDecoder.ready;
 
@@ -84,11 +85,50 @@ test('every plant stands on the land', () => {
   for (const { kind, x, y, z } of places) assert.ok(y > CLEAR.sea && levels.get(key(x, z))?.some((level) => Math.abs(level - y) < CLEAR.ground), `${kind} at ${x}, ${z} is off the land`);
 });
 
-test('the plants that were there stay as they are, and only kinds that already grow here are added', () => {
-  const all = withTownPlants(track, dress), wide = Object.keys(PLANT_ROW).length;
-  assert.equal(all.note, dress.note);
+const HARBOUR = { from: 1794, to: 1870, plaster: 14.7, setBack: 15.2, doors: [[1797.05, 1799.05], [1806.95, 1807.95], [1811.95, 1813.95], [1822.95, 1823.95], [1828.15, 1829.9], [1832.65, 1833.65], [1839.55, 1841.55], [1843.8, 1844.8], [1849.45, 1850.45], [1854.45, 1856.45], [1864.15, 1866.15]], posts: [[1829, 12.94], [1843, 12.94], [1857, 12.94], [1836, 13.1], [1850, 13.1], [1864, 13.1]] } as const, POT_WIDE = 0.242;
+
+test('the harbour street gets trees in pots, bushes and climbing flowers, clear of the cars, the doors and the festival posts', () => {
+  const street = HARBOUR_GREEN.growths.flatMap(({ kind, pot = 0, spots }) => spots.flatMap(([station, lateral, rise, scale]) => (lateral > 0 ? [{ kind, pot, station, lateral, rise, scale }] : [])));
+  assert.ok(street.filter(({ kind }) => kind === 'olive').length >= 4 && street.filter(({ kind }) => kind === 'bougain').length >= 20);
+  for (const { kind, pot, station, lateral, rise, scale } of street) {
+    const foot = pot * POT_WIDE, crown = kind === 'olive' ? 2.3 * scale : foot;
+    assert.ok(station > HARBOUR.from && station < HARBOUR.to, String(station));
+    assert.ok(lateral - crown > WIDTH.wall, `${kind} at ${station} reaches the cars`);
+    assert.ok(lateral + foot < (station < 1806 ? HARBOUR.setBack : HARBOUR.plaster), `${kind} at ${station} stands in the wall`);
+    if (pot > 0) for (const [from, to] of HARBOUR.doors) assert.ok(station + foot < from || station - foot > to, `${kind} at ${station} blocks a door`);
+    if (kind === 'bougain' && rise < 1.6) for (const [from, to] of HARBOUR.doors) assert.ok(station + 1.5 * scale < from || station - 1.5 * scale > to, `flowers at ${station} hang in front of a door`);
+    if (kind === 'olive') for (const [at, side] of HARBOUR.posts) assert.ok(Math.hypot(at - station, side - lateral) > crown, `${kind} at ${station} grows through a post`);
+    if (pot > 0) assert.ok(rise <= 0 && rise > -0.1);
+  }
+});
+
+test('on the bay side the trees and flowers root in the bank and look over the wall', () => {
+  for (const { kind, spots } of HARBOUR_GREEN.growths) for (const [station, lateral, rise, scale] of spots) if (lateral < 0) {
+    assert.ok(lateral <= -13.8 && lateral > -17 && rise < -0.8 && rise > -2.2, `${kind} at ${station}`);
+    if (kind === 'bougain') assert.ok(rise + 1.68 * scale > 1, `${station} hides behind the wall`);
+  }
+});
+
+test('every potted plant stands in a pot of its own at the same place, and without the pot it is still planted', () => {
+  const names = [...dress.note.plants, POT.piece], wide = Object.keys(PLANT_ROW).length, rows = harbourPlants(track, names), pots: number[] = [], potted = HARBOUR_GREEN.growths.reduce((sum, { pot, spots }) => sum + (pot === undefined ? 0 : spots.length), 0), every = HARBOUR_GREEN.growths.reduce((sum, { spots }) => sum + spots.length, 0);
+  for (let row = 0; row < rows.length; row += wide) if (rows[row + PLANT_ROW.piece] === names.length - 1) pots.push(row);
+  assert.equal(pots.length, potted);
+  assert.equal(rows.length / wide, every + potted);
+  for (const row of pots) {
+    assert.equal(rows[row + PLANT_ROW.x], rows[row - wide + PLANT_ROW.x]);
+    assert.equal(rows[row + PLANT_ROW.z], rows[row - wide + PLANT_ROW.z]);
+    assert.ok((rows[row - wide + PLANT_ROW.y] ?? 0) > (rows[row + PLANT_ROW.y] ?? 0));
+  }
+  assert.equal(harbourPlants(track, dress.note.plants).length / wide, every);
+  assert.equal(harbourPlants(track, ['grass-a']).length, 0);
+});
+
+test('the plants that were there stay as they are, and only kinds that already grow here and the pot are added', () => {
+  const all = withTownPlants(track, dress), wide = Object.keys(PLANT_ROW).length, names = [...dress.note.plants, POT.piece];
+  assert.deepEqual(all.note, { ...dress.note, plants: names });
   assert.deepEqual(all.plants.subarray(0, dress.plants.length), dress.plants);
-  assert.deepEqual(all.plants.subarray(dress.plants.length), plants);
+  assert.deepEqual(all.plants.subarray(dress.plants.length, dress.plants.length + plants.length), plants);
+  assert.deepEqual(all.plants.subarray(dress.plants.length + plants.length), harbourPlants(track, names));
   assert.equal(plants.length, places.length * wide);
   for (let row = 0; row < plants.length; row += wide) assert.ok(KINDS.some((kind) => dress.note.plants[plants[row + PLANT_ROW.piece] ?? -1]?.startsWith(`${kind}-`)));
   assert.equal(townPlants(track, ['agave-a']).length, 0);

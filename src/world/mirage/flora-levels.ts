@@ -28,6 +28,17 @@ export interface Crown {
   readonly high: number;
 }
 
+export interface Body {
+  readonly middle: Triple;
+  readonly half: Triple;
+}
+
+export const ROUND = { leafy: 0.5, least: 0.05, flat: 0.1 } as const;
+
+export const ROUNDED: Readonly<Record<SpeciesName, number>> = {
+  umbrella: 0.62, cypress: 0.6, olive: 0.62, vine: 0.34, bougain: 0.5, agave: 0, grass: 0, scrub: 0.56, lucida: 0.46, burchell: 0.5, rooibos: 0, didelta: 0.32, straw: 0, pot: 0,
+};
+
 const PLAIN: Triple = [1, 1, 1];
 const look = ([leaf, foot, top, tall]: readonly [number, number, number, number], cut: Pair, blur: Pair, hues: readonly [Triple, Triple] = [PLAIN, PLAIN], turned = false): LevelLook => ({ leaf, foot, top, tall, cut, blur, hues, turned });
 
@@ -110,6 +121,7 @@ export const FLORA_LEVELS: Readonly<Record<SpeciesName, readonly LevelLook[]>> =
     look([1, 1.37, 1.35, 1.12], [0.18, 0.1], [7.05, 7.57], [[0.93, 0.92, 0.91], [0.93, 0.92, 0.91]]),
     look([1, 0.83, 1.29, 1.05], [0.18, 0.1], [6, 7.6], [[0.91, 0.91, 0.9], [0.91, 0.91, 0.9]]),
   ],
+  pot: LEVEL_NAMES.map(() => look([1, 1, 1, 1], [0.42, 0.42], [4, 5])),
 };
 
 export function growCards(positions: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, index: THREE.BufferAttribute, factor: number, longest: number): void {
@@ -164,13 +176,32 @@ export function turnOut(geometry: THREE.BufferGeometry): void {
   }
 }
 
-function crownOf(parts: readonly KitMesh[]): Crown {
+export function roundOut(geometry: THREE.BufferGeometry, { middle: [mx, my, mz], half: [hx, hy, hz] }: Body, share: number): void {
+  if (share === 0 || !geometry.hasAttribute('normal')) return;
+  const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal'), colour = geometry.hasAttribute('color') ? geometry.getAttribute('color') : null;
+  for (let i = 0; i < normals.count; i++) {
+    if (colour && colour.getZ(i) < ROUND.leafy) continue;
+    const ox = (positions.getX(i) - mx) / (hx * hx), oy = (positions.getY(i) - my) / (hy * hy), oz = (positions.getZ(i) - mz) / (hz * hz), out = share / Math.max(Math.hypot(ox, oy, oz), ROUND.least);
+    const nx = normals.getX(i), ny = normals.getY(i), nz = normals.getZ(i), own = (1 - share) / Math.max(Math.hypot(nx, ny, nz), ROUND.least);
+    const x = nx * own + ox * out, y = ny * own + oy * out, z = nz * own + oz * out, long = Math.hypot(x, y, z);
+    if (long > ROUND.flat) normals.setXYZ(i, x / long, y / long, z / long);
+  }
+}
+
+function boxOf(parts: readonly KitMesh[]): THREE.Box3 {
   const box = new THREE.Box3();
   for (const { material, geometry } of parts) if (material === 'leaf') {
     geometry.computeBoundingBox();
     if (geometry.boundingBox) box.union(geometry.boundingBox);
   }
-  return { base: Math.max(0, box.min.y), high: box.max.y };
+  return box;
+}
+
+const crownOf = ({ min, max }: THREE.Box3): Crown => ({ base: Math.max(0, min.y), high: max.y });
+
+export function bodyOf(box: THREE.Box3): Body {
+  const { x, y, z } = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  return { middle: [x, y, z], half: [Math.max(half.x, ROUND.least), Math.max(half.y, ROUND.least), Math.max(half.z, ROUND.least)] };
 }
 
 function mark(geometry: THREE.BufferGeometry, level: number): void {
@@ -181,20 +212,20 @@ function mark(geometry: THREE.BufferGeometry, level: number): void {
 
 export function shapeLevels(name: SpeciesName, kit: Kit): Kit {
   for (const [piece, parts] of kit) {
-    const [species = '', variant = '', step = ''] = piece.split('-'), level = LEVEL_NAMES.findIndex((known) => known === step), shape = FLORA_LEVELS[name][level], crown = crownOf(kit.get(`${species}-${variant}-near`) ?? []);
+    const [species = '', variant = '', step = ''] = piece.split('-'), level = LEVEL_NAMES.findIndex((known) => known === step), shape = FLORA_LEVELS[name][level], box = boxOf(kit.get(`${species}-${variant}-near`) ?? []), crown = crownOf(box), body = bodyOf(box);
     if (!shape) continue;
     for (const { material, geometry } of parts) {
       const positions = geometry.getAttribute('position'), index = geometry.getIndex();
       mark(geometry, level);
-      if (level === 0) continue;
-      if (material !== 'leaf') {
-        reachCrown(positions, crown);
-        continue;
+      if (level > 0 && material !== 'leaf') reachCrown(positions, crown);
+      if (material !== 'leaf') continue;
+      if (level > 0) {
+        if (shape.turned) turnOut(geometry);
+        if (index && shape.leaf !== 1) growCards(positions, index, shape.leaf, crown.high * LARGEST_CARD);
+        swell(positions, shape, crown);
+        geometry.computeBoundingSphere();
       }
-      if (shape.turned) turnOut(geometry);
-      if (index && shape.leaf !== 1) growCards(positions, index, shape.leaf, crown.high * LARGEST_CARD);
-      swell(positions, shape, crown);
-      geometry.computeBoundingSphere();
+      roundOut(geometry, body, ROUNDED[name]);
     }
   }
   return kit;

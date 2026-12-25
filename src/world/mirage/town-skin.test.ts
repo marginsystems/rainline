@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { glslNumber } from './glsl.ts';
 import { DAY } from './sky.ts';
+import { TOWN_BAYS } from './town-bays.ts';
 import { TOWN_PAINT } from './town-paint.ts';
 import { TOWN_FRAGMENT, TOWN_LIGHT, TOWN_OCCLUDED, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townLevel } from './town-skin.ts';
 
@@ -71,10 +72,75 @@ test('stains are wide enough to be seen across the bay and fade before they are 
   assert.ok(seen[0] < seen[1] && eave.band[1] < eave.wide[1] && plaster.dampHigh[0] > 1);
 });
 
-test('a window is a dark hole in a lighter wall', () => {
-  const { glass, stone, shutters } = TOWN_SKIN, luma = ([r, g, b]: readonly [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  assert.ok(luma(glass.dark) * 20 < luma(stone.colour) && glass.behind < 0.2 && glass.drawn < 0.1);
+const luma = ([r, g, b]: readonly [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+test('a window is darker than its wall but no black hole: every pane mirrors the sky, and the brightest is still glass', () => {
+  const { glass, stone, shutters, rows } = TOWN_SKIN;
+  assert.ok(luma(glass.dark) * 10 < luma(stone.colour) && glass.behind < 0.6 && glass.drawn < 0.3);
+  assert.ok(glass.least > 0.1 && glass.least < glass.most && glass.most <= glass.sheer && glass.sheer < 0.8 && rows.mirror > 0.04 && rows.mirror < glass.least);
   assert.ok(shutters.colours.every((colour) => luma(colour) < luma(stone.colour) / 2));
+  assert.match(shaders.houses, /totalEmissiveRadiance \+= townMirror \* townShine \* townPane \* .* \* \(1\.0 - townCasing\);/);
+});
+
+test('a church window is dark leaded glass: its pattern melts into its mean before a pixel is as wide as a piece of it', () => {
+  const { stained, glass } = TOWN_SKIN, mean = [0, 1, 2].map((part) => stained.tints.reduce((sum, tint) => sum + (tint[part] ?? 0), 0) / stained.tints.length);
+  assert.ok(stained.melt[1] < stained.cell && stained.melt[0] < stained.melt[1] && stained.shine < 0.5);
+  for (const [part, tone] of mean.entries()) assert.ok(Math.abs(tone - (stained.mean[part] ?? 0)) < 0.002, `${part}: ${tone.toFixed(3)}`);
+  assert.ok(stained.tints.every((tint) => luma(tint) < 0.12) && luma(stained.mean) > luma(glass.dark));
+});
+
+test('the sides of a window opening lie in shade, the wall around it does not', () => {
+  const { reveal } = TOWN_SKIN;
+  assert.ok(reveal.side < 0.7 && reveal.side > 0.3 && reveal.aside > TOWN_BAYS.half * 2 / 255 && reveal.sunk[1] < 0.7);
+  assert.match(shaders.houses, /float townInset = .*townTone\.r \* uTownLevel\.x;/);
+});
+
+test('far houses keep a sunny and a shaded side: they get less light from the street and lose it on the side away from the sun', () => {
+  const { street, apart, afar } = TOWN_SKIN.light;
+  assert.ok(street.kept < 0.6 && apart < 0.9 && afar > 1 && afar < 1.5 && street.far[1] - street.far[0] > 200);
+});
+
+test('a church window keeps its glass across the bay', () => {
+  assert.match(shaders.houses, /float townAway = .*max\(min\(townHole \+ townFlap, 1\.0\), townTone\.b\)/);
+});
+
+test('every window has a frame, most of them light, and the frame lies where the model has it', () => {
+  const { casing } = TOWN_SKIN, atlas = 4096, strips = { green: 160, white: 208, tall: 24 };
+  assert.ok(Math.abs(casing.strip[0] - (1 - (strips.white + strips.tall) / atlas)) < 1e-4 && Math.abs(casing.strip[1] - (1 - strips.green / atlas)) < 1e-4);
+  assert.equal(casing.paints.length, casing.sorts.length + 1);
+  assert.ok(casing.sorts[0] > 0.5 && casing.paints.slice(0, 2).every((paint) => luma(paint) > 0.4) && casing.paints.slice(2).every((paint) => luma(paint) < 0.2));
+});
+
+const cover = (off: number, reach: number, wide: number): number => Math.max(Math.min(off + wide / 2, reach) - Math.max(off - wide / 2, -reach), 0) / wide;
+const framed = (off: number, up: number, wide: number): number => {
+  const { casing } = TOWN_SKIN, half = 0.42, tall = 0.73, glazed = cover(off, half - casing.wide, wide) * cover(up, tall - casing.wide, wide) * (1 - cover(off, casing.post, wide)) * (1 - cover(up + tall - tall * 2 * casing.cross[0], casing.rail, wide));
+  return cover(off, half, wide) * cover(up, tall, wide) - glazed;
+};
+
+test('a frame is never thinner than a pixel: far away it lightens the whole window by its share', () => {
+  const share = (wide: number): number => {
+    let sum = 0;
+    for (let off = -3; off < 3; off += 0.02) for (let up = -3; up < 3; up += 0.02) sum += framed(off, up, wide) * 0.02 * 0.02;
+    return sum / (0.84 * 1.46);
+  };
+  const near = share(0.012);
+  assert.ok(near > 0.25 && near < 0.45, near.toFixed(3));
+  for (const wide of [0.15, 0.4, 0.8]) assert.ok(Math.abs(share(wide) - near) < 0.06, `${wide} m a pixel gives ${share(wide).toFixed(3)} instead of ${near.toFixed(3)}`);
+  assert.ok(framed(0, 0, 0.8) < 0.6, 'and it never fills the pane');
+});
+
+test('a sill is light and throws a soft shade on the wall below it', () => {
+  const { ledge, reveal } = TOWN_SKIN;
+  assert.ok(luma(ledge.colour) > 0.6 && ledge.under > ledge.tall && ledge.dark < 0.6 && ledge.lowest > 0.3);
+  assert.ok(reveal.deep < 0.4 && reveal.dark < 0.6);
+  assert.ok(shaders.houses.indexOf('float townLedged') < shaders.houses.indexOf('vec3 townPlaster'));
+});
+
+test('air lies between the rows of houses: thicker in the street than at the roofs, never a wall of fog, and only by day', () => {
+  const { mist } = TOWN_SKIN, thick = (metres: number, up: number): number => (1 - Math.exp(-Math.max(metres - mist.from, 0) / mist.metres)) * (up > mist.climbs[1] ? mist.high : 1) * mist.share;
+  assert.equal(thick(40, 0), 0);
+  assert.ok(thick(230, 0) > thick(200, 20) + 0.03 && thick(2000, 0) < 0.35);
+  assert.match(shaders.houses, /float townMist = .*\* \(1\.0 - uTurn\) \* /);
 });
 
 test('open shutters hang beside the window they can close, and only at windows above the street', () => {
@@ -90,11 +156,17 @@ test('plants on the walls are dark leaves, never bright green', () => {
   assert.ok(ivy.beside >= 1 && ivy.beside + ivy.wide[1] < 5, 'ivy grows beside the door, on the wall');
 });
 
+test('the street and the ground give light back to every wall in the shade, warm, most at its foot, and only by day', () => {
+  const { street: { foot, high, roofs } } = TOWN_SKIN.light;
+  assert.ok(foot.every((part, i) => part > (high[i] ?? 1)) && foot[0] > foot[1] && foot[1] > foot[2] && high[0] > high[2] && foot[0] < 0.6 && roofs < 1);
+  assert.match(TOWN_LIGHT, /irradiance \+= .*\* townOpen \* \(1\.0 - max\(townSunny, /);
+});
+
 test('walls in the shade get warm light back from the sunny ones, and the night stays as it is', () => {
   const { bounce, sunny, low } = TOWN_SKIN.light;
   assert.ok(bounce[0] > bounce[1] && bounce[1] > bounce[2] && bounce[2] > 1 && bounce[0] < 2.5);
   assert.ok(sunny[0] > 0 && sunny[0] < sunny[1] && sunny[1] < 1 && low < 1);
-  assert.ok(TOWN_LIGHT.startsWith('float townOpen = 1.0 - uTurn, townSunny = smoothstep(') && TOWN_LIGHT.includes(', townOpen);'));
+  assert.ok(/^float townOpen = 1\.0 - uTurn, .*townSunny = smoothstep\(/.test(TOWN_LIGHT) && TOWN_LIGHT.includes(', townOpen);'));
 });
 
 test('some houses keep their shutters closed by day, and none of them hides a lit window at night', () => {
@@ -125,8 +197,6 @@ test('a wall in the shade is warm near the street and cooler under the sky', () 
   assert.ok(bounce[0] / bounce[2] > 1.2 && sky[0] / sky[2] < bounce[0] / bounce[2] - 0.15 && climbs[1] - climbs[0] > 8);
 });
 
-const cover = (off: number, reach: number, wide: number): number => Math.max(Math.min(off + wide / 2, reach) - Math.max(off - wide / 2, -reach), 0) / wide;
-
 test('a far window row is as dark as its share of the wall: it fades into the average before it is smaller than a pixel', () => {
   assert.ok(TOWN_PARS.includes('return max(min(off + wide * 0.5, reach) - max(off - wide * 0.5, -reach), 0.0) / wide;'));
   assert.equal(cover(0, 0.45, 0.1), 1);
@@ -136,7 +206,7 @@ test('a far window row is as dark as its share of the wall: it fades into the av
     assert.ok(Math.abs(sum - 0.9) < 0.02, `${wide} m a pixel gives ${sum.toFixed(3)}`);
     assert.ok(cover(0, 0.45, wide) <= Math.min(1, 0.9 / wide) + 1e-9);
   }
-  assert.ok(shaders.houses.includes('townCover(townOff, townHalf, townStride.x) * townCover(') && shaders.houses.includes('vec2 townStride = max(fwidth(vec2(townU, townY)), vec2(0.05));'));
+  assert.ok(shaders.houses.includes('townCover(townOff, townHalf, townStride.x) * townCover(') && shaders.houses.includes('vec2 townStride = max(fwidth(vec2(townU, townY)), vec2(0.012));'));
 });
 
 test('walled up windows lose their glass, their shutters and their flower box, and only bare ones are walled up', () => {

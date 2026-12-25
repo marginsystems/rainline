@@ -3,6 +3,7 @@ import { POINT_SCALE } from '../../render/point-size.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { FACADE_HOURS, FACADE_LIGHT, facadeLit, MIRROR_GLSL, span } from './facade-light.ts';
 import { glassShare, meanGlow, meanLevel, STYLE_NAMES, STYLES, styleIndex, styleList, type FacadeStyle, type LampLevels } from './facade-styles.ts';
+import { FLIGHT_SHADE, RHYTHM, TOWER_FLIGHT, TOWER_GLSL, TOWER_KIND, TOWER_PLAN, TOWER_SINKS, TOWER_SKIN, WHOLE_LEVEL } from './facade-rhythm.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
 import { glslList, glslNumber as glsl, glslVector as vec, glslVectors } from './glsl.ts';
 import { ROOM_GLSL, ROOMS, roomSheet } from './rooms.ts';
@@ -18,14 +19,14 @@ export const FACADE = {
   shopBay: 5.2,
   shopHeight: 4.6,
   shopDepth: 7.5,
-  shopGlass: { riser: 0.52, head: 3.32, bar: 2.62, edge: 0.42, door: [0.7, 1.75], doorRecess: 1.15, doorDark: 0.72, recess: 0.12 },
-  shopGain: 1.05,
-  shopMean: 0.14,
+  shopGlass: { riser: 0.52, head: 3.32, bar: 2.62, edge: 0.42, door: [0.7, 1.75], doorRecess: 1.15, doorDark: [0.5, 0.84], doorGlow: [0.16, 0.62], recess: 0.12 },
+  shopGain: 0.72,
+  shopMean: 0.11,
   reveal: { shop: 0.13, room: 0.05 },
-  trade: { shut: 0.13, kinds: { open: 1, display: 0, shutter: -1 } satisfies Readonly<Record<ShopNight, number>>, dim: [0.28, 0.46], full: [0.95, 1.25], show: [0.34, 0.5] },
+  trade: { shut: 0.13, kinds: { open: 1, display: 0, shutter: -1 } satisfies Readonly<Record<ShopNight, number>>, dim: [0.33, 0.47], full: [0.95, 1.25], show: [0.34, 0.5] },
   people: { deep: 2.2, every: 1.25, share: 0.42, stray: 0.6, tall: [1.56, 1.82], head: 0.115, half: 0.21, round: 0.13, neck: 0.29, soft: 0.02, dark: 0.1 },
   stock: { deep: 0.75, wide: 0.62, every: 0.55, low: 0.1, high: 1.15, soft: 0.05, wares: [[0.62, 0.3, 0.17], [0.28, 0.36, 0.33], [0.86, 0.76, 0.6]], tone: [0.3, 1], foot: 0.4, round: 0.55 },
-  spots: { deep: 1.5, high: 2.98, every: 1.15, tight: 60, gain: 1.7, far: 0.55 },
+  spots: { deep: 1.5, high: 2.98, every: 1.15, tight: 60, gain: 4.2, far: 0.6, bright: [0.2, 0.2, 0.1] },
   shopEvening: 0.42,
   roomDepth: { home: 4.4, office: 8 },
   frame: 0.055,
@@ -33,19 +34,19 @@ export const FACADE = {
   crisp: [0.25, 0.82],
   office: { from: -4.3, span: 4.4, curve: 2, gain: 3.1, room: 0.32, busy: [0.05, 2.6], runs: [0.35, 0.9], own: [0.5, 1], lean: 0.42, used: 0.93 },
   home: { from: -4.3, span: 4.6, curve: 2, gain: 3, room: 0.3, taken: 1, used: 0.86 },
-  held: { shop: 3.4, near: 2.05, far: 0.9, melted: 0.95 },
-  near: { more: 1.5, gain: 2.3, tint: [1, 0.82, 0.55] },
+  held: { shop: 3.4, near: 2.05, far: 0.95, melted: 0.9, thick: 0.72 },
+  near: { more: 1.5, gain: 2.3, tint: [1, 0.82, 0.55], office: 0.6 },
   mood: { house: [0.6, 1.4], stack: [0.4, 1.6], storeys: [4, 5], most: 1.9 },
-  whole: { share: 0.15, from: -4.1, span: 3.4, curve: 1 },
-  stair: { share: 0.6, among: 4, office: 0.34, home: 0.2, tint: [0.97, 1, 0.9], wall: [0.5, 0.36, 0.55] },
-  tints: [[1, 0.47, 0.17], [1, 0.62, 0.31], [1, 0.79, 0.53], [0.76, 0.91, 1]],
+  whole: { share: 0.08, from: -4.1, span: 3.1, curve: 1 },
+  stair: { share: 0.62, among: 4, office: 0.15, home: 0.13, tint: [1, 0.82, 0.55], wall: [0.5, 0.36, 0.55] },
+  tints: [[1, 0.44, 0.16], [1, 0.56, 0.26], [1, 0.69, 0.41], [1, 0.83, 0.63]],
   plaster: [[1.2, 0.98, 0.64], [1.26, 0.84, 0.62], [1.22, 0.89, 0.78], [1.14, 1.05, 0.84], [1.24, 1.05, 0.68], [1.02, 0.98, 0.92]],
   warm: [[1, 0.5, 0.2], [1, 0.61, 0.3], [1, 0.75, 0.47]],
   kitchen: { share: 0.13, tint: [1, 0.86, 0.68], level: 0.42, lean: [0.95, 0.6, 0.55] },
   screen: { share: 0.09, tint: [0.56, 0.74, 1], level: 0.12, sways: [0.72, 0.28], pace: [1.7, 0.97] },
   drape: { closed: 0.2, sheer: 0.4, parted: 0.68, blinds: 0.84, veil: 0.6, middle: [0.36, 0.28], open: [0.13, 0.27], dim: 0.085, halo: 0.36, wide: 1.1, at: 0.36, fold: 0.045, melts: [0.02, 0.06] },
   stands: [0.24, 0.52],
-  blind: { share: 0.46, longest: 0.8, cloth: 0.15 },
+  blind: { share: 0.58, longest: 0.8, cloth: 0.2 },
   clutter: { low: 0.07, high: 0.3, every: 0.62, dark: 0.3 },
   lone: { share: 0.17, deep: 2.3, high: 1.15, wide: 1.7, gain: 0.5, fill: 0.035 },
   flood: { tag: 0.48, colour: [0.62, 0.5, 0.36], wide: 0.42, opens: 0.17, fall: 5.6, base: 0.5, melted: 0.55 },
@@ -70,7 +71,8 @@ const WEAR = WEATHERING.wall;
 export const FACADE_LIT = facadeLit(`step(${glsl(FACADE.nearTag / 2)}, vTag.z)`, 'vSeat');
 const openPart = (style: FacadeStyle): number => (style === STYLES.party ? FACADE.partyOpen : 1);
 export const busyFloors = OFFICE.busy[0] + (OFFICE.busy[1] - OFFICE.busy[0]) * (1 - (OFFICE.runs[0] + OFFICE.runs[1]) / 2);
-const roomMean = (style: FacadeStyle): number => openPart(style) * (style.office ? OFFICE.room * OFFICE.gain * ((1 - WHOLE.share) * OFFICE.used * busyFloors * meanLevel(OFFICE) + WHOLE.share * meanLevel(WHOLE) / style.share) : HOME.room * HOME.gain * HOME.used * HOME.taken * meanLevel(HOME));
+const wholeTeam = (RHYTHM.whole.team[0] + RHYTHM.whole.team[1]) / 2;
+const roomMean = (style: FacadeStyle): number => openPart(style) * (style.office ? OFFICE.room * OFFICE.gain * ((1 - WHOLE.share) * OFFICE.used * busyFloors * meanLevel(OFFICE) + WHOLE.share * RHYTHM.whole.used * wholeTeam * meanLevel(WHOLE) / style.share) : HOME.room * HOME.gain * HOME.used * HOME.taken * meanLevel(HOME));
 const levelOf = ({ from, span: wide, curve }: LampLevels, effort: string): string => `exp2(${glsl(from)} + ${glsl(wide)} * ${Array.from({ length: curve }, () => effort).join(' * ')})`;
 
 const DECLARE = `uniform sampler2D tBrick;
@@ -101,6 +103,7 @@ ${glslVectors('PLASTER', FACADE.plaster)}
 ${glslList('SHOPROOM', SHOPS.map((shop) => shop.room))}
 ${glslList('SHOPTRADE', SHOPS.map((shop) => TRADE.kinds[shop.night]))}
 ${MIRROR_GLSL}
+${TOWER_GLSL}
 float inBox(vec2 p, vec2 low, vec2 high, vec2 soft){
   vec2 a = smoothstep(low - soft, low + soft, p) * (1.0 - smoothstep(high - soft, high + soft, p));
   return a.x * a.y;
@@ -125,9 +128,10 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   vec2 soft = max(fwidth(vFacade) * 0.75 * uPointScale, vec2(0.0004));
   float zone = smoothstep(-soft.y, soft.y, foot + ${glsl(FOOT.plinth)}) * (1.0 - smoothstep(-soft.y, soft.y, foot - ${glsl(FOOT.below)})), band = zone * rooted;
   bool lobby = hall > 0.0 && foot > 0.0 && foot < ${glsl(FOOT.brow[0])} && style != ${styleIndex('party')} && !shop;
-  float bays = lobby ? max(1.0, floor(${glsl(FOOT.bay)} / BAY[style] + 0.5)) : 1.0;
+  ${TOWER_KIND}
+  float bays = lobby ? max(1.0, floor(${glsl(FOOT.bay)} / BAY[style] + 0.5)) : pairs;
   vec2 size = shop ? vec2(${glsl(FACADE.shopBay)}, ${glsl(FACADE.shopHeight)}) : vec2(BAY[style] * bays, lobby ? ${glsl(FOOT.below)} : STOREY[style]);
-  vec2 grid = vec2(vFacade.x, lobby ? foot : vFacade.y) / size, cell = floor(grid), inside = fract(grid), at = inside * size;
+  vec2 grid = vec2(vFacade.x + shifted, lobby ? foot : vFacade.y) / size, cell = floor(grid), inside = fract(grid), at = inside * size;
   float footprint = max(soft.x, soft.y) * 1.4, crisp = 1.0 - smoothstep(${span(FACADE.crisp)}, max(soft.x / size.x, soft.y / size.y) * 1.33);
   float windowed = shop ? 1.0 : (1.0 - zone * walled) * max(1.0 - walled, smoothstep(-2.0 * soft.y, 0.0, vFacade.y - vTag.w));
   vec2 low = vec2(JAMB[style], SILL[style]) * size, high = vec2(1.0 - JAMB[style], HEAD[style]) * size;
@@ -150,7 +154,9 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     if (shut > 0.5) low.y = 0.0;
   }
   if (!shop && style == ${styleIndex('party')}) blank = step(${glsl(FACADE.partyOpen)}, facadeHash(vec2(cell.x, seed * 77.0)));
-  float open = inBox(at, low, high, soft) * (1.0 - blank) * (lobby ? zone * hall : windowed);
+  ${TOWER_PLAN}
+  ${TOWER_SINKS}
+  float open = inBox(at, low, high, soft) * (1.0 - blank) * (1.0 - solid) * (lobby ? zone * hall : windowed);
   vec2 deep = at + way.xy / way.z * recess;
   float clear = inBox(deep, low, high, soft * (1.0 + recess)) * open;
   float reveal = open - clear;
@@ -159,7 +165,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   float bars = 1.0 - smoothstep(frameWide - soft.x, frameWide + soft.x, min(edge.x, edge.y));
   float count = shop ? (door > 0.5 ? 1.0 : 2.0) : lobby ? 3.0 : PANES[style], split = (0.5 - abs(fract(pane.x * count) - 0.5)) * wide.x / count;
   bars = max(bars, 1.0 - smoothstep(${glsl(FACADE.mullion)} - soft.x, ${glsl(FACADE.mullion)} + soft.x, split));
-  float transom = shop ? (${glsl(shopGlass.bar)} - low.y) / wide.y : lobby ? (${glsl(FOOT.bar)} - low.y) / wide.y : TRANSOM[style];
+  float transom = shop ? (${glsl(shopGlass.bar)} - low.y) / wide.y : lobby ? (${glsl(FOOT.bar)} - low.y) / wide.y : glazed ? ${glsl(RHYTHM.transom.at)} * step(fract(seed * 29.3), ${glsl(RHYTHM.transom.share)}) : TRANSOM[style];
   if (transom > 0.0) bars = max(bars, 1.0 - smoothstep(${glsl(FACADE.mullion)} - soft.y, ${glsl(FACADE.mullion)} + soft.y, abs(pane.y - transom) * wide.y));
 
   float brick = shop ? 0.0 : BRICK[style] * step(0.2, BRICK[style] + fract(seed * 3.1) - 0.5);
@@ -171,10 +177,11 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   float course = abs(fract(foot / ${glsl(FOOT.course)}) - 0.5) * ${glsl(FOOT.course)}, joint = (1.0 - smoothstep(0.012, 0.012 + soft.y, course)) * (1.0 - smoothstep(0.03, 0.12, soft.y));
   float brow = smoothstep(-soft.y, soft.y, foot - ${glsl(FOOT.brow[1])}), under = (1.0 - brow) * smoothstep(${span(FOOT.brow)}, foot);
   diffuseColor.rgb = mix(diffuseColor.rgb, ${vec(FOOT.stone)} * (0.55 + 0.75 * cloud) * (1.0 - 0.4 * joint) * mix(1.0 - ${glsl(FOOT.brows[0])} * under, ${glsl(FOOT.brows[1])}, brow), band * 0.92);
-  float panel = shop || lobby ? 0.0 : SPANDREL[style] * inBox(at, vec2(low.x, 0.0), vec2(high.x, size.y), soft) * (1.0 - open) * windowed;
+  ${TOWER_SKIN}
+  float panel = shop || lobby ? 0.0 : SPANDREL[style] * inBox(at, vec2(low.x, 0.0), vec2(high.x, size.y), soft) * (1.0 - open) * (1.0 - solid) * windowed;
 
   float stack = floor((cell.y + floor(seed * 23.0)) / (${glsl(MOOD.storeys[0])} + floor(fract(seed * 43.1) * ${glsl(MOOD.storeys[1])}))), mood = mix(${span(MOOD.house)}, fract(seed * 37.7)) * mix(${span(MOOD.stack)}, facadeHash(vec2(stack, seed * 57.0))) * mix(1.0, ${glsl(NEAR.more)}, beside);
-  float landing = step(abs(mod(cell.x, ${glsl(LANES)}) - 1.0 - floor(fract(seed * 83.3) * ${glsl(STAIR.among)})), 0.5) * step(fract(seed * 19.9), ${glsl(STAIR.share)}) * (shop || lobby ? 0.0 : 1.0 - beside);
+  float landing = step(mod(floor(vFacade.x / (BAY[style] * ${glsl(LANES)})) + floor(seed * 7.0), 2.0), 0.5) * step(abs(mod(cell.x, ${glsl(LANES)} / pairs) - 1.0 - floor(fract(seed * 83.3) * ${glsl(STAIR.among)})), 0.5) * step(fract(seed * 19.9), ${glsl(STAIR.share)}) * (shop || lobby ? 0.0 : 1.0 - beside);
   float lit = 0.0, level = 1.0, busyShop = shop ? step(0.5, SHOPTRADE[which]) : 1.0, trade = mix(${glsl(TRADE.dim[1])}, 1.0, busyShop), office = shop || lobby ? 0.0 : OFFICE[style], blind = 0.0, tile = 0.0, cellWho = facadeHash(cell + seed * 53.0), hue = facadeHash(cell * 1.7 + seed * 17.0), wakes = 0.0;
   vec3 tint = TINTS[1], roomSize = vec3(size, ${glsl(FACADE.roomDepth.home)}), from = vec3(deep, 0.0), cloth = vec3(0.0);
   if (shop) {
@@ -191,13 +198,13 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   } else if (office > 0.5) {
     float floorWho = facadeHash(vec2(cell.y, seed * 31.0)), busy = mix(${span(OFFICE.busy)}, smoothstep(${span(OFFICE.runs)}, facadeHash(vec2(cell.y, seed * 17.0))));
     float run = 3.0 + floor(floorWho * 6.0), team = floor((cell.x + floor(seed * 9.0)) / run), teamWho = facadeHash(vec2(team, cell.y) + seed * 91.0), effort = facadeHash(vec2(team, cell.y) * 3.1 + 7.0);
-    float whole = step(facadeHash(vec2(cell.y, seed * 5.3 + 1.0)), ${glsl(WHOLE.share)}) * (1.0 - landing), strength = facadeHash(vec2(cell.y, seed * 29.3 + 3.0));
+    float whole = step(facadeHash(vec2(cell.y, seed * 5.3 + 1.0)), ${glsl(WHOLE.share)}) * (1.0 - landing), strength = facadeHash(vec2(cell.y, seed * 29.3 + 3.0)), gathers = tower ? thins * towerHeap(((team + 0.5) * run - floor(seed * 9.0)) * size.x, cell.y + 0.5, seed) : 1.0;
     wakes = floorWho;
-    lit = max(step(teamWho, SHARE[style] * busy * mood) * step(cellWho, ${glsl(OFFICE.used)}), max(whole, landing));
+    lit = max(step(teamWho, SHARE[style] * busy * mood * gathers) * step(cellWho, ${glsl(OFFICE.used)}), max(whole * step(cellWho, ${glsl(RHYTHM.whole.used)}), landing));
     level = ${levelOf(OFFICE, 'effort')} * (${glsl(OFFICE.own[0])} + ${glsl(OFFICE.own[1])} * facadeHash(cell * 5.9 + 2.0));
-    level = mix(mix(level, ${levelOf(WHOLE, 'strength')}, whole), ${glsl(STAIR.office)}, landing);
+    level = mix(mix(level, ${levelOf(WHOLE, 'strength')} * ${WHOLE_LEVEL}, whole), ${glsl(STAIR.office)}, landing);
     tint = TINTS[int((facadeHash(vec2(team, cell.y) + 4.0) < ${glsl(OFFICE.lean)} ? fract(seed * 23.1) : facadeHash(vec2(team, cell.y) + 13.0)) * 3.99)];
-    tint = mix(tint, TINTS[1 + int(fract(seed * 67.1) * 2.99)], whole);
+    tint = mix(tint, TINTS[1 + int(fract(seed * 67.1) * 2.99)], whole) * mix(vec3(1.0), ${vec(NEAR.tint)}, beside * ${glsl(NEAR.office)});
     float joined = size.x < 2.0 ? 3.0 : 2.0;
     roomSize = vec3(size.x * joined, size.y, ${glsl(FACADE.roomDepth.office)});
     from.x += mod(cell.x, joined) * size.x;
@@ -207,7 +214,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     cloth = tint * ${glsl(BLIND.cloth)} * (0.75 + 0.5 * pane.y);
   } else {
     float family = floor(cell.x / 2.0), familyWho = facadeHash(vec2(family, cell.y) + seed * 47.0), draw = facadeHash(cell * 3.7 + seed), dim = facadeHash(cell * 2.3 + 7.0);
-    lit = max(step(familyWho, SHARE[style] * ${glsl(HOME.taken)} * mood) * step(cellWho, ${glsl(HOME.used)}), landing);
+    lit = max(step(familyWho, SHARE[style] * ${glsl(HOME.taken)} * mood * (tower ? thins * towerHeap((family + 0.5) * 2.0 * size.x, cell.y + 0.5, seed) : 1.0)) * step(cellWho, ${glsl(HOME.used)}), landing);
     wakes = facadeHash(vec2(family, cell.y) + seed * 73.0);
     level = ${levelOf(HOME, 'dim')};
     if (hue < ${glsl(KITCHEN.share)}) level = max(level, ${glsl(KITCHEN.level)});
@@ -223,7 +230,8 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     level = mix(level, ${glsl(STAIR.home)}, landing);
   }
   tint = mix(tint, ${vec(STAIR.tint)}, landing);
-  cloth = mix(cloth, tint * (${glsl(STAIR.wall[0])} - ${glsl(STAIR.wall[1])} * abs(pane.y - ${glsl(STAIR.wall[2])})), landing);
+  ${TOWER_FLIGHT}
+  cloth = mix(cloth, tint * (${glsl(STAIR.wall[0])} - ${glsl(STAIR.wall[1])} * abs(pane.y - ${glsl(STAIR.wall[2])})) * ${FLIGHT_SHADE}, landing);
   blind = max(blind, landing);
   vec3 room = vec3(0.0);
   if (lit > 0.5 && clear > 0.0) room = roomSeen(from, way, roomSize, tile, step(0.5, facadeHash(cell + 23.0)), footprint / max(way.z, 0.12), vec2(${glsl(FACADE.stands[0])} + ${glsl(FACADE.stands[1])} * fract(hue * 7.0), fract(cellWho * 7.0)));
@@ -236,7 +244,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     float kind = facadeHash(vec2(place, seed * 63.0)), across = middle / ${glsl(STOCK.every * STOCK.wide / 2)};
     vec3 ware = kind < 0.5 ? mix(${vec(STOCK.wares[0])}, ${vec(STOCK.wares[2])}, kind * 2.0) : mix(${vec(STOCK.wares[1])}, ${vec(STOCK.wares[2])}, kind * 2.0 - 1.0);
     ware *= mix(${span(STOCK.tone)}, facadeHash(vec2(place, seed * 17.0))) * mix(${glsl(STOCK.foot)}, 1.0, clamp(shelf.y / max(tall, 0.3), 0.0, 1.0)) * (1.0 - ${glsl(STOCK.round)} * across * across);
-    room *= (${glsl(SPOTS.far)} + dot(room, vec3(0.6, 0.6, 0.3))) * mix(mix(${span(TRADE.dim)}, fract(seed * 5.9)), mix(${span(TRADE.full)}, fract(seed * 5.9)), busyShop);
+    room *= (${glsl(SPOTS.far)} + dot(room, ${vec(SPOTS.bright)})) * mix(mix(${span(TRADE.dim)}, fract(seed * 5.9)), mix(${span(TRADE.full)}, fract(seed * 5.9)), busyShop);
     vec2 crowd = deep + way.xy / way.z * ${glsl(PEOPLE.deep)};
     float spotOf = floor(crowd.x / ${glsl(PEOPLE.every)}), who = facadeHash(vec2(spotOf, seed * 37.0)), upTo = mix(${span(PEOPLE.tall)}, fract(who * 71.0)), hems = soft.x + ${glsl(PEOPLE.soft)}, aside = abs((fract(crowd.x / ${glsl(PEOPLE.every)}) - 0.5) * ${glsl(PEOPLE.every)} - (fract(who * 131.0) - 0.5) * ${glsl(PEOPLE.stray)});
     float head = 1.0 - smoothstep(-hems, hems, length(vec2(aside, (crowd.y - upTo + ${glsl(PEOPLE.head)}) * 0.82)) - ${glsl(PEOPLE.head)}), trunk = 1.0 - smoothstep(-hems, hems, length(max(vec2(aside - ${glsl(Number((PEOPLE.half - PEOPLE.round).toFixed(3)))}, crowd.y - upTo + ${glsl(Number((PEOPLE.neck + PEOPLE.round).toFixed(3)))}), vec2(0.0))) - ${glsl(PEOPLE.round)});
@@ -246,10 +254,11 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     room += ${glsl(SPOTS.gain)} * exp(-dot(bulb, bulb) * ${glsl(SPOTS.tight)}) * (1.0 - smoothstep(0.04, 0.14, footprint));
   }
   float gain = shop ? ${glsl(FACADE.shopGain)} : lobby ? ${glsl(FOOT.gain)} : mix(${glsl(HOME.gain)}, ${glsl(OFFICE.gain)}, office) * mix(1.0, ${glsl(NEAR.gain)}, beside);
-  vec3 glow = mix(room * tint, cloth, blind) * lit * level * gain;
+  float power = lit * level * gain;
+  vec3 glow = mix(room * tint, cloth, blind) * (shop ? power : towerHold(power, mix(${glsl(HELD.far)}, ${glsl(HELD.near)}, beside)));
   vec2 lamp = deep + way.xy / way.z * ${glsl(LONE.deep)} - vec2(size.x * (0.25 + 0.5 * hue), ${glsl(LONE.high)});
   glow += WARM[1] * (exp(-dot(lamp, lamp) * ${glsl(LONE.wide)}) * ${glsl(LONE.gain)} + ${glsl(LONE.fill)}) * (1.0 - lit) * (1.0 - blind) * step(1.0 - ${glsl(LONE.share)}, cellWho) * (shop ? 0.0 : 1.0);
-  glow /= 1.0 + (shop ? ${glsl(HELD.shop)} : mix(${glsl(HELD.far)}, ${glsl(HELD.near)}, beside)) * max(glow.r, max(glow.g, glow.b));
+  glow = glow / (1.0 + (shop ? ${glsl(HELD.shop)} : ${glsl(RHYTHM.hold.peak)}) * max(glow.r, max(glow.g, glow.b))) + (tower ? ${vec(RHYTHM.cord)} * blind * (1.0 - lit) : vec3(0.0));
 
   float seen = clear * (1.0 - bars) * (1.0 - shut);
   if (shut > 0.5) {
@@ -260,10 +269,11 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   }
   if (shop && at.y < ${glsl(shopGlass.riser)} && door < 0.5) diffuseColor.rgb *= 0.42;
   diffuseColor.rgb *= 1.0 - 0.45 * reveal * crisp * (deep.y > high.y ? 1.5 : deep.y < low.y ? 0.2 : 1.0);
-  if (door > 0.5) diffuseColor.rgb *= 1.0 - ${glsl(shopGlass.doorDark)} * reveal * crisp * clamp(min(roomReach((way.x > 0.0 ? high.x : low.x) - at.x, way.x), roomReach((way.y > 0.0 ? high.y : low.y) - at.y, way.y)) * way.z / recess, 0.0, 1.0);
+  float porch = door > 0.5 ? clamp(min(roomReach((way.x > 0.0 ? high.x : low.x) - at.x, way.x), roomReach((way.y > 0.0 ? high.y : low.y) - at.y, way.y)) * way.z / recess, 0.0, 1.0) : 1.0;
+  if (door > 0.5) diffuseColor.rgb *= 1.0 - mix(${span(shopGlass.doorDark)}, porch) * reveal * crisp;
   float framed = clear * bars * crisp * (1.0 - shut);
   diffuseColor.rgb = mix(diffuseColor.rgb, shop || lobby ? vec3(0.045, 0.04, 0.036) : FRAME[style], framed);
-  float melted = shop ? 0.4 * (1.0 - shut) : lobby ? 0.5 * hall : GLAZED[style] * windowed, plate = panel * ${glsl(coat.spandrel)};
+  float melted = shop ? 0.4 * (1.0 - shut) : lobby ? 0.5 * hall : GLAZED[style] * windowed * (1.0 - solid) * mix(opened, 1.0, SPANDREL[style]), plate = panel * ${glsl(coat.spandrel)};
   facadeGlass = clamp(mix(melted, max(seen, panel), crisp), 0.0, 1.0);
   vec3 mirrored = shop || lobby ? ${vec(coat.shop)} : office > 0.5 ? mix(${vec(coat.cool)}, ${vec(coat.warm)}, step(0.64, fract(seed * 19.7))) : ${vec(coat.home)};
   float own = mix(1.0, (${glsl(1 - coat.vary / 2)} + ${glsl(coat.vary)} * facadeHash(cell * 1.3 + 5.0)) * (1.0 - (panel - plate) * (1.0 - seen)), crisp);
@@ -278,10 +288,11 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   vec3 streetLight = ${vec(street.colour)} * exp(-max(vMirage.y - sunk - ${glsl(street.level)}, 0.0) / ${glsl(street.fade)}) * (0.62 + 0.76 * mirrorNoise(vec2(vFacade.x * 0.085 + seed * 37.0, 2.0))) * nightfall * (shop ? 0.0 : 1.0 - beside);
   float begins = mix(${glsl(LAMPS.from)}, ${glsl(LAMPS.until - LAMPS.takes)}, mix(wakes, clamp(vFacade.y / ${glsl(LAMPS.tall)}, 0.0, 1.0), ${glsl(LAMPS.climb)} * (1.0 - beside))), awake = mix(${glsl(LAMPS.evening)}, 1.0, smoothstep(begins, begins + ${glsl(LAMPS.takes)}, uTurn));
   float lamps = mix(mix(lampsOn, awake, crisp), mix(${glsl(FACADE.shopEvening)}, 1.0, lampsOn), shop ? 1.0 : lobby ? hall : 0.0);
-  vec3 mean = shop ? WARM[1] * ${glsl(FACADE.shopMean)} * trade * (1.0 - shut) : lobby ? WARM[2] * ${glsl(FOOT.mean)} * hall : (office > 0.5 ? vec3(0.95, 0.9, 0.78) : WARM[1]) * MEAN[style] * mix(1.0, ${glsl(HELD.melted)}, beside) * min(mood, ${glsl(MOOD.most)}) * windowed;
-  totalEmissiveRadiance += mix(mean, glow * seen + tint * reveal * lit * level * trade * (shop ? ${glsl(FACADE.reveal.shop)} : ${glsl(FACADE.reveal.room)}), crisp) * lamps;
+  vec3 mean = shop ? WARM[1] * ${glsl(FACADE.shopMean)} * trade * (1.0 - shut) : lobby ? WARM[2] * ${glsl(FOOT.mean)} * hall : (office > 0.5 ? TINTS[2] : WARM[1]) * MEAN[style] * mix(${glsl(HELD.thick)}, ${glsl(HELD.melted)}, beside) * min(mood, ${glsl(MOOD.most)}) * windowed * opened * (1.0 - solid) * (tower ? thins * towerHeap(vFacade.x, vFacade.y / size.y, seed) : 1.0);
+  float fades = tower ? mix(${span(RHYTHM.thin.level)}, climbs) * mix(1.0, ${glsl(RHYTHM.sinks.lamps)}, sinks) : 1.0;
+  totalEmissiveRadiance += mix(mean, glow * seen + tint * reveal * lit * level * trade * (door > 0.5 ? mix(${span(shopGlass.doorGlow)}, porch * porch) : 1.0) * (shop ? ${glsl(FACADE.reveal.shop)} : ${glsl(FACADE.reveal.room)}), crisp) * lamps * fades;
   totalEmissiveRadiance += ${vec(FACADE_LIGHT.blind)} * blind * seen * crisp * (1.0 - nightfall) * (1.0 - uTurn);
-  totalEmissiveRadiance += cityMirror(ray, leaned, streetLight, mix(${glsl(mirror.pane)}, ${glsl(mirror.glass)}, office), crisp) * own * own * facadeGlass * nightfall;
+  totalEmissiveRadiance += cityMirror(ray, leaned, streetLight, mix(${glsl(mirror.pane)}, ${glsl(mirror.glass)}, office), crisp) * own * own * facadeGlass * nightfall * (tower ? mix(${span(RHYTHM.thin.mirror)}, climbs) * mix(1.0, ${glsl(RHYTHM.sinks.wall)}, sinks) : 1.0);
   totalEmissiveRadiance += diffuseColor.rgb * (1.0 - facadeGlass) * (streetLight + ${vec(FOOT.light)} * band * exp(-abs(foot - ${glsl(FOOT.glass[1])}) / ${glsl(FOOT.reach)}) * lamps);
   if (!shop && vTag.z > ${glsl((FACADE.flood.tag + FACADE.nearTag) / 2)} && style != ${styleIndex('party')}) {
     float climbs = max(vFacade.y, 0.0), beam = ${glsl(FLOOD.wide)} + ${glsl(FLOOD.opens)} * climbs, apart = (0.5 - abs(inside.x - 0.5)) * size.x;

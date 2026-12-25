@@ -5,9 +5,12 @@ import type { Dressing } from './car-coat.ts';
 
 export const FLAKE = {
   size: 0.0011,
-  tilt: 0.5,
+  tilt: 0.6,
   pixels: 1.6,
-  fade: 0.95,
+  fade: 0.9,
+  quiet: 0.3,
+  lively: 1.7,
+  tight: 18,
 } as const;
 
 export const METAL_BY_DAY = { gain: 1.7, pearl: 0.2, most: 0.9 } as const;
@@ -37,10 +40,15 @@ if (uWrapLayers > 0) wrapAt(vRest, restAcross, restDown, wrapColour, wrapSheen);
 else { wrapColour = uInk[0].rgb; wrapSheen = uInkSheen[0]; }
 stampMarks(vRest, restAcross, restDown, normalize(vRestNormal), wrapColour, wrapSheen);
 diffuseColor.rgb = wrapColour;
+coatFlake = 1.0;
 coatWorld = 1.0 - uCarNight;
 metalnessFactor = mix(min(${glsl(METAL_BY_DAY.pearl)} + ${glsl(METAL_BY_DAY.gain)} * wrapSheen.x, ${glsl(METAL_BY_DAY.most)}), wrapSheen.x, uCarNight);
 roughnessFactor = max(wrapSheen.y, roughness);
-normal = normalize(normal + normalMatrix * flakeTilt(vRest, max(length(restAcross), length(restDown))) * wrapSheen.x);`;
+float flakeNear = ${glsl(FLAKE.quiet)};
+#if NUM_DIR_LIGHTS > 0
+  flakeNear = mix(${glsl(FLAKE.quiet)}, ${glsl(FLAKE.lively)}, pow(max(dot(normal, normalize(directionalLights[0].direction + normalize(vViewPosition))), 0.0), ${glsl(FLAKE.tight)}));
+#endif
+normal = normalize(normal + normalMatrix * flakeTilt(vRest, max(length(restAcross), length(restDown))) * wrapSheen.x * flakeNear);`;
 
 export function lacquerParts(car: THREE.Object3D, names: readonly string[]): number {
   const meshes: THREE.Mesh[] = [];

@@ -7,10 +7,10 @@ export const DRY: THREE.IUniform<number> = { value: 0 };
 export const WEAR = {
   dust: {
     colour: [0.29, 0.25, 0.2],
-    most: 0.42,
+    most: 0.48,
     low: { height: [0.14, 0.46], share: 0.8 },
     thrown: { front: [0.74, 0.3], rear: [-1.86, 0.3], size: [0.46, 0.34], share: 0.75 },
-    back: { height: [0.14, 0.5], share: 0.58 },
+    back: { height: [0.14, 0.56], share: 0.76 },
     side: [0.3, 0.75],
     behind: [0.25, 0.7],
     patch: { pitch: [0.11, 0.09, 0.24], finer: 3.1, share: 0.34, uneven: 0.4, edge: [0.16, 0.95], fade: [0.012, 0.028] },

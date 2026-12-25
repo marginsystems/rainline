@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bayDressing, createBayUniforms, paneDressing } from './car-bay.ts';
-import { BARE, COAT, createCoatUniforms, withPart, type CoatUniforms, type Dressing, type Gloss } from './car-coat.ts';
+import { BARE, COAT, createCoatUniforms, withPart, type CoatUniforms, type Dressing, type Gloss, type Metal } from './car-coat.ts';
 import { createWrapUniforms, loadWrap, WRAP, type Ink, type PlacedMark } from './car-livery.ts';
 import { createMarkUniforms, MARKS_GLSL, placeMarks } from './car-marks.ts';
 import { CARBON, CLEAR, HOUSING, LENS, roadLit, SLAT, UNDERTRAY } from './car-rear.ts';
@@ -21,7 +21,7 @@ export const RIVAL_FINISH = {
   well: { from: 0.04, to: 0.32, dark: 0.74, deep: [0.02, 0.13], open: 0.4 },
   bar: { pitch: 0.05, gap: [0.72, 0.88], floor: 0.1, fade: [0.3, 0.7] },
   pane: { most: 0.96 },
-  lacquer: { Paint: { roughness: 0.2, coat: 0.2 }, Graphite: { roughness: 0.2, coat: 0.2 }, Glass: { roughness: 0.1, coat: 0.12 } },
+  lacquer: { Paint: { roughness: 0.22, coat: 0.09 }, Graphite: { roughness: 0.2, coat: 0.14 }, Glass: { roughness: 0.1, coat: 0.12 } },
 } as const;
 
 type Point = readonly [number, number];
@@ -50,6 +50,7 @@ export interface RivalPart {
 
 export interface RivalStyle {
   readonly gloss: Gloss;
+  readonly metal: Metal;
   readonly parts: Readonly<Record<string, RivalPart>>;
   readonly flop: number;
   readonly tint: { readonly edge: Tint; readonly night: Tint };
@@ -94,6 +95,7 @@ export function coatsFor(coats: CoatUniforms, { parts }: Pick<RivalStyle, 'parts
 
 const PAINT_DECLARE = `
 uniform vec4 uPaintwork;
+uniform vec3 uFlakes;
 uniform float uSkirt;
 uniform vec3 uTintEdge;
 uniform vec3 uTintNight;
@@ -132,6 +134,9 @@ if (abs(seamWay.y) > max(abs(seamWay.x), vRest.z < 0.0 ? abs(seamWay.z) : 0.0)) 
   seamTo = int(uPaintwork.x);
 }
 ${SEAM_FIND}
+coatClear = uFlakes.x;
+coatHue = uFlakes.y;
+coatLift = uFlakes.z;
 vec3 finishFace = abs(seamWay);
 float finishBeside = max(finishFace.x, vRest.z < 0.0 ? finishFace.z : 0.0), seamPixel = max(length(restAcross), length(restDown));
 float seamShow = ${lineShow('seamPixel')} * smoothstep(${list(seams.facing)}, max(finishBeside, finishFace.y));
@@ -218,18 +223,19 @@ const DRESSINGS: Readonly<Record<string, Dressing>> = {
   Glass: PANE, Tyre: rubber(WELL), Rim: WELL, Lip: WELL, BrakeRotor: rotor(WELL),
 };
 
-const PLAIN: RivalStyle = { gloss: COAT.gloss, parts: {}, flop: 1, tint: { edge: [1, 1, 1], night: [1, 1, 1] }, stripes: [[0, 0], [0, 0]], grime: 1, skirt: skirt.least, lamp: 1, pane: 0.76, finishes: {}, dressings: {}, side: [], top: [], marks: [], drawn: [] };
+const PLAIN: RivalStyle = { gloss: COAT.gloss, metal: { clear: 0, hue: 0, lift: 0 }, parts: {}, flop: 1, tint: { edge: [1, 1, 1], night: [1, 1, 1] }, stripes: [[0, 0], [0, 0]], grime: 1, skirt: skirt.least, lamp: 1, pane: 0.76, finishes: {}, dressings: {}, side: [], top: [], marks: [], drawn: [] };
 
 const PONENTE: RivalStyle = {
   gloss: { face: 0.16, graze: 1, blaze: 1.3, spill: 0.16 },
+  metal: { clear: 0.35, hue: 0, lift: 0.8 },
   parts: {
     Graphite: { under: 0.3, gloss: { face: 0.05, graze: 0.62, blaze: 0, spill: 0.16 } },
     Glass: { under: 0.4, gloss: { face: 0.06, graze: 0.75, blaze: 0.1, spill: 0.16 } },
   },
-  flop: 0.6,
+  flop: 0.68,
   tint: { edge: [0.97, 1, 1.04], night: [0.84, 0.94, 1.05] },
   stripes: [[0.055, 0.245], [0.268, 0.282]],
-  grime: 2.1,
+  grime: 1.4,
   skirt: 0.85,
   lettering: { on: 'Graphite', ink: { colour: 0xc6c7c8, metalness: 0.12, roughness: 0.3, tone: 0 }, marks: [{ mark: 'number', face: 'side', centre: [-0.8, 0.945], width: 0.19, turn: 0, ink: 0 }] },
   lamp: 0.62,
@@ -260,7 +266,7 @@ const PONENTE: RivalStyle = {
   drawn: ['Seam'],
 };
 
-const COLOURED: Pick<RivalStyle, 'gloss' | 'parts' | 'flop'> = { gloss: { face: 0.05, graze: 0.45, blaze: 0, spill: 0.5 }, parts: { Paint: { under: 0.1 } }, flop: 0.9 };
+const COLOURED: Pick<RivalStyle, 'gloss' | 'metal' | 'parts' | 'flop'> = { gloss: { face: 0.07, graze: 0.5, blaze: 0, spill: 0.5 }, metal: { clear: 0.5, hue: 0.4, lift: 2.6 }, parts: { Paint: { under: 0.1 } }, flop: 0.9 };
 
 const LIBECCIO: RivalStyle = {
   ...PLAIN,
@@ -286,7 +292,7 @@ const NO_MARK: SideMark = { at: [0, 0], half: [0, 0], soft: 0, side: 0, ring: 0,
 
 const cuts = (lines: readonly RivalCut[], place: (point: Point) => Place): THREE.Vector4[] => seamPoints(lines.map((line) => line.map(place)));
 
-export function rivalPaint(paint: Dressing, { side, top, flop, tint, stripes, grime: dirt, skirt: least, marks }: Pick<RivalStyle, 'side' | 'top' | 'flop' | 'tint' | 'stripes' | 'grime' | 'skirt' | 'marks'>): Dressing {
+export function rivalPaint(paint: Dressing, { side, top, metal: { clear, hue, lift }, flop, tint, stripes, grime: dirt, skirt: least, marks }: Pick<RivalStyle, 'side' | 'top' | 'metal' | 'flop' | 'tint' | 'stripes' | 'grime' | 'skirt' | 'marks'>): Dressing {
   const beside = cuts(side, ([z, y]) => [0, y, z]), all = [...beside, ...cuts(top, ([x, z]) => [x, 0, z])], placed = Array.from({ length: marked.most }, (_, i) => marks[i] ?? NO_MARK);
   if (all.length > seams.most) throw new Error(`a rival has ${all.length} points on its cuts, the paint draws ${seams.most}`);
   if (marks.length > marked.most) throw new Error(`a rival has ${marks.length} marks, the paint draws ${marked.most}`);
@@ -301,6 +307,7 @@ export function rivalPaint(paint: Dressing, { side, top, flop, tint, stripes, gr
       ...paint.uniforms,
       uSeams: { value: Array.from({ length: SEAM_ROOM }, (_, i) => all[i] ?? new THREE.Vector4()) },
       uPaintwork: { value: new THREE.Vector4(beside.length, all.length, flop, dirt) },
+      uFlakes: { value: new THREE.Vector3(clear, hue, lift) },
       uSkirt: { value: least },
       uTintEdge: { value: new THREE.Vector3(...tint.edge) },
       uTintNight: { value: new THREE.Vector3(...tint.night) },

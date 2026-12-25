@@ -3,18 +3,18 @@ import { glslNumber as n, glslVector as v } from './glsl.ts';
 export const RUIN_SKIN = {
   stone: [0.147, 0.131, 0.108],
   sheet: { mean: 0.15, span: [-2.2, 1.3], share: [0.17, 0.36], from: [0.3, 0.7], hue: 0.3, far: 0.7 },
-  joint: { from: [0.25, 0.72], tone: [1.3, 0.92] },
+  joint: { from: [0.25, 0.72], tone: [1.12, 0.6] },
   scan: { mean: 0.495, broad: 0.043, turn: 0.55, middle: 0.17, soft: [2.4, 1], shift: 0.37, least: 0.004, level: [7.3, 7.3], side: [3.1, 0] },
-  weather: { tone: [0.62, 1.24], from: [0.3, 0.66], crust: [0.086, 0.083, 0.076], mixed: 0.22, crusted: [0.42, 0.9], share: 0.52, high: [9, 25, 0.16] },
+  weather: { tone: [0.54, 1.24], from: [0.3, 0.66], crust: [0.086, 0.083, 0.076], mixed: 0.22, crusted: [0.42, 0.86], share: 0.6, high: [9, 25, 0.16] },
   streak: { colour: [0.034, 0.032, 0.029], ledges: [18.75, 24.1, 25.9], tops: [19.3, 24.4], lip: [-0.05, 0.12], thread: [0.31, 0.02], from: [0.3, 0.62], reach: [0.9, 5.6], share: 0.62 },
   foot: { hill: [-14.5, 6.2, -20, 0.36], bay: [14.5, 0.87], soft: 0.6, high: [0.5, 3.6], ragged: 5, stain: [0.074, 0.062, 0.043], stained: 0.65 },
   moss: { colour: [0.04, 0.049, 0.018], foot: 0.6, ledge: 0.45, level: [0.55, 0.9], from: [0.36, 0.56] },
   grain: { tone: 0.4, lean: 0.35, close: [0.008, 0.07] },
   relief: [0.5, 0.75],
   air: 2.3,
-  bounce: { colour: [0.72, 0.56, 0.38], under: 2.3, side: 0.9, dusk: 0.55 },
+  bounce: { colour: [0.7, 0.57, 0.43], under: 2.3, side: 0.66, dusk: 0.55 },
   occlusion: 0.75,
-  distant: 0.93,
+  distant: 0.9,
   fill: { dark: [0.053, 0.047, 0.037], pale: [0.11, 0.099, 0.082], broad: 0.4, fine: 1.7, mixed: 0.4, from: [0.28, 0.68], air: 0.75 },
 } as const;
 

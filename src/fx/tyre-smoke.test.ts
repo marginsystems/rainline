@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
+import { dustLumps } from '../world/mirage/dust-lumps.ts';
 import { glslNumber } from '../world/mirage/glsl.ts';
 import { FIRE } from '../world/exhaust-backfire.ts';
 import { EMBERS } from '../world/exhaust-embers.ts';
@@ -249,6 +250,33 @@ test('a cloud by day is torn and two-toned, never one solid white wall: dark und
   const { back: { least, most, thick }, side: { cool, warm } } = TYRE_SMOKE, through = (cover: number): number => least + most * Math.exp(-cover * thick.day);
   assert.ok(through(1) < through(0.1) * 0.2 && Math.max(...cool) < Math.min(...warm) * 0.35 && Math.max(...warm) < 1.7);
   assert.ok(dry.wisps >= 0.3 && dry.stretch[0] > 1.2 && thick.dark < thick.day);
+});
+
+test('every puff is made of lumps that turn against its outline while it grows, each lump and the whole puff bright towards the sun and dark on the other side', () => {
+  const { billow: { crease, curl, least, relief, round, share, sky, tear, warp }, turn } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material, looks = smoke.object.geometry.getAttribute('aLook');
+  assert.equal(uniform(smoke, 'tLumps'), dustLumps());
+  assert.ok(relief > 1 && round > 0.3 && least > 0 && least < 0.3 && crease[0] < crease[1] * 0.5 && sky[0] < sky[1] && tear > 0.2 && warp > 0 && share * Math.sqrt(dry.end[1]) < 0.6);
+  assert.ok(vertexShader.includes(`curled = aLook.w * ${glslNumber(curl)}`) && fragmentShader.includes(`max(1.0 + dot(lump.gb * 2.0 - 1.0, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
+  const brightest = (1 + relief + round) * crease[1] * TYRE_SMOKE.side.warm[0], seen = brightest / (1 + brightest * TYRE_SMOKE.billow.held);
+  assert.ok(seen < 2.4 && brightest > seen * 2 && fragmentShader.includes(`light /= 1.0 + light.r * ${glslNumber(TYRE_SMOKE.billow.held)} * (1.0 - uDark) * (1.0 - drop);`), `${brightest} held to ${seen}, so no lump glows`);
+  smoke.puff({ ...puffAt(0), haze: true });
+  smoke.update(STEP, rolling);
+  let before = looks.getW(0), most = 0, turned = 0;
+  for (let age = STEP; age < dry.life[1] * older.life[1]; age += STEP) {
+    smoke.update(STEP, rolling);
+    if (smoke.count === 0) break;
+    const step = (looks.getW(0) - before) * curl;
+    assert.ok(step > 0, `the lumps stand still at ${age}`);
+    most = Math.max(most, step);
+    turned += step;
+    before = looks.getW(0);
+  }
+  assert.ok(turned > 1.5 && most < 0.7 && Math.abs(turn[0]) < 1, `${turned} in all, ${most} in one frame`);
+});
+
+test('a puff too faint to be seen is not drawn at all, and none comes or goes with a step', () => {
+  const { cut, nearFade } = TYRE_SMOKE, { vertexShader } = smokeOf().object.material;
+  assert.ok(cut.faint > cut.shown && cut.faint < 0.02 && nearFade.widest <= 0.56 && vertexShader.includes(`1.0, aFrom.z) - ${glslNumber(cut.faint)};`));
 });
 
 test('a soaked road gives only a low, faint mist beside the water, and the water of a rival stays lower and thinner than that of the player', () => {

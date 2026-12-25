@@ -5,8 +5,11 @@ import type { WearKind } from './rival-damage.ts';
 
 export const COAT = {
   mirror: 0.04,
-  day: { face: 1.1, paint: { face: 3, graze: 1.67 }, most: 0.3 },
-  mirrored: { pivot: 0.31, power: 1.35, least: 0.12, most: 2.6, skimmed: { most: 0.98, facing: [0.2, 0.85] }, brightest: 1.6, zenith: { rise: [0.2, 0.8], share: 0.72 }, metal: 0.32, pale: 0.89, warm: [0.2, 0.8], tinted: 0.78 },
+  day: { face: 1.1, paint: { face: 2, graze: 1.67 }, most: 0.3 },
+  mirrored: { pivot: 0.31, power: 1.35, least: 0.3, most: 2.6, skimmed: { most: 0.98, facing: [0.2, 0.85] }, brightest: 1.6, zenith: { rise: [0.2, 0.8], share: 0.46 }, metal: { ground: 0.12, sky: 0.72 }, pale: 0.89, warm: [0.2, 0.8], tinted: 0.82 },
+  skyline: { soft: 0.03, ground: { near: 0.55, far: 1.1, fall: 0.5 }, sky: { brink: 1.8, rise: 0.32 }, night: 0.4 },
+  broad: { day: { ground: 0.85, sky: 0.35, turn: [-0.3, 0.15] }, night: 0.25 },
+  aloft: { most: 3, full: 1.5, dark: 0.7, under: [-0.75, 0.3], mirror: 0.65, below: [-0.25, 0.06], bounce: 0.6 },
   calm: { dull: 0.08, clear: [0.18, 0.5] },
   bounce: { gain: 0.27, floor: 8.5, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
   cast: { half: [0.95, 2.1], tall: 1.05, soft: 0.35, slope: 0.06, lowest: 0.2, level: 0.05, dark: 0.3 },
@@ -29,7 +32,7 @@ export const COAT = {
 
 export const TUCK = { behind: 1, under: 2 } as const;
 
-const { street, shops, wet, mirrored, cast, bounce } = COAT;
+const { street, shops, wet, mirrored, cast, bounce, skyline, broad, aloft } = COAT;
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 const list = (values: readonly number[]): string => values.map(glsl).join(', ');
 const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(', ')})`;
@@ -38,6 +41,7 @@ export interface CoatUniforms {
   readonly uCarNight: THREE.IUniform<number>;
   readonly uCarBrake: THREE.IUniform<number>;
   readonly uCarTravel: THREE.IUniform<number>;
+  readonly uCarAloft: THREE.IUniform<number>;
   readonly uCarLampFrom: THREE.IUniform<THREE.Vector3>;
   readonly uCarLampTo: THREE.IUniform<THREE.Vector3>;
   readonly uCarGloss: THREE.IUniform<THREE.Vector4>;
@@ -56,7 +60,7 @@ export interface LampLine {
 }
 
 export const createCoatUniforms = ({ from, to }: LampLine = COAT.lamp, { face, graze, blaze, spill }: Gloss = COAT.gloss): CoatUniforms => ({
-  uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
+  uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarAloft: { value: 0 }, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
   uCarGloss: { value: new THREE.Vector4(face, graze, blaze, spill) },
 });
 
@@ -85,6 +89,7 @@ varying float vShade;
 uniform float uCarNight;
 uniform float uCarBrake;
 uniform float uCarTravel;
+uniform float uCarAloft;
 uniform vec3 uCarLampFrom;
 uniform vec3 uCarLampTo;
 uniform vec4 uCarGloss;
@@ -93,7 +98,13 @@ float coatClear = 0.0;
 float coatHue = 0.0;
 float coatLift = 0.0;
 float coatWorld = 0.0;
+float coatFlake = 0.0;
 float coatBounce = 0.0;
+vec2 groundReach(vec3 p, vec3 way, float slope){ return p.xz + way.xz * ((max(p.y, 0.0) + uCarAloft) / max(-way.y, slope)); }
+float skyline(float up, float over){
+  float ground = mix(${glsl(skyline.ground.far)}, ${glsl(skyline.ground.near)}, smoothstep(0.0, ${glsl(skyline.ground.fall)}, -up)), sky = mix(${glsl(skyline.sky.brink)}, 1.0, smoothstep(0.0, ${glsl(skyline.sky.rise)}, up));
+  return mix(ground, sky, over);
+}
 vec3 placeLift(vec3 light){
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722)) / ${glsl(COAT.lift.below)};
   return 1.0 + ${vec3(COAT.lift.tint)} * coatLift * uCarNight / (1.0 + bright * bright);
@@ -111,7 +122,7 @@ float lampRow(vec2 hit, vec2 wide, float side, float phase){
   return exp(-dot(off, off));
 }
 vec2 streetLamps(vec3 p, vec3 bounce, float rough){
-  float down = step(bounce.y, 0.0), rise = abs(bounce.y), far = (${glsl(street.height)} + p.y * (2.0 * down - 1.0)) / max(rise, ${glsl(street.rise[0])});
+  float down = step(bounce.y, 0.0), rise = abs(bounce.y), far = (${glsl(street.height)} + (p.y + uCarAloft) * (2.0 * down - 1.0)) / max(rise, ${glsl(street.rise[0])});
   vec2 hit = p.xz + bounce.xz * far, dull = vec2(max(rough, ${glsl(street.wet.rough)} * down)), soft = dull * dull * far * ${glsl(street.soft)} + min(fwidth(hit), vec2(${glsl(street.farthest)})) * ${glsl(street.pixel)};
   vec2 slim = vec2(${glsl(street.line.width)}, ${glsl(street.line.reach)}), wide = sqrt(slim * slim + soft * soft), halo = vec2(${glsl(street.halo.width)}, ${glsl(street.halo.reach)});
   float line = ${street.rows.map(([side, phase, share]) => `${glsl(share)} * lampRow(hit, wide, ${glsl(side)}, ${glsl(phase)})`).join(' + ')};
@@ -126,7 +137,7 @@ float shopWindows(vec3 p, vec3 bounce){
   return ${glsl(shops.strength)} * pane * tall * (1.0 - ${glsl(shops.uneven)} * (0.5 - 0.5 * cos(floor(place) * 1.5707963)));
 }
 vec3 wetRoad(vec3 p, vec3 way){
-  vec2 pool = (p.xz + way.xz * (max(p.y, 0.0) / max(-way.y, ${glsl(COAT.road.slope)})) - vec2(0.0, ${glsl(wet.pool.at)})) / vec2(${list(wet.pool.size)});
+  vec2 pool = (groundReach(p, way, ${glsl(COAT.road.slope)}) - vec2(0.0, ${glsl(wet.pool.at)})) / vec2(${list(wet.pool.size)});
   return ${vec3(wet.tint)} * ${glsl(wet.share)} + ${vec3(COAT.lamp.colour)} * ${glsl(wet.pool.strength)} * (1.0 + uCarBrake * ${glsl(wet.pool.braked)}) * exp(-dot(pool, pool));
 }
 float tuckedFloor(float from, float to){ return smoothstep(from, to, normalize(vRestNormal).y); }
@@ -135,12 +146,12 @@ float tuckedLight(vec3 way, float under){
   return (1.0 - smoothstep(${COAT.tucked.ahead.map(glsl).join(', ')}, ahead)) * mix(1.0, open, under);
 }
 float sunlitRoad(vec3 p, vec3 way){
-  vec2 beyond = abs(p.xz + way.xz * (max(p.y, 0.0) / max(-way.y, ${glsl(COAT.road.slope)}))) - vec2(${COAT.road.shadow.map(glsl).join(', ')});
+  vec2 beyond = abs(groundReach(p, way, ${glsl(COAT.road.slope)})) - vec2(${COAT.road.shadow.map(glsl).join(', ')});
   return clamp(0.5 - way.y * ${glsl(COAT.road.spread)}, 0.0, 1.0) * smoothstep(${COAT.road.edge.map(glsl).join(', ')}, max(beyond.x, beyond.y));
 }
 float dayCast(vec3 p, vec3 way, vec3 sun){
   vec3 world = normalize((vec4(sun, 0.0) * viewMatrix).xyz), side = normalize(vec3(vAhead.z + 0.00001, 0.0, -vAhead.x));
-  vec2 fall = vec2(dot(world, side), dot(world, vAhead)) * (-${glsl(cast.tall)} / max(world.y, ${glsl(cast.lowest)})), hit = p.xz + way.xz * (max(p.y, 0.0) / max(-way.y, ${glsl(cast.slope)}));
+  vec2 fall = vec2(dot(world, side), dot(world, vAhead)) * (-(${glsl(cast.tall)} + uCarAloft) / max(world.y, ${glsl(cast.lowest)})), hit = groundReach(p, way, ${glsl(cast.slope)});
   vec2 beyond = abs(hit - fall * clamp(dot(hit, fall) / max(dot(fall, fall), 0.0001), 0.0, 1.0)) - vec2(${list(cast.half)});
   return mix(${glsl(cast.dark)}, 1.0, mix(smoothstep(-${glsl(cast.soft)}, ${glsl(cast.soft)}, max(beyond.x, beyond.y)), 1.0, smoothstep(-${glsl(cast.level)}, ${glsl(cast.level)}, way.y)));
 }
@@ -178,12 +189,15 @@ export function coatLights(chunk: string, tucked?: Tucked): string {
 float bodyFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
 float bodySheen = clamp(pow(max(bodyFacing + coatShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + coatShade, 0.0, 1.0);
 vec3 bodyWay = normalize(vRestNormal), bodyMirror = reflect(-normalize(vRestView), bodyWay);
+float bodyUp = dot(reflect(-geometryViewDir, nonPerturbedNormal), viewMatrix[1].xyz), bodyBrink = ${glsl(skyline.soft)} + fwidth(bodyUp), bodyOver = smoothstep(-bodyBrink, bodyBrink, bodyUp), bodyLine = skyline(bodyUp, bodyOver), bodyAir = smoothstep(0.0, ${glsl(aloft.full)}, uCarAloft);
+float bodyUnder = 1.0 - bodyAir * ${glsl(aloft.dark)} * (1.0 - smoothstep(${list(aloft.under)}, dot(nonPerturbedNormal, viewMatrix[1].xyz))), bodyDeep = 1.0 - bodyAir * ${glsl(aloft.mirror)} * (1.0 - smoothstep(${list(aloft.below)}, bodyUp));
 vec3 bodyLamps = vec3(0.0), bodyGlow = vec3(0.0), bodyRoad = vec3(0.0), bodyLeast = vec3(0.0), bodyWet = vec3(0.0);
 #if NUM_DIR_LIGHTS > 0
   bodyRoad = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share)} * (1.0 - uCarNight) * smoothstep(${COAT.road.cave.map(glsl).join(', ')}, coatShade) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722));
-  bodyLeast = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share * bounce.floor)} * coatBounce * mix(${glsl(bounce.cave)}, 1.0, smoothstep(${list(COAT.road.cave)}, coatShade)) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722)) * clamp(dot(viewMatrix[1].xyz, directionalLights[0].direction) / ${glsl(bounce.high)}, 0.0, 1.0);
+  bodyLeast = ${vec3(COAT.road.tint)} * ${glsl(COAT.road.share * bounce.floor)} * coatBounce * mix(${glsl(bounce.cave)}, 1.0, smoothstep(${list(COAT.road.cave)}, coatShade)) * dot(directionalLights[0].color, vec3(0.2126, 0.7152, 0.0722)) * clamp(dot(viewMatrix[1].xyz, directionalLights[0].direction) / ${glsl(bounce.high)}, 0.0, 1.0) * (1.0 - bodyAir * ${glsl(aloft.bounce)});
   #if defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )
-    if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, dayCast(vRest, bodyMirror, directionalLights[0].direction));
+    if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, dayCast(vRest, bodyMirror, directionalLights[0].direction) * bodyLine);
+    if (coatFlake > 0.0) clearcoatRadiance *= mix(1.0, bodyLine, ${glsl(skyline.night)} * (1.0 - coatWorld));
   #endif
 #endif
 if (uCarNight > 0.0) {
@@ -201,9 +215,9 @@ if (uCarNight > 0.0) {
     #endif
   #endif
   vec2 bodyStreet = streetLamps(vRest, bodyMirror, bodyRough);
-  float bodyLine = bodyStreet.x / (1.0 + bodyStreet.x * bodyShine / ${glsl(street.ceiling)});
+  float bodyTube = bodyStreet.x / (1.0 + bodyStreet.x * bodyShine / ${glsl(street.ceiling)});
   bodyGlow = ${vec3(street.colour)} * bodyStreet.y * uCarNight * coatShade;
-  bodyLamps = bodyGlow + (${vec3(street.colour)} * bodyLine + ${vec3(shops.colour)} * shopWindows(vRest, bodyMirror) * smoothstep(${list(shops.seen)}, dot(bodySeen, vec3(0.2126, 0.7152, 0.0722)))) * uCarNight * coatShade;
+  bodyLamps = bodyGlow + (${vec3(street.colour)} * bodyTube + ${vec3(shops.colour)} * shopWindows(vRest, bodyMirror) * smoothstep(${list(shops.seen)}, dot(bodySeen, vec3(0.2126, 0.7152, 0.0722)))) * uCarNight * coatShade;
   bodyWet = wetRoad(vRest, bodyMirror) * mix(${glsl(wet.under)}, 1.0, sunlitRoad(vRest, bodyMirror)) * clamp(0.5 - bodyMirror.y * ${glsl(COAT.road.spread)}, 0.0, 1.0) * uCarNight * smoothstep(${list(COAT.road.cave)}, coatShade);
 }
 #ifndef USE_CLEARCOAT
@@ -220,18 +234,24 @@ if (uCarNight > 0.0) {
   irradiance *= 1.0 + coatBounce * ${glsl(bounce.gain)};
   iblIrradiance *= 1.0 + coatBounce * ${glsl(bounce.gain)};
   irradiance += max(bodyLeast * (${glsl(bounce.facing[0])} - ${glsl(bounce.facing[1])} * bodyWay.y) - irradiance - iblIrradiance, vec3(0.0));
+  irradiance *= bodyUnder;
+  iblIrradiance *= bodyUnder;
 #endif
 bodyRoad *= sunlitRoad(vRest, bodyMirror) * ${glsl(COAT.road.seen)};
 bodyRoad += bodyWet;
+bodyRoad *= 1.0 - bodyAir;
 #if defined( RE_IndirectSpecular )
+  #if defined( RE_IndirectDiffuse )
+    radiance = mix(radiance, (irradiance + iblIrradiance) * RECIPROCAL_PI, coatFlake * mix(${glsl(broad.night)}, mix(${glsl(broad.day.ground)}, ${glsl(broad.day.sky)}, smoothstep(${list(broad.day.turn)}, bodyUp)), coatWorld));
+  #endif
   #ifdef USE_CLEARCOAT
-    radiance = mix(radiance, clearcoatRadiance, coatClear * mix(1.0, ${glsl(mirrored.metal)}, coatWorld));
+    radiance = mix(radiance, clearcoatRadiance, coatClear * mix(1.0, mix(${glsl(mirrored.metal.ground)}, ${glsl(mirrored.metal.sky)}, bodyOver), coatWorld));
   #endif
   radiance *= placeLift(radiance);
-  radiance = max(radiance * bodySheen + bodyGlow, bodyRoad)${sky};
+  radiance = max(radiance * bodySheen * bodyDeep + bodyGlow, bodyRoad)${sky};
   #ifdef USE_CLEARCOAT
     clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
-    clearcoatRadiance = max(clearcoatRadiance * bodySheen + bodyLamps, bodyRoad)${sky};
+    clearcoatRadiance = max(clearcoatRadiance * bodySheen * bodyDeep + bodyLamps, bodyRoad)${sky};
     float bodyMost = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.0001)), bodyPale = 1.0 - bodyFacing;
     clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / bodyMost, mix(coatHue, ${glsl(mirrored.tinted)} * smoothstep(${list(mirrored.warm)}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${glsl(mirrored.pale)} * bodyPale * bodyPale * bodyPale), coatWorld));
   #endif

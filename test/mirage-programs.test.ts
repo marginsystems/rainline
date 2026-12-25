@@ -21,7 +21,8 @@ interface Skin {
   readonly material: THREE.MeshStandardMaterial;
 }
 
-const boat = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+const hull = new THREE.BoxGeometry(), boat = new THREE.Mesh(hull, new THREE.MeshStandardMaterial());
+hull.setAttribute('_shade', new THREE.Float32BufferAttribute(new Float32Array(hull.getAttribute('position').count * 4), 4));
 boat.name = FLEET.part;
 mirageAssets().boat.root.add(boat);
 

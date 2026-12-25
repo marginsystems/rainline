@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { carHull } from '../../sim/world/car-hull.ts';
-import { dayShade, FOOT_BY_NIGHT, floorShade, footMaterial, footShade, FOOT_SHADOW, footShadow, layFoot, tyreShade } from './rival-shadow.ts';
+import { dayShade, FOOT_ALOFT, FOOT_BY_NIGHT, floorShade, footMaterial, footShade, FOOT_SHADOW, footShadow, layFoot, tyreShade } from './rival-shadow.ts';
 
 const TYRE_HALF = 0.17;
 const HUBS = { front: [-0.853, 0.35, 1.36], rear: [-0.846, 0.362, -1.36] } as const, HULL = carHull('ponente');
@@ -93,7 +93,9 @@ test('the shadow keeps its shape at speed by day and only at day', () => {
   const { material, setDay, setDown } = footMaterial(new THREE.Texture(), 0.88);
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
-  assert.ok(shader.fragmentShader.includes(`diffuseColor.a = mix(min(diffuseColor.a * ${FOOT_BY_NIGHT}, opacity), (1.0 - `) && shader.fragmentShader.includes(' * opacity / 0.88, uFootDay);'));
+  assert.ok(shader.fragmentShader.includes(`diffuseColor.a = mix(min(diffuseColor.a * ${FOOT_BY_NIGHT} * mix(${FOOT_ALOFT.pale}, 1.0, uFootDown) * footWithin, opacity), (1.0 - `) && shader.fragmentShader.includes(' * opacity / 0.88, uFootDay);'));
+  assert.ok(shader.fragmentShader.includes(`texture2D( map, vMapUv, (1.0 - uFootDown) * ${FOOT_ALOFT.blur} )`) && !shader.fragmentShader.includes('#include <map_fragment>'), 'the higher the car, the softer the shadow it leaves on the road');
+  assert.ok(FOOT_ALOFT.blur > 3 && FOOT_ALOFT.blur < Math.log2(FOOT_SHADOW.texels[0]) && FOOT_ALOFT.pale > 0.2 && FOOT_ALOFT.pale < 0.7 && FOOT_ALOFT.border < 0.5);
   setDay(0);
   assert.equal(material.blending, THREE.NormalBlending);
   assert.deepEqual(shader.uniforms, { uFootDay: { value: 0 }, uFootDown: { value: 1 } });

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BUS_LINES, COMPANIES, RIG_INKS, type RigName } from './rig-dress.ts';
 import { dressRig, RIG_SKIN, rigMaterial, rigUniforms, type RigCoat, type RigRole } from './rig-skin.ts';
 import { sitters, type Sitter } from './sitters.ts';
-import { isNear, spun, STREET_FLEET } from './street-fleet.ts';
+import { isNear, meltAt, spun, STREET_FLEET, turnWith } from './street-fleet.ts';
 
 const BACKWARD = Math.PI;
 
@@ -130,6 +130,7 @@ interface RigState extends RigIdentity {
   near: boolean;
   turn: number;
   brake: number;
+  melt: number;
 }
 
 class Row {
@@ -167,11 +168,11 @@ class Row {
     this.count = 0;
   }
 
-  put(matrix: THREE.Matrix4, paint: THREE.Color, plate: number, { company, seed, brake, turn }: RigState): void {
+  put(matrix: THREE.Matrix4, paint: THREE.Color, plate: number, { company, seed, brake, turn, melt }: RigState): void {
     if (this.count >= this.most) return;
     matrix.toArray(this.matrices.array, this.count * 16);
     paint.toArray(this.paints.array, this.count * 3);
-    this.rigs.setXYZW(this.count, company, plate + seed, brake, turn);
+    this.rigs.setXYZW(this.count, company, plate + seed, brake, turnWith(turn, melt));
     this.count += 1;
   }
 
@@ -217,9 +218,10 @@ export function createRigFleet(scene: THREE.Object3D, name: RigName, most: numbe
       inner.begin();
     },
     put(matrix, paint, { key, ahead, speed, braking, plate }) {
-      const state = states.get(key) ?? { ...rigIdentity(name, seen++), near: false, turn: 0, brake: 0 }, number = name === 'bus' ? RIG_FLEET.busPlate : plate;
+      const radius = uniforms.uHubs.value.x, melt = meltAt(speed, radius), state = states.get(key) ?? { ...rigIdentity(name, seen++), near: false, turn: 0, brake: 0, melt }, number = name === 'bus' ? RIG_FLEET.busPlate : plate;
       state.near = isNear(RIG_FLEET.inner[name], state.near, ahead);
-      state.turn = spun(state.turn, speed, uniforms.uHubs.value.x, dt);
+      state.turn = spun(state.turn, speed, radius, dt);
+      state.melt += (melt - state.melt) * (1 - Math.exp(-dt * STREET_FLEET.melt.rate));
       state.brake += ((braking ? 1 : 0) - state.brake) * (1 - Math.exp(-dt * STREET_FLEET.brakeRate));
       states.set(key, state);
       rigPaint(name, state.company, paint, tint);

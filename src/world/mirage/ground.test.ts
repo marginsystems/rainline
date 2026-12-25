@@ -7,7 +7,7 @@ import { PlanarReflection } from '../../render/reflection.ts';
 import { ROAD } from '../road-material.ts';
 import { createMirageUniforms, roadGain } from './finish.ts';
 import { glslVector } from './glsl.ts';
-import { buildGround, GROUND, PLATE_SHADE } from './ground.ts';
+import { buildGround, DASH_END, GROUND, LINE_VERTEX, PLATE_SHADE } from './ground.ts';
 import { planRoadLine } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), ground = buildGround(track, new PlanarReflection(), createMirageUniforms());
@@ -56,9 +56,31 @@ test('by day a painted line grows by the same amount on both sides', () => {
     for (const [k, side] of [[i, -1], [i + 1, 1]] as const) {
       const outward = (bolder.getX(k) * across[0] + bolder.getZ(k) * across[1]) / wide * side;
       assert.ok(Math.abs(outward - GROUND.lineBolderByDay / 2) < 2e-3, `${k}: ${outward}`);
-      assert.equal(bolder.getY(k), 0);
     }
   }
+});
+
+test('far away a line keeps its pixel and gives up its strength, and dashes melt into one steady line', () => {
+  const lines = meshes.find((mesh) => mesh.geometry.getAttribute('aBolder')), { dash: [painted, every], farLine, laneLateral, lineLateral } = GROUND;
+  assert.ok(lines && lines.material instanceof THREE.MeshStandardMaterial);
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(lines.material.onBeforeCompile, lines.material, [shader, null]);
+  assert.ok(shader.vertexShader.includes(LINE_VERTEX.body) && shader.fragmentShader.includes('diffuseColor.a *= vPaintKept;') && lines.material.transparent);
+  for (const text of [shader.vertexShader, shader.fragmentShader]) assert.equal(text.split('varying float vPaintKept;').length, 2);
+  assert.ok(shader.vertexShader.indexOf('vPaintKept = ') < shader.vertexShader.indexOf('vec4 paintPosition'), 'the world place of the paint is read after it moved');
+  const uv = lines.geometry.getAttribute('uv'), place = lines.geometry.getAttribute('position'), bolder = lines.geometry.getAttribute('aBolder');
+  let starts = 0, ends = 0;
+  for (let i = 0; i < uv.count; i += 2) {
+    assert.equal(uv.getY(i), uv.getY(i + 1));
+    assert.ok(Math.abs(bolder.getY(i)) < 0.3, `${i}: a road climbs ${bolder.getY(i)}`);
+    if (uv.getY(i) === DASH_END.start) starts++;
+    if (uv.getY(i) !== DASH_END.end) continue;
+    ends++;
+    const across = [(place.getX(i + 1) - place.getX(i)) / GROUND.lineWidth, (place.getZ(i + 1) - place.getZ(i)) / GROUND.lineWidth] as const, run = [place.getX(i) - place.getX(i - 2), place.getZ(i) - place.getZ(i - 2)] as const;
+    assert.ok((-across[1] * run[0] + across[0] * run[1]) / Math.hypot(...run) > 0.99, `${i}: the end of a dash grows forwards`);
+  }
+  assert.ok(starts === ends && starts > 300, `${starts} ${ends}`);
+  assert.ok(painted < every && farLine.pixels >= 1 && farLine.join[0] > 2 && farLine.join[1] > every - painted && laneLateral < lineLateral);
 });
 
 test('the painted lines are as wet as the road they lie on', () => {

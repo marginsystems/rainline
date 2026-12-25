@@ -50,6 +50,19 @@ test('plants differ in tone, and every kind of plant has its own coat', () => {
   }
 });
 
+test('inside a crown the leaves go from sunny to shaded in soft patches wider than a leaf, and the brightness stays', () => {
+  const { waves, shade, sunny } = COAT.lump, mean = shade.map((part, i) => (part + (sunny[i] ?? 0)) / 2);
+  assert.ok(waves.every((wave) => Math.PI / wave > 0.6), 'half a wave is more than a leaf');
+  assert.ok(Math.abs(lumaOf(mean) - 1) < 0.04 && lumaOf(sunny) / lumaOf(shade) < 1.6);
+  assert.ok(paleness(sunny) > 0.2 && sunny[0] > sunny[2] && shade[2] >= shade[0], 'the sunny patches are warmer');
+});
+
+test('leaves that look down are darker, and none is black', () => {
+  const { from, to, dark } = COAT.under;
+  assert.ok(from < 0 && to > 0 && to < 1 && dark.every((part) => part > 0.4 && part < 0.8));
+  assert.ok(COAT_GLSL.body.includes('dot(nonPerturbedNormal,'));
+});
+
 test('the foot is darker and browner than the crown', () => {
   const [red, green, blue] = COAT.foot;
   assert.ok(red > green && green > blue && red < 0.6);

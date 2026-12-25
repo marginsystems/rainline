@@ -5,6 +5,7 @@ import { smoothstep } from '../../../sim/math.ts';
 import { POINT_SCALE } from '../../render/point-size.ts';
 import { busyFloors, FACADE, facadeMaterial } from './facade.ts';
 import { FACADE_LIGHT } from './facade-light.ts';
+import { heldGlow } from './facade-rhythm.ts';
 import { lampLevel, STYLES } from './facade-styles.ts';
 import { createMirageUniforms } from './finish.ts';
 import { shopShut } from './frontage.ts';
@@ -90,8 +91,10 @@ test('a shop that is shut for the baked light is shut in the picture too', () =>
 });
 
 test('a shop window or a lit room beside the road never ends in flat white, and a dim shop still shows its goods', () => {
-  const { held, near, warm, trade } = FACADE, strongest = 1 / held.near;
-  assert.ok(1 / held.shop < 0.3 && strongest < 0.5, `${1 / held.shop} ${strongest}`);
+  const { held, near, warm, trade, home, drape, shopGain, spots } = FACADE, strength = lampLevel(home, 1) * home.gain * near.gain, lampshade = heldGlow(drape.dim + drape.halo, strength, held.near), edge = heldGlow(drape.dim, strength, held.near);
+  assert.ok(1 / held.shop < 0.3 && lampshade < 0.5 && lampshade > edge * 3, `${lampshade} ${edge}`);
+  const shown = (room: number): number => { const glow = room * (spots.far + room * spots.bright.reduce((sum, share) => sum + share, 0)) * shopGain; return glow / (1 + held.shop * glow); };
+  assert.ok(shown(1.6) > shown(0.3) * 2.2, 'a bright shop keeps the difference between its wall and its shelves');
   for (const [red, green, blue] of warm) assert.ok(green * near.tint[1] < red * 0.66 && blue * near.tint[2] < red * 0.3, 'the strongest room is amber, not cream');
   assert.ok(near.gain > 2 && near.more > 1.3 && STYLES.homes.share * near.more < 0.75, 'the street is awake, and some windows stay dark');
   assert.ok(trade.dim[1] < trade.full[0] / 2 && trade.show[0] > trade.dim[0] && trade.show[1] > trade.show[0]);

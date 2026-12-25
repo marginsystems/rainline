@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { smoothstep } from '../../sim/math.ts';
+import { lerp, smoothstep } from '../../sim/math.ts';
 import { FULL_OUTLINE, outlineCorners, PUFF_OUTLINES } from './puff-outlines.ts';
 import { PUFF_SHEETS } from './puff-sheets.ts';
-import { TYRE_SMOKE } from './tyre-smoke.ts';
+import { TYRE_SMOKE, wornShare } from './tyre-smoke.ts';
 
-const SPARE = 0.06, LIKE = 1.04, HALF_WORN = 0.25, { cells, cellShare, soft, wear } = TYRE_SMOKE;
+const SPARE = 0.06, LIKE = 1.04, HALF_WORN = 0.25, { billow, cells, cellShare, soft, wear, ragged, worn: WORN } = TYRE_SMOKE;
 const area = (corners: [number, number][]): number => corners.reduce((sum, [x, y], i) => {
   const [toX, toY] = corners[(i + 1) % corners.length] ?? [x, y];
   return sum + (x * toY - toX * y) / 2;
@@ -23,6 +23,26 @@ test('the outline of a puff picture holds everything of it that can be seen, and
     }
     edges.forEach((edge, side) => assert.ok(edge >= (reach[side] ?? 1) && edge <= (reach[side] ?? 0) + SPARE, `picture ${cell}, side ${side}: ${edge} for ${reach[side]}`));
   });
+});
+
+test('the outline of a worn puff draws in with the smoke, never through anything of it that can still be seen', async () => {
+  const { data, info } = await sharp(`public/${PUFF_SHEETS.pictures.softLight}`).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), wide = info.width / cells.across, tall = info.height / cells.down, whole = area(outlineCorners(FULL_OUTLINE));
+  assert.equal(PUFF_OUTLINES.worn.length, PUFF_OUTLINES.edges.length);
+  const drawn = [0, 0.2, 0.35, 0.5, ragged + WORN].map((worn) => {
+    const torn = worn + (billow.full - 1) * billow.tear;
+    return PUFF_OUTLINES.edges.reduce((sum, edges, cell) => {
+      const left = (cell % cells.across) * wide, top = Math.floor(cell / cells.across) * tall, close = PUFF_OUTLINES.worn[cell] ?? edges, fitted = edges.map((edge, side) => lerp(edge, close[side] ?? edge, wornShare(worn))), corners = outlineCorners(fitted);
+      for (let row = 0; row < tall; row += 2) for (let column = 0; column < wide; column += 2) {
+        const x = ((column + 0.5) / wide * 2 - 1) / cellShare, y = (1 - (row + 0.5) / tall * 2) / cellShare, cover = (data[((top + row) * info.width + left + column) * info.channels + 3] ?? 0) / 255 * (1 - smoothstep(soft.rim, 1, Math.hypot(x, y)));
+        if (cover * smoothstep(torn - wear[0], torn + wear[1], cover) > PUFF_OUTLINES.shown) corners.forEach(([fromX, fromY], i) => {
+          const [toX, toY] = corners[(i + 1) % corners.length] ?? [fromX, fromY];
+          assert.ok((toX - fromX) * (y - fromY) - (toY - fromY) * (x - fromX) >= -0.006, `picture ${cell} worn ${worn}, side ${i} cuts ${x.toFixed(2)} ${y.toFixed(2)}`);
+        });
+      }
+      return sum + area(corners) / whole / PUFF_OUTLINES.edges.length;
+    }, 0);
+  });
+  assert.ok(drawn.every((share, i) => i === 0 || share <= (drawn[i - 1] ?? 0)) && (drawn[0] ?? 0) < 0.65 && (drawn.at(-1) ?? 1) < 0.4, drawn.map((share) => share.toFixed(2)).join(' '));
 });
 
 test('the puff pictures are listed from the thinnest to the fullest, each of them once', async () => {

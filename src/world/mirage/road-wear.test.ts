@@ -8,11 +8,11 @@ import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { SHUTTER } from '../../render/camera-shutter.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { GROUND } from './ground.ts';
-import { FIRE_ON_ROAD, GOAL_SQUARE, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
+import { FIRE_ON_ROAD, GOAL_SQUARE, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_HUE, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), line = planRoadLine(track), stations = Array.from({ length: Math.floor(track.length / 10) }, (_, i) => i * 10);
 const bendAt = (station: number): number => Math.abs(sampleAt(track, Math.round(station / track.spacing)).curvature);
-const REACH = 1.7, GLSL = { ROAD_WEAR_PARS, ROAD_WEAR_BODY, ROAD_WET_BODY, PAINT_WEAR_PARS, PAINT_WEAR_BODY, FIRE_ON_ROAD, plates: plateWearPars(track.length) };
+const REACH = 1.7, GLSL = { ROAD_WEAR_PARS, ROAD_WEAR_BODY, ROAD_WET_BODY, PAINT_WEAR_PARS, PAINT_WEAR_BODY, FIRE_ON_ROAD, ROAD_HUE, plates: plateWearPars(track.length) };
 
 test('the rubber line stays between the edge lines and never jumps sideways', () => {
   for (const station of stations) {
@@ -33,7 +33,7 @@ test('the road carries more rubber through a bend and where cars land than along
 
 test('what runs along the road is longer than the way a car goes while one picture is taken', () => {
   const { sway, wheel, oil, marks, patch, joint, strip, sun } = ROAD_WEAR;
-  for (const metres of [sway.run, wheel.run, oil.run, ...marks.runs, patch.every, joint.run, joint.runs, strip.run, sun.seam.every, sun.seam.run, ...sun.tyre.runs, sun.mend.half[0] * 2]) assert.ok(metres > REACH * 3, String(metres));
+  for (const metres of [sway.run, wheel.run, oil.run, ...marks.runs, patch.every, joint.run, joint.runs, strip.run, sun.seam.every, sun.seam.run, sun.rut.run, sun.track.run, sun.oil.run, ...sun.tyre.runs, sun.mend.half[0] * 2]) assert.ok(metres > REACH * 3, String(metres));
 });
 
 test('the soft patches of the road are as wide as they are long and do not come back within sight', () => {
@@ -115,9 +115,47 @@ test('the streak of the fire breaks up where the water film ends instead of bein
 });
 
 test('by day tracks, oil line and paver strips give the asphalt soft bands, and none is a stripe', () => {
-  const { strip, track: { dark, wide }, oil } = ROAD_WEAR.sun, lightest = 1 + strip / 2, darkest = (1 - strip / 2) * (1 - Math.max(dark, oil.dark));
-  assert.ok(lightest / darkest > 1.12 && lightest / darkest < 1.35, `${lightest / darkest}`);
-  assert.ok(wide > 0.4 && oil.wide > 0.4);
+  const { strip, rut, oil } = ROAD_WEAR.sun, lightest = 1 + strip / 2, darkest = (1 - strip / 2) * (1 - Math.max(rut.dark, oil.dark));
+  assert.ok(lightest / darkest > 1.12 && lightest / darkest < 1.4, `${lightest / darkest}`);
+  assert.ok(rut.core * 2 + rut.soft > 0.4 && rut.soft > 0.25 && oil.wide > 0.4);
+});
+
+test('by day two worn tracks run side by side in every lane, as far apart as the wheels of a car, and never touch the lines', () => {
+  const { rut, worn } = ROAD_WEAR.sun, outside = rut.away + rut.sway / 2 + rut.core + rut.soft;
+  assert.ok(rut.away * 2 > 1.5 && rut.away * 2 < 2 && rut.away - rut.sway / 2 - rut.core - rut.soft > 0.1, 'the middle of the lane stays between them');
+  assert.ok(outside < GROUND.laneLateral - GROUND.lineWidth && ROAD_WEAR.lane / 2 - outside > 0.3, `${outside}`);
+  assert.ok(worn < 0.5 && ROAD_WEAR_BODY.includes(`mix(${worn}, 1.0, uTurn)`), 'the wide tracks of the night step back, two of them would blur each other');
+});
+
+test('one paver strip is a little darker than its neighbour and the step follows the seam between them', () => {
+  assert.ok(ROAD_WEAR.sun.strip > 0.05 && ROAD_WEAR.sun.strip < 0.12);
+  assert.match(ROAD_WEAR_BODY, /seamSoft = max\([\d.]+, wearSoft\.x\), .* smoothstep\(-seamSoft, seamSoft, jointAway\)\);/);
+});
+
+test('asphalt shines towards the sun at a flat angle and is darker and rougher with the sun behind', () => {
+  const { glow, rut, sheen } = ROAD_WEAR.sun;
+  assert.ok(glow.tone.every((share) => share > 0 && share <= 0.1), 'the road as a whole stays as bright as it was');
+  for (const k of [0, 1] as const) assert.ok(1 - glow.shade[k] > 0.5 && (1 + glow.shine[k]) * (1 + (1 - sheen.away) * sheen.gain[k]) < 2.6);
+  assert.ok(0.72 ** glow.glare < 0.2 && glow.glare > glow.curve * 2, 'with the sun at the side the tracks stay dark, their shine would cancel them out');
+  assert.ok(rut.smooth > 0 && glow.rough > 0 && glow.rough < 0.1);
+  assert.match(ROAD_WEAR_BODY, /sunFacing = pow\(max\(sunTowards, 0\.0\), [\d.]+\) \* sheenFlat, sunGlare = pow\(max\(sunTowards, 0\.0\), [\d.]+\) \* sheenFlat \* sheenFlat, sunBehind = max\(-sunAhead, 0\.0\) \* sheenFlat;/);
+  assert.match(ROAD_WEAR_BODY, /\(polish - [\d.]+\) \* sunGlare \* vec2/);
+});
+
+test('what changes along the road fades into its average before a pixel covers more than one change', () => {
+  const [from, gone] = ROAD_WEAR.slow, calls = ROAD_WEAR_BODY.split('wearRun(').length - 1;
+  assert.ok(from < 0.5 && gone <= 1);
+  assert.equal(calls, 1, 'only the ragged edge of a cross seam is read without it');
+  assert.ok(ROAD_WEAR_BODY.split('wearSlow(vec2(wearAt.y, wearSoft.y) / ').length > 15);
+});
+
+test('a red lamp on the wet road stays red, also where it lies on the blue of the sky', () => {
+  const { warm, cool } = ROAD_WEAR.hue, ease = (from: number, to: number, value: number): number => { const t = Math.min(1, Math.max(0, (value - from) / (to - from))); return t * t * (3 - 2 * t); };
+  const held = ([r, g, b]: readonly [number, number, number]): number => b + (Math.min(b, g * cool) - b) * ease(g * warm[0], g * warm[1] + 0.002, r);
+  assert.ok(held([0.08, 0.03, 0.045]) < 0.03 && held([0.08, 0.03, 0.045]) * 1.13 < 0.03);
+  assert.equal(held([0.02, 0.03, 0.07]), 0.07);
+  for (const lamp of [[0.054, 0.04, 0.032], [0.06, 0.04, 0.018]] as const) assert.equal(held(lamp), lamp[2], 'warm lamp light keeps its colour');
+  assert.ok(ROAD_HUE.startsWith('if (uWetness > 0.0)'));
 });
 
 test('the streaks bridge the gaps between two looks of the shutter, and by day they are faint, three fingers wide and never like hair', () => {
@@ -128,11 +166,18 @@ test('the streaks bridge the gaps between two looks of the shutter, and by day t
   assert.ok(ROAD_WEAR_BODY.includes(`, ${(least / across).toFixed(2)}))).g`) && ROAD_WET_BODY.includes(`, ${(wet.least / across).toFixed(2)}))).g`), 'neither a dry nor a wet road draws a line thinner than its own');
 });
 
+test('soft marbling runs along the daylight road, a hand wide and longer than the way a car goes while one picture is taken', () => {
+  const { size: [wide, long], least, gain, most } = ROAD_WEAR.sun.marble, stretch = long / wide;
+  assert.ok(least >= 0.12 && least <= 0.3 && least * stretch > REACH * 2 && stretch < 30, `${least * stretch}`);
+  assert.ok(gain <= 0.8 && most <= 0.12 && ROAD_WEAR_BODY.includes(`textureLod(map, wearAt / vec2(${wide}.0, ${long}.0)`));
+});
+
 test('a fast dry road loses its stones, a car standing still sees every one of them', () => {
   const { grain, sun } = ROAD_WEAR;
   assert.ok(1 + sun.grain < 0.6 && 1 + sun.grain > 0.2 && sun.flat < 1);
   assert.ok(ROAD_WEAR_BODY.includes(`mix(mix(${grain.tone[0]}, mix(${sun.grain}, ${grain.tone[1]}, uTurn), uGrain / ${SOFT_GRAIN.most})`), 'the speed alone takes the stones away');
   assert.ok(ROAD_WEAR_BODY.includes(`(uGrain / ${SOFT_GRAIN.most}) * ${sun.flat} * wearDry`));
+  assert.ok(grain.tone[0] + sun.stones.gain < 1 && 1 + sun.grain + sun.stones.gain * (1 - sun.stones.rush) < 0.7 && sun.stones.seen[1] < 0.2, 'right around a slow car the stones are coarse, on a fast one they stay quiet');
 });
 
 test('at speed the stones break up what a wet road mirrors in soft streaks a hand wide, never like combed hair', () => {
@@ -152,7 +197,7 @@ test('the low sun shines along the polished tracks, faint from above and strong 
   const { near, far, polish, gain, away } = ROAD_WEAR.sun.sheen;
   for (const k of [0, 1] as const) {
     assert.ok(far[k] > near[k] * 1.7 && gain[k] > 0);
-    assert.ok(1 + (0 - away) * gain[k] > 0.5, 'the roughest asphalt still catches some light');
+    assert.ok(1 + (0 - away) * gain[k] > 0.25, 'the roughest asphalt still catches some light');
   }
   assert.ok(polish.fresh < 1 && polish.rubber < 1);
 });
@@ -160,7 +205,7 @@ test('the low sun shines along the polished tracks, faint from above and strong 
 test('by day a few long seams wander along the road, thin and faded, never a painted black stripe', () => {
   const { seam, crack, marks } = ROAD_WEAR.sun;
   assert.ok(seam.sway > ROAD_WEAR.joint.sway * 3 && seam.run > REACH * 3 && seam.every > REACH * 10);
-  assert.ok(seam.wide[0] >= 0.03 && seam.wide[1] > seam.wide[0] && seam.wide[1] <= 0.08 && seam.keep > 0.5 && seam.keep < 0.85, 'most joints of the paver stay shut by day');
+  assert.ok(seam.wide[0] >= 0.03 && seam.wide[1] > seam.wide[0] && seam.wide[1] <= 0.08 && seam.broken[0] > 0.3 && seam.broken[1] > 0.55, 'a joint of the paver opens and closes along the road');
   for (const share of [seam.solid, crack.pale]) assert.ok(share > 0.7 && share <= 1, `${share}`);
   assert.ok(seam.pale > 0.4 && seam.pale < 0.65 && ROAD_WEAR.sun.mend.sealed < 0.5);
   assert.ok(crack.thin < 0.8 && marks < 0.8);
@@ -210,7 +255,7 @@ test('the road has three lanes, traffic wears and drives the middle of the outer
 test('what daylight does to the road costs the night nothing', () => {
   const from = ROAD_WEAR_BODY.indexOf('if (wearDry > 0.0)');
   assert.ok(from > 0);
-  for (const name of ['sunTone', 'sheenFlat', 'polish', 'mended', 'tyres']) assert.ok(!ROAD_WEAR_BODY.slice(0, from).includes(name) && ROAD_WEAR_BODY.slice(from).includes(name), name);
+  for (const name of ['sunTone', 'sunRut', 'sunFacing', 'sheenFlat', 'polish', 'mended', 'tyres']) assert.ok(!ROAD_WEAR_BODY.slice(0, from).includes(name) && ROAD_WEAR_BODY.slice(from).includes(name), name);
 });
 
 test('the chequered line lies on the finish between the edge lines, clear of the dashes, and fades to an even grey far away', () => {

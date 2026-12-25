@@ -41,6 +41,7 @@ test('each vehicle tells the shader its kind, its marks and its plates', () => {
     assert.equal(uniforms.uMark.value.length, MOST_MARKS);
     assert.equal(uniforms.uInk.value.length, MOST_INKS);
     assert.equal(uniforms.uPlateAt.value.length, 2);
+    assert.equal(uniforms.uWheel.value.length, 2);
     assert.ok(uniforms.uHubs.value.y > 0 && uniforms.uHubs.value.z < 0);
   }
   assert.equal(rigUniforms('van', false).uRig.value.z, 0);

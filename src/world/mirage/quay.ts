@@ -6,6 +6,7 @@ export const QUAY = {
   brick: [0.58, 0.27],
   tide: [0.3, 2.7],
   algae: [0.3, 0.335, 0.25],
+  wet: { from: 0.32, to: 0.86, dark: 0.42, rough: 0.3, salt: { to: 1.22, colour: [0.5, 0.48, 0.43], share: 0.3 } },
   faces: 0.6,
   weathered: [0.58, 0.635, 0.78],
   stones: [0.62, 0.56],
@@ -42,7 +43,7 @@ export function archEdge(across: number, up: number): number {
   return Math.max(high > 0 ? Math.hypot(across, high) - half : Math.abs(across) - half, sill - up);
 }
 
-const { arch, brick, doors, vault, shade, coping, streaks, tide, patches, end } = QUAY, { lamp, street, sky } = TOWN_SKIN.night;
+const { arch, brick, doors, vault, shade, coping, streaks, tide, patches, end, wet } = QUAY, { lamp, street, sky } = TOWN_SKIN.night;
 
 const terraceFoot = (terraces: readonly Terrace[]): string => terraces.reduceRight((above, { foot, top }) => `vMirage.y < ${number(top + QUAY.above)} ? ${number(foot)} : ${above}`, number(terraces.at(-1)?.top ?? 0));
 
@@ -98,6 +99,12 @@ if (quaySea && vMirage.y < ${number(top)}) {
   }
 }
 diffuseColor.rgb *= mix(${vector(QUAY.algae)}, vec3(1.0), smoothstep(${tide.map(number).join(', ')}, quayUp));
+if ((quaySea || quayEnd) && vMirage.y < ${number(top)}) {
+  float quayLap = quayUp + (quayNoise(vec2(dot(vMirage.xz, quayEnd ? ${vector(inland)} : ${vector(along)}) * 0.9, 2.3)) - 0.5) * 0.5, quayWet = 1.0 - smoothstep(${number(wet.from)} - quaySoft, ${number(wet.to)} + quaySoft, quayLap);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(wet.salt.colour)}, (1.0 - quayWet) * (1.0 - smoothstep(${number(wet.to)} - quaySoft, ${number(wet.salt.to)} + quaySoft, quayLap)) * ${number(wet.salt.share)});
+  diffuseColor.rgb *= mix(1.0, ${number(wet.dark)}, quayWet);
+  roughnessFactor = mix(roughnessFactor, ${number(wet.rough)}, quayWet);
+}
 float quayStreet = vMirage.y > ${number(top + QUAY.above)} ? exp(-max(vMirage.y - (${terraceFoot(terraces)}), 0.0) / ${number(street.metres)}) * ${number(street.bright)} : 0.0;
 totalEmissiveRadiance += diffuseColor.rgb * uTurn * (${vector(lamp.colour)} * quayStreet + ${vector(sky.wall)});`;
 }

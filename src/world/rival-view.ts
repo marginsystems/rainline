@@ -55,6 +55,7 @@ export const RIVAL_LOOK = {
   droop: 0.1,
   droopRate: 9,
   poolFade: 0.7,
+  shadowFade: [0.1, 3.4],
   splash: { size: [2.4, 4.2], back: -4.05, idle: 0.12, braked: 0.18, dayShare: 0.04, spill: { size: 128, centres: [0.24, 0.76], centreY: 0.66, reach: 0.5, stretch: 1.3, width: 0.42 } },
   beamWet: { share: 0.3, full: 0.3 },
   brakeRate: 18,
@@ -124,6 +125,7 @@ interface RivalCar {
   steer: number;
   brake: number;
   droop: number;
+  aloft: number;
   heave: number;
   heaveRate: number;
   falling: number;
@@ -285,7 +287,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
     return {
       shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), air: createRivalAir(seat), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), rolling: rollingOn(hubs), spins, lamp: style.lamp, foot, before: { distance: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, returns: -1 },
       pools: [{ material: shadow.material, kind: 'shadow' }, { material: beam.material, kind: 'beam' }, { material: splash.material, kind: 'splash' }],
-      returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, heave: 0, heaveRate: 0, falling: 0, airborne: false,
+      returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, aloft: 0, heave: 0, heaveRate: 0, falling: 0, airborne: false,
     };
   };
   const cars = seats.flatMap((seat, at) => {
@@ -351,6 +353,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
           car.steer = damp(car.steer, clamp(wanted, -look.steerMax, look.steerMax), look.steerRate, dt);
           car.brake = damp(car.brake, rival.braking ? 1 : 0, look.brakeRate, dt);
           car.droop = damp(car.droop, rival.airborne ? look.droop : 0, look.droopRate, dt);
+          car.aloft = damp(car.aloft, Math.min(clear, COAT.aloft.most), CAR_LOOK.aloftRate, dt);
           if (car.airborne && !rival.airborne) car.heaveRate -= Math.min(look.heaveKick, car.falling * look.heavePerFall);
           car.airborne = rival.airborne;
           car.falling = Math.max(0, -rival.climb);
@@ -376,12 +379,13 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         }
         const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
         for (const { material, kind } of car.pools) {
-          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(look.splash.idle, look.splash.braked, car.brake) * splashShare);
+          material.opacity = kind === 'shadow' ? CAR_LOOK.shadowOpacity * (1 - smoothstep(...look.shadowFade, height - surface)) : near * (kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(look.splash.idle, look.splash.braked, car.brake) * splashShare);
         }
         car.foot.setDay(clamp(daylight, 0, 1));
-        car.foot.setDown(near);
+        car.foot.setDown(1 - smoothstep(0, CAR_LOOK.shadowGone, car.aloft));
         car.coats.uCarNight.value = 1 - clamp(daylight, 0, 1);
         car.coats.uCarBrake.value = car.brake;
+        car.coats.uCarAloft.value = car.aloft;
         car.coats.uCarTravel.value = distance % COAT.street.spacing;
         glow(car, daylight);
         root.updateMatrixWorld();

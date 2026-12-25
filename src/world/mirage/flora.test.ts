@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { FLORA, LEAF_LIGHT, LEAF_SHEEN } from './flora.ts';
+import { FLORA, LEAF_BODY, LEAF_LIGHT, LEAF_SHEEN, LEAF_WAY, leafRound, speciesNames } from './flora.ts';
 
 const SOURCE = readFileSync(new URL('./flora.ts', import.meta.url), 'utf8');
 
@@ -20,4 +20,24 @@ test('dry tufts beside the road stay straw brown in full sun instead of burning 
 test('leaves against the light stay green by day: they mirror little of the sun and the sky, at night all of the lamps', () => {
   assert.ok(LEAF_SHEEN.sun > 0 && LEAF_SHEEN.sun < 0.5 && LEAF_SHEEN.sky > 0 && LEAF_SHEEN.sky < 0.5);
   for (const line of ['reflectedLight.directSpecular *= mix(${glslNumber(LEAF_SHEEN.sun)}, 1.0, uTurn);', 'radiance *= mix(${glslNumber(LEAF_SHEEN.sky)}, 1.0, uTurn);']) assert.ok(SOURCE.includes(line), line);
+});
+
+test('a leaf is lit the same from both sides, because its crown is one body and not a pile of cards', () => {
+  assert.ok(LEAF_WAY.includes('vec3 leafOut = normalize(vNormal)') && LEAF_WAY.includes('nonPerturbedNormal = leafOut;'));
+  assert.ok(!LEAF_WAY.includes('gl_FrontFacing') && !LEAF_WAY.includes('faceDirection'));
+  assert.ok(LEAF_WAY.includes(`max(length(leafLean), ${LEAF_BODY.least})`), 'a normal of no length would paint a black square');
+  assert.ok(LEAF_BODY.relief < 1 && LEAF_BODY.wrap > 0 && LEAF_BODY.wrap < 0.6);
+});
+
+test('dry tufts are no round crown: they keep the light of single blades, every green plant is lit as one body', () => {
+  assert.ok(LEAF_WAY.startsWith('if (uLeafRound > 0.5) {') && LEAF_WAY.trimEnd().endsWith('}'));
+  for (const name of speciesNames()) assert.equal(leafRound(name).value, FLORA.species[name].light === 'dry' ? 0 : 1, name);
+});
+
+test('the sun shines through a crown that stands between it and the eye, most at its rim', () => {
+  const { spread, against } = LEAF_BODY, through = (faced: number, towards: number, rim: number): number => spread.share * Math.exp(spread.fall * (faced - 1)) + against.share * towards ** 2 * (1 + against.rim * rim);
+  assert.ok(through(-0.5, 1, 1) > through(-0.5, 1, 0) * 1.8, 'the rim is brighter than the middle');
+  assert.ok(through(-0.5, 1, 0) > through(-0.5, 0, 0) * 3, 'against the sun it glows');
+  assert.ok(through(1, 0, 0) > through(-1, 0, 0) * 5, 'the far side of a crown stays dark');
+  assert.ok(SOURCE.includes('dot(-leafEye, directionalLights[0].direction)'));
 });

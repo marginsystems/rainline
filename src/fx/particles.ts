@@ -49,6 +49,7 @@ export const PARTICLE = {
   burstCarry: [0.3, 0.92],
   nearFade: [0.8, 3.4],
   streakPixels: 1.5,
+  topLight: 0.85,
   tiles: 16,
 } as const;
 
@@ -106,7 +107,7 @@ void main(){
   gl_Position = projectionMatrix * view;
   float columns = max(1.0, uAtlas), tile = mod(aShape.z, ${PARTICLE.tiles.toFixed(1)});
   vUv = (uv + vec2(mod(tile, columns), floor(tile / columns))) / columns;
-  vColour = vec4(aColour.rgb, held * (uNear.y > 0.0 ? aColour.a * smoothstep(uNear.x, uNear.y, -view.z) : aColour.a));
+  vColour = vec4(aColour.rgb${options.additive ? '' : ` * (1.0 + ${PARTICLE.topLight.toFixed(2)} * (position.x * s + position.y * c))`}, held * (uNear.y > 0.0 ? aColour.a * smoothstep(uNear.x, uNear.y, -view.z) : aColour.a));
   ${clear ? `vec3 seen = view.xyz * mat3(viewMatrix);
   mat4 own = uCars[int(aShape.z / ${PARTICLE.tiles.toFixed(1)})];
   vPlace = vec4((own * vec4(cameraPosition + seen, 1.0)).xyz, 1.0 - step(0.5, abs(tile - ${clear.tile.toFixed(1)})));

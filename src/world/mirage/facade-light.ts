@@ -11,7 +11,7 @@ export const FACADE_LIGHT = {
   lean: { tilt: 0.014, pillow: 0.007 },
   mirror: {
     horizon: [0.22, 0.165, 0.11], low: [0.058, 0.084, 0.138], high: [0.009, 0.0165, 0.038], block: [0.02, 0.02, 0.022], lamp: [0.85, 0.6, 0.33],
-    rise: [0, 0.17], top: [0.06, 0.5], lanes: 6.5, roofs: [0.03, 0.34], roofSoft: 0.012, grain: [52, 70], bright: [0.56, 0.95], glass: 0.2, pane: 0.075, sheen: 0.55,
+    rise: [0, 0.17], top: [0.06, 0.5], lanes: 6.5, roofs: [0.03, 0.34], roofSoft: 0.012, grain: [52, 70], bright: [0.56, 0.95], glass: 0.25, pane: 0.075, sheen: 0.55,
   },
   street: { colour: [0.33, 0.26, 0.185], level: 4, fade: 20, inGlass: 0.42 },
   run: {
@@ -21,12 +21,13 @@ export const FACADE_LIGHT = {
   split: { plain: 0.66, lamp: [0.07, 0.36], glow: [1.1, 1.02, 0.94], low: [0.76, 0.88, 1.02], high: [0.46, 0.64, 0.9], climb: [5, 36] },
   blind: [0.034, 0.032, 0.029],
   climb: { level: 6, fall: 8, left: 0.2 },
+  tower: { rise: [14, 118], left: [0.4, 0.47, 0.62] },
   city: { sky: [0.026, 0.033, 0.049], lift: 0.3, up: [0.036, 0.028, 0.019], upFall: 42, street: [0.128, 0.092, 0.055], level: 3, fall: 8, shut: 0.6 },
 } as const;
 
 export const span = (values: readonly number[]): string => values.map(glslNumber).join(', ');
 
-const { nightfall, lamps, side, open, lean, mirror, street, run, split, climb, city } = FACADE_LIGHT;
+const { nightfall, lamps, side, open, lean, mirror, street, run, split, climb, tower, city } = FACADE_LIGHT;
 
 export const FACADE_HOURS = `vec3 facadeSky = vec3(1.0);
 float facadeGlass = 0.0, nightfall = smoothstep(${span(nightfall)}, uTurn), lampsOn = mix(${glslNumber(lamps.evening)}, 1.0, smoothstep(${glslNumber(lamps.from)}, ${glslNumber(lamps.until)}, uTurn));`;
@@ -93,6 +94,7 @@ ${lampSplit(split)}
   float darkShare = bakedShare * smoothstep(${span(nightfall)}, uTurn);
   irradiance *= mix(1.0, mix(${glslNumber(climb.left)}, 1.0, exp(-max(vMirage.y - ${glslNumber(climb.level)}, 0.0) / ${glslNumber(climb.fall)})), darkShare * ${near});
   irradiance += PI * darkShare * mix(${glslNumber(city.shut)}, 1.0, openNight) * (${glslVector(city.sky)} * (${glslNumber(1 - city.lift)} + ${glslNumber(city.lift)} * eveningWay.y) + ${glslVector(city.up)} * exp(-max(vMirage.y, 0.0) / ${glslNumber(city.upFall)}) + ${glslVector(city.street)} * exp(-max(vMirage.y - ${glslNumber(city.level)}, 0.0) / ${glslNumber(city.fall)}));
+  irradiance *= mix(vec3(1.0), mix(vec3(1.0), ${glslVector(tower.left)}, smoothstep(${span(tower.rise)}, vMirage.y)), darkShare * (1.0 - ${near}));
   ${streetLight(near, seat)}
 #endif`;
 

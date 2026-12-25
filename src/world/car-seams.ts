@@ -6,8 +6,8 @@ export const CAR_SEAMS = {
   pixels: 0.6,
   soft: [0.5, 1.5],
   dark: 0.88,
-  lip: 0.014,
-  lipShade: 0.34,
+  lip: 0.018,
+  lipShade: 0.42,
   tilt: 0.3,
   fade: [0.016, 0.05],
 } as const;

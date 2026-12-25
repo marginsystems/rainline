@@ -7,8 +7,8 @@ interface Stroke {
 }
 export const PLATES = {
   numbers: [
-    'MC 482 LT', 'RL 517 KV', 'BN 936 SA', 'TD 204 HP', 'FA 761 ZR', 'KS 358 MB', 'GV 690 DN', 'PL 125 XE',
-    'ZA 843 FC', 'HR 079 TG', 'NE 416 VD', 'DB 582 KL', 'SV 327 AM', 'CT 960 RP', 'LG 734 BX', 'XM 251 NS',
+    '4M 821 C7', '5R 174 L9', '9B 362 N5', '2T 048 D6', '7F 615 A3', '3K 589 S8', '6G 907 V4', '1P 253 L2',
+    '8Z 431 F9', '5H 796 R1', '4N 160 E8', '2D 824 B5', '7S 372 V6', '9C 605 T4', '3L 748 G1', '6X 219 M3',
   ],
   sheet: { columns: 2, rows: 8, wide: 512, tall: 128 },
   size: [520, 112],

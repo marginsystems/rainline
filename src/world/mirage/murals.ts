@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { seededRandom } from '../random.ts';
+import { between, seededRandom } from '../random.ts';
 import { paintRocket } from './festa-art.ts';
 import { paintedTexture } from './signs.ts';
 
@@ -13,14 +13,20 @@ export interface Mural {
 }
 
 export const MURALS: readonly Mural[] = [
-  { text: 'LIDO AZZURRO', metres: 21, ground: '#d8cbb0', ink: '#24606a', accent: '#b8543c', emblem: 'waves' },
-  { text: 'STASERA SI PARTE', metres: 27, ground: '#1f4a39', ink: '#e6d6a8', accent: '#c25a3c', emblem: 'rocket' },
-  { text: 'OLIO SERENA', metres: 20, ground: '#d9c79c', ink: '#5a6b2c', accent: '#a8482f', emblem: 'lemon' },
-  { text: 'GRAN PREMIO DEL GOLFO', metres: 31, ground: '#a84a34', ink: '#f0e2c2', accent: '#e0a948', emblem: 'stripes' },
-  { text: 'VIVA AURORA', metres: 21, ground: '#d6bd94', ink: '#8c3b2b', accent: '#d98a3c', emblem: 'sun' },
+  { text: 'LIDO AZZURRO', metres: 21, ground: '#bfae8c', ink: '#23515a', accent: '#9c4a36', emblem: 'waves' },
+  { text: 'STASERA SI PARTE', metres: 27, ground: '#27473a', ink: '#c9b78a', accent: '#a65138', emblem: 'rocket' },
+  { text: 'OLIO SERENA', metres: 20, ground: '#c1ad7f', ink: '#4f5c2c', accent: '#93432e', emblem: 'lemon' },
+  { text: 'GRAN PREMIO DEL GOLFO', metres: 31, ground: '#93452f', ink: '#d3c19c', accent: '#bd8d41', emblem: 'stripes' },
+  { text: 'VIVA AURORA', metres: 21, ground: '#bda277', ink: '#7a3628', accent: '#b87636', emblem: 'sun' },
 ];
 
-const SHEET = { width: 2048, row: 256, wear: 520, seed: 12 } as const;
+const SHEET = {
+  width: 2048, row: 256, wear: 520, seed: 12,
+  runs: { count: 330, wide: [2, 9], long: [40, 210], colour: '84,68,50', faint: [0.05, 0.16] },
+  foot: { tall: 0.34, colour: '88,72,54', strong: 0.5 },
+  bleach: { tall: 0.3, colour: '214,200,172', strong: 0.09 },
+  joints: { every: 341, wide: 2, colour: 'rgba(52,42,32,0.34)' },
+} as const;
 
 function emblem(context: CanvasRenderingContext2D, mural: Mural, x: number, y: number, size: number): void {
   context.fillStyle = context.strokeStyle = mural.accent;
@@ -92,13 +98,28 @@ export function muralTexture(): THREE.CanvasTexture {
       context.ellipse(x, y, size * 1.6, size * (0.3 + random() * 0.6), random() * 3, 0, Math.PI * 2);
       context.fill();
     }
-    for (let i = 0; i < 240; i++) {
-      const x = random() * SHEET.width, y = random() * height;
-      context.globalAlpha = 0.08 + random() * 0.12;
-      context.fillStyle = '#5d4b38';
-      context.fillRect(x, y, 2 + random() * 5, 30 + random() * 120);
-    }
     context.globalAlpha = 1;
+    const { runs, foot, bleach, joints } = SHEET;
+    MURALS.forEach((_, row) => {
+      const top = row * SHEET.row, low = top + SHEET.row, soiled = context.createLinearGradient(0, low - SHEET.row * foot.tall, 0, low), pale = context.createLinearGradient(0, top, 0, top + SHEET.row * bleach.tall);
+      soiled.addColorStop(0, `rgba(${foot.colour},0)`);
+      soiled.addColorStop(1, `rgba(${foot.colour},${foot.strong})`);
+      pale.addColorStop(0, `rgba(${bleach.colour},${bleach.strong})`);
+      pale.addColorStop(1, `rgba(${bleach.colour},0)`);
+      for (const [shade, from] of [[soiled, low - SHEET.row * foot.tall], [pale, top]] as const) {
+        context.fillStyle = shade;
+        context.fillRect(0, from, SHEET.width, SHEET.row * (shade === soiled ? foot.tall : bleach.tall));
+      }
+      for (let i = 0; i < runs.count; i++) {
+        const x = random() * SHEET.width, wide = between(random, ...runs.wide), long = Math.min(SHEET.row, between(random, ...runs.long)), run = context.createLinearGradient(0, top, 0, top + long);
+        run.addColorStop(0, `rgba(${runs.colour},${between(random, ...runs.faint).toFixed(3)})`);
+        run.addColorStop(1, `rgba(${runs.colour},0)`);
+        context.fillStyle = run;
+        context.fillRect(x, top, wide, long);
+      }
+      context.fillStyle = joints.colour;
+      for (let x = joints.every; x < SHEET.width; x += joints.every) context.fillRect(x, top, joints.wide, SHEET.row);
+    });
   });
 }
 

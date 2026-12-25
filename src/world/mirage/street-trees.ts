@@ -4,7 +4,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
 import { LEVEL_GLSL, levelCuts, levelHues } from './flora-levels.ts';
-import { FLORA, type FloraAssets } from './flora.ts';
+import { FLORA, LEAF_WAY, leafRound, type FloraAssets } from './flora.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import { alongTrack, createHerds, createSpots, measure, patchesOf, shellOf, type HerdPart } from './herd.ts';
 import { CAR_LAMPS } from './lamps.ts';
@@ -53,11 +53,12 @@ function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets
   const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf', ivy = leafy && species === 'bougain';
   if (!maps) return null;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `street-${species}-${sheet}`, {
-    world: 'night', fade: 'metres', vertex: { declare: VERTEX, body: LAMP_VERTEX }, lit: NIGHT_SKY, declare: `varying vec2 vTone; varying vec3 vLamp; uniform vec3 uTreeTint; uniform float uTreeCalm;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
-    ...(leafy ? { cutout: LEVEL_GLSL.cut('vTone.y') } : {}),
+    world: 'night', fade: 'metres', vertex: { declare: VERTEX, body: LAMP_VERTEX }, lit: NIGHT_SKY, declare: `varying vec2 vTone; varying vec3 vLamp; uniform vec3 uTreeTint; uniform float uTreeCalm; uniform float uLeafRound;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+    ...(leafy ? { normal: LEAF_WAY, cutout: LEVEL_GLSL.cut('vTone.y') } : {}),
     uniforms: {
       uLevelCut: levelCuts(species),
       uLevelHue: levelHues(species),
+      uLeafRound: leafRound(species),
       uTreeTint: { value: ivy ? new THREE.Vector3(...STREET_TREES.ivy).multiplyScalar(STREET_TREES.ivyGain) : leafy ? new THREE.Vector3(...tint).multiply(new THREE.Vector3(...STREET_TREES.leaf)) : new THREE.Vector3(...STREET_TREES.bark) },
       uTreeCalm: { value: ivy ? 1 : STREET_TREES.leafCalm },
       uCrownMiddle: { value: crownMiddle[species] },

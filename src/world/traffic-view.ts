@@ -41,12 +41,13 @@ export const TRAFFIC_LOOK = {
   beamLength: 14,
   beamOpacity: 0.16,
   beamColour: [1, 0.93, 0.82],
-  headLampColour: [1.42, 1.29, 1.09],
+  headLampColour: [1.34, 1.17, 0.9],
   tailIdleColour: [0.62, 0.025, 0.012],
   tailBrakeColour: [1.82, 0.062, 0.024],
   tailBrakeScale: 1.18,
   ownLampsByDay: 0.12,
-  nightTail: 2.6,
+  nightTail: 1.75,
+  footFirm: 0.7,
   nightLampScale: 1.5,
   moverFoot: 0.1,
   moverRoom: 0.08,
@@ -80,6 +81,8 @@ export function groundPitch(track: Track, along: number, lateral: number, direct
   const probe = TRAFFIC_LOOK.gradeProbe;
   return -Math.atan(gradeOf(groundUnder(track, along - probe, lateral), groundUnder(track, along, lateral), groundUnder(track, along + probe, lateral), probe)) * Math.sign(direction || 1);
 }
+
+export const firmFoot = (foot: Foot): Foot => ({ ...foot, gap: foot.gap * TRAFFIC_LOOK.footFirm });
 
 export function shouldUploadInstances(count: number, previousCount: number): boolean {
   return count > 0 || previousCount > 0;
@@ -168,7 +171,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
       const halfWidth = Math.max(0.75, (bounds.max.x - bounds.min.x) / 2);
       const frontZ = Math.max(1.5, bounds.max.z);
       const rearZ = Math.min(-1.5, bounds.min.z);
-      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), foot: footOf(gltf.scene), parts: [], painted: null, street, loaded: street && isStreetModel(name) ? name : null, rig, count: 0, previousCount: 0 };
+      const model: VehicleModel = { lamps: TRAFFIC_LAMPS[name], halfWidth, frontZ, rearZ, top: bounds.max.y, pipe: trafficTailpipe(halfWidth, rearZ), foot: firmFoot(footOf(gltf.scene)), parts: [], painted: null, street, loaded: street && isStreetModel(name) ? name : null, rig, count: 0, previousCount: 0 };
       if (own) show(own, rig ? RIG_SKIN.reflection : STREET_CAR.reflection);
       for (const [material, geometry] of merged) {
         if (material.name === TRAFFIC_FINISH.interior) {
