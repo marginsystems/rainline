@@ -17,8 +17,9 @@ export const needleMean = ([from, to]: readonly [number, number]): number => (fr
 
 export const NEEDLE_GLSL = {
   pars: WILD_NOISE,
+  held: 'float needleGrain = 0.5;',
   cut: `float needleLevel = log2(max(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * ${glslNumber(pixels)}, ${glslNumber(least)})), needleWide = exp2(floor(needleLevel));
-float needleGrain = mix(wildHash(floor(vMapUv / needleWide)), wildHash(floor(vMapUv / (needleWide * 2.0)) + 19.0), fract(needleLevel));
+needleGrain = mix(wildHash(floor(vMapUv / needleWide)), wildHash(floor(vMapUv / (needleWide * 2.0)) + 19.0), fract(needleLevel));
 needleGrain = mix(0.5, needleGrain, 1.0 - smoothstep(${glslNumber(calm[0])}, ${glslNumber(calm[1])}, length(vViewPosition)));
 diffuseColor.a *= ${between(edge, 'needleGrain')};`,
   tone: `diffuseColor.rgb *= ${between(tone, 'needleGrain')};

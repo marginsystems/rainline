@@ -59,6 +59,8 @@ varying vec4 vTone;
 varying vec4 vTownSpot;
 varying vec3 vTownWay;
 uniform sampler2D tTownMask;
+uniform sampler2D tTownSurface;
+uniform vec3 uTownLevel;
 ${BAY_PARS}
 ${glslVectors('TOWN_SHUTTERS', shutters.colours)}
 float townCover(float off, float reach, float wide){
@@ -175,12 +177,22 @@ if (townLate > 0.0) {
   vec3 townTint = fract(townWho * ${n(dice.cool)}) > ${n(room.cooled)} ? ${v(room.cool)} : mix(${v(room.warm)}, ${v(room.pale)}, fract(townWho * ${n(dice.warm)}));
   float townInside = mix(1.0, mix(mix(${n(room.floor)}, ${n(room.ceiling)}, clamp((townRise - townSill) / max(townHead - townSill, ${n(room.tall)}), 0.0, 1.0)), ${n(room.cloth)}, townDrawn), townRoom);
   vec3 townGlow = mix(mix(${v(room.warm)}, ${v(room.pale)}, 0.5) * townAlive * ${n(room.mean)}, townTint * townLevel * townInside * townOn * townNow, 1.0 - smoothstep(${pair(melt.glow)}, townPixel));
-  totalEmissiveRadiance += townGlow * townTone.b * (1.0 - townClosed * ${n(1 - closed.glows)}) * (1.0 - townBars * TOWN_BARRED) * ${n(room.bright)} * townLate;
+  totalEmissiveRadiance += townGlow * townTone.b * (1.0 - townClosed * ${n(1 - closed.glows)}) * (1.0 - townBars * uTownLevel.z) * ${n(room.bright)} * townLate;
   float townSlit = mix(smoothstep(${pair(slit.open)}, fract(townRise / ${n(slit.every)})), ${n(slit.mean)}, smoothstep(${pair(slit.melt)}, townPixel)) * (1.0 - smoothstep(townHalf - townFine, townHalf + townFine, abs(townOff))) * step(townSill, townRise) * step(townRise, townHead);
   totalEmissiveRadiance += townTint * townLevel * townSlit * townShut * townFit * townWall * townOn * townNow * (1.0 - smoothstep(${pair(melt.glow)}, townPixel)) * ${n(slit.bright)} * townLate;
 }`;
 
-export const townFragment = (near: boolean): string => `vec4 townTone = ${near ? 'vTone' : 'vec4(texture2D(tTownMask, vMapUv).rgb, 1.0)'};
+export const townLevel = (near: boolean): readonly [number, number, number] => [near ? 1 : 0, near ? TOWN_SKIN.gain.near : TOWN_SKIN.gain.far, near ? room.bars : 0];
+
+const NEAR = 'if (uTownLevel.x > 0.5)', FAR = 'if (uTownLevel.x < 0.5)';
+
+export const TOWN_FRAGMENT = `vec4 townTone, townSurface = vec4(1.0);
+${NEAR} {
+  townTone = vTone;
+  townSurface = texture2D(tTownSurface, vMapUv);
+  roughnessFactor *= townSurface.g;
+  metalnessFactor *= townSurface.b;
+} else townTone = vec4(texture2D(tTownMask, vMapUv).rgb, 1.0);
 float townSeed = vPaint.a, townPixel = length(fwidth(vTownSpot.xyz)) * ${n(TOWN_SKIN.pixel)};
 ${BAY_GLSL}
 float townWho = shardHash(vec2(townMiddle * ${n(dice.window[0])} + townFace * ${n(dice.window[1])}, townStorey * ${n(dice.window[2])} + townSeed * ${n(dice.window[3])}));
@@ -193,16 +205,21 @@ vec3 townRaw = mix(diffuseColor.rgb, ${v(blind.tone)}, townBlind), townBlaze = t
 float townLuma = dot(townRaw, ${v(TOWN_SKIN.luma)}), townRuddy = smoothstep(${pair(shutters.ruddy)}, townRaw.r / max(townRaw.b, ${n(edge.least)}));
 float townFit = clamp((1.0 - townTone.r) * (1.0 - townTone.b), 0.0, 1.0);
 ${WALLS}
-${near ? '' : `townCoat *= 1.0 - townWall * (${eaveShade(eave.near)} + ${eaveShade(eave.far)});`}
+${FAR} townCoat *= 1.0 - townWall * (${eaveShade(eave.near)} + ${eaveShade(eave.far)});
 ${FITTINGS}
 vec3 townPlaster = mix(townFitted, townRaw * townCoat, townTone.r);
 float townBase = (1.0 - smoothstep(${pair(age.base.from)}, townY)) * townWall * (1.0 - townIvy);
 townPlaster = mix(townPlaster, mix(townPlaster, vec3(dot(townPlaster, ${v(TOWN_SKIN.luma)})), ${n(age.base.grey)}) * ${v(age.base.colour)} * (1.0 - ${n(age.base.runs)} * townRuns), townBase);
-diffuseColor.rgb = townPlaster * mix(${n(TOWN_SKIN.recess)}, 1.0, townTone.g) * townHang * ${n(near ? TOWN_SKIN.gain.near : TOWN_SKIN.gain.far)};
+diffuseColor.rgb = townPlaster * mix(${n(TOWN_SKIN.recess)}, 1.0, townTone.g) * townHang * uTownLevel.y;
 totalEmissiveRadiance = townBlaze * diffuseColor.rgb;
 ${PANES}
-${near ? '' : `roughnessFactor = mix(roughnessFactor, ${n(glass.rough)}, townTone.b);`}
-${LIT.replace('TOWN_BARRED', n(near ? room.bars : 0))}`;
+${FAR} roughnessFactor = mix(roughnessFactor, ${n(glass.rough)}, townTone.b);
+${LIT}`;
+
+export const TOWN_OCCLUDED = `${NEAR} {
+  reflectedLight.indirectDiffuse *= townSurface.r;
+  reflectedLight.indirectSpecular *= computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), townSurface.r, material.roughness);
+}`;
 
 export const TOWN_LIGHT = `float townOpen = 1.0 - uTurn, townSunny = smoothstep(${pair(light.sunny)}, dot(reflectedLight.directDiffuse, ${v(TOWN_SKIN.luma)}) / max(dot(diffuseColor.rgb, ${v(TOWN_SKIN.luma)}), ${n(edge.thin)}));
 reflectedLight.directDiffuse *= mix(vec3(1.0), ${v(light.sun)}, townOpen * (1.0 - ${n(light.dusk)} * uDusk));

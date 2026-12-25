@@ -27,6 +27,7 @@ const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed
 
 export const CARBON: Dressing = {
   key: 'carbon',
+  parts: ['carbon'],
   declare: 'uniform mat3 normalMatrix;',
   uniforms: {},
   spill: true,
@@ -46,6 +47,7 @@ export const UNDERTRAY: Dressing = { ...CARBON, key: 'undertray', spill: false, 
 
 export const LENS: Dressing = {
   key: 'lens',
+  parts: ['lens'],
   declare: '',
   uniforms: {},
   spill: false,
@@ -56,7 +58,7 @@ float rib = abs(fract(ribPlace) - 0.5) * 2.0;
 totalEmissiveRadiance *= mix(${glsl((1 + TAIL_LAMP.ribFloor) / 2)}, mix(${glsl(TAIL_LAMP.ribFloor)}, 1.0, smoothstep(0.15, 0.5, rib)), ribShow);`,
 };
 
-export const CLEAR: Dressing = { key: 'clear', declare: '', surface: '', uniforms: {}, spill: false };
+export const CLEAR: Dressing = { key: 'clear', declare: '', surface: '', uniforms: {}, spill: false, parts: [] };
 
 export const PLASTIC_BY_DAY = 0.58;
 
@@ -67,7 +69,7 @@ export function roadLit(material: string, base: Dressing, part = 1): Dressing {
   return share === undefined ? base : bounced(base, Number((share * part).toFixed(3)), material === 'Tyre');
 }
 
-export const PLASTIC: Dressing = { ...CLEAR, key: 'plastic', surface: `diffuseColor.rgb *= mix(${glsl(PLASTIC_BY_DAY)}, 1.0, uCarNight);` };
+export const PLASTIC: Dressing = { ...CLEAR, key: 'plastic', parts: ['plastic'], surface: `diffuseColor.rgb *= mix(${glsl(PLASTIC_BY_DAY)}, 1.0, uCarNight);` };
 
 export const HOUSING: Dressing = { ...CLEAR, key: 'housing', tucked: 'under' };
 

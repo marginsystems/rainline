@@ -68,14 +68,14 @@ float probeSun(vec3 place, float dusk){
   return mix(texture(tProbe, vec3(at, 0.0)).a, texture(tProbe, vec3(at, 1.0)).a, dusk);
 }`;
 
-export const probeLights = (open: number, leafy: boolean): string => `float probed = uProbed * (1.0 - uTurn), probeCast = 0.0;
+export const probeLights = (open: string, leafy: boolean): string => `float probed = uProbed * (1.0 - uTurn), probeCast = 0.0;
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
   probeCast = receiveShadow ? ${SHADOW_COVER}(vDirectionalShadowCoord[0]) : 0.0;
 #endif
 vec3 probeWay = normalize((vec4(normal, 0.0) * viewMatrix).xyz), probeRise = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 vec3 probeSpot = vMirage + probeRise * 3.0;
 vec3 probeGlow = probeLight(probeSpot, probeWay) * uProbeTint;
-float probeShade = mix(probeSun(probeSpot, uDusk), 1.0, ${open.toFixed(2)}), probeSeen = mix(1.0, probeShade, probed * (1.0 - probeCast));
+float probeShade = mix(probeSun(probeSpot, uDusk), 1.0, ${open}), probeSeen = mix(1.0, probeShade, probed * (1.0 - probeCast));
 reflectedLight.directDiffuse *= probeSeen;
 reflectedLight.directSpecular *= probeSeen;
 ${leafy ? 'totalEmissiveRadiance *= mix(1.0, probeShade, probed);' : ''}

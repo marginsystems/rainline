@@ -74,7 +74,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${BARRIER.stain.join(', ')}) * (0.
 diffuseColor.rgb *= 0.8 + 0.42 * wallGrain;
 diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(0.006, 0.02, wallJoint));`;
   const run = { declare: 'attribute vec2 aRun;\nvarying float vRun; varying float vUp;', body: 'vRun = aRun.x;\nvUp = aRun.y;' };
-  const stucco = (key: string, vertex: typeof run): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 2.2), color: new THREE.Color().setRGB(...BARRIER.plaster), roughness: 1, side: THREE.DoubleSide }), shared, key, { ...day, vertex, declare: 'varying float vRun; varying float vUp;', fragment: weathered });
+  const stucco = (key: string, vertex: typeof run): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 2.2), color: new THREE.Color().setRGB(...BARRIER.plaster), roughness: 1, side: THREE.DoubleSide }), shared, key, { family: 'walls', ...day, vertex, declare: 'varying float vRun; varying float vUp;', fragment: weathered });
   const profile = wallProfile();
   const wallMesh = creased(mergeGeometries(BARRIER.walls.map(([from, to]) => {
     const geometry = extrude(track, from, to, wall.step, profile), uv = geometry.getAttribute('uv'), along = new Float32Array(uv.count * 2);
@@ -89,7 +89,7 @@ diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(0.006, 0.02, wallJoint));`;
     piers.push(tileAt(track, { station, lateral: wall.lateral, y: pier.size[1] / 2 - 0.1, size: pier.size, place: [station, station * 0.7, pier.size[0], pier.size[1]] }));
     caps.push(tileAt(track, { station, lateral: wall.lateral, y: pier.size[1] - 0.1 + pier.cap[1] / 2, size: pier.cap, place: [station, station * 0.4, pier.cap[0], pier.cap[2]] }));
   }
-  const block = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 2.2), color: new THREE.Color().setRGB(...BARRIER.plaster), roughness: 1 }), shared, 'pier', { ...day, plates: true, fragment: 'diffuseColor.rgb *= 0.72 + 0.5 * texture2D(map, vMapUv * 0.17).g;' });
+  const block = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 2.2), color: new THREE.Color().setRGB(...BARRIER.plaster), roughness: 1 }), shared, 'pier', { family: 'cast', ...day, plates: true, fragment: 'diffuseColor.rgb *= 0.72 + 0.5 * texture2D(map, vMapUv * 0.17).g;' });
   for (const [tiles, key] of [[piers, 'pier'], [caps, 'pier-cap']] as const) {
     const field = createTileField(tiles, block, 'grow', box());
     field.update(() => 1);
@@ -102,7 +102,7 @@ float zincLap = abs(fract(vMapUv.y * ${(scan / sheet).toFixed(3)}) - 0.5) * ${sh
 diffuseColor.rgb = diffuse * mix(0.66, 1.12, zinc) * mix(0.3, 1.0, smoothstep(0.004, 0.012, zincLap));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${rust.join(', ')}), 0.7 * exp(-zincLap * 6.0) * smoothstep(0.05, 0.14, zincFine));
 roughnessFactor = mix(0.68, 0.46, zinc);`;
-  const steel = (key: string, sides: THREE.Side): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map: surfaceMaps('guardrail', 1 / scan).map, color: new THREE.Color().setRGB(...colour), metalness: metal, side: sides }), shared, key, { ...day, fragment: galvanised });
+  const steel = (key: string, sides: THREE.Side): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map: surfaceMaps('guardrail', 1 / scan).map, color: new THREE.Color().setRGB(...colour), metalness: metal, side: sides }), shared, key, { family: sides === THREE.DoubleSide ? 'sheets' : 'signs', ...day, fragment: galvanised });
   const beam = mergeGeometries(BARRIER.rails.map(([from, to]) => extrude(track, from, to, rail.step, beamProfile())));
   show(new THREE.Mesh(beam, steel('rail', THREE.DoubleSide)), 'rail');
   const posts: Tile[] = [], blocks: Tile[] = [];
@@ -122,7 +122,7 @@ roughnessFactor = mix(0.68, 0.46, zinc);`;
     boards.push(tileAt(track, { station, lateral: chevron.lateral, y: chevron.y, size: chevron.size, turn }));
     for (const side of [-0.55, 0.55]) legs.push(tileAt(track, { station: station + side * Math.sin(turn) * 1.02, lateral: chevron.lateral + side * Math.cos(turn) + 0.05, y: chevron.post[1] / 2 - 0.1, size: chevron.post, turn }));
   }
-  const chevrons = createTileField(boards, finish(new THREE.MeshStandardMaterial({ map: chevronTexture(), roughness: 0.55 }), shared, 'chevrons', { baked: true }), 'grow', box());
+  const chevrons = createTileField(boards, finish(new THREE.MeshStandardMaterial({ map: chevronTexture(), roughness: 0.55 }), shared, 'chevrons', { family: 'signs', baked: true }), 'grow', box());
   const stands = createTileField(legs, steel('chevron-leg', THREE.FrontSide), 'grow', box());
   for (const [field, key] of [[chevrons, 'chevrons'], [stands, 'chevron-leg']] as const) {
     field.update(() => 1);

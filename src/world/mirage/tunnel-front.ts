@@ -81,7 +81,7 @@ function levelTexture(): THREE.DataTexture {
 
 export function buildTunnelFront(track: Track, shared: MirageUniforms, land: LandAssets): { readonly stone: THREE.Mesh; readonly plates: THREE.Mesh } {
   const ends = mouths(track), worn = (map: THREE.Texture, normalMap: THREE.Texture, roughness: number): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(WEAR.relief, WEAR.relief), roughness, vertexColors: true }), shared, 'tunnel-front', {
-    baked: true, uniforms: land.ground, vertex: { declare: 'attribute vec4 aWall;\nvarying vec4 vWall;', body: 'vWall = aWall;' }, declare: FRONT_PARS, fragment: FRONT_WEAR,
+    family: 'fronts', baked: true, uniforms: land.ground, vertex: { declare: 'attribute vec4 aWall;\nvarying vec4 vWall;', body: 'vWall = aWall;' }, declare: FRONT_PARS, fragment: FRONT_WEAR,
   });
   return {
     stone: new THREE.Mesh(mergeGeometries(ends.map(frontStone)), worn(tiledTexture(STONE_SHEET.colour, true, 1, 1), tiledTexture(STONE_SHEET.normal, false, 1, 1), WEAR.rough.stone)),

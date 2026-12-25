@@ -88,7 +88,7 @@ export function buildCountdown({ track, shared }: LandmarkSite): Landmark {
   const horn = (station: number, way: 1 | -1): Tile => tileAt(track, { station, lateral: HORN.lateral, y: HORN.height, size: HORN.size, turn: way > 0 ? HORN.yaw : Math.PI - HORN.yaw, pitch: HORN.tilt, seed: HORN.seed });
   const horns = stations.flatMap((station) => [horn(station, 1), horn(station, -1)]);
   const shape = new THREE.LatheGeometry(HORN.profile.map(([radius, along]) => new THREE.Vector2(radius, along)), HORN.sides).rotateX(Math.PI / 2);
-  const field = createTileField(horns, finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...HORN.colour), roughness: HORN.rough, side: THREE.DoubleSide }), shared, 'speaker-horn', {}), 'rise', shape);
+  const field = createTileField(horns, finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...HORN.colour), roughness: HORN.rough, side: THREE.DoubleSide }), shared, 'speaker-horn', { family: 'horns' }), 'rise', shape);
   field.mesh.receiveShadow = true;
   group.add(field.mesh);
   const voices = new Map([...SOUNDS].map(([call, sound]): [Call, Shout] => [call, { sound, place: new THREE.Vector3(), loud: COUNT.loud, rate: 1, near: COUNT.near, reach: COUNT.reach, takes: 0 }]));

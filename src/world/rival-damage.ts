@@ -85,6 +85,7 @@ vec3 harmPush(vec3 p, inout vec3 way){
 
 const FRAGMENT_DECLARE = `${UNIFORMS}
 uniform vec4 uBroken;
+uniform vec2 uWearShare;
 float harmHash(vec2 p){
   p = fract(p * vec2(0.1031, 0.1030));
   p += dot(p, p.yx + 33.33);
@@ -120,21 +121,21 @@ float harmCracks(vec2 p){
 
 const CRACK = `vec4(${list(WEAR.crack.colour)})`;
 
-const scraped = ([primer, metal]: readonly [number, number]): string => `
+const SCRAPED = `
   vec3 harmFacing = abs(vRestNormal);
   vec2 harmRun = vec2(harmFacing.x > harmFacing.z ? vRest.z : vRest.x, vRest.y);
   float harmStreaks = dot(vec3(harmStreak(harmRun * vec2(${list(WEAR.streaks.broad)})), harmStreak(harmRun * vec2(${list(WEAR.streaks.coarse)})), harmStreak(harmRun * vec2(${list(WEAR.streaks.fine)}))), ${vec3(WEAR.streaks.share)});
   float harmMerge = ${glsl(WEAR.scuff.merge)} * harmFar(harmRun * vec2(${list(WEAR.streaks.coarse)}));
   float harmLow = sqrt(harmWorn(vRest)), harmDeep = harmLow * ${glsl(WEAR.scuff.gain)} - 1.0 + harmStreaks, harmShown = step(${glsl(WEAR.scuff.shown)}, harmLow), harmTorn = smoothstep(${list(WEAR.torn)}, vTorn);
-  float harmPrimer = harmShown * smoothstep(${glsl(WEAR.scuff.primer[0])} - harmMerge, ${glsl(WEAR.scuff.primer[1])} + harmMerge, harmDeep) * ${glsl(primer)}, harmMetal = harmShown * smoothstep(${list(WEAR.scuff.metal)}, harmDeep) * ${glsl(metal)};
+  float harmPrimer = harmShown * smoothstep(${glsl(WEAR.scuff.primer[0])} - harmMerge, ${glsl(WEAR.scuff.primer[1])} + harmMerge, harmDeep) * uWearShare.x, harmMetal = harmShown * smoothstep(${list(WEAR.scuff.metal)}, harmDeep) * uWearShare.y;
   diffuseColor.rgb = mix(mix(diffuseColor.rgb, ${vec3(WEAR.primer)}, harmPrimer), ${vec3(WEAR.metal)}, harmMetal) * (1.0 - ${glsl(WEAR.dark.torn)} * harmTorn);
   roughnessFactor = mix(mix(mix(roughnessFactor, ${glsl(WEAR.rough.primer)}, harmPrimer), ${glsl(WEAR.rough.metal)}, harmMetal), ${glsl(WEAR.rough.torn)}, harmTorn);
   metalnessFactor = mix(mix(metalnessFactor, ${glsl(WEAR.shine.primer)}, harmPrimer), ${glsl(WEAR.shine.metal)}, harmMetal) * (1.0 - harmTorn);
   harmBare = max(max(harmPrimer, harmMetal), harmTorn);`;
 
 const SURFACES: Readonly<Record<WearKind, string>> = {
-  paint: scraped(WEAR.share.paint),
-  plain: scraped(WEAR.share.plain),
+  paint: SCRAPED,
+  plain: SCRAPED,
   glass: `
   float harmShare = harmCracks(vec2(vRest.x + vRest.z, vRest.y * ${glsl(WEAR.crack.lean[0])} + vRest.z * ${glsl(WEAR.crack.lean[1])}) * ${glsl(WEAR.crack.glass)}) * smoothstep(${list(WEAR.glass)}, harmWorn(vRest));
   diffuseColor = mix(diffuseColor, ${CRACK}, harmShare);
@@ -161,16 +162,22 @@ export function wearVertex(source: string): string {
   return swap(next, 'vRestNormal = normal;', 'vRestNormal = objectNormal;');
 }
 
-export function wearFragment(source: string, kind: WearKind): string {
-  const next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}`);
+const waysOf = (kinds: readonly WearKind[]): readonly string[] => [...new Set(kinds.map((kind) => SURFACES[kind]))];
+
+const picked = (ways: readonly string[]): string => (ways.length > 1 ? `\n${ways.map((way, i) => `${i < ways.length - 1 ? `if (uWearKind < ${glsl(i + 0.5)}) ` : ''}{${way}\n}`).join(' else ')}` : ways.join(''));
+
+export function wearFragment(source: string, ...kinds: readonly WearKind[]): string {
+  const ways = waysOf(kinds), next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}${ways.length > 1 ? '\nuniform float uWearKind;' : ''}`);
   return swap(next, '#include <lights_physical_fragment>', `float harmBare = 0.0;
-if (uHarmed > 0.5) {${SURFACES[kind]}
+if (uHarmed > 0.5) {${picked(ways)}
 }
 #include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
   material.clearcoat *= 1.0 - harmBare;
 #endif`);
 }
+
+const slots = (): THREE.Vector4[] => Array.from({ length: HARM.slots }, () => new THREE.Vector4());
 
 export interface WearUniforms extends Readonly<Record<string, THREE.IUniform>> {
   readonly uHarmed: THREE.IUniform<number>;
@@ -183,24 +190,27 @@ export interface WearUniforms extends Readonly<Record<string, THREE.IUniform>> {
   readonly uRattle: THREE.IUniform<number>;
 }
 
+export const UNHARMED: WearUniforms = {
+  uHarmed: { value: 0 }, uDentAt: { value: slots() }, uDentWay: { value: slots() }, uBroken: { value: new THREE.Vector4() }, uHanging: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uCarEnds: { value: new THREE.Vector4(1, -1, 1, 0) }, uCarWheels: { value: new THREE.Vector4() }, uRattle: { value: 0 },
+};
+
 export interface Wear {
   readonly uniforms: WearUniforms;
   readonly dark: { readonly front: number; readonly rear: number };
   follow(harm: Harm, pace: number, dt: number, fresh: boolean): void;
 }
 
-export function wear(material: THREE.MeshStandardMaterial, uniforms: WearUniforms, kind: WearKind): void {
+export function wear(material: THREE.MeshStandardMaterial, uniforms: WearUniforms, kind: WearKind, among: readonly WearKind[] = [kind]): void {
   const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { uWearKind: { value: waysOf(among).indexOf(SURFACES[kind]) }, uWearShare: { value: new THREE.Vector2(...(kind === 'paint' ? WEAR.share.paint : WEAR.share.plain)) } });
     shader.vertexShader = wearVertex(shader.vertexShader);
-    shader.fragmentShader = wearFragment(shader.fragmentShader, kind);
+    shader.fragmentShader = wearFragment(shader.fragmentShader, ...among);
   };
-  material.customProgramCacheKey = () => `${key()}|wear-${kind}`;
+  material.customProgramCacheKey = () => `${key()}|wear-${among.join('-')}`;
 }
-
-const slots = (): THREE.Vector4[] => Array.from({ length: HARM.slots }, () => new THREE.Vector4());
 
 export function createWear({ front, rear, halfWidth }: Pick<CarHull, 'front' | 'rear' | 'halfWidth'>, { front: [, frontY, frontZ], rear: [, rearY, rearZ] }: RivalNote['hubs']): Wear {
   const at = slots(), way = slots(), broken = new THREE.Vector4(), hanging = new THREE.Vector4(0, 0, 1, 0), dark = { front: 0, rear: 0 };

@@ -8,6 +8,7 @@ import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { BAKE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, SLIM, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
+import type { Family } from './finish-kin.ts';
 import { handOver } from './sky.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
@@ -132,4 +133,40 @@ test('a road under the lamps wears its own marks before it is lit, and its sheen
   const greyer = fragment.indexOf('radiance = mix(vec3(dot(radiance');
   assert.ok(greyer > 0 && greyer < fragment.indexOf('radiance *= mix(vec3(1.0)'), 'the dry road mirrors a blue sky with less of its blue');
   assert.ok(LAMPS.sheen.skyHue > 0 && LAMPS.sheen.skyHue < 1);
+});
+
+const familyOf = (family: Family, ...members: readonly FinishOptions[]): { readonly key: string; readonly vertexShader: string; readonly fragmentShader: string; readonly uniforms: Record<string, THREE.IUniform> }[] => {
+  const shared = createMirageUniforms(), materials = members.map((member, i) => finish(new THREE.MeshStandardMaterial(), shared, `${family}-${i}`, { ...member, family }));
+  return materials.map((material) => {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+    return { ...shader, key: material.customProgramCacheKey() };
+  });
+};
+
+test('finishes of one family share one text and one program, and a number says which of them is drawn', () => {
+  const [stone, wall] = familyOf('walls', { world: 'day', probes: true, open: 0.4, fragment: 'diffuseColor.rgb *= 0.5;' }, { world: 'night', probes: true, open: 0.9, indoor: true });
+  assert.ok(stone && wall);
+  assert.equal(stone.key, wall.key);
+  assert.equal(stone.vertexShader, wall.vertexShader);
+  assert.equal(stone.fragmentShader, wall.fragmentShader);
+  assert.deepEqual(Object.keys(stone.uniforms).sort(), Object.keys(wall.uniforms).sort());
+  const read = ({ uniforms }: typeof stone): unknown[] => ['uKind', 'uKinInside', 'uKinCap', 'uKinOpen', 'uKinFixed'].map((name) => uniforms[name]?.value);
+  assert.deepEqual(read(stone), [0, 0, 0.8, 0.4, 0]);
+  assert.deepEqual(read(wall), [1, 1, 6, 0.9, 1]);
+  assert.match(stone.fragmentShader, /if \(uKind == 0\) \{\ndiffuseColor\.rgb \*= 0\.5;\n\}/);
+});
+
+test('a finish without a family, or alone in one, is written without any choice in it', () => {
+  const options: FinishOptions = { world: 'day', probes: true, open: 0.4, fragment: 'diffuseColor.rgb *= 0.5;' }, [alone] = familyOf('horns', options), plain = shaderOf(options);
+  assert.ok(alone);
+  assert.equal(alone.fragmentShader, plain.fragmentShader);
+  assert.equal(alone.vertexShader, plain.vertexShader);
+  assert.doesNotMatch(plain.fragmentShader + plain.vertexShader, /uKin/);
+});
+
+test('a finish never holds on to a picture that only another one of its family reads', () => {
+  const picture = new THREE.Texture(), [first, second] = familyOf('painted', { declare: 'uniform sampler2D tOwn;', uniforms: { tOwn: { value: picture } }, fragment: 'diffuseColor.rgb *= texture2D(tOwn, vec2(0.5)).rgb;' }, { fragment: 'diffuseColor.rgb *= 0.5;' });
+  assert.equal(first?.uniforms.tOwn?.value, picture);
+  assert.equal(second?.uniforms.tOwn?.value, null);
 });

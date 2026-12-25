@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { groundLaid } from './land.ts';
 import { RISING } from './rise-plan.ts';
 import { FEET, TORN, TORN_BOX, TORN_GLSL } from './torn-ground.ts';
 
@@ -29,10 +30,16 @@ test('a crack narrower than a pixel fades instead of flickering', () => {
   assert.ok(TORN_GLSL.includes('soft = max(print, ') && TORN_GLSL.includes('seen = clamp(wide / soft, 0.0, 1.0)') && TORN_GLSL.includes('clamp(gap / soft, 0.0, 1.0)'));
 });
 
+test('how many towers tear the ground is read from the turn, so the graphics compiler keeps one loop and does not write it out for every tower', () => {
+  assert.match(TORN_GLSL, new RegExp(`int feet = uTurn < 1\\.0 \\? ${FEET.length} : 0;\\s+for \\(int i = 0; i < feet; i\\+\\+\\)`));
+});
+
 test('the shader of the torn ground is whole and the hill uses it', () => {
   for (const [found] of TORN_GLSL.matchAll(/(?:smoothstep|clamp|mix|step|max|min|mod|vec[234])\((?:[^()]|\([^()]*\))*\)/g)) assert.doesNotMatch(found, /(?<![\w.[])\d+(?![\w.\]])/, found);
   for (const [open, close] of [['(', ')'], ['{', '}'], ['[', ']']] as const) assert.equal(TORN_GLSL.split(open).length, TORN_GLSL.split(close).length);
   assert.doesNotMatch(TORN_GLSL, /undefined|NaN|Infinity/);
   const land = readFileSync(new URL('./land.ts', import.meta.url), 'utf8');
-  assert.ok(land.indexOf('clothe(land.colour') < land.indexOf('tearGround(land.colour') && land.indexOf('tearGround(land.colour') < land.indexOf('diffuseColor.rgb = land.colour'));
+  assert.ok(land.indexOf('clothe(ground.colour') > 0 && land.indexOf('clothe(ground.colour') < land.indexOf('tearGround(ground.colour'));
+  const laid = groundLaid({ found: 'FOUND', dressed: 'DRESSED' }).join('\n');
+  assert.ok(laid.indexOf('FOUND') < laid.indexOf('groundAt(') && laid.indexOf('groundAt(') < laid.indexOf('DRESSED') && laid.indexOf('DRESSED') < laid.indexOf('diffuseColor.rgb = ground.colour'));
 });

@@ -97,17 +97,23 @@ test('the ropes keep their shape in the blur, hide nothing behind them and are d
   assert.ok(Object.values(LAUNCH_SITE.order).every((order) => order < BRIDGE_LOOK.hanger.order));
 });
 
-const fragmentOf = (material: THREE.Material): string => {
+const shaderOf = (material: THREE.Material): { readonly uniforms: Readonly<Record<string, THREE.IUniform>>; readonly fragmentShader: string } => {
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
-  return shader.fragmentShader;
+  return shader;
 };
+const fragmentOf = (material: THREE.Material): string => shaderOf(material).fragmentShader;
+
+function storedLight(material: THREE.Material): boolean {
+  const { uniforms, fragmentShader: text } = shaderOf(material), at = text.lastIndexOf('probeLight('), kind: unknown = uniforms.uKind?.value;
+  return at > 0 && (kind === undefined || new RegExp(`uKind == ${String(kind)}\\b`).test(text.slice(text.lastIndexOf('if (uKind', at), text.lastIndexOf(') {', at))));
+}
 
 test('ropes and lamps above the deck take the light of the open sky, not the light stored under the deck', () => {
   const stored = LAND.seaLevel + PROBES.lift, above: string[] = [], below: string[] = [];
   for (const { station, low } of planHangers()) assert.ok(low > stored + 3 && deckHeight(station) > stored + 3, `${station}`);
   buildBridge(track, createMirageUniforms()).group.traverse((object) => {
-    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) (fragmentOf(object.material).includes('probeLight(') ? below : above).push(object.material.name);
+    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) (storedLight(object.material) ? below : above).push(object.material.name);
   });
   assert.ok(above.includes('bridge-hanger') && above.includes('bridge-rope'));
   assert.deepEqual(below, [BRIDGE_LOOK.footing.name]);

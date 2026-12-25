@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SIDE_FACES, takesLight } from './baked.ts';
 import { eveningWall } from './facade-light.ts';
-import { finish, type MirageUniforms } from './finish.ts';
+import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import type { Quad, Triple } from './solid.ts';
 import { calmScan, WEATHERING } from './weathering.ts';
@@ -75,8 +75,8 @@ totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(PARTS.wash)} * step(${g
 export const boxShape = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
 export const roundShape = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.5, 0.5, 1, PARTS.round);
 
-export function partMaterial(shared: MirageUniforms, key: string, base: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-  return finish(new THREE.MeshStandardMaterial(base), shared, key, { world: 'night', baked: true, boxed: true, slim: true, vertex: VERTEX, declare: PASSED, fragment: FRAGMENT, lit: eveningWall(`step(${glslNumber(PARTS.near)}, vPart.x)`, 'vSeat') });
+export function partMaterial(shared: MirageUniforms, key: string, base: THREE.MeshStandardMaterialParameters, kin: Pick<FinishOptions, 'family'> = {}): THREE.MeshStandardMaterial {
+  return finish(new THREE.MeshStandardMaterial(base), shared, key, { ...kin, world: 'night', baked: true, boxed: true, slim: true, vertex: VERTEX, declare: PASSED, fragment: FRAGMENT, lit: eveningWall(`step(${glslNumber(PARTS.near)}, vPart.x)`, 'vSeat') });
 }
 
 export function partMatrix(part: Part, into: THREE.Matrix4 = new THREE.Matrix4()): THREE.Matrix4 {

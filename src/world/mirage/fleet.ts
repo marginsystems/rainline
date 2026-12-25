@@ -142,7 +142,7 @@ roughnessFactor = mix(roughnessFactor, ${number(rough.glass)}, step(0.01, vPane)
 totalEmissiveRadiance += vec3(${cabin.glow.map(number).join(', ')}) * vPane * uTurn;`;
 
 function fleetMesh(fleet: readonly FleetBoat[], shared: MirageUniforms): THREE.InstancedMesh {
-  const material = finish(new THREE.MeshStandardMaterial({ roughness: rough.hull }), shared, FLEET.name, { probes: true, vertex: VERTEX, declare: 'varying vec3 vBoat;\nvarying float vPane;', fragment: FRAGMENT });
+  const material = finish(new THREE.MeshStandardMaterial({ roughness: rough.hull }), shared, FLEET.name, { family: 'fittings', probes: true, vertex: VERTEX, declare: 'varying vec3 vBoat;\nvarying float vPane;', fragment: FRAGMENT });
   const mesh = new THREE.InstancedMesh(shapeOf(mirageAssets().boat, FLEET.part), material, fleet.length), paint = new THREE.Color();
   fleet.forEach((boat, i) => {
     mesh.setMatrixAt(i, boatMatrix(boat));

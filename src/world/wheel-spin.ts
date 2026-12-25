@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../sim/math.ts';
-import type { Dressing } from './car-coat.ts';
+import { withPart, type Dressing } from './car-coat.ts';
 
 export const SPIN = {
   byDay: { shade: 0.95, tread: 2, wall: { rough: 0.5, facing: [0.3, 0.8] }, gloom: 0.28, light: 1.6, rotor: { metal: 0.6, light: 1.7 } },
@@ -86,6 +86,7 @@ roughnessFactor = mix(roughnessFactor, ${glsl(SPIN.lip.rough)}, spunLip);`;
 
 export const spunSpokes = (base: Dressing, { uSpun }: WheelSpin, { open: [from, to], lip }: Pick<Spokes, 'open' | 'lip'>): Dressing => ({
   ...lifted(base),
+  ...withPart(base, 'spokes'),
   key: `${base.key}-spokes`,
   declare: `${lifted(base).declare}\nuniform vec3 uSpun;\nuniform vec3 uSpunOpen;`,
   uniforms: { ...base.uniforms, uSpun, uSpunOpen: { value: new THREE.Vector3(from, to, lip) } },
@@ -98,17 +99,19 @@ coatShade = mix(coatShade, sqrt(max(coatShade, 0.0)), spunLip);
 ${POLISH}`,
 });
 
-export const spunDisc = (base: Dressing, { uSpun }: WheelSpin, { arms, lip }: Pick<Spokes, 'arms' | 'lip'>): Dressing => ({
+export const discShade = (base: Dressing): Dressing => ({ ...base, ...(base.parts ? { parts: ['disc-shade', ...base.parts] } : {}), key: `${base.key}-disc-shade`, surface: `coatShade = ${glsl(SPIN.shade)};\n${base.surface}` });
+
+export const spunHaze = (base: Dressing, { uSpun }: WheelSpin, { arms, lip }: Pick<Spokes, 'arms' | 'lip'>): Dressing => ({
   ...lifted(base),
+  ...withPart(base, 'haze'),
   key: `${base.key}-spun`,
-  declare: `${lifted(base).declare}\nuniform vec3 uSpun;\nuniform vec2 uSpunMake;`,
+  declare: `${lifted(base).declare}\nuniform vec3 uSpun;\nuniform vec2 uSpunMake;\nfloat spunInk = 1.0;`,
   uniforms: { ...base.uniforms, uSpun, uSpunMake: { value: new THREE.Vector2(arms, lip) } },
-  surface: `coatShade = ${glsl(SPIN.shade)};
-${base.surface}
+  surface: `${base.surface}
 vec2 spunWay = normalize(vRest.yz);
 float spunLip = smoothstep(${list(SPIN.lip.solid)}, vShade) * smoothstep(uSpunMake.y - ${glsl(SPIN.edge)}, uSpunMake.y, length(vRest.yz));
 float spunArm = 0.5 + 0.5 * cos(uSpunMake.x * (atan(spunWay.y, spunWay.x) - uSpun.z));
-float spunInk = 1.0 - pow(max(1.0 - vShade, 0.0), ${glsl(SPIN.dense)} / max(abs(normalize(vRestView).x), ${glsl(SPIN.slant)}));
+spunInk = 1.0 - pow(max(1.0 - vShade, 0.0), ${glsl(SPIN.dense)} / max(abs(normalize(vRestView).x), ${glsl(SPIN.slant)}));
 spunInk = clamp(spunInk * mix(mix(${list(SPIN.arms.ink)}, spunArm), 1.0, vShade), 0.0, 1.0) * uSpun.x;
 diffuseColor.a *= mix(mix(${glsl(SPIN.byDay.gloom)}, ${glsl(SPIN.gloom)}, uCarNight) * uSpun.y, 1.0, spunInk);
 if (diffuseColor.a < ${glsl(SPIN.gone)}) discard;
@@ -121,8 +124,11 @@ ${POLISH}`,
 gl_FragColor.rgb *= spunInk / max(diffuseColor.a, ${glsl(SPIN.gone)});`,
 });
 
+export const spunDisc = (base: Dressing, spin: WheelSpin, spokes: Pick<Spokes, 'arms' | 'lip'>): Dressing => spunHaze(discShade(base), spin, spokes);
+
 export const rubber = (base: Dressing): Dressing => ({
   ...base,
+  ...withPart(base, 'rubber'),
   key: `${base.key}-rubber`,
   surface: `${base.surface}
 coatShade *= mix(${glsl(SPIN.byDay.shade)}, ${glsl(SPIN.rubber)}, uCarNight);
@@ -132,6 +138,7 @@ roughnessFactor = mix(roughnessFactor, min(roughnessFactor, ${glsl(SPIN.byDay.wa
 
 export const rotor = (base: Dressing): Dressing => ({
   ...base,
+  ...withPart(base, 'rotor'),
   key: `${base.key}-rotor`,
   surface: `${base.surface}
 metalnessFactor *= mix(${glsl(SPIN.byDay.rotor.metal)}, 1.0, uCarNight);
@@ -140,6 +147,7 @@ diffuseColor.rgb *= mix(${glsl(SPIN.byDay.rotor.light)}, 1.0, uCarNight);`,
 
 export const drilled = (base: Dressing, { uSpun }: WheelSpin): Dressing => ({
   ...base,
+  ...withPart(base, 'drilled'),
   key: `${base.key}-drilled`,
   declare: `${base.declare}\nuniform vec3 uSpun;`,
   uniforms: { ...base.uniforms, uSpun },

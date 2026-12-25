@@ -32,7 +32,8 @@ void tearGround(inout vec3 colour, inout vec3 up, vec3 place, float print){
   if (torn <= 0.0 || place.x < ${glsl(boxX[0])} || place.x > ${glsl(boxX[1])} || place.z < ${glsl(boxZ[0])} || place.z > ${glsl(boxZ[1])}) return;
   float raw = 0.0, deep = 0.0, soft = max(print, ${glsl(cracks.soft)});
   vec2 heave = vec2(0.0);
-  for (int i = 0; i < ${FEET.length}; i++) {
+  int feet = uTurn < 1.0 ? ${FEET.length} : 0;
+  for (int i = 0; i < feet; i++) {
     vec4 foot = TORN_FEET[i];
     vec2 off = place.xz - foot.xy;
     float metres = length(off), past = metres - foot.z;

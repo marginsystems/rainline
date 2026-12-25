@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { skipUnlitDirectLights } from '../render/direct-lights.ts';
-import { BARE, bounced, COAT, coat, coatFragment, coatLights, coatVertex, createCoatUniforms, metallic, restBody, tuckedLights } from './car-coat.ts';
+import { BARE, bounced, COAT, coat, coatFragment, coatLights, coatVertex, createCoatUniforms, metallic, restBody, TUCK, tuckedLights } from './car-coat.ts';
 import { CAR_LOOK } from './car-model.ts';
 import { CLEAR } from './car-rear.ts';
 
@@ -61,13 +61,19 @@ test('no light shines through the bodywork onto the parts below it, and the rest
   const [clear, blocked] = COAT.tucked.ahead, [turned, flat] = COAT.tucked.flat, [low, raised] = COAT.tucked.raised, [shut, open] = COAT.tucked.open;
   assert.ok(clear < blocked && blocked < 0.5 && turned < flat && flat < 1 && low < raised && raised < turned && shut < open && open < 1);
   for (const chunk of [THREE.ShaderChunk.lights_fragment_begin, skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin)]) {
-    assert.match(tuckedLights(chunk, 'behind'), /getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= tuckedLight\( directLight\.direction, 0\.0 \);/);
-    assert.equal(tuckedLights(chunk, 'behind').match(/tuckedLight\(/g)?.length, 1);
-    assert.equal(tuckedLights(chunk, 'under').match(/get(Directional|Point|Spot)LightInfo\([^;]+;\s+directLight\.color \*= tuckedLight\( directLight\.direction, tuckedFloor\( 0\.4, 0\.7 \) \);/g)?.length, 3);
+    const [behind, under] = [tuckedLights(chunk, 'behind'), tuckedLights(chunk, 'under')].map((text) => text.slice(0, text.indexOf('#if ( NUM_SUN_LIGHTS > 0 )')));
+    assert.match(behind ?? '', /getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= tuckedLight\( directLight\.direction, 0\.0 \);/);
+    assert.equal(behind?.match(/tuckedLight\(/g)?.length, 1);
+    assert.equal(under?.match(/(directionalLight, directLight \)|directLight\.color != vec3\( 0\.0 \) \));\s+directLight\.color \*= tuckedLight\( directLight\.direction, tuckedFloor\( 0\.4, 0\.7 \) \);/g)?.length, 2);
   }
   assert.equal(coatFragment(fragmentShader, { ...BARE, tucked: 'under' }).match(/\) \* \(1\.0 - tuckedFloor\(0\.8, 0\.97\)\);/g)?.length, 2);
   assert.doesNotMatch(coatFragment(fragmentShader, { ...BARE, tucked: 'behind' }), /\* \(1\.0 - tuckedFloor/);
   assert.match(coatFragment(fragmentShader, BARE), /#include <lights_fragment_begin>/);
+  const steered = tuckedLights(THREE.ShaderChunk.lights_fragment_begin, 'either');
+  assert.match(steered, /getDirectionalLightInfo\( directionalLight, directLight \);\s+if \( uSuit\.z > 0\.5 \) directLight\.color \*= tuckedLight\( directLight\.direction, uSuit\.z > 1\.5 \? tuckedFloor\( 0\.4, 0\.7 \) : 0\.0 \);/);
+  assert.equal(steered.match(/directLight\.visible = [^;]+;\s+if \( uSuit\.z > 1\.5 \) directLight\.color \*= tuckedLight\( directLight\.direction, tuckedFloor\( 0\.4, 0\.7 \) \);/g)?.length, 1);
+  assert.ok(TUCK.behind > 0.5 && TUCK.behind < 1.5 && TUCK.under > 1.5);
+  assert.equal(coatFragment(fragmentShader, { ...BARE, tucked: 'either' }).match(/ \* bodyOpen;/g)?.length, 2);
 });
 
 test('a finish may hand its own notes to the pixels and have the last word on the colour', () => {

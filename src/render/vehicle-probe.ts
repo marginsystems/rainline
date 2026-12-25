@@ -15,7 +15,15 @@ export const PROBE = {
   still: 0.4,
 } as const;
 
-export const PROBE_TWIN: { readonly uProbeTwin: THREE.IUniform<THREE.Texture | null>; readonly uProbeShare: THREE.IUniform<number>; readonly uProbeGain: THREE.IUniform<number> } = { uProbeTwin: { value: null }, uProbeShare: { value: 0 }, uProbeGain: { value: 1 } };
+export interface ProbeTwin {
+  readonly uProbeTwin: THREE.IUniform<THREE.Texture | null>;
+  readonly uProbeShare: THREE.IUniform<number>;
+  readonly uProbeGain: THREE.IUniform<number>;
+}
+
+const twin = (): ProbeTwin => ({ uProbeTwin: { value: null }, uProbeShare: { value: 0 }, uProbeGain: { value: 1 } });
+
+export const PROBE_TWIN: ProbeTwin = twin(), NO_TWIN: ProbeTwin = twin();
 
 const ENVMAP_CHUNK = '#include <envmap_physical_pars_fragment>', ENVMAP_READ = 'textureLod( envMap, ';
 
@@ -25,7 +33,8 @@ uniform float uProbeGain;
 #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
   vec4 probeLook(vec3 way, float level){
     vec4 here = textureLod(envMap, way, level);
-    return (uProbeShare > 0.0 ? mix(here, textureLod(uProbeTwin, way, level), uProbeShare) : here) * uProbeGain;
+    if (uProbeShare > 0.0) here = mix(here, textureLod(uProbeTwin, way, level), uProbeShare);
+    return here * uProbeGain;
   }
 #endif`;
 
@@ -34,12 +43,12 @@ export function fadeProbe(chunk: string): string {
   return `${PROBE_FADE}\n${chunk.replaceAll(ENVMAP_READ, 'probeLook( ')}`;
 }
 
-export function fadeReflections(material: THREE.MeshStandardMaterial): void {
+export function fadeReflections(material: THREE.MeshStandardMaterial, between: ProbeTwin = PROBE_TWIN): void {
   const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
     if (!shader.fragmentShader.includes(ENVMAP_CHUNK)) throw new Error('the shader of a reflecting finish has no reflection part');
-    Object.assign(shader.uniforms, PROBE_TWIN);
+    Object.assign(shader.uniforms, between);
     shader.fragmentShader = shader.fragmentShader.replace(ENVMAP_CHUNK, fadeProbe(THREE.ShaderChunk.envmap_physical_pars_fragment));
   };
   material.customProgramCacheKey = () => `${key()}|probe-fade`;

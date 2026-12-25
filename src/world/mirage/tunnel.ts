@@ -108,7 +108,7 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   const { tunnelFrom, tunnelTo } = STATION;
   const plan = planPanels(track);
   const concrete = (tint: number, key: string, plates: boolean): THREE.MeshStandardMaterial =>
-    finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3.2), color: tint, roughness: 1, side: THREE.DoubleSide }), shared, key, { indoor: true, lamps: true, plates, turnGlow: TUNNEL.backGlow });
+    finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3.2), color: tint, roughness: 1, side: THREE.DoubleSide }), shared, key, { ...(plates ? {} : { family: 'walls' } as const), indoor: true, lamps: true, plates, turnGlow: TUNNEL.backGlow });
   const edge = glow(TUNNEL.edgeColour);
   edge.customProgramCacheKey = () => 'mirage-edge';
   edge.onBeforeCompile = (shader) => {
@@ -131,7 +131,7 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   const inner = extrude(track, tunnelFrom, tunnelTo, 4, tunnelProfile(TUNNEL.backing)), along = inner.getAttribute('uv');
   inner.setAttribute('aStation', new THREE.Float32BufferAttribute(Array.from({ length: along.count }, (_, i) => [along.getY(i), along.getY(i) - TUNNEL.liningLead]).flat(), 2));
   const lining = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / TUNNEL.liningRib.metres), color: TUNNEL.lining, roughness: 1, side: THREE.DoubleSide }), shared, 'tunnel-lining', {
-    indoor: true, lamps: true, turnGlow: TUNNEL.liningGlow,
+    family: 'walls', indoor: true, lamps: true, turnGlow: TUNNEL.liningGlow,
     fragment: `float liningRise = vMirage.y - roadLift(vStation.x);
 float liningBand = 1.0 - smoothstep(${TUNNEL.bandTop.toFixed(2)} - fwidth(liningRise), ${TUNNEL.bandTop.toFixed(2)} + fwidth(liningRise), liningRise);
 diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(${TUNNEL.liningAged.join(', ')}), vec3(1.0), lampTurn()), vec3(${TUNNEL.liningBand.join(', ')}), liningBand * lampTurn());
@@ -174,7 +174,7 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   const exits: Tile[] = [];
   for (let station = tunnelFrom + 30; station < tunnelTo; station += 56) for (const side of [1, -1]) exits.push(tileAt(track, { station, lateral: side * 12.2, y: 3.5, size: [1.15, 0.42, 0.12] }));
   const signs = createTileField(exits, new THREE.MeshBasicMaterial({ map: exitSign(), color: new THREE.Color().setScalar(TUNNEL.exitGlow), fog: false }), 'grow', box());
-  const metal = finish(new THREE.MeshStandardMaterial({ color: TUNNEL.strip.steel, roughness: 0.45, metalness: 0.6 }), shared, 'tunnel-metal', { indoor: true, lamps: true });
+  const metal = finish(new THREE.MeshStandardMaterial({ color: TUNNEL.strip.steel, roughness: 0.45, metalness: 0.6 }), shared, 'tunnel-metal', { family: 'metal', indoor: true, lamps: true });
   const rails = createTileField([...both([0.03], 0.14, [0.07, 0.09, 3.16], 3.2), ...both(TUNNEL.stripAngles, 0.2, TUNNEL.strip.housing, TUNNEL.strip.every), ...both([TUNNEL.bulkhead.angle], 0.19, TUNNEL.bulkhead.housing, 10)], metal, 'grow', box());
   const lights = [sodium, strips, bulkheads, reflectors, signs], fittings = fittingField(planFittings(track, vaultPoint, vaultLean, TUNNEL.bandTop + TUNNEL.rise), shared);
   group.add(rails.mesh, fittings.mesh);
@@ -183,7 +183,7 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   const fanTiles: Tile[] = [];
   for (let station = tunnelFrom + 48; station < tunnelTo - 20; station += 52) for (const lateral of [2.1, -2.1]) fanTiles.push(tileAt(track, { station, lateral, y: TUNNEL.bandTop + TUNNEL.rise - 1.2, size: [1.25, 1.25, 3.4] }));
   const barrel = new THREE.CylinderGeometry(0.5, 0.5, 1, 26, 1, true).rotateX(Math.PI / 2);
-  const fans = createTileField(fanTiles, finish(new THREE.MeshStandardMaterial({ color: 0x70757a, roughness: 0.42, metalness: 0.8, side: THREE.DoubleSide }), shared, 'tunnel-fan', { indoor: true, lamps: true }), 'grow', barrel);
+  const fans = createTileField(fanTiles, finish(new THREE.MeshStandardMaterial({ color: 0x70757a, roughness: 0.42, metalness: 0.8, side: THREE.DoubleSide }), shared, 'tunnel-fan', { family: 'horns', indoor: true, lamps: true }), 'grow', barrel);
   group.add(fans.mesh);
 
   for (const field of [reflectors, signs, fans]) field.update(() => 1);

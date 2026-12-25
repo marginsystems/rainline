@@ -138,40 +138,34 @@ outgoingLight *= mix((leafPeak - leafOver + leafRoom * (1.0 - exp(-leafOver / le
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
   const growth: Growth = FLORA.species[name], { glow, sway, alone, crown, trunk } = growth, leafy = sheet === 'leaf', tint = leafy ? growth.tint : growth.bark ?? growth.tint, wild = growth.wild ? WILD_GLSL[growth.wild] : null, needles = leafy && growth.needles === true, { sun, cap, lift } = LEAF_LIGHT[leafy ? growth.light : 'wood'], thickens = !leafy && trunk !== undefined;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `flora-${sheet}-${name}`, {
+    family: leafy ? 'leaves' : 'wood',
     probes: true,
     leafy: true,
     world: 'both',
     lean: true,
     fade: 'detail',
-    lit: leafy && wild ? `${LEAF_LIT}\n${wild.lit}` : LEAF_LIT,
+    lit: [LEAF_LIT, leafy && wild ? wild.lit : ''],
     shown: LEAF_SHOWN,
-    ...(leafy ? { cutout: `${wild ? wild.cut : ''}\n${LEVEL_GLSL.cut(`${LEAF_LEVEL} / ${LAST_LEVEL}`)}${needles ? `\n${NEEDLE_GLSL.cut}` : ''}` } : {}),
+    ...(leafy ? { cutout: [NEEDLE_GLSL.held, wild ? wild.cut : '', LEVEL_GLSL.cut(`${LEAF_LEVEL} / ${LAST_LEVEL}`), needles ? NEEDLE_GLSL.cut : ''] } : {}),
     uniforms: {
       ...(crown ? crownUniforms(crown) : {}), uTrunk: { value: new THREE.Vector2(...(trunk ?? NO_TRUNK)) }, uLevelCut: levelCuts(name), uLevelHue: levelHues(name), uSway: { value: sway },
       uCoat: coatOf(name), uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow }, uLeafSun: { value: new THREE.Vector3(...sun) }, uLeafLight: { value: new THREE.Vector4(leafy ? alone : 1, ...cap, lift) },
     },
     vertex: {
       declare: `${SWAY}\n${leafy ? COAT_GLSL.vertexPars : ''}\n${crown ? CROWN_PARS : ''}\n${thickens ? TRUNK_PARS : wild && !leafy ? 'uniform float uTall;' : ''}\n${wild ? wild.declare : ''}`,
-      body: `${leafy ? COAT_GLSL.vertex : ''}
-${wild ? wild.body(leafy ? 'leaf' : 'wood', true) : ''}
-${crown ? CROWN : ''}
-${thickens ? TRUNK : ''}
-float leafAlone = aFade.z < 0.0 ? 0.0 : aFade.z == 0.0 ? 1.0 : 1.0 - fadeShare(aFade.z, distance(uWatch.xy, instanceMatrix[3].xz) / uWatch.z);
+      body: [leafy ? COAT_GLSL.vertex : '', wild ? wild.body(leafy ? 'leaf' : 'wood', true) : '', crown ? CROWN : '', thickens ? TRUNK : '', `float leafAlone = aFade.z < 0.0 ? 0.0 : aFade.z == 0.0 ? 1.0 : 1.0 - fadeShare(aFade.z, distance(uWatch.xy, instanceMatrix[3].xz) / uWatch.z);
 vLeaf = vec4(aGrow, color.r, color.b, leafAlone + 2.0 * floor(color.a * ${LAST_LEVEL} + 0.5));
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow * 6.0;
-transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`,
+transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`],
     },
     declare: `varying vec4 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec4 uLeafLight;\n${leafy ? COAT_GLSL.pars : ''}\n${leafy && wild ? wild.pars : ''}\n${needles ? NEEDLE_GLSL.pars : ''}\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
-    fragment: `${leafy ? LEVEL_GLSL.hue : ''}
+    fragment: [`${leafy ? LEVEL_GLSL.hue : ''}
 vec3 leafSent = clamp(vLeaf.xyz, 0.0, 1.0);
-diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), leafSent.x) * (0.4 + 0.6 * leafSent.y);
-${leafy && wild ? wild.tone : ''}
-${needles ? NEEDLE_GLSL.tone : ''}
-${leafy ? COAT_GLSL.body : ''}
+diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), leafSent.x) * (0.4 + 0.6 * leafSent.y);`, leafy && wild ? wild.tone : '', needles ? NEEDLE_GLSL.tone : '', `${leafy ? COAT_GLSL.body : ''}
 #if NUM_DIR_LIGHTS > 0
   float leafBack = max(dot(-normal, directionalLights[0].direction), 0.0) * leafSent.z * leafSent.y;
   totalEmissiveRadiance += ${COAT_GLSL.through} * directionalLights[0].color * leafBack * uPlantGlow * 0.31831;
-#endif`,
+#endif`],
   });
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { PROBE, PROBE_TWIN, VehicleProbe, fadeProbe, fadeReflections, openViews } from './vehicle-probe.ts';
+import { NO_TWIN, PROBE, PROBE_TWIN, VehicleProbe, fadeProbe, fadeReflections, openViews } from './vehicle-probe.ts';
 
 const SIDES = 6, STEP = 1 / 60;
 const AHEAD = [[0.4, 0.3, -4], [-3, 1, -5], [2, -6, -7]] as const, EXACT = 1e-6;
@@ -129,6 +129,18 @@ test('every read of the reflection in the shader goes through the fade', () => {
   assert.equal(faded.split('probeLook( envMapRotation').length - 1, reads);
   assert.ok(!faded.includes('textureLod( envMap'));
   assert.throws(() => fadeProbe('vec4 plain;'));
+});
+
+test('a finish that never fades shares the text of those that do, and always shows the one picture it has', () => {
+  const [fades, rests] = [PROBE_TWIN, NO_TWIN].map((between) => {
+    const material = new THREE.MeshStandardMaterial(), shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string } = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    fadeReflections(material, between);
+    Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+    return { key: material.customProgramCacheKey(), shader };
+  });
+  assert.ok(fades && rests && fades.key === rests.key && fades.shader.fragmentShader === rests.shader.fragmentShader);
+  assert.deepEqual([rests.shader.uniforms.uProbeShare?.value, rests.shader.uniforms.uProbeGain?.value], [0, 1]);
+  assert.match(rests.shader.fragmentShader, /if \(uProbeShare > 0\.0\) here = mix\(here, textureLod\(uProbeTwin, way, level\), uProbeShare\);/);
 });
 
 test('a reflecting finish keeps its own shader changes and gains the fade', () => {

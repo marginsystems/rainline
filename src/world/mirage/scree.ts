@@ -53,7 +53,7 @@ export function buildScree(track: Track, land: LandAssets, shared: MirageUniform
     }
     return strip.setAttribute('aHeap', new THREE.BufferAttribute(heap, 1)).setAttribute('aCut', new THREE.BufferAttribute(cut, 1));
   })), mesh = new THREE.Mesh(geometry, finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'scree', {
-    world: 'both', probes: true, uniforms: land.ground, vertex: { declare: 'attribute float aHeap;\nvarying float vHeap;', body: 'vHeap = aHeap;' }, declare: `varying float vHeap;\n${GROUND_PARS}`, normal: SCREE_NORMAL,
+    family: 'slopes', world: 'both', probes: true, uniforms: land.ground, vertex: { declare: 'attribute float aHeap;\nvarying float vHeap;', body: 'vHeap = aHeap;' }, declare: `varying float vHeap;\n${GROUND_PARS}`, normal: SCREE_NORMAL,
   }));
   mesh.name = 'flora';
   mesh.receiveShadow = true;

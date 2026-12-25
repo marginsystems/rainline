@@ -56,7 +56,7 @@ export function planFittings(track: Track, vaultPoint: (angle: number, inset: nu
 }
 
 export function fittingField(fittings: readonly Fitting[], shared: MirageUniforms): TileField {
-  const material = finish(new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.25 }), shared, 'tunnel-fitting', { indoor: true, lamps: true, slim: true });
+  const material = finish(new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.25 }), shared, 'tunnel-fitting', { family: 'fittings', indoor: true, lamps: true, slim: true });
   const field = createTileField(fittings.map(({ tile }) => tile), material, 'grow', new THREE.BoxGeometry(1, 1, 1)), colour = new THREE.Color();
   fittings.forEach(({ paint }, i) => field.mesh.setColorAt(i, colour.setRGB(...paint)));
   return field;
@@ -65,7 +65,7 @@ export function fittingField(fittings: readonly Fitting[], shared: MirageUniform
 export function liningMaterial(shared: MirageUniforms, key: string, tint: Triple): THREE.MeshStandardMaterial {
   const { lining } = FITTINGS;
   return finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3.2), color: new THREE.Color().setRGB(...tint), roughness: 0.8 }), shared, key, {
-    indoor: true, lamps: true, plates: true, uniforms: { uPlateTint: { value: new THREE.Vector3(...tint) } },
+    family: 'cast', indoor: true, lamps: true, plates: true, uniforms: { uPlateTint: { value: new THREE.Vector3(...tint) } },
     vertex: { declare: 'varying vec2 vPlate; varying vec2 vPlateSize;', body: 'vPlate = uv; vPlateSize = aPlace.zw;' }, declare: 'varying vec2 vPlate; varying vec2 vPlateSize; uniform vec3 uPlateTint;',
     fragment: `float plateRise = vMirage.y - roadLift(vStation.x);
 vec2 plateAt = vPlate * vPlateSize, plateEdge = min(plateAt, vPlateSize - plateAt);

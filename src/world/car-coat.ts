@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { changeDirectLights } from '../render/direct-lights.ts';
 import { sendUvOnce } from '../render/lean-vertices.ts';
+import type { WearKind } from './rival-damage.ts';
 
 export const COAT = {
   mirror: 0.09,
@@ -24,6 +26,8 @@ export const COAT = {
   road: { tint: [1, 0.94, 0.86], share: 0.05, matte: 0.35, seen: 0.34, shadow: [0.95, 2.1], edge: [-0.15, 0.75], spread: 1.6, slope: 0.15, sag: 0.6, cave: [0.08, 0.6] },
   tucked: { ahead: [-0.1, 0.2], flat: [0.8, 0.97], raised: [0.4, 0.7], open: [0, 0.35] },
 } as const;
+
+export const TUCK = { behind: 1, under: 2 } as const;
 
 const { street, shops, wet, mirrored, cast, bounce } = COAT;
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
@@ -55,9 +59,6 @@ export const createCoatUniforms = ({ from, to }: LampLine = COAT.lamp, { face, g
   uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
   uCarGloss: { value: new THREE.Vector4(face, graze, blaze, spill) },
 });
-
-const SUN = 'getDirectionalLightInfo( directionalLight, directLight );';
-const LAMPS = ['getPointLightInfo( pointLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight );'] as const;
 
 const VERTEX_DECLARE = `
 attribute vec3 aRest;
@@ -155,14 +156,25 @@ function swap(source: string, target: string, next: string): string {
   return source.replace(target, next);
 }
 
-export function tuckedLights(chunk: string, tucked: 'behind' | 'under'): string {
-  const lights = tucked === 'under' ? [SUN, ...LAMPS] : [SUN], under = tucked === 'under' ? `tuckedFloor( ${COAT.tucked.raised.map(glsl).join(', ')} )` : '0.0';
-  return lights.reduce((next, light) => swap(next, light, `${light}\n\t\tdirectLight.color *= tuckedLight( directLight.direction, ${under} );`), chunk);
-}
+export type Tucked = 'behind' | 'under' | 'either';
 
-export function coatLights(chunk: string, tucked?: Dressing['tucked']): string {
-  const sky = tucked === 'under' ? ` * (1.0 - tuckedFloor(${COAT.tucked.flat.map(glsl).join(', ')}))` : '';
-  return `${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull + dayCalm( reflect( - normalize( vRestView ), normalize( vRestNormal ) ).y ) )`)}
+const RAISED = `tuckedFloor( ${list(COAT.tucked.raised)} )`, FLAT = `1.0 - tuckedFloor(${list(COAT.tucked.flat)})`;
+const TUCKS: Readonly<Record<Tucked, { readonly sun: string; readonly lamp: string | null; readonly before: string; readonly sky: string }>> = {
+  behind: { sun: 'directLight.color *= tuckedLight( directLight.direction, 0.0 );', lamp: null, before: '', sky: '' },
+  under: { sun: `directLight.color *= tuckedLight( directLight.direction, ${RAISED} );`, lamp: `directLight.color *= tuckedLight( directLight.direction, ${RAISED} );`, before: '', sky: ` * (${FLAT})` },
+  either: {
+    sun: `if ( uSuit.z > ${glsl(TUCK.behind / 2)} ) directLight.color *= tuckedLight( directLight.direction, uSuit.z > ${glsl(TUCK.behind + 0.5)} ? ${RAISED} : 0.0 );`,
+    lamp: `if ( uSuit.z > ${glsl(TUCK.behind + 0.5)} ) directLight.color *= tuckedLight( directLight.direction, ${RAISED} );`,
+    before: `float bodyOpen = uSuit.z > ${glsl(TUCK.behind + 0.5)} ? ${FLAT} : 1.0;\n`,
+    sky: ' * bodyOpen',
+  },
+};
+
+export const tuckedLights = (chunk: string, tucked: Tucked): string => changeDirectLights(chunk, TUCKS[tucked]);
+
+export function coatLights(chunk: string, tucked?: Tucked): string {
+  const { before, sky } = tucked ? TUCKS[tucked] : { before: '', sky: '' };
+  return `${before}${swap(chunk, 'geometryClearcoatNormal, material.clearcoatRoughness )', `geometryClearcoatNormal, max( ${glsl(COAT.mirror)}, geometryRoughness ) + coatDull + dayCalm( reflect( - normalize( vRestView ), normalize( vRestNormal ) ).y ) )`)}
 float bodyFacing = max(dot(geometryNormal, geometryViewDir), 0.0);
 float bodySheen = clamp(pow(max(bodyFacing + coatShade, 0.0), exp2(-16.0 * material.roughness - 1.0)) - 1.0 + coatShade, 0.0, 1.0);
 vec3 bodyWay = normalize(vRestNormal), bodyMirror = reflect(-normalize(vRestView), bodyWay);
@@ -226,13 +238,15 @@ bodyRoad += bodyWet;
 #endif`;
 }
 
+export const SPILL = 'totalEmissiveRadiance += diffuseColor.rgb * lampSpill(vRest, normalize(vRestNormal)) * coatShade;';
+
 export function coatVertex(source: string, vertex: Dressing['vertex'] = { declare: '', body: '' }): string {
   return swap(swap(source, '#include <common>', `#include <common>\n${VERTEX_DECLARE}\n${vertex.declare}`), '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}\n${vertex.body}`);
 }
 
 export function coatFragment(source: string, { declare, surface, spill, tucked, settled, finish }: Dressing): string {
   let next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}\n${declare}`);
-  next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat coatShade = vShade;\n${surface}${spill ? '\ntotalEmissiveRadiance += diffuseColor.rgb * lampSpill(vRest, normalize(vRestNormal)) * coatShade;' : ''}`);
+  next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat coatShade = vShade;\n${surface}${spill ? `\n${SPILL}` : ''}`);
   next = swap(next, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
   material.specularF90 *= mix(${glsl(COAT.baseGraze.open)}, ${glsl(COAT.baseGraze.lacquered)}, material.clearcoat);
@@ -252,13 +266,19 @@ export interface Dressing {
   readonly surface: string;
   readonly uniforms: Readonly<Record<string, THREE.IUniform>>;
   readonly spill: boolean;
-  readonly tucked?: 'behind' | 'under';
+  readonly tucked?: Tucked;
   readonly settled?: string;
   readonly finish?: string;
   readonly vertex?: { readonly declare: string; readonly body: string };
+  readonly parts?: readonly string[];
+  readonly wears?: readonly WearKind[];
+  readonly dark?: number;
+  readonly bounce?: number;
 }
 
-export const BARE: Dressing = { key: 'bare', declare: '', surface: '', uniforms: {}, spill: true };
+export const withPart = ({ parts }: Dressing, part: string): Pick<Dressing, 'parts'> => (parts ? { parts: [...parts, part] } : {});
+
+export const BARE: Dressing = { key: 'bare', declare: '', surface: '', uniforms: {}, spill: true, parts: [] };
 
 export interface Metal {
   readonly clear: number;
@@ -268,14 +288,21 @@ export interface Metal {
 
 export const metallic = (base: Dressing, { clear, hue, lift }: Metal): Dressing => ({
   ...base,
+  ...withPart(base, 'metal'),
   key: `${base.key}-metal-${clear}-${hue}-${lift}`,
   surface: `${base.surface}\ncoatClear = ${glsl(clear)};\ncoatHue = ${glsl(hue)};\ncoatLift = ${glsl(lift)};`,
 });
 
+export const bounceLine = (share: string, spins = false): string => `coatBounce = ${share} * (1.0 - uCarNight)${spins ? '' : ` * mix(${glsl(bounce.low)}, 1.0, smoothstep(${list(bounce.rise)}, vRest.y))`};`;
+
+export const SPINNING = 'spinning';
+
 export const bounced = (base: Dressing, share: number, spins = false): Dressing => ({
   ...base,
+  ...(spins ? withPart(base, SPINNING) : {}),
+  bounce: share,
   key: `${base.key}-bounced-${share}${spins ? '-spinning' : ''}`,
-  surface: `${base.surface}\ncoatBounce = ${glsl(share)} * (1.0 - uCarNight)${spins ? '' : ` * mix(${glsl(bounce.low)}, 1.0, smoothstep(${list(bounce.rise)}, vRest.y))`};`,
+  surface: `${base.surface}\n${bounceLine(glsl(share), spins)}`,
 });
 
 export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms, dressing: Dressing): void {

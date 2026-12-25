@@ -105,8 +105,7 @@ float inBox(vec2 p, vec2 low, vec2 high, vec2 soft){
   return a.x * a.y;
 }`;
 
-const FRAGMENT = `${FACADE_HOURS}
-diffuseColor.rgb *= ${calmScan(WEAR.calm)};
+const FRAGMENT = `diffuseColor.rgb *= ${calmScan(WEAR.calm)};
 if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   float seed = vTag.x, beside = step(${glsl(FACADE.nearTag / 2)}, vTag.z);
   bool shop = vTag.y > ${glsl(FACADE.shopStyle - 0.5)};
@@ -292,7 +291,7 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
 export function facadeMaterial(shared: MirageUniforms, key: string, options: FinishOptions): THREE.MeshStandardMaterial {
   const maps = surfaceMaps('concrete', 1 / 4);
   return finish(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.5, 0.5), color: new THREE.Color().setScalar(FACADE.paint), vertexColors: true, roughness: 0.86 }), shared, key, {
-    ...options, uniforms: { ...options.uniforms, uPointScale: POINT_SCALE, tRooms: { value: roomSheet() }, tBrick: { value: tiledTexture(surfaceUrl('brick', 'diff'), true, 1, 1) } }, declare: DECLARE, fragment: FRAGMENT, vertex: VERTEX,
+    ...options, uniforms: { ...options.uniforms, uPointScale: POINT_SCALE, tRooms: { value: roomSheet() }, tBrick: { value: tiledTexture(surfaceUrl('brick', 'diff'), true, 1, 1) } }, declare: DECLARE, carry: FACADE_HOURS, fragment: FRAGMENT, vertex: VERTEX,
     ...(options.baked === true ? { lit: FACADE_LIT } : {}),
   });
 }

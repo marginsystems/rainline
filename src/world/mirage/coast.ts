@@ -13,7 +13,7 @@ import { finish, type MirageUniforms } from './finish.ts';
 import { DAY_FILL_GLSL } from './day-fill.ts';
 import { buildFlora } from './flora.ts';
 import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
-import { buildLand, GROUND_PARS, horizonOf } from './land.ts';
+import { buildLand, GROUND_PARS, groundLaid, horizonOf } from './land.ts';
 import { mouthBanks, withMouthDress } from './mouth-slope.ts';
 import { muralTexture, MURALS } from './murals.ts';
 import { extrude, type ProfilePoint } from './place.ts';
@@ -113,7 +113,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
   add(buildVineyard(track, assets.land, shared), 'terraces');
 
   const plaster = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('stucco', 1 / 4), color: shade(COAST.plaster), roughness: 1, side: THREE.DoubleSide }), shared, 'plaster', {
-    baked: true, vertex: { declare: 'attribute float aFoot;\nvarying float vFoot;', body: 'vFoot = aFoot;' }, declare: 'varying float vFoot;', fragment: `float wallFoot = vFoot;\n${WALL_WEAR}`,
+    family: 'walls', baked: true, vertex: { declare: 'attribute float aFoot;\nvarying float vFoot;', body: 'vFoot = aFoot;' }, declare: 'varying float vFoot;', fragment: `float wallFoot = vFoot;\n${WALL_WEAR}`,
   });
   add(new THREE.Mesh(plasterWall(track), plaster), 'plaster');
 
@@ -123,10 +123,10 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     paintings.push(strip(track, next, next + mural.metres, COAST.wall.lateral - 0.012, 0.36, LAND.terraceTop - 0.34, [1 - (i + 1) / MURALS.length, 1 - i / MURALS.length]));
     next += mural.metres + 1.2;
   });
-  add(new THREE.Mesh(mergeGeometries(paintings), finish(new THREE.MeshStandardMaterial({ map: muralTexture(), normalMap: surfaceMaps('stucco', 1).normalMap, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, 'murals', { baked: true })), 'murals', false);
+  add(new THREE.Mesh(mergeGeometries(paintings), finish(new THREE.MeshStandardMaterial({ map: muralTexture(), normalMap: surfaceMaps('stucco', 1).normalMap, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, 'murals', { family: 'painted', baked: true })), 'murals', false);
 
   add(new THREE.Mesh(mergeGeometries([...BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bankProfile)), ...mouthBanks(track, assets.land.geometry)]), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
-    world: 'both', probes: true, uniforms: assets.land.ground, declare: GROUND_PARS,
+    family: 'slopes', world: 'both', probes: true, uniforms: assets.land.ground, declare: GROUND_PARS,
     normal: `vec3 bankUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 bankUp *= bankUp.y < 0.0 ? -1.0 : 1.0;
 Ground face = groundAt(vMirage, bankUp, vec3(0.8 * (1.0 - smoothstep(0.7, 0.95, bankUp.y)), 0.5, 0.2), length(vViewPosition));
@@ -148,13 +148,9 @@ ${DAY_FILL_GLSL}`,
     return made.setAttribute('aAcross', new THREE.BufferAttribute(across, 1));
   };
   add(new THREE.Mesh(mergeGeometries(spans.flatMap(([from, to]) => [verged(from, to, slope), verged(from, to, seaward)])), finish(new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', {
-    world: 'both', probes: true, uniforms: assets.land.ground, vertex: { declare: 'attribute float aAcross;\nvarying float vAcross;', body: 'vAcross = aAcross;' }, declare: `varying float vAcross;\n${GROUND_PARS}`,
-    normal: `Ground edge = groundAt(vMirage, vec3(0.0, 1.0, 0.0), vec3(0.0, 0.62, 0.26), length(vViewPosition));
-float edgeGrain = groundLuma(texture2D(tGrass, vMirage.xz / 2.1).rgb) * 2.2 + groundLuma(texture2D(tSoil, vMirage.xz / 9.0).rgb) * 1.6;
-if (vAcross < ${float(verge.from)} + edgeGrain * ${float(verge.ragged)}) discard;
-diffuseColor.rgb = edge.colour;
-normal = normalize((viewMatrix * vec4(edge.up, 0.0)).xyz);
-nonPerturbedNormal = normalize(viewMatrix[1].xyz);`,
+    family: 'grounds', world: 'both', probes: true, uniforms: assets.land.ground, vertex: { declare: 'attribute float aAcross;\nvarying float vAcross;', body: 'vAcross = aAcross;' }, declare: `varying float vAcross;\n${GROUND_PARS}`,
+    normal: groundLaid({ found: 'groundMask = vec3(0.0, 0.62, 0.26);', dressed: `float edgeGrain = groundLuma(texture2D(tGrass, vMirage.xz / 2.1).rgb) * 2.2 + groundLuma(texture2D(tSoil, vMirage.xz / 9.0).rgb) * 1.6;
+if (vAcross < ${float(verge.from)} + edgeGrain * ${float(verge.ragged)}) discard;` }),
   })), 'verge', false);
 
   const front = buildTunnelFront(track, shared, assets.land);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { changeDirectLights } from '../../render/direct-lights.ts';
 import { lerp, smoothstep } from '../../../sim/math.ts';
 import { tunnelShelter } from '../../../sim/mirage/world.ts';
 import { glsl, pair, swap, vector } from './glsl.ts';
@@ -59,9 +60,6 @@ export interface Dress {
   readonly uniforms?: Readonly<Record<string, THREE.IUniform>>;
 }
 
-const SUN = 'getDirectionalLightInfo( directionalLight, directLight );';
-const LAMP = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
-const BEAM = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
 const LUMA = 'vec3(0.2126, 0.7152, 0.0722)';
 
 const VERTEX_DECLARE = `
@@ -104,9 +102,12 @@ export function cabinVertex(source: string, { hand = false, vertex }: Pick<Dress
 export function cabinLights(chunk: string): string {
   const { pale, tame } = CABIN_LIGHT.gain, paled = (share: number): string => `directLight.color = mix( directLight.color, vec3( dot( directLight.color, ${LUMA} ) ), ${glsl(share)} );`;
   const through = (share: string, gain: string): string => `{ float cabinOpen = ${share}; directLight.color *= cabinOpen * ${gain}; directLight.visible = cabinOpen > ${glsl(CABIN_LIGHT.unseen)}; }`;
-  let next = swap(chunk, SUN, `${SUN}\n\t\t${paled(pale.sun)}\n\t\t${through('cabinSun( directLight.direction )', 'uCabinGain.x')}`);
-  next = swap(next, LAMP, `${LAMP}\n\t\t${paled(pale.lamp)}\n\t\tif ( directLight.visible ) ${through('cabinLamp( directLight.direction )', `( uCabinGain.y / ( 1.0 + ${glsl(tame)} * max3( directLight.color ) ) )`)}`);
-  return swap(next, BEAM, `${BEAM}\n\t\tdirectLight.color = vec3( 0.0 );\n\t\tdirectLight.visible = false;`);
+  return changeDirectLights(chunk, {
+    beams: false,
+    sunApart: true,
+    sun: `${paled(pale.sun)}\n\t\t${through('cabinSun( directLight.direction )', 'uCabinGain.x')}`,
+    lamp: `${paled(pale.lamp)}\n\t\tif ( directLight.visible ) ${through('cabinLamp( directLight.direction )', `( uCabinGain.y / ( 1.0 + ${glsl(tame)} * max3( directLight.color ) ) )`)}`,
+  });
 }
 
 export const paneWay = ({ outward, middle }: Pane): THREE.Vector3 => outward.clone().add(middle.clone().normalize()).normalize();

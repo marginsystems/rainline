@@ -52,7 +52,7 @@ diffuseColor.a *= clamp(vSlim * 1.15, 0.0, 1.0);`;
 const HAZED = `${THINNED}
 diffuseColor.a *= 1.0 - ${haze.share.toFixed(2)} * (1.0 - uTurn) * smoothstep(${haze.metres.map((at) => at.toFixed(1)).join(', ')}, distance(vMirage, cameraPosition));`;
 
-export const ropeWire = (shared: MirageUniforms): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ color: BRIDGE_LOOK.hanger.colour, roughness: BRIDGE_LOOK.hanger.roughness, metalness: BRIDGE_LOOK.hanger.metalness, depthWrite: false, ...HOLDS_SHAPE }), shared, 'bridge-hanger', { slim: true, fragment: HAZED });
+export const ropeWire = (shared: MirageUniforms): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ color: BRIDGE_LOOK.hanger.colour, roughness: BRIDGE_LOOK.hanger.roughness, metalness: BRIDGE_LOOK.hanger.metalness, depthWrite: false, ...HOLDS_SHAPE }), shared, 'bridge-hanger', { family: 'ropes', slim: true, fragment: HAZED });
 
 export function buildBridge(track: Track, shared: MirageUniforms): BridgeView {
   const group = new THREE.Group(), glowing: THREE.Object3D[] = [], plan = planBridge(track), place = bridgePlace(track);
@@ -71,7 +71,7 @@ float formSoft = max(fwidth(vPlate.x), fwidth(vPlate.y)) * 1.5, formLine = 1.0 -
 float formBroad = texture2D(map, vMapUv * 0.13 + 0.4).g;
 diffuseColor.rgb = mix(diffuse * ${vec3(formwork.even)}, diffuseColor.rgb, ${formwork.share}) * (0.82 + 0.5 * formBroad) * (1.0 - ${formwork.shade} * formLine * (1.0 - smoothstep(0.02, 0.2, formSoft)));`;
   const concrete = (name: string, options: FinishOptions): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / BRIDGE_LOOK.scan), color: new THREE.Color().setRGB(...BRIDGE_LOOK.concrete), roughness: 1 }), shared, name, {
-    vertex: { declare: 'attribute vec3 aPlate;\nvarying vec3 vPlate;', body: 'vPlate = aPlate;' }, declare: 'varying vec3 vPlate;', fragment: poured, ...options,
+    family: 'poured', vertex: { declare: 'attribute vec3 aPlate;\nvarying vec3 vPlate;', body: 'vPlate = aPlate;' }, declare: 'varying vec3 vPlate;', fragment: poured, ...options,
   });
   const stone = concrete('bridge-stone', { baked: true }), { footing } = BRIDGE_LOOK, footings = new THREE.Mesh(plan.footings.geometry(place), concrete(footing.name, {
     probes: true,
@@ -93,7 +93,7 @@ diffuseColor.rgb *= mix(${vec3(footing.weed)}, vec3(1.0), smoothstep(${footing.w
   if (gussets) group.add(gussets.mesh);
   let plated = false;
 
-  const slim = finish(new THREE.MeshStandardMaterial({ color: BRIDGE_LOOK.rope, roughness: 0.55, metalness: 0.2, alphaToCoverage: true }), shared, 'bridge-rope', { slim: true, fragment: THINNED });
+  const slim = finish(new THREE.MeshStandardMaterial({ color: BRIDGE_LOOK.rope, roughness: 0.55, metalness: 0.2, alphaToCoverage: true }), shared, 'bridge-rope', { family: 'strands', slim: true, fragment: THINNED });
   const { hanger, cable, lamps } = BRIDGE, wires = new Set<Tile>(), ropes: Tile[] = [], heads: Tile[] = [], lenses: Tile[] = [], box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
   const spot = (station: number, lateral: number, y: number, size: readonly [number, number, number]): Tile => tileAt(track, { station, lateral, y, size, pitch: 0 });
   const wire = (tile: Tile): Tile => { wires.add(tile); return tile; };

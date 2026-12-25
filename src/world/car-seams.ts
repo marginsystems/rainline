@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Dressing } from './car-coat.ts';
+import { withPart, type Dressing } from './car-coat.ts';
 
 export const CAR_SEAMS = {
   half: 0.0028,
@@ -60,8 +60,16 @@ export const list = (values: readonly number[]): string => values.map(glsl).join
 
 const { half, pixels, soft, dark, lip, lipShade, tilt, fade } = CAR_SEAMS;
 
-export const seamDeclare = (most: number): string => `
-uniform vec4 uSeams[${most}];
+const { flange, flap, middle, resolved } = STRADA_SEAMS;
+
+export const seamPoints = (lines: readonly SeamLine[]): THREE.Vector4[] => lines.flatMap((line) => line.map((place, i) => new THREE.Vector4(...place, i === 0 ? 1 : 0)));
+
+const REAR = seamPoints(STRADA_SEAMS.rear), ALL = [...REAR, ...seamPoints(STRADA_SEAMS.front)];
+
+export const SEAM_ROOM = ALL.length;
+
+export const SEAM_DECLARE = `
+uniform vec4 uSeams[${SEAM_ROOM}];
 vec4 seamNear(vec3 p, int from, int to, out vec3 run){
   vec4 near = vec4(0.0, 0.0, 0.0, 1.0);
   run = vec3(0.0, 0.0, 1.0);
@@ -75,6 +83,14 @@ vec4 seamNear(vec3 p, int from, int to, out vec3 run){
   near.w = sqrt(near.w);
   return near;
 }`;
+
+export const SEAM_ASK = `
+vec3 seamWay = normalize(vRestNormal), seamPlace = vRest, seamRun;
+int seamFrom = 0, seamTo = 0;`;
+
+export const SEAM_FIND = 'vec4 seamAt = seamNear(seamPlace, seamFrom, seamTo, seamRun);';
+
+export const seamed = (paint: Dressing): Pick<Dressing, 'declare' | 'surface'> => ({ declare: `${paint.declare}\n${SEAM_DECLARE}`, surface: `${paint.surface}\n${SEAM_ASK}` });
 
 export const lineDark = (share: string, width: string, away: string): string => `${glsl(dark)} * ${share} * (1.0 - smoothstep(${width} * ${glsl(soft[0])}, ${width} * ${glsl(soft[1])}, ${away}))`;
 export const lineShow = (pixel: string): string => `(1.0 - smoothstep(${list(fade)}, ${pixel}))`;
@@ -91,14 +107,12 @@ export const SEAM_SHADE = `
 diffuseColor.rgb *= 1.0 - seamDark;
 coatShade *= (1.0 - seamDark) * (1.0 - ${glsl(lipShade)} * seamShow * exp(-seamAt.w / ${glsl(lip)}));`;
 
-export const seamPoints = (lines: readonly SeamLine[]): THREE.Vector4[] => lines.flatMap((line) => line.map((place, i) => new THREE.Vector4(...place, i === 0 ? 1 : 0)));
-
-const { flange, flap, middle, resolved } = STRADA_SEAMS;
-const REAR = seamPoints(STRADA_SEAMS.rear), ALL = [...REAR, ...seamPoints(STRADA_SEAMS.front)];
-
 const STRADA_SURFACE = `
-vec3 seamHand = vec3(vRest.x < 0.0 ? -1.0 : 1.0, 1.0, 1.0), seamOut = normalize(vRestNormal) * seamHand, seamHere = vRest * seamHand, seamRun;
-vec4 seamAt = vRest.z < ${glsl(middle)} ? seamNear(seamHere, 0, ${REAR.length}, seamRun) : seamNear(seamHere, ${REAR.length}, ${ALL.length}, seamRun);
+seamPlace.x = abs(vRest.x);
+seamFrom = vRest.z < ${glsl(middle)} ? 0 : ${REAR.length};
+seamTo = vRest.z < ${glsl(middle)} ? ${REAR.length} : ${ALL.length};
+${SEAM_FIND}
+vec3 seamHand = vec3(vRest.x < 0.0 ? -1.0 : 1.0, 1.0, 1.0), seamOut = seamWay * seamHand;
 vec3 seamSide = cross(seamOut, seamRun) * vec3(seamHand.x, 1.0, 1.0);
 seamSide /= max(length(seamSide), 0.000001);
 float seamPixel = length(vec2(dot(seamSide, restAcross), dot(seamSide, restDown))), seamShow = ${lineShow('seamPixel')};
@@ -110,16 +124,17 @@ float flapAcross = length(flapAway);
 flapAway /= max(flapAcross, 0.000001);
 float flapPixel = length(vec2(dot(flapAway, restAcross), dot(flapAway, restDown))), flapHalf = max(${glsl(flap.half)}, flapPixel * ${glsl(pixels)});
 seamDark = max(seamDark, step(abs(flapUp), ${glsl(flap.tall)}) * ${lineShow('flapPixel')} * ${lineDark(`sqrt(${glsl(flap.half)} / flapHalf)`, 'flapHalf', `abs(flapAcross - ${glsl(flap.radius)})`)});
-float seamWall = vRest.z < ${glsl(flange.wall.ahead)} && seamHere.x > ${glsl(flange.wall.from)} ? 1.0 - smoothstep(${list(flange.wall.height)}, vRest.y) : 0.0;
-float seamOver = max(seamOut.y * (1.0 - seamWall), seamOut.x * smoothstep(${list(flange.beside)}, seamHere.x));
+float seamWall = vRest.z < ${glsl(flange.wall.ahead)} && seamPlace.x > ${glsl(flange.wall.from)} ? 1.0 - smoothstep(${list(flange.wall.height)}, vRest.y) : 0.0;
+float seamOver = max(seamOut.y * (1.0 - seamWall), seamOut.x * smoothstep(${list(flange.beside)}, seamPlace.x));
 seamDark = max(seamDark, ${glsl(flange.dark)} * (1.0 - smoothstep(${list(flange.facing)}, seamOver)) * (1.0 - smoothstep(${list(flange.near)}, seamAt.w)));
 ${SEAM_SHADE}`;
 
 export const stradaPaint = (paint: Dressing): Dressing => ({
   ...paint,
+  ...withPart(paint, 'strada-paint'),
   key: 'strada-paint',
-  declare: `${paint.declare}\n${seamDeclare(ALL.length)}`,
-  surface: `${paint.surface}\n${STRADA_SURFACE}`,
+  declare: seamed(paint).declare,
+  surface: `${seamed(paint).surface}\n${STRADA_SURFACE}`,
   uniforms: { ...paint.uniforms, uSeams: { value: ALL } },
 });
 

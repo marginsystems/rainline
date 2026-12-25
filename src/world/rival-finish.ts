@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { bayDressing, createBayUniforms, paneDressing } from './car-bay.ts';
-import { BARE, COAT, createCoatUniforms, type CoatUniforms, type Dressing, type Gloss } from './car-coat.ts';
+import { BARE, COAT, createCoatUniforms, withPart, type CoatUniforms, type Dressing, type Gloss } from './car-coat.ts';
 import { createWrapUniforms, loadWrap, WRAP, type Ink, type PlacedMark } from './car-livery.ts';
 import { createMarkUniforms, MARKS_GLSL, placeMarks } from './car-marks.ts';
 import { CARBON, CLEAR, HOUSING, LENS, roadLit, SLAT, UNDERTRAY } from './car-rear.ts';
-import { CAR_SEAMS, glsl, lineDark, lineShow, list, seamCut, SEAM_SHADE, seamDeclare, seamPoints, type Place } from './car-seams.ts';
+import { CAR_SEAMS, glsl, lineDark, lineShow, list, seamCut, SEAM_FIND, SEAM_ROOM, SEAM_SHADE, seamed, seamPoints, type Place } from './car-seams.ts';
 import { WEAR } from './car-wear.ts';
 import type { RivalFinish } from './rival-pack.ts';
 import { rotor, rubber } from './wheel-spin.ts';
@@ -92,7 +92,7 @@ export function coatsFor(coats: CoatUniforms, { parts }: Pick<RivalStyle, 'parts
   };
 }
 
-const PAINT_DECLARE = `${seamDeclare(seams.most)}
+const PAINT_DECLARE = `
 uniform vec4 uPaintwork;
 uniform float uSkirt;
 uniform vec3 uTintEdge;
@@ -101,6 +101,8 @@ uniform vec4 uStripes;
 uniform vec4 uOutlines[${marked.most}];
 uniform vec3 uOutlineForm[${marked.most}];
 uniform vec4 uOutlineFill[${marked.most}];
+float finishOpen = 1.0;
+float finishGrime = 0.0;
 float bandCover(float at, float pixel, vec2 band){ return (clamp(at + pixel * 0.5, band.x, band.y) - clamp(at - pixel * 0.5, band.x, band.y)) / pixel; }
 float grimeCell(vec2 p){
   vec2 cell = floor(p), t = fract(p);
@@ -121,16 +123,22 @@ vec3 outlineNear(vec3 p, float pixel, out vec4 fill){
 }`;
 
 const PAINT_SURFACE = `
-vec3 finishWay = normalize(vRestNormal), finishFace = abs(finishWay), seamRun;
+if (abs(seamWay.y) > max(abs(seamWay.x), vRest.z < 0.0 ? abs(seamWay.z) : 0.0)) {
+  seamPlace = vec3(abs(vRest.x), 0.0, vRest.z);
+  seamFrom = int(uPaintwork.x);
+  seamTo = int(uPaintwork.y);
+} else {
+  seamPlace.x = 0.0;
+  seamTo = int(uPaintwork.x);
+}
+${SEAM_FIND}
+vec3 finishFace = abs(seamWay);
 float finishBeside = max(finishFace.x, vRest.z < 0.0 ? finishFace.z : 0.0), seamPixel = max(length(restAcross), length(restDown));
-bool finishOver = finishFace.y > finishBeside;
-int finishCuts = int(uPaintwork.x);
-vec4 seamAt = finishOver ? seamNear(vec3(abs(vRest.x), 0.0, vRest.z), finishCuts, int(uPaintwork.y), seamRun) : seamNear(vec3(0.0, vRest.yz), 0, finishCuts, seamRun);
 float seamShow = ${lineShow('seamPixel')} * smoothstep(${list(seams.facing)}, max(finishBeside, finishFace.y));
 float stripeAt = abs(vRest.x), stripePixel = max(length(vec2(restAcross.x, restDown.x)), 0.0001), finishStripe = bandCover(stripeAt, stripePixel, uStripes.xy) + bandCover(stripeAt, stripePixel, uStripes.zw);
 diffuseColor.rgb = mix(diffuseColor.rgb, uInk[1].rgb, finishStripe);
 metalnessFactor = mix(metalnessFactor, uInkSheen[1].x, finishStripe);
-float finishOpen = smoothstep(${list(gap.open)}, vShade);
+finishOpen = smoothstep(${list(gap.open)}, vShade);
 diffuseColor.rgb *= mix(${glsl(gap.least)}, 1.0, finishOpen);
 ${seamCut(`${glsl(gap.deep)} * sqrt(${glsl(CAR_SEAMS.half)} / seamHalf)`, `seamShow * (1.0 - smoothstep(${list(seams.resolved)}, seamPixel))`)}
 float outlineHalf = max(${glsl(marked.half)}, seamPixel * ${glsl(CAR_SEAMS.pixels)});
@@ -142,16 +150,15 @@ if (finishFace.x > max(finishFace.y, finishFace.z)) {
   metalnessFactor = mix(metalnessFactor, outlineFill.a, outline.y);
   coatShade *= 1.0 - ${glsl(marked.recess)} * outline.y * smoothstep(-1.0, 1.0, outline.z);
 }
-diffuseColor.rgb *= mix(uTintEdge * uPaintwork.z, vec3(1.0), clamp(dot(normalize(vRestView), finishWay), 0.0, 1.0)) * mix(vec3(1.0), uTintNight, uCarNight);
+diffuseColor.rgb *= mix(uTintEdge * uPaintwork.z, vec3(1.0), clamp(dot(normalize(vRestView), seamWay), 0.0, 1.0)) * mix(vec3(1.0), uTintNight, uCarNight);
 coatShade = max(coatShade, ${glsl(hem.least)} * smoothstep(${list(hem.facing)}, finishFace.x) * (1.0 - smoothstep(${list(hem.height)}, vRest.y)));
 ${SEAM_SHADE}
-coatShade *= mix(mix(uSkirt, ${glsl(skirt.least)}, uCarNight), 1.0, smoothstep(${glsl(skirt.from)}, ${glsl(skirt.to)}, vRest.y + max(finishWay.y, 0.0) * ${glsl(skirt.raised)}));
-float finishGrime = 0.0;
+coatShade *= mix(mix(uSkirt, ${glsl(skirt.least)}, uCarNight), 1.0, smoothstep(${glsl(skirt.from)}, ${glsl(skirt.to)}, vRest.y + max(seamWay.y, 0.0) * ${glsl(skirt.raised)}));
 if (uCarNight < 1.0) {
   vec2 grimeFront = (vRest.zy - vec2(${list(dust.thrown.front)})) / vec2(${list(dust.thrown.size)}), grimeRear = (vRest.zy - vec2(${list(dust.thrown.rear)})) / vec2(${list(dust.thrown.size)});
   float grimeEdge = vRest.y + ${glsl(grime.uneven.tall)} * sin(vRest.z * ${glsl(grime.uneven.along[0])} + ${glsl(grime.uneven.lean)} * sin(vRest.z * ${glsl(grime.uneven.along[1])} + vRest.x));
   float grimeBeside = smoothstep(${list(dust.side)}, finishFace.x) * max(${glsl(grime.low.share)} * (1.0 - smoothstep(${list(grime.low.height)}, grimeEdge)), ${glsl(dust.thrown.share)} * max(exp(-dot(grimeFront, grimeFront)), exp(-dot(grimeRear, grimeRear))));
-  float grimeBehind = smoothstep(${list(dust.behind)}, -finishWay.z) * step(vRest.z, 0.0) * ${glsl(grime.back)} * (1.0 - smoothstep(${list(dust.back.height)}, grimeEdge));
+  float grimeBehind = smoothstep(${list(dust.behind)}, -seamWay.z) * step(vRest.z, 0.0) * ${glsl(grime.back)} * (1.0 - smoothstep(${list(dust.back.height)}, grimeEdge));
   float grimeLies = max(grimeBeside, grimeBehind);
   if (grimeLies > 0.01) {
     vec2 grimeAt = vec2(vRest.z + vRest.x, vRest.y);
@@ -173,6 +180,7 @@ const PAINT_SETTLED = `
 export const WELL: Dressing = {
   ...BARE,
   key: 'well',
+  parts: ['well'],
   declare: 'varying float vLift;',
   vertex: { declare: 'varying float vLift;', body: 'vLift = (mat3(modelMatrix) * position).y;' },
   surface: `coatShade *= 1.0 - ${glsl(well.dark)} * smoothstep(${glsl(well.from)}, ${glsl(well.to)}, vLift) * mix(1.0, ${glsl(well.open)}, smoothstep(${list(well.deep)}, -vRest.x));`,
@@ -181,6 +189,7 @@ export const WELL: Dressing = {
 export const LIGHT_BAR: Dressing = {
   ...CLEAR,
   key: 'light-bar',
+  parts: ['light-bar'],
   surface: `
 float barPlace = abs(vRest.x) / ${glsl(bar.pitch)};
 float barLit = mix(${glsl(bar.floor)}, 1.0, 1.0 - smoothstep(${list(bar.gap)}, abs(fract(barPlace) - 0.5) * 2.0));
@@ -190,6 +199,7 @@ totalEmissiveRadiance *= mix(barLit, ${glsl(Number((bar.floor + (1 - bar.floor) 
 export const PANE: Dressing = {
   ...BARE,
   key: 'pane',
+  parts: ['pane'],
   finish: `
 float paneThrough = 1.0 - diffuseColor.a;
 #ifdef USE_CLEARCOAT
@@ -282,13 +292,14 @@ export function rivalPaint(paint: Dressing, { side, top, flop, tint, stripes, gr
   if (marks.length > marked.most) throw new Error(`a rival has ${marks.length} marks, the paint draws ${marked.most}`);
   return {
     ...paint,
+    ...withPart(paint, 'rival-paint'),
     key: 'rival-paint',
-    declare: `${paint.declare}\n${PAINT_DECLARE}`,
-    surface: `${paint.surface}\n${PAINT_SURFACE}`,
+    declare: `${seamed(paint).declare}\n${PAINT_DECLARE}`,
+    surface: `${seamed(paint).surface}\n${PAINT_SURFACE}`,
     settled: `${paint.settled ?? ''}${PAINT_SETTLED}`,
     uniforms: {
       ...paint.uniforms,
-      uSeams: { value: Array.from({ length: seams.most }, (_, i) => all[i] ?? new THREE.Vector4()) },
+      uSeams: { value: Array.from({ length: SEAM_ROOM }, (_, i) => all[i] ?? new THREE.Vector4()) },
       uPaintwork: { value: new THREE.Vector4(beside.length, all.length, flop, dirt) },
       uSkirt: { value: least },
       uTintEdge: { value: new THREE.Vector3(...tint.edge) },
@@ -301,12 +312,13 @@ export function rivalPaint(paint: Dressing, { side, top, flop, tint, stripes, gr
   };
 }
 
-export function lettered(base: Dressing, { uniforms: { tMarks } }: Dressing, { ink, marks }: Lettering): Dressing {
+export function lettered(base: Dressing, { uniforms: { tMarks } }: Dressing, { ink, marks }: Pick<Lettering, 'ink' | 'marks'>): Dressing {
   const stamps = createMarkUniforms(null), { uInk, uInkSheen, ...wrap } = createWrapUniforms();
   loadWrap({ uInk, uInkSheen, ...wrap }, null, ink);
   placeMarks(stamps, marks);
   return {
     ...base,
+    ...withPart(base, 'lettered'),
     key: `${base.key}-lettered`,
     declare: `${base.declare}\nuniform vec4 uInk[${WRAP.inks}];\nuniform vec2 uInkSheen[${WRAP.inks}];\n${MARKS_GLSL}`,
     surface: `${base.surface}

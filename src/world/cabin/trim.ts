@@ -101,6 +101,7 @@ if (${isKind('sleeve')} && gl_Position.w < ${glsl(TRIM.close)}) gl_Position.z = 
 
 const DECLARE = `
 uniform sampler2D uSheet;
+uniform float uSolid;
 varying vec3 vTone;
 varying vec4 vFinish;
 varying vec4 vCell;
@@ -132,14 +133,14 @@ roughnessFactor = clamp(sqrt(sqrt(roughnessFactor * roughnessFactor + ${glsl(TRI
 const GLOVE_SWAPS = { '#include <map_fragment>': GLOVE_HIDE, '#include <normal_fragment_maps>': GLOVE_RELIEF } as const;
 
 export function trimDress({ cells, bump }: SheetMarks, sheet: THREE.Texture, { uLamps, uGlow }: LampUniforms): Dress {
-  return { key: 'trim', nap: 'vFinish.w', vertex: vertex(bump), declare: DECLARE, swaps: SWAPS, surface: 'totalEmissiveRadiance += vGlow;', uniforms: { uCells: { value: cells }, uSheet: { value: sheet }, uLamps, uGlow } };
+  return { key: 'trim', nap: 'vFinish.w', vertex: vertex(bump), declare: DECLARE, swaps: SWAPS, surface: 'totalEmissiveRadiance += vGlow;\ndiffuseColor.a = max(diffuseColor.a, uSolid);', uniforms: { uCells: { value: cells }, uSheet: { value: sheet }, uLamps, uGlow } };
 }
 
 export function createCoats(light: Pick<CabinLight, 'coat'>, marks: SheetMarks, { of }: Pick<CabinPictures, 'of'>, lampUniforms: LampUniforms, hands: Readonly<Record<'right' | 'left', HandUniforms>>): Coats {
   const dress = trimDress(marks, of['sheet-surface'], lampUniforms), { factor, units } = TRIM.lifted;
-  const trim = new THREE.MeshStandardMaterial({ name: 'Trim', normalMap: of['sheet-normal'], fog: false });
+  const trim = new THREE.MeshStandardMaterial({ name: 'Trim', normalMap: of['sheet-normal'], fog: false, blending: THREE.NoBlending });
   const stitch = new THREE.MeshStandardMaterial({ name: 'Stitch', normalMap: of['sheet-normal'], fog: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: factor, polygonOffsetUnits: units });
-  for (const material of [trim, stitch]) light.coat(material, dress);
+  for (const [material, solid] of [[trim, 1], [stitch, 0]] as const) light.coat(material, { ...dress, uniforms: { ...dress.uniforms, uSolid: { value: solid } } });
   const glove = (hand: HandUniforms): THREE.MeshStandardMaterial => {
     const material = new THREE.MeshStandardMaterial({ name: 'Glove', map: of['glove-colour'], normalMap: of['glove-normal'], roughnessMap: of['glove-orm'], aoMap: of['glove-orm'], metalness: 0, roughness: 1, fog: false });
     material.normalScale.set(WEAR.glove.relief, -WEAR.glove.relief);

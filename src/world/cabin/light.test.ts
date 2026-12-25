@@ -17,17 +17,18 @@ const panes = [
 ];
 const wheel = { at: at(0, -0.305, -0.62), axis: at(0, 0.4067, 0.9135) }, { standard } = THREE.ShaderLib;
 
-test('a lamp that no window lets in costs nothing, before and after the shared change to the lights', () => {
+test('a lamp that no window lets in costs nothing, before and after the shared change to the lights, and a beam costs nothing at all', () => {
   for (const chunk of [THREE.ShaderChunk.lights_fragment_begin, skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin)]) {
     const next = cabinLights(chunk);
-    assert.equal(next.split('directLight.visible = cabinOpen > ').length, 3);
-    assert.match(next, /getSpotLightInfo\( spotLight, geometryPosition, directLight \);\s*directLight\.color = vec3\( 0\.0 \);\s*directLight\.visible = false;/);
+    assert.equal(next.match(/directLight\.visible = \( directLight\.color != vec3\( 0\.0 \) \);\s[^#]+directLight\.visible = cabinOpen > /g)?.length, 1);
+    assert.equal(next.match(/getDirectionalLightInfo\( directionalLight, directLight \);\s[^#]+directLight\.visible = cabinOpen > /g)?.length, 2);
+    assert.match(next, /#define BEAMS 0\n/);
   }
 });
 
 test('nothing is declared twice when the loops over the lamps are written out', () => {
   const loops = cabinLights(THREE.ShaderChunk.lights_fragment_begin).split('#pragma unroll_loop_start').slice(1).map((text) => text.split('#pragma unroll_loop_end')[0] ?? '');
-  assert.ok(loops.length > 3);
+  assert.ok(loops.length > 1);
   for (const loop of loops) for (const line of loop.split('\n')) if (/^\s*(float|vec[234]) /.test(line)) assert.fail(line);
 });
 

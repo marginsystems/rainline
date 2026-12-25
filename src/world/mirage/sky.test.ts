@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL } from './sky.ts';
+import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial } from './sky.ts';
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
   assert.equal(handOver(MIRAGE_SKY.nightTurn), 0);
@@ -66,4 +66,16 @@ test('a night cloud fades out over a wide band and takes its shape from the phot
   assert.ok(edge.to - edge.from > 0.5 && edge.share > 0 && edge.share < 1);
   assert.ok(form.least < 0.5 && form.most > 1.5 && form.behind < form.open);
   assert.ok(SKY_GLSL.fragment.includes('blazeSky(dir, cloud * pow(max(form, 0.0)'));
+});
+
+test('the sky dome and the sky in reflections are one program, because three.js adds no lines of its own to a raw text', () => {
+  const dome = skyMaterial({}), probe = skyMaterial({});
+  assert.ok(dome.isRawShaderMaterial && dome.glslVersion === '300 es');
+  assert.equal(dome.fragmentShader, probe.fragmentShader);
+  assert.equal(dome.vertexShader, probe.vertexShader);
+  for (const text of [dome.vertexShader, dome.fragmentShader]) {
+    const own = text.replace(/^(?:#define|precision) .*$/gm, '');
+    assert.doesNotMatch(own, /#include|texture2D\(|attribute |toneMapping|isOrthographic|viewMatrix\b/);
+  }
+  assert.match(dome.fragmentShader, /uniform vec3 cameraPosition;/);
 });

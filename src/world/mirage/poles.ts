@@ -88,7 +88,7 @@ export function buildPoles(assets: PoleAssets, dress: Dress, shared: MirageUnifo
     }
   }
   const strand = new THREE.BoxGeometry(1, 1, 1).setAttribute('aFade', new THREE.InstancedBufferAttribute(Float32Array.from({ length: segments.length * 4 }, (_, i) => (i % 4 === 3 ? 1 : 0)), 4));
-  const wires = new THREE.InstancedMesh(strand, finish(new THREE.MeshStandardMaterial({ color: POLE_LINE.wireColour, roughness: 0.7, transparent: true, depthWrite: false }), shared, 'pole-wire', { slim: true, world: 'both', fade: 'detail', fragment: 'diffuseColor.a *= clamp(vSlim * 1.35, 0.0, 1.0);' }), segments.length);
+  const wires = new THREE.InstancedMesh(strand, finish(new THREE.MeshStandardMaterial({ color: POLE_LINE.wireColour, roughness: 0.7, transparent: true, depthWrite: false }), shared, 'pole-wire', { family: 'ropes', slim: true, world: 'both', fade: 'detail', fragment: 'diffuseColor.a *= clamp(vSlim * 1.35, 0.0, 1.0);' }), segments.length);
   segments.forEach((segment, i) => wires.setMatrixAt(i, segment));
   wires.name = 'wires';
   wires.frustumCulled = false;

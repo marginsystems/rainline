@@ -95,7 +95,7 @@ export function gateFeet(track: Track): THREE.BufferGeometry[] {
 function steel(shared: MirageUniforms): THREE.MeshStandardMaterial {
   const { colour, rough, metal, clear, least } = GATE.steel;
   return finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...colour), roughness: rough, metalness: metal, alphaToCoverage: true }), shared, 'arrivo-steel', {
-    world: 'day', probes: true, open: 1, slim: true, fragment: `diffuseColor.rgb /= max(vSlim, ${glslNumber(least)});
+    family: 'strands', world: 'day', probes: true, open: 1, slim: true, fragment: `diffuseColor.rgb /= max(vSlim, ${glslNumber(least)});
 diffuseColor.a *= clamp(vSlim * ${glslNumber(clear)}, 0.0, 1.0);
 ${DAY_FILL_GLSL}`,
   });

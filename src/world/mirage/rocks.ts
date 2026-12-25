@@ -156,6 +156,7 @@ export function buildRocks(assets: RockAssets, land: LandAssets, dress: Dress, s
     byPiece[read(row, 'piece')]?.push(row);
   });
   const materials = new Map([...assets.sheets].map(([name, maps]) => [name, finish(new THREE.MeshStandardMaterial({ ...maps, roughness: 0.94, normalScale: new THREE.Vector2(ROCKS.relief, ROCKS.relief) }), shared, `rock-${name}`, {
+    family: 'strewn',
     probes: true,
     world: 'both',
     fade: 'detail',

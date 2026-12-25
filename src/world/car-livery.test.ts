@@ -55,3 +55,9 @@ test('the wrap shader declares a slot for every ink and layer', () => {
   assert.match(source, new RegExp(`uInk\\[${WRAP.inks}\\]`));
   assert.match(source, new RegExp(`uCut\\[${WRAP.layers}\\]`));
 });
+
+test('the four points of a wrap pixel are read one after another, because a loop rounds the dice of the shards differently and deals other colours', () => {
+  const [, blend = ''] = wrapGlsl().split('void wrapAt(');
+  assert.equal(blend.match(/wrapTap\(p [+-] across \* 0\.\d+ [+-] down \* 0\.\d+, colour, sheen\);/g)?.length, 4);
+  assert.doesNotMatch(blend, /\bfor\b/);
+});

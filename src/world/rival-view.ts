@@ -11,15 +11,18 @@ import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { fetchParcel } from '../render/parcel.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { fadeReflections } from '../render/vehicle-probe.ts';
-import { COAT, coat, createCoatUniforms, type CoatUniforms, type Dressing } from './car-coat.ts';
+import { BARE, COAT, coat, createCoatUniforms, type CoatUniforms, type Dressing } from './car-coat.ts';
 import { softenGlints } from './car-glint.ts';
 import { leanAboutTheDoors } from './car-lean.ts';
 import { loadMarks } from './car-marks.ts';
 import { CAR_LOOK, paintById } from './car-model.ts';
 import { createPaintShop, type PaintShop } from './car-paint.ts';
 import { TAIL_LAMP } from './car-rear.ts';
+import { carSuits } from './car-suit.ts';
+import { DRY, worn as dusty } from './car-wear.ts';
 import { cockpit } from './coupe.ts';
 import { openPack } from './mirage/pack.ts';
+import { racePaint, stradaLacquer } from './race-paint.ts';
 import { createWear, wear, wearKind, type Wear } from './rival-damage.ts';
 import { coatsFor, dressingsFor, lacquer, styleOf, type RivalStyle } from './rival-finish.ts';
 import { createRivalAir, type RivalAir } from './rival-air.ts';
@@ -178,12 +181,18 @@ async function loadShapes(file: string, fins?: FinCut): Promise<RivalModel> {
   return { note: pack.note, shapes };
 }
 
-function materialsOf(source: THREE.Object3D): ReadonlyMap<string, THREE.MeshStandardMaterial> {
-  const found = new Map<string, THREE.MeshStandardMaterial>();
+function standardMaterials(source: THREE.Object3D): ReadonlySet<THREE.MeshStandardMaterial> {
+  const found = new Set<THREE.MeshStandardMaterial>();
   source.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
-    for (const material of [child.material].flat()) if (material instanceof THREE.MeshStandardMaterial && !found.has(material.name)) found.set(material.name, material);
+    for (const material of [child.material].flat()) if (material instanceof THREE.MeshStandardMaterial) found.add(material);
   });
+  return found;
+}
+
+function materialsOf(source: THREE.Object3D): ReadonlyMap<string, THREE.MeshStandardMaterial> {
+  const found = new Map<string, THREE.MeshStandardMaterial>();
+  for (const material of standardMaterials(source)) if (!found.has(material.name)) found.set(material.name, material);
   return found;
 }
 
@@ -204,10 +213,11 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   const tracked: { readonly from: THREE.MeshStandardMaterial; readonly to: THREE.MeshStandardMaterial; readonly kept: boolean }[] = [], paint = originals.get('Paint');
   const beamMap = headlightBeamTexture(), splashMap = tailGlowTexture();
   cockpit(pilot);
+  softenGlints([...standardMaterials(pilot)]);
 
   const build = ({ note, shapes }: RivalModel, { id, tail }: FleetCar, seat: number): RivalCar => {
     const { shape: outline = STRADA_SHAPE, hubs } = note, style = styleOf(id), finishes = finishesOf(note, style), driver = pilot.clone(), skins = new Map<THREE.Object3D, TyreSkin>(), hull = carHull(id), worn = createWear(hull, hubs);
-    const root = new THREE.Group(), chassis = new THREE.Group(), ground = new THREE.Group(), coats = createCoatUniforms(tail, style.gloss), coatOf = coatsFor(coats, style), shop = createPaintShop(marks), dressing = dressingsFor(style, shop.dressing), lit = new Map<string, THREE.MeshStandardMaterial>();
+    const root = new THREE.Group(), chassis = new THREE.Group(), ground = new THREE.Group(), coats = createCoatUniforms(tail, style.gloss), coatOf = coatsFor(coats, style), shop = createPaintShop(marks), dressing = dressingsFor(style, shop.dressing), suits = carSuits(shop.dressing, racePaint(shop.dressing, stradaLacquer(shop.dressing, DRY, CAR_LOOK), dressing('Paint'), true), dusty(BARE, DRY, CAR_LOOK.dusty.blacks)), lit = new Map<string, THREE.MeshStandardMaterial>();
     root.rotation.order = ground.rotation.order = 'YXZ';
     root.add(chassis);
     driver.position.set(...outline.pilot);
@@ -219,13 +229,13 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       material.name = name;
       const kept = lacquer(material, style);
       soften?.(material);
-      coat(material, coatOf(name), finish(dressing(name)));
-      if (!(RIVAL_LOOK.whole as readonly string[]).includes(name)) wear(material, worn.uniforms, wearKind(name));
-      const like = from && !own ? { from, kept } : paint && { from: paint, kept: true };
+      const plain = finish(name === 'Paint' ? suits.paint : dressing(name)), fitted = suits.suit(material)?.cut(plain) ?? plain, like = from && !own ? { from, kept } : paint && { from: paint, kept: true };
       if (like) {
         fadeReflections(material);
         tracked.push({ ...like, to: material });
       }
+      coat(material, coatOf(name), fitted);
+      if (!(RIVAL_LOOK.whole as readonly string[]).includes(name)) wear(material, worn.uniforms, wearKind(name), fitted.wears);
       lit.set(slot, material);
       return material;
     };

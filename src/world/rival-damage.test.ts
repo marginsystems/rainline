@@ -56,6 +56,27 @@ test('a worn material keeps the coat below it and says so in its cache key', () 
   assert.match(shader.vertexShader, /harmPush/);
 });
 
+test('parts that wear in different ways can share one text, and each one says which way is its own', () => {
+  const source = wearFragment(coatFragment(fragmentShader, BARE), 'plain', 'lamp'), alone = KINDS.map((kind) => wearFragment(coatFragment(fragmentShader, BARE), kind));
+  assert.ok(alone.every((text) => !text.includes('uWearKind')) && source.includes('uniform float uWearKind;'));
+  const pick = source.indexOf('if (uWearKind < 0.5) {'), other = source.indexOf('} else {', pick), harmed = source.indexOf('if (uHarmed > 0.5) {');
+  assert.ok(harmed > 0 && pick > harmed && source.slice(pick, other).includes('harmMetal') && source.slice(other).includes('harmDead') && !source.slice(pick, other).includes('harmDead'));
+  const { uniforms } = createWear(hull, HUBS), worn = (kind: WearKind, among: readonly WearKind[]): readonly unknown[] => {
+    const material = new THREE.MeshPhysicalMaterial(), shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string } = { uniforms: {}, vertexShader, fragmentShader };
+    coat(material, createCoatUniforms(), BARE);
+    wear(material, uniforms, kind, among);
+    Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+    return [material.customProgramCacheKey(), shader.uniforms['uWearKind']?.value, shader.uniforms['uWearShare']?.value.toArray()];
+  };
+  const [plain, lamp] = (['plain', 'lamp'] as const).map((kind) => worn(kind, ['plain', 'lamp']));
+  assert.deepEqual([plain?.[1], lamp?.[1]], [0, 1]);
+  assert.equal(plain?.[0], lamp?.[0]);
+  const all: readonly WearKind[] = ['paint', 'plain', 'lamp'], whole = wearFragment(coatFragment(fragmentShader, BARE), ...all);
+  assert.deepEqual([count(whole, 'float harmStreaks = '), count(whole, 'float harmDead = ')], [1, 1]);
+  assert.deepEqual(all.map((kind) => worn(kind, all)[1]), [0, 0, 1]);
+  assert.deepEqual([worn('paint', all)[2], worn('plain', all)[2], worn('plain', ['plain'])[2]], [WEAR.share.paint, WEAR.share.plain, WEAR.share.plain].map((share) => [...share]));
+});
+
 test('damage grows over a few frames, never in one, and stays until the car is mended', () => {
   const harm = freshHarm(), worn = createWear(hull, HUBS), { uDentAt, uBroken, uHanging, uHarmed } = worn.uniforms, state = (): readonly number[] => [uDentAt.value[0]?.w ?? 0, uBroken.value.z, uHanging.value.y];
   worn.follow(harm, 0, FRAME, true);

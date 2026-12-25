@@ -52,20 +52,23 @@ export function deepCover({ depth }: RotorLook, cover: number, slant: number): n
 
 const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
-export function rotorGlsl(look: RotorLook): string {
-  const { radius: [root, tip], chord: [wide, slim], band: [bandFrom, bandTo], depth } = look, each = float(spacing(look));
-  return `float discMetres = max(length(vDisc), 0.001), discPixel = max(length(fwidth(vDisc)), 0.0001);
-float discHalf = mix(${float(wide)}, ${float(slim)}, clamp((discMetres - ${float(root)}) / ${float(tip - root)}, 0.0, 1.0)) / (2.0 * discMetres);
-float discSweep = clamp(max(uSweep, discPixel / discMetres), 0.001, ${each} * 0.5);
-float discOff = abs(fract((atan(-vDisc.y, vDisc.x) - uPhase) / ${each} + 0.5) - 0.5) * ${each};
+const ROTOR_PARS = 'varying vec2 vDisc;\nuniform float uPhase; uniform float uSweep; uniform float uShimmer; uniform vec3 uTip;\nuniform vec4 uDisc; uniform vec4 uDiscBand;';
+
+export const ROTOR_GLSL = `float discMetres = max(length(vDisc), 0.001), discPixel = max(length(fwidth(vDisc)), 0.0001), discEach = uDiscBand.w;
+float discHalf = mix(uDisc.z, uDisc.w, clamp((discMetres - uDisc.x) / (uDisc.y - uDisc.x), 0.0, 1.0)) / (2.0 * discMetres);
+float discSweep = clamp(max(uSweep, discPixel / discMetres), 0.001, discEach * 0.5);
+float discOff = abs(fract((atan(-vDisc.y, vDisc.x) - uPhase) / discEach + 0.5) - 0.5) * discEach;
 float discBlade = clamp((min(discOff + discSweep, discHalf) - max(discOff - discSweep, -discHalf)) / (2.0 * discSweep), 0.0, 1.0);
-float discCover = mix(2.0 * discHalf / ${each}, discBlade, uShimmer * (1.0 - smoothstep(${ROTOR_BLUR.even.map(float).join(', ')}, discSweep / ${each})));
+float discCover = mix(2.0 * discHalf / discEach, discBlade, uShimmer * (1.0 - smoothstep(${ROTOR_BLUR.even.map(float).join(', ')}, discSweep / discEach)));
 float discSlant = clamp(abs(dot(normal, normalize(vViewPosition))), ${float(ROTOR_BLUR.steepest)}, 1.0);
-discCover = 1.0 - pow(max(1.0 - discCover, 0.0), min(${float(ROTOR_BLUR.deepest)}, 1.0 + ${float(depth)} * sqrt(1.0 - discSlant * discSlant) / discSlant));
-float discEdge = clamp((discMetres - ${float(root)}) / discPixel + 0.5, 0.0, 1.0) * clamp((${float(tip)} - discMetres) / discPixel + 0.5, 0.0, 1.0);
+discCover = 1.0 - pow(max(1.0 - discCover, 0.0), min(${float(ROTOR_BLUR.deepest)}, 1.0 + uDiscBand.z * sqrt(1.0 - discSlant * discSlant) / discSlant));
+float discEdge = clamp((discMetres - uDisc.x) / discPixel + 0.5, 0.0, 1.0) * clamp((uDisc.y - discMetres) / discPixel + 0.5, 0.0, 1.0);
 diffuseColor.a = discCover * discEdge;
-diffuseColor.rgb = mix(diffuseColor.rgb, uTip, clamp((discMetres - ${float(bandFrom)}) / discPixel + 0.5, 0.0, 1.0) * clamp((${float(bandTo)} - discMetres) / discPixel + 0.5, 0.0, 1.0));`;
-}
+diffuseColor.rgb = mix(diffuseColor.rgb, uTip, clamp((discMetres - uDiscBand.x) / discPixel + 0.5, 0.0, 1.0) * clamp((uDiscBand.y - discMetres) / discPixel + 0.5, 0.0, 1.0));`;
+
+export const rotorUniforms = (look: RotorLook): { readonly uDisc: THREE.IUniform<THREE.Vector4>; readonly uDiscBand: THREE.IUniform<THREE.Vector4> } => ({
+  uDisc: { value: new THREE.Vector4(...look.radius, ...look.chord) }, uDiscBand: { value: new THREE.Vector4(...look.band, look.depth, spacing(look)) },
+});
 
 export function discGeometry({ radius: [root, tip], cone }: RotorLook): THREE.BufferGeometry {
   const geometry = new THREE.RingGeometry(root - ROTOR_BLUR.rim[0], tip + ROTOR_BLUR.rim[1], ROTOR_BLUR.sides, 1).rotateX(-Math.PI / 2), place = geometry.getAttribute('position');
@@ -81,11 +84,11 @@ export interface RotorBlur {
 }
 
 export function buildRotorBlur(look: RotorLook, shared: MirageUniforms): RotorBlur {
-  const uniforms = { uPhase: { value: 0 }, uSweep: { value: 0.1 }, uShimmer: { value: 0 }, uTip: { value: new THREE.Color(ROTOR_BLUR.tip) } };
+  const uniforms = { uPhase: { value: 0 }, uSweep: { value: 0.1 }, uShimmer: { value: 0 }, uTip: { value: new THREE.Color(ROTOR_BLUR.tip) }, ...rotorUniforms(look) };
   const material = finish(new THREE.MeshStandardMaterial({ color: ROTOR_BLUR.dark, roughness: ROTOR_BLUR.roughness, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), shared, 'RotorBlur', {
     vertex: { declare: 'varying vec2 vDisc;', body: 'vDisc = position.xz;' },
-    declare: 'varying vec2 vDisc;\nuniform float uPhase; uniform float uSweep; uniform float uShimmer; uniform vec3 uTip;',
-    normal: rotorGlsl(look),
+    declare: ROTOR_PARS,
+    normal: ROTOR_GLSL,
     uniforms,
   });
   const disc = new THREE.Mesh(discGeometry(look), material);

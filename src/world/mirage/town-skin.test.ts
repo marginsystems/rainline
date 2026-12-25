@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TOWN_PAINT } from './town-paint.ts';
-import { TOWN_LIGHT, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townFragment } from './town-skin.ts';
+import { TOWN_FRAGMENT, TOWN_LIGHT, TOWN_OCCLUDED, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townLevel } from './town-skin.ts';
 
-const shaders = { near: townFragment(true), far: townFragment(false), light: TOWN_LIGHT, declare: TOWN_PARS };
+const shaders = { houses: TOWN_FRAGMENT, light: TOWN_LIGHT, occluded: TOWN_OCCLUDED, declare: TOWN_PARS };
 
 test('every number in the town shader is written as a decimal', () => {
   for (const [name, text] of Object.entries(shaders)) for (const [found] of text.matchAll(/(?:smoothstep|clamp|mix|step|max|min|vec[234])\((?:[^()]|\([^()]*\))*\)/g)) assert.doesNotMatch(found, /(?<![\w.[])\d+(?![\w.\]])/, `${name}: ${found}`);
@@ -12,12 +12,12 @@ test('every number in the town shader is written as a decimal', () => {
 test('the shader is whole: brackets close and no value is missing', () => {
   for (const [name, text] of Object.entries(shaders)) {
     for (const [open, close] of [['(', ')'], ['{', '}'], ['[', ']']] as const) assert.equal(text.split(open).length, text.split(close).length, `${name} leaves ${open} open`);
-    assert.doesNotMatch(text, /undefined|NaN|TOWN_BARRED/, name);
+    assert.doesNotMatch(text, /undefined|NaN/, name);
   }
 });
 
 test('a wall without a window leaves no smoothstep between two equal ends', () => {
-  for (const text of [shaders.near, shaders.far]) assert.doesNotMatch(text, /smoothstep\(townHalf \*/);
+  assert.doesNotMatch(shaders.houses, /smoothstep\(townHalf \*/);
 });
 
 const declared = (text: string): string[] => {
@@ -37,26 +37,30 @@ const declared = (text: string): string[] => {
 };
 
 test('no name is declared twice in the whole shader', () => {
-  for (const [name, text] of [['near', `${shaders.near}\n${shaders.light}`], ['far', `${shaders.far}\n${shaders.light}`]] as const) {
-    const names = declared(text).filter((each) => each.startsWith('town'));
-    assert.ok(names.length > 40, `${name}: only ${names.length} names found`);
-    assert.deepEqual(names.filter((each, at) => names.indexOf(each) !== at), [], name);
-  }
+  const names = declared(`${shaders.houses}\n${shaders.light}\n${shaders.occluded}`).filter((each) => each.startsWith('town'));
+  assert.ok(names.length > 40, `only ${names.length} names found`);
+  assert.deepEqual(names.filter((each, at) => names.indexOf(each) !== at), []);
 });
 
 test('its names stay its own', () => {
-  for (const [, name = ''] of `${shaders.near}\n${shaders.far}\n${shaders.light}`.matchAll(/^\s*(?:float|bool|vec[234]) (\w+)/gm)) assert.match(name, /^town/);
+  for (const [, name = ''] of `${shaders.houses}\n${shaders.light}\n${shaders.occluded}`.matchAll(/^\s*(?:float|bool|vec[234]) (\w+)/gm)) assert.match(name, /^town/);
   for (const [, name = ''] of TOWN_VERTEX.declare.matchAll(/varying vec\d (\w+)/g)) assert.ok(TOWN_PARS.includes(name), `${name} never reaches the pixels`);
 });
 
-test('near and far houses age alike, so nothing changes when one takes over from the other', () => {
-  for (const name of ['townWorn', 'townSeen', 'townLayer', 'townPiece', 'townRuns', 'townHang', 'townBelted', 'townClosed', 'townSlats', 'townFlap', 'townBox', 'townGrow', 'townAway']) {
-    const line = (text: string): string | undefined => text.split('\n').find((each) => each.includes(` ${name} = `));
-    assert.ok(line(shaders.near), name);
-    assert.equal(line(shaders.near), line(shaders.far));
-  }
+test('near and far houses are one text, so they age alike, and only four short places tell them apart', () => {
   const { near, far } = TOWN_SKIN.gain;
   assert.ok(Math.max(near, far) < Math.min(near, far) * 1.1, 'neither of the two is clearly brighter');
+  assert.deepEqual(townLevel(true), [1, near, TOWN_SKIN.night.room.bars]);
+  assert.deepEqual(townLevel(false), [0, far, 0]);
+  assert.equal(`${shaders.houses}\n${shaders.occluded}`.split('if (uTownLevel.x ').length, 5);
+});
+
+test('a near house reads its surface picture once, a far one its mask, and neither reads the picture of the other', () => {
+  const [, near = '', far = ''] = /^if \(uTownLevel\.x > 0\.5\) \{\n([\s\S]*?)\n\} else (townTone = .*;)$/m.exec(shaders.houses) ?? [];
+  assert.ok(near.includes('townSurface = texture2D(tTownSurface, vMapUv);') && !near.includes('tTownMask'));
+  assert.ok(far.includes('texture2D(tTownMask, vMapUv)') && !far.includes('tTownSurface'));
+  assert.equal(Object.values(shaders).join('\n').split('texture2D(tTownSurface').length, 2);
+  assert.ok(shaders.occluded.includes('reflectedLight.indirectDiffuse *= townSurface.r;'));
 });
 
 test('stains are wide enough to be seen across the bay and fade before they are finer than a pixel', () => {
@@ -74,7 +78,7 @@ test('a window is a dark hole in a lighter wall', () => {
 test('open shutters hang beside the window they can close, and only at windows above the street', () => {
   const { flaps } = TOWN_SKIN;
   assert.ok(flaps.share > 0.5 && flaps.lost > 0 && flaps.lowest > 0.3 && flaps.rim < 1);
-  assert.ok(shaders.near.includes('float townFlapWide = min(townHalf, ') && shaders.near.includes('* (1.0 - townShut) * townWall * step('));
+  assert.ok(shaders.houses.includes('float townFlapWide = min(townHalf, ') && shaders.houses.includes('* (1.0 - townShut) * townWall * step('));
 });
 
 test('plants on the walls are dark leaves, never bright green', () => {
@@ -94,13 +98,13 @@ test('walls in the shade get warm light back from the sunny ones, and the night 
 test('some houses keep their shutters closed by day, and none of them hides a lit window at night', () => {
   const { closed } = TOWN_SKIN;
   assert.ok(closed.least > 0 && closed.most > closed.least * 4 && closed.most < 1);
-  for (const text of [shaders.near, shaders.far]) assert.match(text, /float townClosed = .*\* \(1\.0 - uTurn\);/);
+  assert.match(shaders.houses, /float townClosed = .*\* \(1\.0 - uTurn\);/);
 });
 
 test('far walls lose their small contrast slowly, and only by day', () => {
   const { from, to, share, reliefFrom, reliefTo } = TOWN_SKIN.far;
   assert.ok(to - from > 200 && share < 0.6 && reliefTo - reliefFrom > 100);
-  for (const text of [shaders.near, shaders.far]) assert.match(text, /float townAway = .*\* \(1\.0 - uTurn\);/);
+  assert.match(shaders.houses, /float townAway = .*\* \(1\.0 - uTurn\);/);
 });
 
 test('flakes and streaks stay close to the road, and big plaster faces stay quiet across the bay', () => {
@@ -130,15 +134,14 @@ test('a far window row is as dark as its share of the wall: it fades into the av
     assert.ok(Math.abs(sum - 0.9) < 0.02, `${wide} m a pixel gives ${sum.toFixed(3)}`);
     assert.ok(cover(0, 0.45, wide) <= Math.min(1, 0.9 / wide) + 1e-9);
   }
-  for (const text of [shaders.near, shaders.far]) assert.ok(text.includes('townCover(townOff, townHalf, townStride.x) * townCover(') && text.includes('vec2 townStride = max(fwidth(vec2(townU, townY)), vec2(0.05));'));
+  assert.ok(shaders.houses.includes('townCover(townOff, townHalf, townStride.x) * townCover(') && shaders.houses.includes('vec2 townStride = max(fwidth(vec2(townU, townY)), vec2(0.05));'));
 });
 
 test('walled up windows lose their glass, their shutters and their flower box, and only bare ones are walled up', () => {
-  for (const text of [shaders.near, shaders.far]) {
-    assert.match(text, /float townSolid = townFound \* \(1\.0 - townShut\) \* \(1\.0 - townLeaved\)/);
-    for (const part of ['townTone = mix(townTone, vec4(1.0, townTone.g, 0.0, townTone.a), townBlind);', 'float townOpened = townFound * (1.0 - townSolid) * (1.0 - townShut)', 'float townBox = townFound * (1.0 - townSolid)', 'townHole = townFound * (1.0 - townSolid)']) assert.ok(text.includes(part), part);
-    assert.ok(text.indexOf('townBlind);') < text.indexOf('float townLuma'));
-  }
+  const text = shaders.houses;
+  assert.match(text, /float townSolid = townFound \* \(1\.0 - townShut\) \* \(1\.0 - townLeaved\)/);
+  for (const part of ['townTone = mix(townTone, vec4(1.0, townTone.g, 0.0, townTone.a), townBlind);', 'float townOpened = townFound * (1.0 - townSolid) * (1.0 - townShut)', 'float townBox = townFound * (1.0 - townSolid)', 'townHole = townFound * (1.0 - townSolid)']) assert.ok(text.includes(part), part);
+  assert.ok(text.indexOf('townBlind);') < text.indexOf('float townLuma'));
 });
 
 test('two walls of one house never stand in the same shade, and the house keeps its brightness', () => {

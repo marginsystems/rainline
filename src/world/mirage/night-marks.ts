@@ -238,7 +238,7 @@ reflectedLight.directSpecular *= markOpen;
 
 export function markMaterial(shared: MirageUniforms, letters: readonly Flat[]): THREE.MeshStandardMaterial {
   return finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: NIGHT_MARKS.roughness, side: THREE.DoubleSide }), shared, 'night-marks', {
-    world: 'night', vertex: { declare: 'attribute vec4 aTag;\nvarying vec4 vMark;\nvarying vec2 vMarkAt;\nvarying vec3 vMarkWay;', body: 'vMark = aTag;\nvMarkAt = uv;\nvMarkWay = normal;' }, declare: MARK_GLSL, fragment: markFragment(letters, hotelFrame(new Solid()).half), lit: LIT,
+    family: 'marks', world: 'night', vertex: { declare: 'attribute vec4 aTag;\nvarying vec4 vMark;\nvarying vec2 vMarkAt;\nvarying vec3 vMarkWay;', body: 'vMark = aTag;\nvMarkAt = uv;\nvMarkWay = normal;' }, declare: MARK_GLSL, fragment: markFragment(letters, hotelFrame(new Solid()).half), lit: LIT,
   });
 }
 

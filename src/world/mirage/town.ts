@@ -11,7 +11,7 @@ import { plainTexture } from './land.ts';
 import { baySheet } from './town-bays.ts';
 import { shutterHues, washed, washHouses } from './town-paint.ts';
 import { TOWN_SHADE_GLSL, townShade, type TownShade } from './town-shade.ts';
-import { TOWN_LIGHT, TOWN_NORMAL, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townFragment } from './town-skin.ts';
+import { TOWN_FRAGMENT, TOWN_LIGHT, TOWN_NORMAL, TOWN_OCCLUDED, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townLevel } from './town-skin.ts';
 
 export const TOWN = {
   folder: 'mirage/houses',
@@ -20,6 +20,7 @@ export const TOWN = {
   cell: 512,
   shares: ['whole', 'fading'],
   open: 0.7,
+  farRough: 0.92,
   lone: { reach: 26, fewest: 3 },
   churches: ['house-08'],
 } as const;
@@ -28,15 +29,15 @@ type Level = (typeof TOWN.levels)[number]['name'];
 
 export interface TownAssets {
   readonly kit: Kit;
-  readonly near: { readonly map: THREE.Texture; readonly normalMap: THREE.Texture; readonly aoMap: THREE.Texture };
+  readonly near: { readonly map: THREE.Texture; readonly normalMap: THREE.Texture; readonly surface: THREE.Texture };
   readonly far: { readonly map: THREE.Texture; readonly normalMap: THREE.Texture };
   readonly mask: THREE.Texture;
 }
 
 export async function loadTown(): Promise<TownAssets> {
   const at = (name: string, colour: boolean): Promise<THREE.Texture> => plainTexture(`${TOWN.folder}/${name}.webp`, colour, true);
-  const [kit, map, normalMap, aoMap, farMap, farNormal, mask] = await Promise.all([loadKit(`${TOWN.folder}/houses.bin`), at('house-colour', true), at('house-normal', false), at('house-surface', false), at('far-colour', true), at('far-normal', false), at('far-mask', false)]);
-  return { kit, near: { map, normalMap, aoMap }, far: { map: farMap, normalMap: farNormal }, mask };
+  const [kit, map, normalMap, surface, farMap, farNormal, mask] = await Promise.all([loadKit(`${TOWN.folder}/houses.bin`), at('house-colour', true), at('house-normal', false), at('house-surface', false), at('far-colour', true), at('far-normal', false), at('far-mask', false)]);
+  return { kit, near: { map, normalMap, surface }, far: { map: farMap, normalMap: farNormal }, mask };
 }
 
 export interface TownView {
@@ -45,19 +46,18 @@ export interface TownView {
 }
 
 function material(level: Level, fading: boolean, assets: TownAssets, bays: THREE.Texture, shade: TownShade, shared: MirageUniforms): THREE.MeshStandardMaterial {
-  const near = level === 'near', skin = near
-    ? new THREE.MeshStandardMaterial({ ...assets.near, roughnessMap: assets.near.aoMap, metalnessMap: assets.near.aoMap, roughness: 1, metalness: 1 })
-    : new THREE.MeshStandardMaterial({ ...assets.far, roughness: 0.92 });
+  const near = level === 'near', { map, normalMap } = assets[level], skin = new THREE.MeshStandardMaterial({ map, normalMap, roughness: near ? 1 : TOWN.farRough, metalness: near ? 1 : 0 });
   return finish(skin, shared, `town-${level}`, {
     probes: true,
     open: TOWN.open,
     ...(fading ? { fade: 'detail', world: 'both' } as const : {}),
-    uniforms: { tTownMask: { value: assets.mask }, tTownBays: { value: bays }, ...shade },
+    uniforms: { tTownMask: { value: assets.mask }, tTownSurface: { value: near ? assets.near.surface : null }, uTownLevel: { value: new THREE.Vector3(...townLevel(near)) }, tTownBays: { value: bays }, ...shade },
     vertex: TOWN_VERTEX,
     declare: `${TOWN_PARS}\n${TOWN_SHADE_GLSL.pars}`,
     normal: TOWN_NORMAL,
-    fragment: townFragment(near),
+    fragment: TOWN_FRAGMENT,
     lit: `${TOWN_SHADE_GLSL.lit}\n${TOWN_LIGHT}`,
+    occluded: TOWN_OCCLUDED,
   });
 }
 

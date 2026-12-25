@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
-import type { Dressing } from './car-coat.ts';
+import { withPart, type Dressing } from './car-coat.ts';
 import { glsl, list } from './car-seams.ts';
+
+export const DRY: THREE.IUniform<number> = { value: 0 };
 
 export const WEAR = {
   dust: {
@@ -35,6 +37,7 @@ const gone = (fade: readonly number[], size: string): string => `(1.0 - smoothst
 const DECLARE = `
 uniform float uCarWet;
 float wearLens = 0.0;
+float wearDust = 0.0;
 float wearHash(vec3 p){
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yxz + 33.33);
@@ -92,7 +95,7 @@ vec3 rainFilm(vec3 p, vec3 way, float pixel){
 
 const surface = (share: string): string => `
 vec3 wearWay = normalize(vRestNormal);
-float wearPixel = max(length(dFdx(vRest)), length(dFdy(vRest))), wearDust = 0.0;
+float wearPixel = max(length(dFdx(vRest)), length(dFdy(vRest)));
 if (uCarWet < 1.0) wearDust = roadDust(vRest, wearWay, wearPixel) * (1.0 - uCarWet) * ${share};
 diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(dust.colour)}, wearDust);
 metalnessFactor *= 1.0 - wearDust;
@@ -111,6 +114,7 @@ const SETTLED = `
 
 export const worn = (base: Dressing, wet: THREE.IUniform<number>, share = 1): Dressing => ({
   ...base,
+  ...withPart(base, `worn-${share}`),
   key: `${base.key}-worn-${share}`,
   declare: `${base.declare}\n${base.declare.includes(NORMAL_MATRIX) ? '' : NORMAL_MATRIX}${DECLARE}`,
   surface: `${base.surface}${surface(base.declare.includes(LETTERING) ? `${glsl(share)} * (1.0 - markClear)` : glsl(share))}`,
@@ -120,6 +124,7 @@ export const worn = (base: Dressing, wet: THREE.IUniform<number>, share = 1): Dr
 
 export const deeper = (base: Dressing, share: number): Dressing => ({
   ...base,
+  dark: (base.dark ?? 1) * share,
   key: `${base.key}-${share}`,
   surface: `${base.surface}\ndiffuseColor.rgb *= ${glsl(share)};`,
 });

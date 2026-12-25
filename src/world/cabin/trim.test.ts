@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { openModel } from '../../../tools/parcels.ts';
 import { RENDER } from '../../render/stage.ts';
-import { blankUniforms, CABIN_LIGHT, cabinDeclare, cabinFragment, cabinVertex } from './light.ts';
+import { blankUniforms, CABIN_LIGHT, cabinDeclare, cabinFragment, cabinVertex, type Dress } from './light.ts';
 import { paneThrough } from './openings.ts';
-import { sheetMarks, TRIM, trimDress } from './trim.ts';
+import { createCoats, sheetMarks, TRIM, trimDress } from './trim.ts';
 import { WEAR, WEAR_SHINE, WEAR_SURFACE } from './wear.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -77,4 +77,14 @@ test('a sleeve that comes closer than the camera can see is drawn whole, not cut
   for (let away = 0.02; away < TRIM.close; away += 0.02) assert.ok(kept(away) > -1 && kept(away) > kept(away - 0.02), `${away} m`);
   const vertex = cabinVertex(THREE.ShaderLib.standard.vertexShader, trimDress(sheetMarks({ name: 'Trim', userData: { cells, bump: 1.5 } }), new THREE.Texture(), { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } }));
   assert.ok(vertex.indexOf('gl_Position.z =') > vertex.indexOf('#include <project_vertex>') && vertex.includes(`== ${TRIM.kinds.sleeve} && gl_Position.w <`));
+});
+
+test('seams and trim are one program: three.js marks neither as opaque, and a number keeps the trim solid', () => {
+  const picture = new THREE.Texture(), of = new Proxy({}, { get: () => picture }) as Parameters<typeof createCoats>[2]['of'], hand = {} as Parameters<typeof createCoats>[4]['right'], worn = new Map<THREE.MeshStandardMaterial, Dress>();
+  const { trim, stitch } = createCoats({ coat: (material, dress) => { worn.set(material, dress); } }, sheetMarks({ name: 'Trim', userData: { cells, bump: 1.5 } }), { of }, { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } }, { right: hand, left: hand });
+  assert.ok(!trim.transparent && trim.blending === THREE.NoBlending && stitch.transparent && stitch.blending === THREE.NormalBlending);
+  const [first, second] = [worn.get(trim), worn.get(stitch)];
+  assert.equal(first?.key, second?.key);
+  assert.deepEqual([first?.uniforms?.uSolid?.value, second?.uniforms?.uSolid?.value], [1, 0]);
+  assert.ok(first?.surface?.endsWith('diffuseColor.a = max(diffuseColor.a, uSolid);') && first.declare?.includes('uniform float uSolid;'));
 });

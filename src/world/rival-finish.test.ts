@@ -9,7 +9,7 @@ import { BARE, COAT, coatFragment, coatVertex, createCoatUniforms } from './car-
 import { MARKS, markAspect } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
 import { openPack } from './mirage/pack.ts';
-import { CAR_SEAMS } from './car-seams.ts';
+import { CAR_SEAMS, SEAM_ROOM } from './car-seams.ts';
 import { WEAR } from './car-wear.ts';
 import { coatsFor, dressingsFor, lacquer, LIGHT_BAR, PANE, RIVAL_FINISH, rivalPaint, styleOf, WELL, type RivalCut } from './rival-finish.ts';
 import { FLEET } from './rival-fleet.ts';
@@ -67,9 +67,9 @@ test('two dark stripes run along the silver car, clear of its number, and only a
 });
 
 test('no sun reaches the bottom of a gap, and the gaps are black without ever going below it', () => {
-  const { open: [from, to], least, deep } = RIVAL_FINISH.gap, { surface, settled } = rivalPaint(BARE, styleOf('ostro'));
+  const { open: [from, to], least, deep } = RIVAL_FINISH.gap, { declare, surface, settled } = rivalPaint(BARE, styleOf('ostro'));
   assert.ok(GAPS.dark > from && GAPS.dark < to && least < 0.1 && deep > 1 && deep * CAR_SEAMS.dark < 1);
-  assert.ok(surface.includes(`float finishOpen = smoothstep(${from}, ${to}, vShade);`) && settled?.includes('material.clearcoat *= finishOpen * '));
+  assert.ok(declare.includes('float finishOpen = 1.0;') && surface.includes(`\nfinishOpen = smoothstep(${from}, ${to}, vShade);`) && settled?.includes('material.clearcoat *= finishOpen * '));
 });
 
 test('the number on the engine cover lies on the black cover of the silver car, clear of the haunch in front of it', async () => {
@@ -169,7 +169,7 @@ test('the cuts of a car reach its paint, sides first, and too many are refused',
   const style = styleOf('ponente'), { side, top, flop, grime, marks } = style, { uniforms, key } = rivalPaint(BARE, style), points = (lines: readonly RivalCut[]): number => lines.reduce((sum, line) => sum + line.length, 0);
   const seams: readonly THREE.Vector4[] = uniforms['uSeams']?.value, [first, second] = side[0] ?? [], over = top[0]?.[0];
   assert.ok(first && second && over && key !== BARE.key);
-  assert.equal(seams.length, RIVAL_FINISH.seams.most);
+  assert.ok(seams.length === SEAM_ROOM && RIVAL_FINISH.seams.most <= SEAM_ROOM);
   assert.deepEqual([seams[0]?.toArray(), seams[1]?.toArray()], [[0, first[1], first[0], 1], [0, second[1], second[0], 0]]);
   assert.deepEqual(seams[points(side)]?.toArray(), [over[0], 0, over[1], 1]);
   assert.deepEqual(uniforms['uPaintwork']?.value.toArray(), [points(side), points(side) + points(top), flop, grime]);
@@ -194,10 +194,10 @@ test('every finish of a rival fits the current shader', () => {
 });
 
 test('a rival carries road dirt low on its body and shade along its gaps, by day only, and both leave the roof clean', () => {
-  const { grime, crease } = RIVAL_FINISH, { surface, settled } = rivalPaint(BARE, styleOf('ponente')), strongest = Math.max(...FLEET.map(({ id }) => styleOf(id).grime)), day = surface.slice(surface.indexOf('if (uCarNight < 1.0) {'));
+  const { grime, crease } = RIVAL_FINISH, { declare, surface, settled } = rivalPaint(BARE, styleOf('ponente')), strongest = Math.max(...FLEET.map(({ id }) => styleOf(id).grime)), day = surface.slice(surface.indexOf('if (uCarNight < 1.0) {'));
   assert.ok(grime.most * strongest <= grime.limit && grime.limit < 0.9 && grime.low.height[1] + grime.uneven.tall < 0.62 && crease.shade < 0.6);
   assert.ok(day.includes('finishGrime = min(') && day.includes(`, ${grime.limit}) * (1.0 - uCarNight);`) && day.includes('* (1.0 - uCarNight) * seamShow * exp('));
-  assert.ok(surface.includes('float finishGrime = 0.0;') && settled?.includes('(1.0 - finishGrime * '));
+  assert.ok(declare.includes('float finishGrime = 0.0;') && settled?.includes('(1.0 - finishGrime * '));
 });
 
 test('road dirt is darker than a light paint and lighter than a dark one, and its streaks melt away before they get finer than a pixel', () => {

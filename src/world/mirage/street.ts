@@ -48,9 +48,10 @@ export const WET_ASPHALT = {
   sky: [0.55, 0.1],
 } as const;
 
-const WET_PAVING = { stain: 0.45, wet: 0.45, rough: [0.72, 0.05], mirror: [0.22, 0.9], blur: [4.2, 1] } as const;
+const WET_PAVING = { pools: { wide: [0.8, 0.34], fine: [2.3, 1.1], share: [0.62, 0.28], from: [0.55, 0.6] }, tone: { scale: [0.7, 0.7], range: [0.74, 1.08], stain: 0.45, wet: 0.45 }, soaked: [1, 1, 1], rough: [0.72, 0.05], mirror: [0.22, 0.9], blur: [4.2, 1] } as const;
 
 const MIRROR_PARS = `uniform sampler2D tStreetMirror; uniform mat4 uStreetMirror; uniform float uStreetGain, uStreetLevel;
+uniform vec4 uPavedPools, uPavedPuddle, uPavedTone, uPavedWet, uPavedMirror; uniform vec3 uPavedSoaked;
 varying vec2 vGround;
 float groundHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float groundNoise(vec2 p){
@@ -61,35 +62,48 @@ float groundNoise(vec2 p){
 
 export type GroundKind = 'asphalt' | 'kerb' | 'slab';
 
+const PUDDLE = 'float puddle = 0.0;', GATHERS: Readonly<Record<GroundKind, string>> = {
+  asphalt: `pools += smoothstep(1.2, 2.45, vGround.x) * step(${glslNumber(STREET.from)}, vGround.y) * ${glslNumber(WET_ASPHALT.pools.kerb)};`,
+  kerb: 'pools -= 0.2;',
+  slab: 'pools += 0.12 - smoothstep(0.0, 1.4, vGround.x) * 0.16;',
+};
+
+function pavedUniforms({ pools, tone, soaked, rough, mirror, blur }: typeof WET_ASPHALT | typeof WET_PAVING): Readonly<Record<string, THREE.IUniform>> {
+  const four = (values: number[]): THREE.IUniform<THREE.Vector4> => ({ value: new THREE.Vector4().fromArray(values) });
+  return {
+    uPavedPools: four([...pools.wide, ...pools.fine]), uPavedPuddle: four([...pools.share, ...pools.from]), uPavedTone: four([...tone.scale, ...tone.range]),
+    uPavedWet: four([tone.stain, tone.wet, ...rough]), uPavedMirror: four([...mirror, ...blur]), uPavedSoaked: { value: new THREE.Vector3(...soaked) },
+  };
+}
+
 export function streetMaterial(shared: MirageUniforms, kind: GroundKind, mirror?: PlanarReflection): THREE.MeshStandardMaterial {
   const maps = kind === 'asphalt' ? surfaceMaps('asphalt', 1 / 3) : kind === 'kerb' ? surfaceMaps('concrete', 1 / 1.6) : surfaceMaps('sidewalk', 1 / 3.2), tint: Triple = kind === 'asphalt' ? STREET.asphalt : kind === 'kerb' ? STREET.stone : STREET.slab;
-  const { soaked, pools, tone, sky } = WET_ASPHALT, road = kind === 'asphalt', look = road ? { ...WET_ASPHALT, ...tone } : WET_PAVING, pair = (values: readonly number[]): string => values.map(glslNumber).join(', ');
-  const water = road
-    ? `pools = groundNoise(vGround * ${glslVector(pools.wide)}) * ${glslNumber(pools.share[0])} + groundNoise(vGround * ${glslVector(pools.fine)} + 7.0) * ${glslNumber(pools.share[1])} + smoothstep(1.2, 2.45, vGround.x) * step(${glslNumber(STREET.from)}, vGround.y) * ${glslNumber(pools.kerb)};
-float puddle = smoothstep(${glslNumber(pools.from[0])}, ${glslNumber(pools.from[1])} + min(groundStep, 0.2), pools)`
-    : `pools = groundNoise(vGround * vec2(0.8, 0.34)) * 0.62 + groundNoise(vGround * vec2(2.3, 1.1) + 7.0) * 0.28 + ${kind === 'kerb' ? '-0.2' : '0.12 - smoothstep(0.0, 1.4, vGround.x) * 0.16'};
-float puddle = smoothstep(0.55, 0.6 + min(groundStep, 0.2), pools)`;
-  const shade = road ? `${glslVector(soaked)} * mix(${pair(tone.range)}, groundNoise(vGround * ${glslVector(tone.scale)} + 11.0))` : 'mix(0.74, 1.08, groundNoise(vGround * 0.7 + 11.0))';
-  return finish(new THREE.MeshStandardMaterial({ ...maps, color: new THREE.Color().setRGB(...tint), roughness: 0.72, side: THREE.DoubleSide, polygonOffset: kind === 'asphalt', polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, `street-${kind}`, {
-    world: 'night', baked: true,
-    uniforms: { tStreetMirror: { value: mirror?.target.texture ?? null }, uStreetMirror: { value: mirror?.textureMatrix ?? new THREE.Matrix4() }, uStreetGain: mirror?.strength ?? { value: 0 }, uStreetLevel: mirror?.level ?? { value: 0 } },
+  const road = kind === 'asphalt', { sky } = WET_ASPHALT;
+  return finish(new THREE.MeshStandardMaterial({ ...maps, color: new THREE.Color().setRGB(...tint), roughness: 0.72, side: THREE.DoubleSide, polygonOffset: road, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, `street-${kind}`, {
+    family: 'walls', world: 'night', baked: true, carry: PUDDLE,
+    uniforms: { tStreetMirror: { value: mirror?.target.texture ?? null }, uStreetMirror: { value: mirror?.textureMatrix ?? new THREE.Matrix4() }, uStreetGain: mirror?.strength ?? { value: 0 }, uStreetLevel: mirror?.level ?? { value: 0 }, ...pavedUniforms(road ? WET_ASPHALT : WET_PAVING) },
     vertex: { declare: 'varying vec2 vGround;', body: 'vGround = uv;' }, declare: MIRROR_PARS,
-    ...(road ? { lit: `radiance *= mix(${pair(sky)}, puddle * min(uStreetGain, 1.0));` } : {}),
-    fragment: `float groundStep = length(fwidth(vGround)), ${water}, stain = groundNoise(vGround * vec2(1.4, 0.6) + 31.0) * groundNoise(vGround * 0.31 + 3.0);
-diffuseColor.rgb *= ${shade} * (1.0 - ${glslNumber(look.stain)} * smoothstep(0.35, 0.7, stain)) * mix(1.0, ${glslNumber(look.wet)}, puddle);
-${kind === 'kerb' ? 'diffuseColor.rgb *= 1.0 - 0.6 * (1.0 - smoothstep(0.012, 0.012 + groundStep, abs(fract(vGround.y) - 0.5) )) * (1.0 - smoothstep(0.05, 0.3, groundStep));' : ''}
-roughnessFactor = mix(min(roughnessFactor * ${glslNumber(look.rough[0])}, 1.0), ${glslNumber(look.rough[1])}, puddle);
+    ...(road ? { lit: `radiance *= mix(${sky.map(glslNumber).join(', ')}, puddle * min(uStreetGain, 1.0));` } : {}),
+    fragment: [
+      `float groundStep = length(fwidth(vGround)), stain = groundNoise(vGround * vec2(1.4, 0.6) + 31.0) * groundNoise(vGround * 0.31 + 3.0);
+float pools = groundNoise(vGround * uPavedPools.xy) * uPavedPuddle.x + groundNoise(vGround * uPavedPools.zw + 7.0) * uPavedPuddle.y;`,
+      GATHERS[kind],
+      `puddle = smoothstep(uPavedPuddle.z, uPavedPuddle.w + min(groundStep, 0.2), pools);
+diffuseColor.rgb *= uPavedSoaked * mix(uPavedTone.z, uPavedTone.w, groundNoise(vGround * uPavedTone.xy + 11.0)) * (1.0 - uPavedWet.x * smoothstep(0.35, 0.7, stain)) * mix(1.0, uPavedWet.y, puddle);`,
+      kind === 'kerb' ? 'diffuseColor.rgb *= 1.0 - 0.6 * (1.0 - smoothstep(0.012, 0.012 + groundStep, abs(fract(vGround.y) - 0.5) )) * (1.0 - smoothstep(0.05, 0.3, groundStep));' : '',
+      `roughnessFactor = mix(min(roughnessFactor * uPavedWet.z, 1.0), uPavedWet.w, puddle);
 normal = normalize(mix(normal, nonPerturbedNormal, puddle * 0.96));
 if (uStreetGain > 0.0) {
   vec4 streetAt = uStreetMirror * vec4(vMirage, 1.0);
   vec3 streetEye = normalize(cameraPosition - vMirage);
   float streetFlat = 1.0 - clamp(streetEye.y, 0.0, 1.0), streetShare = 0.03 + 0.97 * streetFlat * streetFlat * streetFlat * streetFlat * streetFlat;
   vec2 streetUv = streetAt.xy / max(streetAt.w, 0.0001) + (normal.xy - nonPerturbedNormal.xy) * 0.03;
-  vec3 streetSeen = min(textureLod(tStreetMirror, streetUv, mix(${pair(look.blur)}, puddle) + uStreetLevel).rgb, vec3(4.0));
-  if (streetAt.w > 0.0 && all(greaterThan(streetUv, vec2(0.0))) && all(lessThan(streetUv, vec2(1.0)))) totalEmissiveRadiance += streetSeen * streetShare * mix(${pair(look.mirror)}, puddle) * uStreetGain;
-}
-${kind === 'slab' ? `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.spill)} * exp(-abs(vGround.x - ${glslNumber(FRONTAGE.lateral - 15.8)}) * 0.62) * (0.35 + 0.65 * groundNoise(vec2(3.0, vGround.y * 0.19))) * (1.0 - uBaked);` : ''}
-totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.street)} * (1.0 - uBaked);`,
+  vec3 streetSeen = min(textureLod(tStreetMirror, streetUv, mix(uPavedMirror.z, uPavedMirror.w, puddle) + uStreetLevel).rgb, vec3(4.0));
+  if (streetAt.w > 0.0 && all(greaterThan(streetUv, vec2(0.0))) && all(lessThan(streetUv, vec2(1.0)))) totalEmissiveRadiance += streetSeen * streetShare * mix(uPavedMirror.x, uPavedMirror.y, puddle) * uStreetGain;
+}`,
+      kind === 'slab' ? `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.spill)} * exp(-abs(vGround.x - ${glslNumber(FRONTAGE.lateral - 15.8)}) * 0.62) * (0.35 + 0.65 * groundNoise(vec2(3.0, vGround.y * 0.19))) * (1.0 - uBaked);` : '',
+      `totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(STREET.street)} * (1.0 - uBaked);`,
+    ],
   });
 }
 

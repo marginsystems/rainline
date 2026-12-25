@@ -111,6 +111,7 @@ function windowBand(): THREE.BufferGeometry {
 export function buildMonorail(track: Track, shared: MirageUniforms): MonorailView {
   const { cars, long, gap, lateral, rest, shell, stripe, window: pane } = MONORAIL, group = new THREE.Group();
   const paint = finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...shell), roughness: 0.3, metalness: 0.35 }), shared, 'monorail-shell', {
+    family: 'metal',
     vertex: { declare: 'varying float vRise;', body: 'vRise = position.y;' }, declare: 'varying float vRise;',
     fragment: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${stripe.join(', ')}), step(-0.55, vRise) * step(vRise, 0.12));
 diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(-1.1, -0.5, vRise));`,

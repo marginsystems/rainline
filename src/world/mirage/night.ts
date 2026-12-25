@@ -98,8 +98,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   };
   const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
     tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
-  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { boxed: true, baked: true, vertex: CAST_VERTEX, declare: CAST_VERTEX.declare, fragment: CAST_WEAR });
-  const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { slim: true, fragment: streetGlow(0.3, 0.12) });
+  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { family: 'cast', boxed: true, baked: true, vertex: CAST_VERTEX, declare: CAST_VERTEX.declare, fragment: CAST_WEAR });
+  const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { family: 'metal', slim: true, fragment: streetGlow(0.3, 0.12) });
 
   const barrier = barrierTiles(track);
   takesLight(field(barrier.walls, concrete).mesh, { key: 'barrier', faces: WALL_FACES });
@@ -134,7 +134,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     for (let k = -7; k <= 7; k++) frames.push(spot(station + 0.5, k * 2.05, 7.6, [0.1, 2.4, 0.1], 0, k % 2 === 0 ? 0.7 : -0.7));
     const sign = ROAD_SIGNS[i], tells = station === NIGHT.gantries.at(-1);
     if (tells) field([spot(station + 0.2, 0, 7.5, [8.4, 2.8, 0.16])], jumpBoardMaterial(UNITS), box(), true);
-    else if (sign) field([spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1])], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }));
+    else if (sign) field([spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1])], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { family: 'signs', fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }));
   });
   field(frames, steel);
 
@@ -146,7 +146,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     mesh.layers.enable(WATER_LAYER);
     group.add(mesh);
   };
-  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number): void => lay(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { ...night, baked: true }), key, true);
+  const ground = (geometry: THREE.BufferGeometry, tint: Triple, key: string, scale: number): void => lay(geometry, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('sidewalk', 1 / scale), color: new THREE.Color().setRGB(...tint), roughness: 0.55, side: THREE.DoubleSide }), shared, key, { family: 'walls', ...night, baked: true }), key, true);
   const alongStreet = (profile: readonly ProfilePoint[]): THREE.BufferGeometry => extrude(track, STREET.from, NIGHT.plazaTo, 3, profile);
   const apron = [STREET.apron.land, STREET.apron.sea].map((laterals) => extrude(track, NIGHT.from, STREET.from, 3, laterals.map((lateral) => ({ lateral, y: (lateral > 0 ? vergeHeight(lateral) : 0.05) + STREET.apron.over }))));
   lay(mergeGeometries([...apron, extrude(track, NIGHT.from, STREET.from, 4, STREET.gutter), alongStreet(STREET.parking)]), streetMaterial(shared, 'asphalt', mirror), 'road', true);
@@ -164,17 +164,17 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     group.add(mesh);
     glowing.push(mesh);
   };
-  const towers = takesLight(new THREE.Mesh(seated(plan.walls.geometry(), seats.walls(plan.walls)), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
+  const towers = takesLight(new THREE.Mesh(seated(plan.walls.geometry(), seats.walls(plan.walls)), facadeMaterial(shared, 'facade', { family: 'fronts', world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
   const footings = borrowsLight(new THREE.Mesh(seated(solid.geometry()), towers.material), { of: towers, from, share });
   footings.name = FOOTING.name;
   show(towers);
   show(footings);
   show(takesLight(new THREE.Mesh(seated(plan.trim.geometry()), towers.material), { key: 'trim' }));
-  const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
+  const masonry = partMaterial(shared, 'part-stone', { ...maps, color: paint, roughness: 0.9 }), ironwork = partMaterial(shared, 'part-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, { family: 'fittings' });
   show(partField(plan.stone, masonry, boxShape(), 'trim', seats.part));
   show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal', seats.part), false);
   show(partField(plan.round, ironwork, roundShape(), 'part-metal', seats.part), false);
-  const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness });
+  const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, { family: 'fittings' });
   show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim', seats.part));
   show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal', seats.part), false);
   show(partField(furniture.round, nearMetal, roundShape(), 'part-metal', seats.part), false);

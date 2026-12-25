@@ -92,6 +92,23 @@ const triple = (value: readonly number[], gain = 1): string => `vec3(${value.map
 const turnTo = (sunAt: number, [x, , z]: readonly [number, number, number]): number => sunAt - Math.atan2(z, x) / (Math.PI * 2) - 0.5;
 export const skyTurn = { day: turnTo(SKY_SHOT.day.sunAt, DAY.sun), dusk: turnTo(SKY_SHOT.dusk.sunAt, DUSK.sun) } as const;
 
+const RAW = {
+  vertex: `precision highp float;
+#define varying out
+in vec3 position;
+uniform mat4 modelViewMatrix, projectionMatrix;
+`,
+  fragment: `precision highp float;
+precision highp int;
+precision highp sampler2D;
+#define varying in
+#define gl_FragColor skyColour
+#define texture2DGradEXT textureGrad
+layout(location = 0) out highp vec4 skyColour;
+uniform vec3 cameraPosition;
+`,
+} as const;
+
 const VERTEX = `varying vec3 vDirection;
 void main(){
   vDirection = position;
@@ -166,7 +183,9 @@ void main(){
   gl_FragColor = vec4(colour, 1.0);
 }`;
 
-export const SKY_GLSL = { vertex: VERTEX, fragment: FRAGMENT } as const;
+export const SKY_GLSL = { vertex: RAW.vertex + VERTEX, fragment: RAW.fragment + FRAGMENT } as const;
+
+export const skyMaterial = (uniforms: Record<string, THREE.IUniform>): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({ uniforms, vertexShader: SKY_GLSL.vertex, fragmentShader: SKY_GLSL.fragment, glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, fog: false });
 
 export interface MirageSky extends Sky {
   readonly lampDay: number;
@@ -184,7 +203,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     tClear: { value: blank as THREE.Texture }, tDay: { value: blank as THREE.Texture }, tDusk: { value: blank as THREE.Texture }, tView: { value: blank as THREE.Texture }, uViewSun: { value: visibleSun(DAY.sun) }, uPhotos: { value: 0 }, uDusk: { value: 0 }, uTime: shared.uTime, uProbe: { value: 0 },
     uDaySun: { value: new THREE.Vector3(...DAY.sun).normalize() }, uDuskSun: { value: new THREE.Vector3(...DUSK.sun).normalize() },
   };
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.BackSide, depthWrite: false, fog: false });
+  const material = skyMaterial(uniforms);
   const geometry = new THREE.SphereGeometry(1, 48, 24);
   const dome = new THREE.Mesh(geometry, material);
   dome.scale.setScalar(MIRAGE_SKY.domeRadius);
@@ -193,7 +212,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   scene.add(dome);
 
   const probeUniforms = { ...uniforms, uTurn: { value: 0 }, uDusk: { value: 0 }, uProbe: { value: 1 } };
-  const probeMaterial = new THREE.ShaderMaterial({ uniforms: probeUniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.BackSide, depthWrite: false, fog: false });
+  const probeMaterial = skyMaterial(probeUniforms);
   const skyOnly = new THREE.Scene();
   const probe = new THREE.Mesh(geometry, probeMaterial);
   probe.scale.setScalar(100);

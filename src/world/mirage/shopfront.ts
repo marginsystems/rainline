@@ -142,7 +142,7 @@ export function buildShopfronts(street: StreetPlan, shared: MirageUniforms, shee
   }
   for (const blade of street.blades) bladeSign(quads, metal, blade);
   const fabric = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: SHOPFRONT.cloth.rough, side: THREE.DoubleSide }), shared, 'awning', {
-    world: 'night', fragment: `${WET}
+    family: 'marks', world: 'night', fragment: `${WET}
 totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(SHOPFRONT.cloth.through)} * uTurn * uTurn;`,
   });
   return { meshes: [new THREE.Mesh(sheetGeometry(quads), signMaterial(shared, sheet, 'shop-sign')), new THREE.Mesh(cloth.geometry(), fabric)], metal };

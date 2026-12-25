@@ -105,7 +105,7 @@ export interface ClothView {
 export function buildCloth(pieces: readonly THREE.BufferGeometry[], shared: MirageUniforms): ClothView {
   const wake: THREE.IUniform<THREE.Vector3> = { value: new THREE.Vector3() }, { settle, full, gain, jump } = CLOTH.wake;
   const mesh = new THREE.Mesh(mergeGeometries([...pieces]), finish(new THREE.MeshStandardMaterial({ map: clothTexture(), roughness: CLOTH.roughness, side: THREE.DoubleSide }), shared, 'festa-cloth', {
-    world: 'day', probes: true, open: 1, uniforms: { uWake: wake }, vertex: { declare: WIND_PARS, body: `${WIND}\n${WIND_NORMAL}` }, fragment: `${THROUGH}\n${DAY_FILL_GLSL}`,
+    family: 'sheets', world: 'day', probes: true, open: 1, uniforms: { uWake: wake }, vertex: { declare: WIND_PARS, body: `${WIND}\n${WIND_NORMAL}` }, fragment: `${THROUGH}\n${DAY_FILL_GLSL}`,
   }));
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   depth.customProgramCacheKey = () => 'festa-cloth-depth';

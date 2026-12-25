@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
+import { blanks, FAMILIES, gathered, KIND, oneOf, whole, type Family, type Text } from './finish-kin.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
@@ -206,13 +207,14 @@ ${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)', vec3(lampGain))}`);
 }
 
 export interface FinishOptions {
+  readonly family?: Family;
   readonly world?: Belongs;
   readonly holds?: string;
   readonly baked?: boolean;
   readonly probes?: boolean;
   readonly open?: number;
   readonly leafy?: boolean;
-  readonly vertex?: { readonly declare: string; readonly body: string };
+  readonly vertex?: { readonly declare: string; readonly body: Text };
   readonly lean?: boolean;
   readonly indoor?: boolean;
   readonly lamps?: boolean;
@@ -221,16 +223,18 @@ export interface FinishOptions {
   readonly boxed?: boolean;
   readonly slim?: boolean;
   readonly fade?: FadeMeasure;
-  readonly cutout?: string;
-  readonly lit?: string;
+  readonly cutout?: Text;
+  readonly lit?: Text;
+  readonly occluded?: Text;
   readonly shown?: string;
-  readonly fragment?: string;
-  readonly normal?: string;
+  readonly carry?: string;
+  readonly fragment?: Text;
+  readonly normal?: Text;
   readonly declare?: string;
   readonly uniforms?: Readonly<Record<string, THREE.IUniform>>;
 }
 
-const recipes = new Map<string, string>(), viewport = new THREE.Vector4();
+const recipes = new Map<string, string>(), families = new Map<Family, Map<string, FinishOptions>>(), viewport = new THREE.Vector4();
 
 function programOf(options: FinishOptions): string {
   const recipe = JSON.stringify({ ...options, uniforms: undefined }), known = recipes.get(recipe) ?? `mirage-${recipes.size}`;
@@ -238,27 +242,39 @@ function programOf(options: FinishOptions): string {
   return known;
 }
 
-export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, name: string, options: FinishOptions): T {
-  const baked = options.baked === true, indoor = options.indoor === true, lamps = options.lamps === true, plates = options.plates === true, sendsCut = options.world === 'both' && !options.fade;
-  const program = programOf(options), place = `${options.lean ? '' : 'varying '}vec3 vMirage;`;
-  material.name = name;
-  material.customProgramCacheKey = () => program;
-  if (options.lean) material.onBeforeRender = (renderer, _scene, camera) => { eyeOf(camera, renderer.getCurrentViewport(viewport), shared.uEye.value); };
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, options.uniforms ?? {});
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-${place}
-${lamps ? LAMP_VERTEX : options.boxed ? 'attribute vec2 aStation;' : ''}
-${options.vertex?.declare ?? ''}
-${options.fade ? FADE_GLSL.vertexPars : ''}
-${options.world ? `${options.fade ? '' : 'uniform float uTurn;'}\n${LIFT_GLSL}` : ''}
-${sendsCut ? 'attribute float aCut;\nvarying float vCut;' : ''}
-${baked ? BAKE.vertex : ''}
-${plates ? 'attribute vec4 aPlace;' : ''}
-${options.slim ? 'uniform float uTall;\nvarying float vSlim;' : ''}`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>
-${plates ? `#ifdef USE_MAP
+function familyOf(name: Family, program: string, options: FinishOptions): ReadonlyMap<string, FinishOptions> {
+  const known = families.get(name) ?? new Map<string, FinishOptions>();
+  families.set(name, known.set(program, options));
+  return known;
+}
+
+export const missingKin = (): string[] => Object.entries(FAMILIES).flatMap(([name, most]) => [...families].flatMap(([known, { size }]) => (known === name && size !== most ? [`${name} ${size} of ${most}`] : [])));
+
+const cuts = ({ world, fade }: FinishOptions): boolean => world === 'both' && !fade;
+const BAKED_NAMES = /\bbaked[A-Z]/, CAP = { plain: 6, dressed: 0.8 } as const, FIXED: Readonly<Record<Belongs, number>> = { day: 0, night: 1, both: -1 };
+
+const vertexHeader = (one: FinishOptions): string => `${one.lean ? '' : 'varying '}vec3 vMirage;
+${one.lamps ? LAMP_VERTEX : one.boxed ? 'attribute vec2 aStation;' : ''}
+${one.vertex?.declare ?? ''}
+${one.fade ? FADE_GLSL.vertexPars : ''}
+${one.world ? `${one.fade ? '' : 'uniform float uTurn;'}\n${LIFT_GLSL}` : ''}
+${cuts(one) ? 'attribute float aCut;\nvarying float vCut;' : ''}
+${one.baked ? BAKE.vertex : ''}
+${one.plates ? 'attribute vec4 aPlace;' : ''}
+${one.slim ? 'uniform float uTall;\nvarying float vSlim;' : ''}`;
+
+const fragmentHeader = (one: FinishOptions): string => `${one.lean ? '' : 'varying '}vec3 vMirage;
+${cuts(one) ? 'varying float vCut;' : ''}
+${one.fade ? FADE_GLSL.fragmentPars : ''}
+${one.slim ? 'varying float vSlim;' : ''}
+${UNIFORM_GLSL}
+${one.lamps ? LAMP_GLSL : ''}
+${one.baked ? BAKE.fragment : ''}
+${one.probes ? `${one.baked ? '' : 'uniform float uDusk;'}\n${PROBE_PARS}` : ''}
+${TURN_GLSL}
+${one.declare ?? ''}`;
+
+const PLATED = `#ifdef USE_MAP
   vMapUv = ( mapTransform * vec3( aPlace.xy + uv * aPlace.zw, 1 ) ).xy;
 #endif
 #ifdef USE_NORMALMAP
@@ -266,68 +282,91 @@ ${plates ? `#ifdef USE_MAP
 #endif
 #ifdef USE_ROUGHNESSMAP
   vRoughnessMapUv = ( roughnessMapTransform * vec3( aPlace.xy + uv * aPlace.zw, 1 ) ).xy;
-#endif` : ''}
-${options.boxed ? BOXED : ''}`)
+#endif`;
+
+const strangers = (uniforms: FinishOptions['uniforms'] = {}): Record<string, THREE.IUniform> => Object.fromEntries(Object.entries(uniforms).map(([name, uniform]) => [name, uniform.value instanceof THREE.Texture ? { value: null } : uniform]));
+
+export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared: MirageUniforms, name: string, options: FinishOptions): T {
+  const program = programOf(options), family = options.family === undefined ? null : familyOf(options.family, program, options);
+  material.name = name;
+  material.customProgramCacheKey = () => (family && family.size > 1 ? `mirage-${options.family}-${family.size}` : program);
+  if (options.lean) material.onBeforeRender = (renderer, _scene, camera) => { eyeOf(camera, renderer.getCurrentViewport(viewport), shared.uEye.value); };
+  material.onBeforeCompile = (shader) => {
+    const kin = family ? [...family.values()] : [options], mixed = kin.length > 1, own: Record<string, THREE.IUniform> = family && mixed ? { [KIND]: { value: [...family.keys()].indexOf(program) } } : {};
+    const has = (read: (one: FinishOptions) => unknown): boolean => kin.some((one) => Boolean(read(one)));
+    const pick = (read: (one: FinishOptions) => Text | undefined): string => oneOf(kin.map((one) => read(one) ?? ''));
+    const header = (read: (one: FinishOptions) => string): string => (mixed ? gathered([`uniform int ${KIND};`, ...kin.map(read)]) : read(options));
+    const number = (slot: string, read: (one: FinishOptions) => number): string => {
+      if (kin.every((one) => read(one) === read(options))) return glsl(read(options));
+      own[slot] = { value: read(options) };
+      return slot;
+    };
+    const colour = (slot: string, read: (one: FinishOptions) => readonly [number, number, number]): string => {
+      if (kin.every((one) => vec3(read(one)) === vec3(read(options)))) return vec3(read(options));
+      own[slot] = { value: new THREE.Vector3(...read(options)) };
+      return slot;
+    };
+    const inside = number('uKinInside', (one) => (one.indoor ? 1 : 0)), cap = number('uKinCap', (one) => (one.fragment === undefined ? CAP.plain : CAP.dressed)), open = number('uKinOpen', (one) => one.open ?? 0), fixed = number('uKinFixed', (one) => FIXED[one.world ?? 'both']);
+    const air = (indoors: string): string => (inside === glsl(0) ? 'uOutdoor' : inside === glsl(1) ? indoors : `mix(uOutdoor, ${indoors}, ${inside})`), sun = inside === glsl(1) ? 'uShade' : `mix(1.0, uShade, ${inside})`;
+    const turned = fixed === glsl(FIXED.both) ? 'uTurn' : fixed === 'uKinFixed' ? '(uKinFixed < 0.0 ? uTurn : uKinFixed)' : fixed;
+    const backGlow = colour('uKinGlow', (one) => one.turnGlow ?? LAMPS.turnGlow), lampGlow = pick((one) => (one.lamps ? `float lampShade = 0.45 + 0.55 * max(abs(vMirageNormal.x), abs(vMirageNormal.z));
+float turning = sin(lampTurn() * 3.14159265);
+totalEmissiveRadiance += diffuseColor.rgb * (lampLight(vMirage.y - roadLift(vStation.x)) * lampShade + ${backGlow} * turning * turning);` : ''));
+    const baked = (one: FinishOptions): string => (one.baked ? BAKE.lights(turned, 'uBaked') : ''), probed = (one: FinishOptions): string => (one.probes ? probeLights(open, one.leafy === true) : ''), apart = kin.some(({ lit = '' }) => BAKED_NAMES.test(whole(lit))) && !kin.every((one) => one.baked);
+    Object.assign(shader.uniforms, shared, ...kin.map((one) => strangers(one.uniforms)), options.uniforms ?? {}, own);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${header(vertexHeader)}`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${pick((one) => (one.plates ? PLATED : ''))}\n${pick((one) => (one.boxed ? BOXED : ''))}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-${options.slim ? SLIM_VERTEX : ''}
+${mixed ? blanks(gathered(kin.map((one) => one.vertex?.declare ?? ''))) : ''}
+${pick((one) => (one.slim ? SLIM_VERTEX : has(({ slim }) => slim) ? 'vSlim = 1.0;' : ''))}
 vec4 miragePlace = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
   miragePlace = instanceMatrix * miragePlace;
 #endif
 vMirage = (modelMatrix * miragePlace).xyz;
-${options.vertex?.body ?? ''}
-${options.fade ? FADE_GLSL.vertex(options.fade, options.slim === true) : ''}
-${sendsCut ? 'vCut = aCut;' : ''}
-${baked ? 'vBakeDay = aBakeDay;\nvBakeNight = aBakeNight;' : ''}
-${lamps ? `vStation = aStation;
+${pick((one) => one.vertex?.body)}
+${pick((one) => (one.fade ? FADE_GLSL.vertex(one.fade, one.slim === true) : ''))}
+${has(cuts) ? 'vCut = aCut;' : ''}
+${has((one) => one.baked) ? 'vBakeDay = aBakeDay;\nvBakeNight = aBakeNight;' : ''}
+${has((one) => one.lamps) ? `vStation = aStation;
 vMirageNormal = objectNormal;
 #ifdef USE_INSTANCING
   vMirageNormal = mat3(instanceMatrix) * vMirageNormal;
 #endif` : ''}`);
-    if (options.world) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-${liftVertex(options.world, options.fade ? 'aFade.w' : 'aCut', options.holds)}`);
+    if (has((one) => one.world)) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+${pick((one) => (one.world ? liftVertex(one.world, one.fade ? 'aFade.w' : 'aCut', one.holds) : ''))}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-${place}
-${sendsCut ? 'varying float vCut;' : ''}
-${options.fade ? FADE_GLSL.fragmentPars : ''}
-${options.slim ? 'varying float vSlim;' : ''}
-${UNIFORM_GLSL}
-${lamps ? LAMP_GLSL : ''}
-${baked ? BAKE.fragment : ''}
-${options.probes ? `${baked ? '' : 'uniform float uDusk;'}\n${PROBE_PARS}` : ''}
-${TURN_GLSL}
-${options.declare ?? ''}`)
+      .replace('#include <common>', `#include <common>\n${header(fragmentHeader)}\n${Object.entries(own).filter(([slot]) => slot !== KIND).map(([slot, { value }]) => `uniform ${value instanceof THREE.Vector3 ? 'vec3' : 'float'} ${slot};`).join('\n')}`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-${options.fade ? FADE_GLSL.fragment : ''}
+${pick((one) => (one.fade ? FADE_GLSL.fragment : ''))}
 ${options.lean ? `${PIXEL_PLACE}\nvMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
-${sendsCut ? cutFragment('vCut') : ''}`)
-      .replace('#include <alphatest_fragment>', `${options.cutout ?? ''}
+${pick((one) => (cuts(one) ? cutFragment('vCut') : ''))}`)
+      .replace('#include <alphatest_fragment>', `${pick((one) => one.cutout)}
 #include <alphatest_fragment>`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-${options.normal ?? ''}`)
+${pick((one) => one.normal)}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-${options.slim ? 'diffuseColor.rgb *= vSlim;' : ''}
+${has((one) => one.slim) ? 'diffuseColor.rgb *= vSlim;' : ''}
 ${BLAZE_LIGHT}
-${options.fragment ?? ''}
-${lamps ? `float lampShade = 0.45 + 0.55 * max(abs(vMirageNormal.x), abs(vMirageNormal.z));
-float turning = sin(lampTurn() * 3.14159265);
-totalEmissiveRadiance += diffuseColor.rgb * (lampLight(vMirage.y - roadLift(vStation.x)) * lampShade + ${vec3(options.turnGlow ?? LAMPS.turnGlow)} * turning * turning);` : ''}`)
+${mixed ? gathered(kin.map((one) => one.carry ?? '')) : options.carry ?? ''}
+${pick((one) => one.fragment)}
+${lampGlow}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-${indoor ? 'reflectedLight.directDiffuse *= uShade;\nreflectedLight.directSpecular *= uShade;' : ''}
+${inside === glsl(0) ? '' : `reflectedLight.directDiffuse *= ${sun};\nreflectedLight.directSpecular *= ${sun};`}
 #if defined( RE_IndirectDiffuse )
-  irradiance *= ${indoor ? 'uIndoor' : 'uOutdoor'};
-  iblIrradiance *= ${indoor ? 'uIndoor' : 'uOutdoor'};
+  irradiance *= ${air('uIndoor')};
+  iblIrradiance *= ${air('uIndoor')};
 #endif
 #if defined( RE_IndirectSpecular )
-  radiance *= ${indoor ? 'uIndoor * 2.0' : 'uOutdoor'};
+  radiance *= ${air('uIndoor * 2.0')};
 #endif
-reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${options.fragment === undefined ? '6.0' : '0.8'}));
-${baked ? BAKE.lights(options.world === 'day' ? '0.0' : options.world === 'night' ? '1.0' : 'uTurn', 'uBaked') : ''}
-${options.probes ? probeLights(options.open ?? 0, options.leafy === true) : ''}
-${options.lit ?? ''}`)
-      .replace('#include <opaque_fragment>', `${options.shown ?? ''}
+reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${cap}));
+${apart ? pick((one) => `${baked(one)}\n${probed(one)}\n${whole(one.lit ?? '')}`) : `${pick(baked)}\n${pick(probed)}\n${pick((one) => one.lit)}`}`)
+      .replace('#include <aomap_fragment>', `${pick((one) => one.occluded)}
+#include <aomap_fragment>`)
+      .replace('#include <opaque_fragment>', `${pick((one) => one.shown)}
 #include <opaque_fragment>`);
     if (options.lean) {
       keepSunPlace(shader);

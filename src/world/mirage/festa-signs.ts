@@ -151,7 +151,7 @@ export const buildLaunchSigns: LandmarkMaker = ({ track, shared, stage }) => {
 diffuseColor.rgb = min(diffuseColor.rgb, vec3(1.0)) * (${glslNumber(SIGNS.paint.flat[0])} + ${glslNumber(SIGNS.paint.flat[1])} * sin(vMirage.y * ${glslNumber(SIGNS.paint.run[0])} + dot(vMirage.xz, vec2(${glslNumber(SIGNS.paint.run[1])}, ${glslNumber(SIGNS.paint.run[2])}))));
 ${DAY_FILL_GLSL}`,
   })), 'festa-rig', true);
-  const lines = show(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...SIGNS.rope.colour), roughness: SIGNS.rope.rough, transparent: true, depthWrite: false }), shared, 'festa-rope', { world: 'day', slim: true, fragment: `diffuseColor.a *= clamp(vSlim * ${glslNumber(SIGNS.rope.clear)}, 0.0, 1.0);` }), ropes.length), 'festa-rope', false);
+  const lines = show(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...SIGNS.rope.colour), roughness: SIGNS.rope.rough, transparent: true, depthWrite: false }), shared, 'festa-rope', { family: 'ropes', world: 'day', slim: true, fragment: `diffuseColor.a *= clamp(vSlim * ${glslNumber(SIGNS.rope.clear)}, 0.0, 1.0);` }), ropes.length), 'festa-rope', false);
   ropes.forEach((rope, i) => lines.setMatrixAt(i, rope));
   group.name = 'festa-signs';
   group.add(cloth.mesh, visitors.group);

@@ -12,28 +12,30 @@ import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-refl
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
-import { bayDressing, chillBay, createBayUniforms, glaze, paneDressing, warmBay } from './car-bay.ts';
-import { BARE, COAT, coat, createCoatUniforms, metallic, restBody, type Dressing } from './car-coat.ts';
+import { fadeReflections, NO_TWIN } from '../render/vehicle-probe.ts';
+import { chillBay, createBayUniforms, glaze, warmBay } from './car-bay.ts';
+import { COAT, coat, createCoatUniforms, restBody } from './car-coat.ts';
 import { CarDamage } from './car-damage.ts';
 import { createHatchMotion, HATCH_MOTION } from './car-hatch.ts';
 import { leanAboutTheDoors } from './car-lean.ts';
 import type { LiveryId } from './car-livery.ts';
 import { loadMarks } from './car-marks.ts';
 import { createPaintShop } from './car-paint.ts';
-import { CARBON, CLEAR, HOUSING, LENS, PLASTIC, roadLit, SLAT, TAIL_LAMP, UNDERTRAY } from './car-rear.ts';
-import { closeGaps, stradaPaint } from './car-seams.ts';
+import { TAIL_LAMP } from './car-rear.ts';
+import { closeGaps } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
-import { deeper, worn } from './car-wear.ts';
+import { stradaWardrobe } from './car-wardrobe.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { createExhaustEmbers } from './exhaust-embers.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
+import { UNHARMED, wear, wearKind } from './rival-damage.ts';
 import { FOOT_SHADOW, footMaterial, footShadow, layFoot } from './rival-shadow.ts';
 import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
 import { shapeWheels } from './wheel-parts.ts';
-import { rotor, rubber, SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
+import { SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
 
 export interface CarPaint {
   readonly id: string;
@@ -281,14 +283,12 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
-  const { carbon, dusty, metal } = CAR_LOOK, rain: THREE.IUniform<number> = { value: 0 }, bay = createBayUniforms(), dressings: Readonly<Record<string, Dressing>> = {
-    Bay: bayDressing(bay), BayGlass: paneDressing(bay), Paint: worn(metallic(stradaPaint(paintShop.dressing), metal), rain, dusty.paint), Accent: deeper(CARBON, carbon.wing), Taillight: LENS, BrakeLens: LENS, Undertray: deeper(UNDERTRAY, carbon.undertray),
-    TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR, Caliper: CLEAR, Tyre: rubber(BARE), BrakeRotor: rotor(BARE),
-    Bumper: worn(PLASTIC, rain, dusty.blacks), Graphite: worn(BARE, rain, dusty.blacks), TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT,
-  };
+  const rain: THREE.IUniform<number> = { value: 0 }, bay = createBayUniforms(), { dressing: dressed, suit } = stradaWardrobe(paintShop.dressing, rain, bay, CAR_LOOK), reflecting = new Set(reflectiveFinishes.map(({ material }) => material));
   for (const material of coated) {
-    const dressing = roadLit(material.name, dressings[material.name] ?? BARE);
-    coat(material, coatUniforms, spunFinishes.get(material)?.(dressing) ?? dressing);
+    const plain = dressed(material.name), dressing = spunFinishes.get(material)?.(plain) ?? plain, fitted = suit(material)?.cut(dressing) ?? dressing;
+    if (!reflecting.has(material)) fadeReflections(material, NO_TWIN);
+    coat(material, coatUniforms, fitted);
+    if (fitted.wears) wear(material, UNHARMED, wearKind(material.name), fitted.wears);
   }
   const softenSun = softenGlints(materials);
   for (const material of named('Headlight')) {

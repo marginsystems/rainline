@@ -79,6 +79,8 @@ bridge.asBaked();
 const root = new THREE.Group();
 root.add(ground.group, tunnel.group, coast.group, city.group, bridge.group, harbour.group);
 
+export const BAKE_WORLD = { root, track, shared } as const;
+
 const settle = (station: number, dark: boolean): void => {
   shared.uTurn.value = dark ? 1 : 0;
   ground.update(station, 0, { x: FAR_OFF, z: FAR_OFF, yaw: 0 });

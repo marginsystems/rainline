@@ -8,7 +8,7 @@ import { BARRIER } from './barrier.ts';
 import { fadedDepth } from './crossfade.ts';
 import type { Facing } from './facing.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
-import { createHerds, createSpots, measure, patchesOf } from './herd.ts';
+import { createHerds, createSpots, measure, patchesOf, shellOf } from './herd.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { crestLift, footing, planLoose, planPosts, planStones, ROADSIDE, type RoadsideSpot } from './roadside-plan.ts';
 import { signCell, signSheet } from './roadside-signs.ts';
@@ -66,7 +66,7 @@ export function stoneGeometry(): THREE.BufferGeometry {
 }
 
 export function pebble(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const made = geometry.clone();
+  const made = shellOf(geometry).clone();
   made.computeBoundingBox();
   const box = made.boundingBox ?? new THREE.Box3(), size = box.getSize(new THREE.Vector3()), middle = box.getCenter(new THREE.Vector3()), scale = 1 / Math.max(size.x, size.y, size.z, 0.001);
   return made.translate(-middle.x, -middle.y, -middle.z).scale(scale, scale, scale);
@@ -94,7 +94,7 @@ export function buildRoadside(track: Track, shared: MirageUniforms, assets: Mira
   const facing = mergeGeometries(BARRIER.walls.slice(0, 2).map(([from, to]) => extrude(track, Math.max(from, ROADSIDE.span[0]), to, wall.step, wall.rises.map((y): ProfilePoint => ({ lateral: wall.lateral, y }))))), faced = facing.getAttribute('uv');
   for (let i = 0; i < faced.count; i++) faced.setXY(i, faced.getY(i) / wall.metres, (wall.rises[i % wall.rises.length] ?? 0) / wall.metres);
   add(new THREE.Mesh(facing, finish(new THREE.MeshStandardMaterial({ map: tiledTexture(wall.colour, true, 1, 1), normalMap: tiledTexture(wall.normal, false, 1, 1), normalScale: new THREE.Vector2(wall.relief, wall.relief), color: shade(wall.tint), roughness: 0.96, side: THREE.DoubleSide }), shared, 'roadside-wall', {
-    ...day, vertex: { declare: 'varying float vRise;', body: `vRise = uv.y * ${glsl(wall.metres)};` }, declare: 'varying float vRise;',
+    family: 'painted', ...day, vertex: { declare: 'varying float vRise;', body: `vRise = uv.y * ${glsl(wall.metres)};` }, declare: 'varying float vRise;',
     fragment: `float facingCloud = texture2D(map, vMapUv * 0.13 + 0.4).g, facingFine = texture2D(map, vMapUv * 0.41).r;
 diffuseColor.rgb *= 0.62 + 1.5 * facingCloud;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.155, 0.1) * (0.6 + facingFine), (1.0 - smoothstep(0.0, 0.3, vRise + (facingFine - 0.3) * 0.5)) * 0.8);
@@ -106,7 +106,7 @@ diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.16, ${glsl(wall.rises[3])} 
 
   const channel = extrude(track, ROADSIDE.span[0], ROADSIDE.span[1], gutter.step, (station) => gutter.profile.map(([lateral, y]) => ({ lateral, y: y + crestLift(station) })));
   add(new THREE.Mesh(channel, finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 1.7), color: shade(gutter.tint), roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, 'roadside-gutter', {
-    ...day, vertex: { declare: 'varying vec2 vAlong;', body: 'vAlong = uv;' }, declare: 'varying vec2 vAlong;',
+    family: 'poured', ...day, vertex: { declare: 'varying vec2 vAlong;', body: 'vAlong = uv;' }, declare: 'varying vec2 vAlong;',
     fragment: `float slabAt = vAlong.y / ${glsl(gutter.slab)}, slabWho = shardHash(vec2(floor(slabAt), 4.0)), slabBlur = max(fwidth(vAlong.y), 0.003);
 float slabJoint = min(fract(slabAt), 1.0 - fract(slabAt)) * ${glsl(gutter.slab)};
 float slabCloud = texture2D(map, vec2(vAlong.y * 0.06, vAlong.x * 0.21)).g, slabFine = texture2D(map, vec2(vAlong.y * 0.31, vAlong.x * 0.7)).g;
@@ -118,10 +118,10 @@ diffuseColor.rgb *= mix(0.3, 1.0, smoothstep(0.008, 0.012 + slabBlur, slabJoint)
 
   const posts = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52 }), shared, 'roadside-post', { ...day, vertex: HIGH, declare: 'varying float vHigh;', fragment: GRIME });
   stand(postGeometry(), posts, planPosts().map(placed), true);
-  const milestone = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 0.8), color: shade(stone.tint), roughness: 1 }), shared, 'roadside-stone', { ...day, vertex: HIGH, declare: 'varying float vHigh;', fragment: GRIME });
+  const milestone = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 0.8), color: shade(stone.tint), roughness: 1 }), shared, 'roadside-stone', { family: 'cast', ...day, vertex: HIGH, declare: 'varying float vHigh;', fragment: GRIME });
   stand(stoneGeometry(), milestone, planStones().map(placed), true);
 
-  const lamps: THREE.Matrix4[] = [], glass = finish(new THREE.MeshStandardMaterial({ color: shade(reflector.colour), roughness: 0.28 }), shared, 'roadside-reflector', { ...day, fragment: 'diffuseColor.rgb *= 0.7 + 0.6 * shardHash(floor(vMirage.xz * 1.3));' });
+  const lamps: THREE.Matrix4[] = [], glass = finish(new THREE.MeshStandardMaterial({ color: shade(reflector.colour), roughness: 0.28 }), shared, 'roadside-reflector', { family: 'metal', ...day, fragment: 'diffuseColor.rgb *= 0.7 + 0.6 * shardHash(floor(vMirage.xz * 1.3));' });
   for (const [from, to] of BARRIER.walls.slice(0, 2)) for (let station = Math.max(from, ROADSIDE.span[0]) + reflector.first; station < to; station += ROADSIDE.reflectors.every) lamps.push(matrixOf(tileAt(track, { station, lateral: ROADSIDE.reflectors.lateral, y: ROADSIDE.reflectors.y, size: [1, 1, 1] }), 1, new THREE.Matrix4()));
   stand(new THREE.BoxGeometry(...reflector.size), glass, lamps, false);
 
@@ -135,13 +135,13 @@ diffuseColor.rgb *= mix(0.3, 1.0, smoothstep(0.008, 0.012 + slabBlur, slabJoint)
   const face = new THREE.PlaneGeometry(1, 1);
   face.setAttribute('aPlace', new THREE.InstancedBufferAttribute(new Float32Array(cells), 4));
   stand(face, finish(new THREE.MeshStandardMaterial({ map: signSheet(), roughness: 0.5, alphaTest: 0.5, side: THREE.DoubleSide }), shared, 'roadside-sign', { ...day, plates: true, fragment: `if (!gl_FrontFacing) diffuseColor.rgb = ${triple(ROADSIDE_LOOK.signBack)};` }), boards, true);
-  stand(new THREE.CylinderGeometry(sign.pole[0], sign.pole[0], sign.pole[1], 10), finish(new THREE.MeshStandardMaterial({ color: shade(ROADSIDE_LOOK.steel), metalness: 0.5, roughness: 0.5 }), shared, 'roadside-pole', { ...day }), poles, true);
+  stand(new THREE.CylinderGeometry(sign.pole[0], sign.pole[0], sign.pole[1], 10), finish(new THREE.MeshStandardMaterial({ color: shade(ROADSIDE_LOOK.steel), metalness: 0.5, roughness: 0.5 }), shared, 'roadside-pole', { family: 'metal', ...day }), poles, true);
 
   const sheet = assets.rocks.sheets.get('round'), names = assets.dress.note.rocks.filter((name) => name.startsWith('round')).slice(0, loose.kinds), strewn = planLoose().map((spot, i) => {
     const tile = tileAt(track, { station: spot.station, lateral: spot.lateral, y: spot.y, size: [1, 1, 1], turn: spot.turn, lean: spot.lean, pitch: spot.seed * Math.PI * 2 });
     return { kind: i % Math.max(1, names.length), matrix: matrixOf(tile, spot.size, new THREE.Matrix4()) };
   });
-  const gravel = finish(new THREE.MeshStandardMaterial({ ...(sheet ? { map: sheet.map, normalMap: sheet.normalMap } : {}), color: shade(loose.tint), roughness: 0.96 }), shared, 'roadside-gravel', { ...day, fade: 'detail', fragment: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 0.98, 0.86), 0.6);' });
+  const gravel = finish(new THREE.MeshStandardMaterial({ ...(sheet ? { map: sheet.map, normalMap: sheet.normalMap } : {}), color: shade(loose.tint), roughness: 0.96 }), shared, 'roadside-gravel', { family: 'strewn', ...day, fade: 'detail', fragment: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.06, 0.98, 0.86), 0.6);' });
   const spots = createSpots(strewn.length, (row, into) => { into.copy(strewn[row]?.matrix ?? new THREE.Matrix4()); }), herds = createHerds(shared), depth = fadedDepth(gravel, shared, { fade: 'detail', world: 'day' });
   names.forEach((name, kind) => {
     const shape = assets.rocks.kit.get(`${name}-far`)?.[0]?.geometry, rows = strewn.flatMap((spot, row) => (spot.kind === kind ? [row] : []));
