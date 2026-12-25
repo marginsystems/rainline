@@ -10,6 +10,7 @@ export const PAUSED_SOUND: AudioFrame = { racing: false, rpm: 0, throttle: 0, sp
 
 export interface RunPauseHost {
   mode(): GameMode;
+  restoreCountdown(): void;
   click(): void;
   fade(): Promise<void>;
   leave(restart: boolean): void;
@@ -17,7 +18,7 @@ export interface RunPauseHost {
 
 export interface RunPause {
   readonly held: boolean;
-  pause(): void;
+  pause(): boolean;
   settleCamera(): void;
   step(dt: number): number;
 }
@@ -28,6 +29,7 @@ export function createRunPause(hud: Pick<Hud, 'setMode' | 'closeSettings' | 'set
   const resume = (): void => {
     if (from === null || leaving) return;
     hud.setMode(from);
+    if (from === 'countdown') host.restoreCountdown();
     from = null;
   };
   const leave = async (restart: boolean): Promise<void> => {
@@ -49,10 +51,12 @@ export function createRunPause(hud: Pick<Hud, 'setMode' | 'closeSettings' | 'set
     get held() { return from !== null; },
     pause() {
       const mode = host.mode();
-      if (mode !== 'racing' && mode !== 'countdown') return;
+      if (from !== null || (mode !== 'racing' && mode !== 'countdown')) return false;
       host.click();
       from = mode;
+      controls.discard();
       hud.setMode('paused');
+      return true;
     },
     settleCamera() { cameraSettles = RUN_PAUSE.cameraSettleSeconds; },
     step(dt) {

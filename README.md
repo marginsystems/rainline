@@ -20,9 +20,9 @@ The course is 1.6 miles that change around the car. A vineyard road runs into a 
 
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 
-- **Three supercars to beat.** The green Ostro, the silver Ponente and the red Libeccio are fictional cars made for this game. [Credits](ASSETS.md) name the free models that two of them started from.
+- **Three supercars to beat.** The green Ostro, the silver Ponente and the red Libeccio are fictional cars made for this game. Match their colours to the dots on the map. The gap shows how far you are from the car ahead, or how close the next car is behind you when you lead. [Credits](ASSETS.md) name the free models that two of them started from.
 - **Contact is exact.** Cars meet at the outline of their bodies, measured from the models. Hit a rival on the rear corner and it spins out; dents, dead lamps and smoke stay until you restart.
-- **The jump needs speed.** Leave the ramp at 110 mph or more, as the light board says, or you fall short and start the approach again.
+- **The jump needs speed.** Watch the cue beside the speedometer on the approach. Aim for at least 110 mph at takeoff. A check mark means you have reached the target speed. If you fall short, you get another run at the ramp.
 
 | | |
 |---|---|

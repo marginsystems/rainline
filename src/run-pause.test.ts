@@ -7,6 +7,7 @@ interface Bench {
   readonly run: RunPause;
   readonly modes: GameMode[];
   readonly left: boolean[];
+  readonly restored: () => number;
   press(...codes: string[]): void;
   pick(choice: Exclude<PauseChoice, 'settings'>): void;
   settings(open: boolean): void;
@@ -14,6 +15,7 @@ interface Bench {
 
 function bench(mode: GameMode): Bench {
   const modes: GameMode[] = [], left: boolean[] = [], pressed = new Set<string>();
+  let restored = 0;
   let pick: Bench['pick'] = () => undefined, settingsOpen = false;
   const hud = {
     setMode: (next: GameMode) => { modes.push(next); },
@@ -26,14 +28,14 @@ function bench(mode: GameMode): Bench {
     consume: (code: string) => pressed.delete(code),
     discard: () => pressed.clear(),
   };
-  const run = createRunPause(hud, controls, { mode: () => mode, click: () => undefined, fade: () => Promise.resolve(), leave: (restart) => { left.push(restart); } });
-  return { run, modes, left, press: (...codes) => { for (const code of codes) pressed.add(code); }, pick: (choice) => pick(choice), settings: (open) => { settingsOpen = open; } };
+  const run = createRunPause(hud, controls, { mode: () => mode, restoreCountdown: () => { restored++; }, click: () => undefined, fade: () => Promise.resolve(), leave: (restart) => { left.push(restart); } });
+  return { run, modes, left, restored: () => restored, press: (...codes) => { for (const code of codes) pressed.add(code); }, pick: (choice) => pick(choice), settings: (open) => { settingsOpen = open; } };
 }
 
 test('a run stops where it is and goes on in the mode it was in', () => {
   for (const mode of ['racing', 'countdown'] as const) {
     const { run, modes, press } = bench(mode);
-    run.pause();
+    assert.equal(run.pause(), true);
     assert.equal(run.held, true);
     press('Escape');
     run.step(1 / 60);
@@ -44,7 +46,7 @@ test('a run stops where it is and goes on in the mode it was in', () => {
 
 test('there is nothing to pause in the lobby', () => {
   const { run, modes } = bench('lobby');
-  run.pause();
+  assert.equal(run.pause(), false);
   assert.equal(run.held, false);
   assert.deepEqual(modes, []);
 });
@@ -82,4 +84,17 @@ test('the camera only moves for a moment after a new view was picked', () => {
   assert.equal(run.step(0.5), 0);
   run.settleCamera();
   assert.deepEqual([run.step(0.7), run.step(0.7), run.step(0.7)], [0.7, 0.7, 0]);
+});
+
+test('pausing interrupts that frame and only a resumed countdown restores its digit', () => {
+  for (const mode of ['countdown', 'racing'] as const) {
+    const { run, press, pick, restored } = bench(mode);
+    press('Enter');
+    assert.equal(run.pause(), true);
+    run.step(1 / 60);
+    assert.equal(run.held, true);
+    pick('resume');
+    assert.equal(restored(), mode === 'countdown' ? 1 : 0);
+    assert.equal(run.held, false);
+  }
 });

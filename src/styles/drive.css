@@ -31,8 +31,11 @@
 .course-map .under { stroke: rgba(6, 8, 10, 0.42); stroke-width: 8; }
 .course-map .whole { stroke: var(--ink); stroke-width: 3; }
 .course-map :is(.done, .past) { stroke: var(--accent); stroke-width: 4.4; }
-.course-map .gate { fill: var(--ink); }
-.course-map .mark { fill: var(--ink); stroke: rgba(6, 8, 10, 0.55); stroke-width: 2; }
+.course-map .gate rect { fill: #101317; stroke: #101317; stroke-width: 0.5; }
+.course-map .gate path { fill: var(--ink); }
+.course-map .map-stem { stroke: var(--ink); stroke-width: 2; }
+.course-map .map-rival { fill: var(--paint); fill: hsl(from var(--paint) h s max(l, 52)); stroke: #101317; stroke-width: 2; paint-order: stroke; }
+.course-map .mark { fill: var(--ink); stroke: #101317; stroke-width: 2; }
 
 .radio { display: flex; align-items: center; gap: 9px; transform: translateX(-14px); }
 .radio .hud-icon { width: 20px; height: 20px; color: var(--accent); }

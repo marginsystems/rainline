@@ -55,3 +55,8 @@ const LIBECCIO: FleetCar = {
 export const FLEET: readonly FleetCar[] = [OSTRO, LIBECCIO, PONENTE];
 
 export const fleetCar = (seat: number): FleetCar => FLEET[seat] ?? STRADA;
+
+export function rivalLabel(seat: number): { readonly name: string; readonly swatch: string } {
+  const { id, paint } = fleetCar(seat);
+  return { name: id.charAt(0).toUpperCase() + id.slice(1), swatch: `#${(paint?.colour ?? 0).toString(16).padStart(6, '0')}` };
+}

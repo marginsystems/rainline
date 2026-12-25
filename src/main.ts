@@ -45,6 +45,7 @@ import { startVenueOf } from './portal/builds.ts';
 import { startPortal } from './portal/start-portal.ts';
 import './styles/hud.css';
 import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.ts';
+import { createStartCountdown } from './start-countdown.ts';
 import { tooSlowText } from './jump-speed.ts';
 import { lengthText, UNITS } from './units.ts';
 import { createRidePose } from './ride-pose.ts';
@@ -66,8 +67,6 @@ import { venueDetail } from './world/venue-detail.ts';
 import { trafficExhaustMetres } from './render/quality/traffic-exhaust-metres.ts';
 const STEP = 1 / 120;
 const MAX_STEPS_PER_FRAME = 12;
-const COUNTDOWN_SECONDS = 3;
-const COUNTDOWN_LEAD_SECONDS = 0.35;
 const SCENE_FADE_MS = springSeconds(UI_SPRINGS.smooth) * 1000;
 const METRES_PER_SECOND_TO_KMH = 3.6;
 const CAMERA_WALL_MARGIN = 1;
@@ -233,8 +232,7 @@ async function boot(): Promise<void> {
   const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
   const lampDaylight = (): number => active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;
   let accumulator = 0;
-  let countdown = 0;
-  let countdownShown = 0;
+  const countdown = createStartCountdown(hud.countdown, () => audio.play('countdown-beep', MIX.countdownBeep), () => audio.play('countdown-go', MIX.countdownGo));
   let seconds = 0;
   let malibuWeatherTime = seconds;
   let malibuDriveStarted = false;
@@ -310,8 +308,7 @@ async function boot(): Promise<void> {
     stage.resetShutter();
     if (active.openWorld) { mode = 'racing'; hud.setMode('racing'); return; }
     mode = 'countdown';
-    countdown = COUNTDOWN_SECONDS + COUNTDOWN_LEAD_SECONDS;
-    countdownShown = COUNTDOWN_SECONDS + 1;
+    countdown.reset();
     hud.setMode('countdown');
   }
 
@@ -332,7 +329,7 @@ async function boot(): Promise<void> {
       camera.snapAfterRespawn(car);
     },
   };
-  const pause = createRunPause(hud, controls, { mode: () => (finish.over ? 'finished' : mode), ...leaving });
+  const pause = createRunPause(hud, controls, { mode: () => (finish.over ? 'finished' : mode), restoreCountdown: countdown.restore, ...leaving });
   const finish = createRaceFinish(hud, controls, road, {
     play: (sound, volume) => audio.play(sound, volume),
     crossed() {
@@ -599,7 +596,10 @@ async function boot(): Promise<void> {
     const racing = mode === 'racing' && !finish.over;
     if (controls.consume('Enter') && !hud.settingsOpen) advance();
     const escape = controls.consume('Escape'), menu = controls.consume('KeyP');
-    if ((escape || menu) && !hud.closeSettings()) pause.pause();
+    if ((escape || menu) && !hud.closeSettings() && pause.pause()) {
+      audio.frame(PAUSED_SOUND);
+      return;
+    }
     settingKeys();
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
     if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
@@ -611,21 +611,9 @@ async function boot(): Promise<void> {
     }
     if (controls.consume('KeyR') && racing) putBack();
 
-    if (mode === 'countdown') {
-      countdown -= dt;
-      const shown = Math.ceil(countdown);
-      if (shown < countdownShown) {
-        countdownShown = shown;
-        if (shown > 0) {
-          hud.countdown(String(shown));
-          audio.play('countdown-beep', MIX.countdownBeep);
-        } else {
-          hud.countdown('GO');
-          audio.play('countdown-go', MIX.countdownGo);
-          mode = 'racing';
-          hud.setMode('racing');
-        }
-      }
+    if (mode === 'countdown' && countdown.step(dt)) {
+      mode = 'racing';
+      hud.setMode('racing');
     }
 
     let driving = mode === 'racing' ? input : IDLE_INPUT;
@@ -739,7 +727,10 @@ async function boot(): Promise<void> {
       total: drift.total,
       bestDrift: drift.best,
       wrongWay: wrongWaySeconds > WRONG_WAY_DELAY_SECONDS,
-      courseShare: beside.s / active.track.length,
+      courseShare: car.progress / active.track.length,
+      distance: car.distance,
+      rivals: road.field,
+      jumpStation: active.info.id === 'mirage' && headingAlong > 0 && car.forwardSpeed >= 0 && !drive.ride.flight ? car.progress : null,
       laps: finish.laps, ...finish.view,
     }, dt);
 
