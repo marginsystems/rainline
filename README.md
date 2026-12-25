@@ -93,6 +93,10 @@ Sliding fills the nitro bar and scores points. The multiplier climbs the longer 
 
 The rain is for the eyes: the tyres grip as on a dry road. The car is Coastline's supercar with its own set-up for this game: it holds a tighter line, stops harder and keeps its tail in line under braking. `sim/circuit-driver.ts` drives a test circuit with human reaction times, and the tests lap it with five different drivers, first gripping and then using the handbrake.
 
+## Leaderboards
+
+Your best lap and your best slide count on Open Web Arcade. Mirage Coast has one leaderboard for races and one for time trials, because traffic and rivals change a lap. A run that starts partway along the road with `?at=` does not count. On [rainline.openwebarcade.com](https://rainline.openwebarcade.com) a player who is not signed in posts as a guest with a tag like "Guest 4821".
+
 ## Damage
 
 The Strada shares Coastline’s [vehicle physics and chassis damage](credits/coastline.md). A wall strike can buckle the hood, bend a wheel, puncture a tyre or tear off a panel. Crossing the line repairs the car.

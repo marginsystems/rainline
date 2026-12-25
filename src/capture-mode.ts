@@ -36,6 +36,8 @@ export function captureStartMetres(search: string): number {
   return Number.isFinite(metres) && metres > 0 ? metres : 0;
 }
 
+export const startsOnGrid = (search: string): boolean => captureStartMetres(search) === 0;
+
 export function captureEndMetres(search: string): number | null {
   const metres = Number(new URLSearchParams(search).get('for'));
   return Number.isFinite(metres) && metres > 0 ? metres : null;

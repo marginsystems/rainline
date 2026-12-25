@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../sim/car.ts';
 import { createCircuitDrive } from '../sim/coastline/race.ts';
 import { buildTrack, driftEntries, MIDNIGHT_LOOP } from '../sim/track.ts';
-import { askedLaps, CAPTURE, captureEndMetres, captureInput, captureLead, captureModeOf, captureStartKmh, createDriftLap, raceLaps, roadCast, stagedHit, startAlong, startWhereAsked } from './capture-mode.ts';
+import { askedLaps, CAPTURE, captureEndMetres, captureInput, captureLead, captureModeOf, captureStartKmh, createDriftLap, raceLaps, roadCast, stagedHit, startAlong, startsOnGrid, startWhereAsked } from './capture-mode.ts';
 
 const REPLAY = { limitSeconds: 110, restSpeed: 0.5 } as const;
 
@@ -108,4 +108,8 @@ test('a player only starts further along when the page asks for a short race as 
 
 test('only a film can start in front of the other cars', () => {
   assert.deepEqual(['?capture=lap&lead=32', '?lead=32', '?capture=lap&lead=-4', '?capture=lap&lead=far', '?capture=lap'].map(captureLead), [32, 0, 0, 0, 0]);
+});
+
+test('a run that starts further along the road is not a full lap', () => {
+  assert.deepEqual(['', '?laps=1', '?at=0', '?laps=1&at=400', '?race=0&laps=1&at=5'].map(startsOnGrid), [true, true, true, false, false]);
 });

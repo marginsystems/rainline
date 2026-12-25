@@ -11,7 +11,7 @@ import { createPassByTracker } from '../../sim/passby.ts';
 import { sampleAt } from '../../sim/track.ts';
 import { vehicleBox, type Traffic } from '../../sim/traffic.ts';
 import { roofUnder, type Roof } from '../camera/lens-room.ts';
-import { captureLead, raceLaps, roadCast, stagedHit } from '../capture-mode.ts';
+import { captureLead, raceLaps, roadCast, stagedHit, startsOnGrid } from '../capture-mode.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import { createRoadHaze } from '../fx/road-haze.ts';
 import type { Hud } from '../hud/hud.ts';
@@ -19,6 +19,7 @@ import type { RacePlace } from '../hud/race-readout.ts';
 import type { Racer } from '../hud/results-panel.ts';
 import { runOf, type Run } from '../hud/run-picker.ts';
 import { readStorage, writeStorage } from '../page.ts';
+import { arcadeRunOf, type ArcadeRun } from '../portal/arcade.ts';
 import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
 import { seededRandom } from './random.ts';
@@ -152,7 +153,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
     roofAt(x: number, z: number, { distance, speed }: Pick<CarState, 'distance' | 'speed'>): number {
       return here && over ? roofUnder({ ...spotOf(here.track, x, z, distance), speed }, others(), here.track.length) : 0;
     },
-    get counts(): boolean { return traffic === null && racing === null; },
+    get arcadeRun(): ArcadeRun | null { return startsOnGrid(search) ? arcadeRunOf(traffic !== null, racing !== null) : null; },
     get laps(): number | null { return racing && laps; },
     get field(): readonly Rival[] { return racing?.rivals ?? []; },
     get racers(): readonly Racer[] { return [playerRacer(paint()), ...(racing?.rivals ?? []).map(({ seat }) => rivalRacer(seat))]; },

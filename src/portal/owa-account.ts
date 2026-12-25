@@ -1,5 +1,6 @@
 import type { RealtimeSession } from '../net/protocol.ts';
 import type { ArcadeSdk, ArcadeUnit } from './arcade.ts';
+import type { GuestTag } from './guest.ts';
 
 export const OWA_SUBDOMAIN = {
   origin: 'https://openwebarcade.com',
@@ -153,15 +154,16 @@ export async function fetchStandaloneRealtimeSession(fetcher: FetchFn = fetch): 
   }
 }
 
-export function createStandaloneArcade(isSignedIn: () => boolean, fetcher: FetchFn = fetch): ArcadeSdk {
+export function createStandaloneArcade(guest: () => GuestTag, fetcher: FetchFn = fetch): ArcadeSdk {
   return {
     score(value: number, unit: ArcadeUnit, board: string) {
-      if (!isSignedIn()) return;
+      const { name, token } = guest();
       void fetcher(`${OWA_SUBDOMAIN.origin}/api/scores`, {
         method: 'POST',
+        keepalive: true,
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game: OWA_SUBDOMAIN.gameSlug, score: value, unit, board, source: 'sdk' }),
+        body: JSON.stringify({ game: OWA_SUBDOMAIN.gameSlug, score: value, unit, board, source: 'sdk', player_name: name, guest_token: token }),
       }).catch(() => undefined);
     },
   };

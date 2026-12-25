@@ -58,7 +58,7 @@ test('parseOwaUser validates avatar URLs and builds safe OWA links and initials'
   assert.equal(accountUrl(), `${OWA_SUBDOMAIN.origin}/account`);
 });
 
-test('standalone bridge fetches account, submits scores only when signed in, requests realtime tickets, and signs out', async () => {
+test('standalone bridge fetches account, submits scores with a guest tag for a player who is signed out, requests realtime tickets, and signs out', async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -73,19 +73,15 @@ test('standalone bridge fetches account, submits scores only when signed in, req
   };
 
   setStandaloneUser(null);
-  const signedOutArcade = createStandaloneArcade(() => false, fakeFetch);
-  signedOutArcade.score(500, 'pts', 'malibu');
-  assert.equal(calls.length, 0);
-
   const user = await fetchOwaUser(fakeFetch);
   assert.equal(user?.handle, 'marginsystems');
 
-  const signedInArcade = createStandaloneArcade(() => true, fakeFetch);
-  signedInArcade.score(1200, 'pts', 'malibu');
+  const arcade = createStandaloneArcade(() => ({ name: 'Guest 4821', token: 'c0ffee' }), fakeFetch);
+  arcade.score(1200, 'pts', 'malibu');
   const scoreCall = calls.find((c) => c.url.endsWith('/api/scores'));
   assert.ok(scoreCall);
   assert.equal(scoreCall.init?.credentials, 'include');
-  assert.deepEqual(JSON.parse(String(scoreCall.init?.body)), { game: 'rainline', score: 1200, unit: 'pts', board: 'malibu', source: 'sdk' });
+  assert.deepEqual(JSON.parse(String(scoreCall.init?.body)), { game: 'rainline', score: 1200, unit: 'pts', board: 'malibu', source: 'sdk', player_name: 'Guest 4821', guest_token: 'c0ffee' });
 
   const session = await fetchStandaloneRealtimeSession(fakeFetch);
   assert.deepEqual(session, { server: 'wss://rt.openwebarcade.com/v1/rainline', ticket: 'owa1.abc.def' });

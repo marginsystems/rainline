@@ -486,7 +486,7 @@ async function boot(): Promise<void> {
       hud.driftBanked();
       const cash = !capture ? active.roam?.bankDrift(driftEvent.points) : 0;
       hud.toast((driftEvent.best ? 'Best drift  +' : '+') + driftEvent.points.toLocaleString('en-US') + (cash ? '  ·  +$' + cash.toLocaleString('en-US') : ''), driftEvent.best ? 'best' : 'good');
-      if (driftEvent.best && road.counts) active.arcade.drift(driftEvent.points);
+      if (road.arcadeRun) active.arcade.drift(driftEvent.points, road.arcadeRun);
     }
     if (driftEvent?.kind === 'fail' && driftEvent.lost > 0) {
       audio.play('drift-fail', 0.7);
@@ -495,9 +495,9 @@ async function boot(): Promise<void> {
     }
 
     const raceEvent = active.roam ? null : stepRace(race, car.distance, active.track.length, STEP);
+    if (raceEvent?.kind === 'lap' && !finish.over && road.arcadeRun) active.arcade.lap(raceEvent.seconds, 0, road.arcadeRun);
     finish.step({ car, race, drift, lapMetres: active.track.length }, STEP);
     if (raceEvent?.kind === 'lap' && !finish.over) {
-      if (road.counts) active.arcade.lap(raceEvent.seconds, 0);
       const repaired = car.damage > 0 || debris.count > 0;
       mend();
       audio.play(raceEvent.best ? 'best-lap' : 'lap-complete', 0.8);
