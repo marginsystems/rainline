@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,9 @@ const shots = JSON.parse(readFileSync(shotsFile, 'utf8')).filter((s) => !only ||
 const port = 9900 + Math.floor(Math.random() * 90), profile = mkdtempSync(join(tmpdir(), 'rainline-stills-'));
 mkdirSync(out, { recursive: true });
 const flags = mac ? ['--use-angle=metal', '--enable-gpu'] : [`--use-angle=${process.env.ANGLE ?? 'swiftshader'}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
-const chrome = spawn(process.env.CHROME ?? (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'), ['--headless=new', '--mute-audio', ...flags, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--force-color-profile=srgb', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROME ?? (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'), ['--headless=new', '--mute-audio', ...flags, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--enable-logging=stderr', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--force-color-profile=srgb', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+let told = 0;
+chrome.stderr.setEncoding('utf8').on('data', (text) => { for (const line of text.split('\n')) if (told < 24 && /Assertion|Paravirt|GPU process|gpu_process_host|exit_code|kIOGPU|GPU Timeout|OutOfMemory|out of memory|CONTEXT_LOST/i.test(line)) { told++; console.log('CHROME', line.slice(0, 420)); } });
 process.on('exit', () => chrome.kill('SIGKILL'));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 let target;
@@ -26,8 +28,19 @@ const aimed = (shot) => {
   const value = (t, k) => { if (t <= keys[0][0]) return keys[0][k]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) { const a = keys[i - 1], b = keys[i], s = (t - a[0]) / (b[0] - a[0]), e = s * s * (3 - 2 * s); return a[k] + (b[k] - a[k]) * e; } return keys.at(-1)[k] + (t - keys.at(-1)[0]) * 0.6 * (k === 1 ? 1 : 0); };
   return (t) => { const dx = Math.round(-value(t, 1) / TURN - sentX), dy = Math.round(value(t, 2) / TURN - sentY); sentX += dx; sentY += dy; return dx || dy ? [['look', dx, dy]] : []; };
 };
+const memory = (name, when) => {
+  try {
+    const sums = { gpu: 0, page: 0, main: 0 };
+    for (const line of execFileSync('ps', ['-axww', '-o', 'rss=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')) {
+      if (!line.includes('Chrome')) continue;
+      const kind = line.includes('--type=gpu-process') ? 'gpu' : line.includes('--type=renderer') ? 'page' : line.includes('--type=') ? '' : 'main';
+      if (kind) sums[kind] += Number(line.trim().split(' ')[0]) / 1024;
+    }
+    console.log(name, 'MEMORY', when, Object.entries(sums).map(([k, v]) => `${k} ${Math.round(v)} MB`).join(', '));
+  } catch (wrong) { console.log(name, 'MEMORY unknown', String(wrong).slice(0, 120)); }
+};
 let script;
-for (const shot of shots) {
+const take = async (shot) => {
   errors.clear();
   const takes = [...shot.at].sort((a, b) => a - b).map((t) => Math.round(t * FPS)), last = takes.at(-1), storage = { 'rainline.quality': process.env.QUALITY ?? shot.quality ?? 'ultra', 'rainline.audio': JSON.stringify({ volume: 1, muted: false }), 'rainline.radio': 'off', ...(shot.storage ?? {}) };
   if (script) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
@@ -36,10 +49,11 @@ for (const shot of shots) {
   await send('Page.navigate', { url: `${base}?${shot.query}` });
   let ready = false;
   while (!ready && Date.now() - began < 420000) { await sleep(400); ready = await evaluate(`(() => { const F = window.__film; if (!F) return false; if (document.body?.dataset.scene !== 'shown') { F.seen = (F.seen ?? 0) + 1; return false; } F.wake(); F.blind = true; return !!F.audio && F.decoding === 0 && F.decoded > 20; })()`).catch(() => false); }
-  if (!ready) { console.log(shot.name, 'did not load', JSON.stringify(await evaluate(`({ scene: document.body?.dataset.scene, audio: !!window.__film?.audio, decoded: window.__film?.decoded })`).catch(String))); for (const e of errors) console.log('ERR', e); continue; }
+  if (!ready) { console.log(shot.name, 'did not load', JSON.stringify(await evaluate(`({ scene: document.body?.dataset.scene, audio: !!window.__film?.audio, decoded: window.__film?.decoded })`).catch(String))); for (const e of errors) console.log('ERR', e); return; }
   await sleep(shot.settle ?? 2500);
   if (shot.css) await evaluate(`window.__film.send(['css', ${JSON.stringify(shot.css)}])`);
   await evaluate('window.__film.begin()');
+  memory(shot.name, 'after loading');
   const loaded = Date.now(); let drawn = 0, drawing = 0; const aim = aimed(shot);
   for (let i = 0; i <= last; i++) {
     const seen = takes.some((t) => i >= t - warm && i <= t), from = Date.now(), events = [...(shot.events ?? []).filter(([at]) => Math.round(at * FPS) === i).map(([, kind, a, b]) => [kind, a, b]), ...aim(i / FPS)];
@@ -51,9 +65,21 @@ for (const shot of shots) {
     if (shot.report) console.log(shot.name, (i / FPS).toFixed(1), JSON.stringify(await evaluate(shot.report)));
   }
   console.log(shot.name, `loaded in ${((loaded - began) / 1000).toFixed(1)} s, ${last + 1} steps in ${((Date.now() - loaded) / 1000).toFixed(1)} s, ${drawn} drawn at ${(drawing / Math.max(1, drawn) / 1000).toFixed(2)} s each`);
+  memory(shot.name, 'after the last picture');
   const restarted = await evaluate(`localStorage.getItem('rainline.graphics-restart')`).catch(String);
   if (restarted) console.log(shot.name, 'GRAPHICS LOST, page restarted', ((Number(restarted) - loaded) / 1000).toFixed(1), 's after the start');
   await evaluate(`localStorage.removeItem('rainline.graphics-restart')`).catch(() => null);
   for (const e of [...errors].slice(0, 6)) console.log('ERR', e);
+};
+const list = [...shots], lost = new Map();
+for (const shot of list) {
+  try { await take(shot); } catch (wrong) {
+    const times = (lost.get(shot.name) ?? 0) + 1;
+    if (!/navigated or closed/.test(String(wrong)) || times > 2) throw wrong;
+    lost.set(shot.name, times); list.push(shot);
+    memory(shot.name, 'after the loss');
+    console.log(shot.name, `GRAPHICS LOST during the shot, page restarted, taken again (${times})`);
+    await sleep(3000);
+  }
 }
 process.exit(0);
