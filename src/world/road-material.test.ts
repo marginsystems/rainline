@@ -59,7 +59,7 @@ test('a streaked road draws lamps out towards the driver without adding light or
   assert.deepEqual([looks(fragmentOf(false), 'textureLod'), looks(fragmentOf(false), 'textureGrad')], [1, 0]);
   assert.deepEqual([looks(fragmentOf(true), 'textureLod'), looks(fragmentOf(true), 'textureGrad')], [0, STREAK.taps.length]);
   assert.ok(Math.abs(STREAK.taps.reduce((sum, [, share]) => sum + share, 0) - 1) < 1e-9);
-  assert.ok(STREAK.lean[1] < STREAK.lean[0] / 2 && STREAK.lean[1] > 0.05, 'a film of water mirrors sharper than damp stone and still draws a lamp out');
+  assert.ok(STREAK.lean[1] < STREAK.lean[0] / 3 && STREAK.lean[1] > 0, 'a film of water mirrors sharper than damp stone and still draws a lamp out');
   assert.ok(STREAK.rise < 1 && WET_MIRROR.split(', -rise)').length === STREAK.taps.length + 1, 'no look crosses the horizon');
   assert.match(fragmentOf(true), /float roadGrit = clamp\(.*\) \* \(1\.0 - distanceFilter\)/, 'stones smaller than a pixel leave the mirror alone');
 });
@@ -74,6 +74,8 @@ test('the looks into the mirror join without a gap, so nothing in it shows up tw
 
 test('a mirrored edge is wide and soft near the car and the mirror is told how many looks the card takes', () => {
   const soft = (eye: number, away: number, film: number): number => 2 * (STREAK.lean[0] + (STREAK.lean[1] - STREAK.lean[0]) * film) * STREAK.reach / (STREAK.reach + away) * eye / away * 1080;
+  const wetEdge = soft(1.3, 4, 1);
+  assert.ok(wetEdge > 16 && wetEdge < 26, `wet reflection spreads over ${wetEdge} px at 1080p`);
   assert.ok(soft(1.3, 4, 0) > 60 && soft(1.3, 4, 0.9) > 15, `${soft(1.3, 4, 0)} ${soft(1.3, 4, 0.9)}`);
   const reflection = new PlanarReflection(), told = (probes: number): unknown => {
     const { material } = createRoadSurface(reflection, 3.5, 7, 1, false, true), shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
@@ -141,6 +143,26 @@ test('the tail lamps mirror towards the viewer, only on a wet road and only seen
   assert.match(fragmentShader, /if \(uWetness > 0\.0\) \{\s+vec2 tailAway/);
   assert.ok(light.includes('float tailFar = max(length(tailWay), 0.01);') && light.includes('-dot(tailWay, uTail.zw))'));
   assert.ok(TAIL_ON_ROAD.seen[0] > 0 && TAIL_ON_ROAD.gain * TAIL_ON_ROAD.matte < 0.1, 'matte asphalt only glows');
+});
+
+test('braking brightens the existing wet tail streak in step with the lamps and leaves no extra glow on release', () => {
+  const { road, shader: { uniforms, fragmentShader } } = compiled(true);
+  const rider = { x: 3, z: 1, yaw: 0 }, { gain, brakeGain, matte } = TAIL_ON_ROAD;
+  const read = (brakeLevel: number): number => {
+    road.follow({ ...rider, brakeLevel });
+    return uniforms.uTailGain?.value;
+  };
+  assert.equal(read(0), gain);
+  assert.equal(read(0.5), gain + brakeGain / 2);
+  assert.equal(read(1), gain + brakeGain);
+  assert.ok(brakeGain > 0 && brakeGain < gain && read(1) * matte < 0.1);
+  assert.equal(read(2), gain + brakeGain);
+  for (const level of [0, -1, Number.NaN]) assert.equal(read(level), gain);
+  read(1);
+  road.follow(rider);
+  assert.equal(uniforms.uTailGain?.value, gain);
+  assert.match(fragmentShader, /tailLight \* mix\(.*puddle\) \* uWetness \* uTailGain/);
+  assert.ok(!compiled(false).shader.fragmentShader.includes('uTailGain'));
 });
 
 const shareAt = (steep: number, film: number, gain = 4.6): number => {

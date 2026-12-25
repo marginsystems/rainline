@@ -2,6 +2,7 @@ import type { CarInput } from '../sim/car.ts';
 
 const INPUT = {
   deadzone: 0.12,
+  steeringCurve: 0.3,
   lookBackButton: 2,
   lookBackKey: 'KeyC',
   controlKeys: ['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as readonly string[],
@@ -41,7 +42,20 @@ export interface Controls {
   tap(code: string): void;
 }
 
-const axis = (value: number): number => (Math.abs(value) < INPUT.deadzone ? 0 : (value - Math.sign(value) * INPUT.deadzone) / (1 - INPUT.deadzone));
+function stickSteer(value: number): number {
+  if (Math.abs(value) <= INPUT.deadzone) return 0;
+  const travel = Math.min(1, (Math.abs(value) - INPUT.deadzone) / (1 - INPUT.deadzone));
+  return -Math.sign(value) * travel * (1 - INPUT.steeringCurve * (1 - travel * travel));
+}
+
+function heldSteer(held: ReadonlySet<string>): number {
+  let steer = 0;
+  for (const code of held) {
+    if (code === 'KeyA' || code === 'ArrowLeft') steer = 1;
+    if (code === 'KeyD' || code === 'ArrowRight') steer = -1;
+  }
+  return steer;
+}
 
 const PAD_KEYS: readonly (readonly [number, string])[] = [
   [9, 'Enter'],
@@ -120,12 +134,10 @@ export function createControls(target: Window): Controls {
       } else {
         padHeld.clear();
       }
-      const keySteer = (down('KeyA', 'ArrowLeft') ? 1 : 0) - (down('KeyD', 'ArrowRight') ? 1 : 0);
-      const stick = gamepad ? -axis(gamepad.axes[0] ?? 0) : 0;
       return {
         throttle: Math.max(down('KeyW', 'ArrowUp') ? 1 : 0, button(INPUT.throttleButton)),
         brake: Math.max(down('KeyS', 'ArrowDown') ? 1 : 0, button(INPUT.brakeButton)),
-        steer: Math.max(-1, Math.min(1, keySteer + stick)),
+        steer: heldSteer(held) || stickSteer(gamepad?.axes[0] ?? 0),
         handbrake: down('Space') || button(INPUT.handbrakeButton) > INPUT.buttonThreshold,
         boost: down('ShiftLeft', 'ShiftRight') || button(INPUT.boostButtonPrimary) > INPUT.buttonThreshold || button(INPUT.boostButtonSecondary) > INPUT.buttonThreshold,
       };

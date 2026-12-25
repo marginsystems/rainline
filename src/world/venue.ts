@@ -44,6 +44,7 @@ export interface VenueView {
   readonly dt?: number;
   readonly lap?: number;
   readonly speed?: number;
+  readonly brakeLevel?: number;
 }
 
 export interface Venue {

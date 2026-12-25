@@ -45,6 +45,51 @@ test('survives SecurityError from navigator.getGamepads and still reads keyboard
   }
 });
 
+test('countersteering responds to the latest press without waiting for the old key to lift', () => {
+  const { target, fire } = fakeWindow(), controls = createControls(target);
+  const press = (code: string, repeat = false): void => fire('keydown', { code, repeat, preventDefault() {} });
+  press('KeyA');
+  press('ArrowRight');
+  press('KeyA', true);
+  assert.equal(controls.read().steer, -1);
+  press('ArrowLeft');
+  assert.equal(controls.read().steer, 1);
+  fire('keyup', { code: 'ArrowLeft' });
+  assert.equal(controls.read().steer, -1);
+  fire('keyup', { code: 'ArrowRight' });
+  assert.equal(controls.read().steer, 1);
+  fire('blur');
+  assert.equal(controls.read().steer, 0);
+});
+
+test('the stick makes finer corrections near centre and keeps full lock and independent pedals', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), axes = [0];
+  const buttons = Array.from({ length: 8 }, (_, i) => ({ value: i === 7 ? 0.6 : 0 }));
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [{ connected: true, axes, buttons }] } });
+  try {
+    const controls = createControls(fakeWindow().target);
+    const steer = (value: number): number => {
+      axes[0] = value;
+      return controls.read().steer;
+    };
+    assert.equal(steer(0.12), 0);
+    assert.equal(steer(-0.1), 0);
+    const halfway = steer(-0.56);
+    assert.ok(halfway > 0.35 && halfway < 0.45);
+    assert.equal(steer(0.56), -halfway);
+    assert.equal(steer(-1), 1);
+    assert.equal(steer(1), -1);
+    controls.hold('ArrowLeft');
+    assert.equal(controls.read().steer, 1);
+    controls.release('ArrowLeft');
+    assert.equal(controls.read().steer, -1);
+    assert.equal(controls.read().throttle, 0.6);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  }
+});
+
 test('maps gamepad camera, radio, and look-back buttons cleanly', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   const buttons = Array.from({ length: 16 }, () => ({ value: 0 }));

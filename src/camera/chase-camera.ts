@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CarState } from '../../sim/car.ts';
 import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
+import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
 import { createBoostPunch, PUNCH } from './boost-punch.ts';
 import { CABIN, CabinView } from './cabin-view.ts';
 import type { AirTime, Flight } from './air-time.ts';
@@ -26,6 +27,7 @@ export const CHASE = {
   turnLookSpeed: [5, 15],
   turnLookDampRate: 6.5,
   turnLookReleaseYaw: 0.26,
+  bend: { seconds: 1.4, reach: 66, share: 0.38, limit: 0.17, speed: [12, 32], alignment: [0.55, 0.94], slip: [0.12, 0.52] },
   hoodForward: 1.3,
   hoodHeight: 1.06,
   hoodLookAhead: 18,
@@ -145,6 +147,9 @@ export class ChaseCamera {
   private readonly from = createPose();
   private readonly shown = createPose();
   confine: ((position: THREE.Vector3) => number) | null = null;
+  course: Track | null = null;
+  private readonly roadHere: TrackFrame = { x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0 };
+  private readonly roadAhead: TrackFrame = { ...this.roadHere };
   floor: ((x: number, z: number) => number) | null = null;
   floats = false;
   ride: Flight | null = null;
@@ -285,7 +290,7 @@ export class ChaseCamera {
     this.calm = calm;
     moments.step(car, following ? this.ride : null, altitude, grade, this.seconds, dt);
     if (air.landed > 0) this.shake(CHASE.landingShake * air.landed);
-    if (following) this.chase(car, x, z, yaw, dt);
+    if (following) this.chase(car, x, z, yaw, dt, camera.aspect);
     else this.orbit(x, z, yaw, camera.aspect < 1);
     this.blend = Math.min(1, this.blend + dt / CHASE.blendSeconds);
     const mix = smoothstep(0, 1, this.blend);
@@ -330,7 +335,21 @@ export class ChaseCamera {
     }
   }
 
-  private chase(car: CarState, x: number, z: number, yaw: number, dt: number): void {
+  private bendLook(car: CarState, aspect: number): number {
+    const { course } = this, bend = CHASE.bend;
+    if (!course || this.mode !== 'chase' || this.view === 'cockpit' || this.lookingBack || this.ride?.grounded === false || car.forwardSpeed <= bend.speed[0]) return 0;
+    const here = frameAlong(course, car.progress, this.roadHere);
+    const along = car.vx * here.tx + car.vz * here.tz;
+    const pace = smoothstep(...bend.speed, Math.min(along, car.forwardSpeed));
+    if (pace === 0) return 0;
+    const ahead = frameAlong(course, car.progress + Math.min(bend.reach, along * bend.seconds), this.roadAhead);
+    const angle = Math.atan2(here.tz * ahead.tx - here.tx * ahead.tz, here.tx * ahead.tx + here.tz * ahead.tz);
+    const aligned = smoothstep(...bend.alignment, along / Math.max(1, car.speed));
+    const grip = 1 - smoothstep(...bend.slip, Math.abs(car.slip));
+    return clamp(angle * bend.share, -bend.limit, bend.limit) * pace * aligned * grip * Math.min(aspect, 1);
+  }
+
+  private chase(car: CarState, x: number, z: number, yaw: number, dt: number, aspect: number): void {
     if (car.gear > this.lastGear && car.forwardSpeed > CHASE.shiftKickMinSpeed) {
       this.shiftKick = Math.min(1, this.shiftKick + 1);
       if (car.longAccel > CHASE.shiftShakeMinAccel) this.shake(CHASE.shiftShake);
@@ -395,7 +414,8 @@ export class ChaseCamera {
     const turn = !this.lookingBack && !reversing && !car.drifting
       ? clamp(car.yawRate * CHASE.turnLookSeconds, -CHASE.turnLookMax, CHASE.turnLookMax) * smoothstep(...CHASE.turnLookSpeed, car.forwardSpeed)
       : 0;
-    this.turnLook = damp(this.turnLook, turn, CHASE.turnLookDampRate, dt);
+    const lead = clamp(turn + this.bendLook(car, aspect), -CHASE.turnLookMax, CHASE.turnLookMax);
+    this.turnLook = damp(this.turnLook, lead, CHASE.turnLookDampRate, dt);
     const lookShare = this.lookingBack ? 0 : 1 - smoothstep(CHASE.freeLookNeutralYaw, CHASE.turnLookReleaseYaw, Math.abs(this.look.yaw));
     const aimYaw = viewYaw + this.turnLook * lookShare;
     this.wanted.target.set(x + Math.sin(aimYaw) * CHASE.lookAhead + this.driftLookX, CHASE.lookHeight, z + Math.cos(aimYaw) * CHASE.lookAhead + this.driftLookZ);

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createCar } from '../../sim/car.ts';
-import { buildTrack, MIDNIGHT_LOOP } from '../../sim/track.ts';
+import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../../sim/track.ts';
 import { CHASE, ChaseCamera } from './chase-camera.ts';
 
 const track = buildTrack(MIDNIGHT_LOOP);
@@ -213,6 +214,90 @@ test('respawning during the orbit blend frames the new spawn immediately', () =>
   rig.update(camera, car, car.x, car.z, car.yaw, DT);
   assert.ok(Math.abs(car.x - camera.position.x - CHASE.distance - CHASE.farExtraDistance) < 1e-8);
   assert.ok(Math.abs(car.z - camera.position.z) < 1e-8);
+});
+
+const coast = buildTrack(MIRAGE_COAST);
+
+function onCoast(station: number, speed = 40): ReturnType<typeof createCar> {
+  const point = sampleAt(coast, Math.round(station / coast.spacing));
+  return Object.assign(createCar(coast), {
+    x: point.x, z: point.z, yaw: Math.atan2(point.tx, point.tz),
+    progress: point.s, speed, forwardSpeed: speed, vx: point.tx * speed, vz: point.tz * speed,
+  });
+}
+
+function anticipation(car: ReturnType<typeof createCar>, aspect = 16 / 9, view: 'chase' | 'far' | 'hood' = 'chase', grounded = true): number {
+  const plain = settledCamera(car), guided = settledCamera(car);
+  guided.rig.course = coast;
+  const aim = ({ rig, camera }: typeof guided): THREE.Vector3 => {
+    rig.chooseView(view);
+    rig.ride = { grounded };
+    camera.aspect = aspect;
+    for (let frame = 0; frame < 120; frame++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    return camera.getWorldDirection(new THREE.Vector3());
+  };
+  const offset = aim(plain).cross(aim(guided)).y;
+  assert.deepEqual(plain.camera.position, guided.camera.position);
+  assert.equal(plain.camera.fov, guided.camera.fov);
+  return offset;
+}
+
+test('both chase views show the approaching corner before steering and stay quiet on the bridge', () => {
+  for (const view of ['chase', 'far'] as const) {
+    const approach = anticipation(onCoast(95), 16 / 9, view), opposite = anticipation(onCoast(390), 16 / 9, view);
+    assert.ok(approach < -0.014 && opposite > 0.017, String([approach, opposite]));
+    assert.ok(Math.abs(anticipation(onCoast(1500), 16 / 9, view)) < 0.0001);
+  }
+  const full = anticipation(onCoast(890)), narrow = anticipation(onCoast(890), 0.5);
+  assert.ok(full < -0.06 && full > -0.08 && Math.abs(narrow / full - 0.5) < 0.01);
+});
+
+test('a slide, reverse, wrong direction, flight and hood view leave the player in control of aim', () => {
+  const car = onCoast(890);
+  assert.equal(anticipation(car, 1, 'hood'), 0);
+  assert.equal(anticipation(car, 1, 'chase', false), 0);
+  assert.equal(anticipation(onCoast(890, 8)), 0);
+  assert.equal(anticipation({ ...car, drifting: true, slip: 0.7 }), 0);
+  assert.equal(anticipation({ ...car, forwardSpeed: -40 }), 0);
+  assert.equal(anticipation({ ...car, yaw: car.yaw + Math.PI, vx: -car.vx, vz: -car.vz }), 0);
+});
+
+test('looking aside or behind overrides the bend, and steering keeps the existing combined limit', () => {
+  const car = onCoast(890);
+  for (const behind of [false, true]) {
+    const plain = settledCamera(car), guided = settledCamera(car);
+    guided.rig.course = coast;
+    for (const { rig, camera } of [plain, guided]) {
+      for (let i = 0; i < 60; i++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+      if (behind) rig.lookBack(true);
+      else rig.turn(150, 0);
+      rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    }
+    assert.ok(guided.camera.quaternion.equals(plain.camera.quaternion));
+  }
+  assert.equal(anticipation({ ...car, yawRate: -2 }), 0);
+});
+
+test('bend aim eases in at the same rate across frame rates and clears on respawn', () => {
+  const sweep = (hz: number): number => {
+    const car = onCoast(890), { rig, camera } = settledCamera(car);
+    rig.course = coast;
+    const initial = camera.getWorldDirection(new THREE.Vector3());
+    let previous = 0;
+    for (let i = 0; i < hz / 2; i++) {
+      rig.update(camera, car, car.x, car.z, car.yaw, 1 / hz);
+      const offset = initial.clone().cross(camera.getWorldDirection(new THREE.Vector3())).y;
+      assert.ok(offset < previous && previous - offset < 0.011);
+      previous = offset;
+    }
+    const straight = onCoast(1500);
+    rig.snapAfterRespawn(straight);
+    rig.update(camera, straight, straight.x, straight.z, straight.yaw, DT);
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    assert.ok(Math.abs(direction.x * Math.cos(straight.yaw) - direction.z * Math.sin(straight.yaw)) < 0.0001);
+    return previous;
+  };
+  assert.ok(Math.abs(sweep(30) - sweep(120)) < 0.0001);
 });
 
 test('far chase stays behind the coupe and eases into acceleration without cutting views', () => {

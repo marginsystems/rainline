@@ -6,12 +6,12 @@ export const DETAIL = 'detail';
 
 export const PROBE = {
   layer: 6,
-  size: 128,
+  size: 256,
   near: 0.16,
   far: 1500,
   height: 0.86,
-  refreshTravel: 19,
-  fadeSeconds: 0.26,
+  refreshTravel: 14,
+  fadeSeconds: 0.22,
   still: 0.4,
   passing: { beside: 16, sky: 420, rise: [0.04, 0.5], farthest: 48 },
 } as const;

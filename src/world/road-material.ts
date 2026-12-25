@@ -4,7 +4,7 @@ import { finiteRgb } from '../render/lens-pass.ts';
 import type { PlanarReflection } from '../render/reflection.ts';
 import { WAKE, WAKE_SHADER, WheelWake } from './wheel-wake.ts';
 import { headlightOnRoad, headlightShareOn, standingWater } from './road-water.ts';
-import { damp, lerp } from '../../sim/math.ts';
+import { clamp, damp, lerp } from '../../sim/math.ts';
 import { surfaceMaps } from './surfaces.ts';
 
 export const ROAD = {
@@ -49,7 +49,7 @@ export const TAR_SNAKES = {
 
 export const STREAK = {
   probes: 8,
-  lean: [0.15, 0.07],
+  lean: [0.15, 0.038],
   reach: 22,
   rise: 0.64,
   above: 0.6,
@@ -89,6 +89,7 @@ export const TAIL_ON_ROAD = {
   seen: [0.1, 0.6],
   colour: [1, 0.04, 0.014],
   gain: 0.085,
+  brakeGain: 0.065,
   matte: 0.62,
   broken: 0.9,
 } as const;
@@ -178,6 +179,7 @@ uniform float uStreaks;`;
 const SOFT_PARS = `
 ${STREAK_PARS}
 uniform vec4 uTail;
+uniform float uTailGain;
 ${WET_MIRROR}`;
 
 const soften = (chunk: string, look: string): string => chunk.replace(look, look.replace('texture2D', 'textureGrad').replace(' )', ', roadAcross, roadAlong )'));
@@ -290,7 +292,7 @@ if (uWetness > 0.0) {
   float tailApart = ${glsl(TAIL_ON_ROAD.apart)} * abs(dot(tailSide, vec2(uTail.w, -uTail.z))) * (1.0 - clamp(tailRun / tailFar, 0.0, 1.0));
   float tailWide = (abs(dot(tailAway, tailSide)) - tailApart) / (${glsl(TAIL_ON_ROAD.wide[0])} + max(tailRun, 0.0) * ${glsl(TAIL_ON_ROAD.wide[1])});
   float tailLight = smoothstep(${glsl(TAIL_ON_ROAD.begin)}, max(tailMirror, 0.1), tailRun) * exp(-tailWide * tailWide - max(tailRun - tailMirror, 0.0) * ${glsl(TAIL_ON_ROAD.fade)}) * smoothstep(${TAIL_ON_ROAD.seen.map(glsl).join(', ')}, -dot(tailWay, uTail.zw));
-  outgoingLight += vec3(${TAIL_ON_ROAD.colour.map(glsl).join(', ')}) * tailLight * mix(${glsl(TAIL_ON_ROAD.matte)}, 1.0, puddle) * uWetness * ${glsl(TAIL_ON_ROAD.gain)} * (1.0 + roadBroken * ${glsl(TAIL_ON_ROAD.broken)});
+  outgoingLight += vec3(${TAIL_ON_ROAD.colour.map(glsl).join(', ')}) * tailLight * mix(${glsl(TAIL_ON_ROAD.matte)}, 1.0, puddle) * uWetness * uTailGain * (1.0 + roadBroken * ${glsl(TAIL_ON_ROAD.broken)});
 }`;
 
 const roadReflection = (retained: boolean, streaked: boolean): string => `if (uMirror > 0.0) {
@@ -334,6 +336,7 @@ export interface RoadRider {
   readonly z: number;
   readonly yaw: number;
   readonly speed?: number;
+  readonly brakeLevel?: number;
   readonly dt?: number;
 }
 
@@ -342,6 +345,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
   const tarSeal: THREE.IUniform<number> = { value: 1 };
   const wake = new WheelWake();
   const retained = { value: 0 };
+  const tailGain: THREE.IUniform<number> = { value: TAIL_ON_ROAD.gain };
   if (streaked) reflection.smear(STREAK.probes);
   let initialRain = !wornMalibu;
   const worn = wornMalibu ? surfaceMaps('worn_asphalt') : null;
@@ -370,7 +374,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.uniforms['uMirrorGain'] = { value: mirrorGain };
     shader.uniforms['uLaneWidth'] = { value: laneWidth };
     shader.uniforms['uRoadEdge'] = { value: edge };
-    if (streaked) Object.assign(shader.uniforms, rush, { uTail: tail, uMirrorStretch: stretchOf(renderer) });
+    if (streaked) Object.assign(shader.uniforms, rush, { uTail: tail, uTailGain: tailGain, uMirrorStretch: stretchOf(renderer) });
     if (worn) {
       shader.uniforms.tWornColour = { value: worn.map };
       shader.uniforms.tWornNormal = { value: worn.normalMap };
@@ -405,11 +409,12 @@ reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0
     if (worn && worn.map.image && worn.normalMap.image && worn.roughnessMap.image) {
       wornReady.value = lerp(wornReady.value, 1, Math.min(1, seconds / ROAD.wornBlendSeconds));
     }
-  }, follow({ x, z, yaw, speed = 0, dt = 0 }) {
+  }, follow({ x, z, yaw, speed = 0, brakeLevel = 0, dt = 0 }) {
     const ahead = Math.sin(yaw), side = Math.cos(yaw);
     grain.value = damp(grain.value, grainBlur(speed), SOFT_GRAIN.rate, dt);
     smear.value = damp(smear.value, grainSmear(speed), SOFT_GRAIN.rate, dt);
     tail.value.set(x - ahead * TAIL_ON_ROAD.behind, z - side * TAIL_ON_ROAD.behind, ahead, side);
+    tailGain.value = TAIL_ON_ROAD.gain + TAIL_ON_ROAD.brakeGain * (Number.isFinite(brakeLevel) ? clamp(brakeLevel, 0, 1) : 0);
     headlightOnRoad.share = headlightShareOn(wetness.value);
   } };
 }

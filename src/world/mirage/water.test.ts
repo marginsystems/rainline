@@ -6,7 +6,7 @@ import { DAY_SKY } from './day-sky.ts';
 import { hazeAt } from './finish.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
-import { bedDepth, depthAt, drawnLevel, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waveSlopes } from './water.ts';
+import { bedDepth, depthAt, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waveSlopes } from './water.ts';
 import { MIRAGE_SKY } from './sky.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
@@ -35,8 +35,8 @@ test('the night sea follows the real coast on the land side and keeps the planne
 });
 
 test('the sea never asks for a finer picture than its mirror holds', () => {
-  assert.ok(Math.min(...WATER.mips.map(drawnLevel)) >= 0);
-  assert.equal(drawnLevel(WATER.mips[1]), WATER.mips[1] - 1);
+  assert.ok(FRAGMENT.includes('uniform float uMirrorLevel;'));
+  assert.ok(FRAGMENT.includes(`mip = max(0.0, mix(${WATER.mips.join(', ')}, far) + uMirrorLevel);`));
 });
 
 test('by day the sea mirrors every cloud but not the disc of the sun, whose path is drawn on its own', () => {

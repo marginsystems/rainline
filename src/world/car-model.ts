@@ -185,6 +185,7 @@ export interface CarVisual {
   readonly treads?: THREE.Vector4;
   readonly exhausts: readonly THREE.Vector3[];
   readonly backfires?: number;
+  readonly brakeLevel?: number;
   readonly debrisColours: readonly THREE.Color[];
   update(car: CarState, input: CarInput, wallAheadMetres: number, dt: number, ride?: RideSample): void;
   resetRide?(): void;
@@ -452,6 +453,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     treads,
     exhausts,
     get backfires() { return backfire.puffs; },
+    get brakeLevel() {
+      return root.visible && brakeGlow.visible && !lightInCargo && brakeGlow.intensity > 0 ? brakeLevel * poolLevel : 0;
+    },
     debrisColours: [debrisPaint, debrisPaint, new THREE.Color(0x0b0b0e), new THREE.Color(0x2a2d33)],
     place(x, z, yaw) {
       root.position.set(x, 0, z);

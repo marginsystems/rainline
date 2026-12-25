@@ -21,7 +21,7 @@ import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityT
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
 import { createLinks } from './links.ts';
-import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, roadDrawn, UNREFLECTED_LAYER, WATER_DRAWN, WATER_LAYER } from './reflection.ts';
+import { inspectFramebuffer, PlanarReflection, REFLECTED_LAYER, REFLECTION_MSAA_SAMPLES, MIRROR_LAYER, UNREFLECTED_LAYER, WATER_LAYER } from './reflection.ts';
 import { keepShadowDepthOnly } from './shadow-depth.ts';
 import { stableShadowReceivers } from './stable-shadows.ts';
 import { unweaveOutput } from './streak-weave.ts';
@@ -239,7 +239,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   let tier = tierAt(startLevel());
   const sampleCounts = 'getInternalformatParameter' in gl ? hdrSampleCounts(gl) : [];
   const reflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts));
-  const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true, WATER_DRAWN);
+  const waterReflection = new PlanarReflection(supportedSamples(REFLECTION_MSAA_SAMPLES, sampleCounts), [REFLECTED_LAYER, WATER_LAYER], true);
   waterReflection.enabled = false;
   const rearView = new RearView();
   const inside = new InsideView();
@@ -362,12 +362,12 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     composer.setSize(width, height);
     if (!morphologicalAA(tier)) morphology?.setSize(1, 1);
     if (!tierShutter(tier)) motion.setSize(1, 1);
-    const mirrorScale = Math.max(reflectionScale(tier), 0.05);
-    reflection.setSize(width * pixelRatio * mirrorScale, height * pixelRatio * mirrorScale, roadDrawn(mirrorScale));
-    rearView.setWidth(rearViewWidth(tier));
-    waterReflection.setSize(width * pixelRatio * waterScale(tier), height * pixelRatio * waterScale(tier));
-    setLensUniform(LENS_ASPECT, width / height);
     renderer.getDrawingBufferSize(shutter.screenSize);
+    const { x, y } = shutter.screenSize;
+    reflection.setSize(x, y, Math.max(reflectionScale(tier), 0.05));
+    waterReflection.setSize(x, y, waterScale(tier));
+    rearView.setWidth(rearViewWidth(tier));
+    setLensUniform(LENS_ASPECT, width / height);
     shutter.reset();
     camera.aspect = width / height;
     camera.updateProjectionMatrix();

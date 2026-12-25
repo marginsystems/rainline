@@ -181,6 +181,7 @@ async function boot(): Promise<void> {
     return kept;
   };
   const settleCamera = (): void => {
+    camera.course = active.info.id === 'mirage' ? active.track : null;
     camera.floats = active.track.relief !== undefined;
     camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
     camera.film(window.location.search);
@@ -654,6 +655,7 @@ async function boot(): Promise<void> {
     const drawn = stage.drawnSize();
     const shelter = active.venue.update({
       x, z, yaw, dt, lap: race.lap, speed: car.speed, trackIndex: car.trackIndex, viewportWidth: drawn.width, viewportHeight: drawn.height,
+      brakeLevel: active.carVisual.brakeLevel ?? 0,
       ...venueDetail(tierAt(governor.level)),
     });
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);

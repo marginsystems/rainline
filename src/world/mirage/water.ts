@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
-import { UNREFLECTED_LAYER, WATER_DRAWN, type PlanarReflection } from '../../render/reflection.ts';
+import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { hazeAt, type MirageUniforms } from './finish.ts';
@@ -141,7 +141,6 @@ function shoreTexture(track: Track, real: Uint8Array): THREE.DataTexture {
 }
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
-export const drawnLevel = (level: number): number => Number((level + Math.log2(WATER_DRAWN)).toFixed(3));
 
 function hullTexture(track: Track, shore: Uint8Array): { readonly texture: THREE.DataTexture; readonly at: THREE.Vector3 } {
   const { pixels, at } = hullMap(planFleet(track, shore)), texture = new THREE.DataTexture(pixels, HULL_MAP.size, HULL_MAP.size, THREE.RedFormat);
@@ -169,7 +168,7 @@ void main(){
 
 export const FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
-uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uTime;
+uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uMirrorLevel; uniform float uTime;
 uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk; uniform float uTurn; uniform float uShade; uniform vec3 uDayWay;
 uniform sampler2D tHulls; uniform vec3 uHullsAt; uniform float uHullInset; uniform float uHullReach; uniform vec4 uQuayAt; uniform vec2 uQuayWay;
 ${PROBE_PARS}
@@ -237,7 +236,7 @@ void main(){
   }
   float least = max((cameraPosition.y - vPlace.y) * ((away + reach) / max(away, ${glsl(WATER.farShore)}) - 1.0) / reach, 0.0) + ${glsl(WATER.least)};
   float far = smoothstep(20.0, 420.0, away);
-  float smear = mix(mix(${WATER.smear.map(glsl).join(', ')}, far), ${glsl(WATER.calm.smear[0])} + ${glsl(WATER.calm.smear[1])} * rough, uCoastal), mip = mix(${WATER.mips.map(drawnLevel).map(glsl).join(', ')}, far);
+  float smear = mix(mix(${WATER.smear.map(glsl).join(', ')}, far), ${glsl(WATER.calm.smear[0])} + ${glsl(WATER.calm.smear[1])} * rough, uCoastal), mip = max(0.0, mix(${WATER.mips.map(glsl).join(', ')}, far) + uMirrorLevel);
   vec3 sky = mirrored(way, reach, least, mip) * 0.34;
   sky += (mirrored(way + vec3(0.0, smear, 0.0), reach, least, mip) + mirrored(way - vec3(0.0, smear, 0.0) * 0.7, reach, least, mip)) * 0.21;
   sky += (mirrored(way + vec3(0.0, smear * 2.6, 0.0), reach, least, mip + 0.8) + mirrored(way + vec3(0.0, smear * 4.6, 0.0), reach, least, mip + 1.2)) * 0.12;
@@ -303,7 +302,7 @@ export function buildWater(track: Track, mirror: PlanarReflection, shared: Mirag
   const colour = (): THREE.IUniform<THREE.Color> => ({ value: new THREE.Color() }), hulls = hullTexture(track, shore), block = quayBlock(track);
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uTime: shared.uTime, uDusk: shared.uDusk, uTurn: shared.uTurn, uShade: shared.uShade, uDayWay: shared.uDayWay, tProbe: shared.tProbe, uProbed: shared.uProbed, uProbeTint: shared.uProbeTint,
+    tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uMirrorLevel: mirror.level, uTime: shared.uTime, uDusk: shared.uDusk, uTurn: shared.uTurn, uShade: shared.uShade, uDayWay: shared.uDayWay, tProbe: shared.tProbe, uProbed: shared.uProbed, uProbeTint: shared.uProbeTint,
     uDeep: colour(), uShallow: colour(), uFoam: colour(), uSunColour: colour(), uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uMirrorOn: { value: 1 }, uSkyLow: colour(), uCoastal: { value: 1 }, uClear: { value: 0 },
     tHulls: { value: hulls.texture }, uHullsAt: { value: hulls.at }, uHullInset: { value: HULL_MAP.inset }, uHullReach: { value: HULL_MAP.reach }, uQuayAt: { value: new THREE.Vector4(...block.at) }, uQuayWay: { value: new THREE.Vector2(...block.way) },
   };
