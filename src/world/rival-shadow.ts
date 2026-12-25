@@ -18,9 +18,12 @@ export const FOOT_SHADOW = {
 } as const;
 
 export const FOOT_BY_DAY = {
-  floor: { edge: [-0.22, 0.07], shade: 0.66 },
-  tyre: { half: 0.15, beside: 0.12, lift: 0.075, shade: 0.86 },
-  around: 0.25,
+  floor: { edge: [-0.2, 0.14], shade: 0.74 },
+  tyre: { half: 0.15, beside: 0.13, lift: 0.08, shade: 0.92 },
+  around: 0.62,
+  bounce: [0.022, 0.0205, 0.019],
+  sun: [1.8, 4.8],
+  clouded: 0.78,
   aloft: 0.5,
 } as const;
 export const FOOT_BY_NIGHT = 1.22;
@@ -96,13 +99,21 @@ export function layFoot(plane: THREE.Object3D, wheels: readonly Pick<WheelFootpr
 export interface FootMaterial {
   readonly material: THREE.MeshBasicMaterial;
   setDay(day: number): void;
+  setSun(sun: number): void;
   setDown(down: number): void;
+}
+
+export function sunShare(car: THREE.Object3D): number {
+  let world = car;
+  while (world.parent) world = world.parent;
+  const sun = world.children.find((child) => child instanceof THREE.DirectionalLight);
+  return sun instanceof THREE.DirectionalLight ? smoothstep(...FOOT_BY_DAY.sun, sun.intensity) : 1;
 }
 
 const decimal = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 
 export function footMaterial(map: THREE.Texture, opacity: number, night: number = FOOT_BY_NIGHT, order = -4): FootMaterial {
-  const byDay = { value: 0 }, onRoad = { value: 1 };
+  const byDay = { value: 0 }, inSun = { value: 1 }, onRoad = { value: 1 };
   const material = new THREE.MeshBasicMaterial({
     map, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: order, polygonOffsetUnits: order,
     blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneFactor,
@@ -110,15 +121,16 @@ export function footMaterial(map: THREE.Texture, opacity: number, night: number 
   material.customProgramCacheKey = () => `foot-by-day-${night}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uFootDay = byDay;
+    shader.uniforms.uFootSun = inSun;
     shader.uniforms.uFootDown = onRoad;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uFootDay;\nuniform float uFootDown;')
+      .replace('#include <common>', '#include <common>\nuniform float uFootDay;\nuniform float uFootSun;\nuniform float uFootDown;')
       .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = texture2D( map, vMapUv, (1.0 - uFootDown) * ${decimal(FOOT_ALOFT.blur)} );
 diffuseColor *= sampledDiffuseColor;
 vec2 footBorder = smoothstep(vec2(0.0), vec2(${decimal(FOOT_ALOFT.border)}), min(vMapUv, 1.0 - vMapUv));
-float footWithin = mix(footBorder.x * footBorder.y, 1.0, uFootDown), footAloft = mix(${decimal(FOOT_BY_DAY.aloft)}, 1.0, uFootDown) * footWithin;
-diffuseColor.rgb = vec3(0.0);
-diffuseColor.a = mix(min(diffuseColor.a * ${decimal(night)} * mix(${decimal(FOOT_ALOFT.pale)}, 1.0, uFootDown) * footWithin, opacity), (1.0 - (1.0 - sampledDiffuseColor.r * ${decimal(FOOT_BY_DAY.floor.shade)} * footAloft) * (1.0 - sampledDiffuseColor.g * ${decimal(FOOT_BY_DAY.tyre.shade)} * uFootDown) * (1.0 - sampledDiffuseColor.a * ${decimal(FOOT_BY_DAY.around)} * footAloft)) * opacity / ${decimal(opacity)}, uFootDay);`);
+float footWithin = mix(footBorder.x * footBorder.y, 1.0, uFootDown), footAloft = mix(${decimal(FOOT_BY_DAY.aloft)}, 1.0, uFootDown) * footWithin, footLit = mix(${decimal(FOOT_BY_DAY.clouded)}, 1.0, uFootSun);
+diffuseColor.rgb = vec3(${FOOT_BY_DAY.bounce.map(decimal).join(', ')}) * uFootDay * footLit;
+diffuseColor.a = mix(min(diffuseColor.a * ${decimal(night)} * mix(${decimal(FOOT_ALOFT.pale)}, 1.0, uFootDown) * footWithin, opacity), (1.0 - (1.0 - sampledDiffuseColor.r * ${decimal(FOOT_BY_DAY.floor.shade)} * footLit * footAloft) * (1.0 - sampledDiffuseColor.g * ${decimal(FOOT_BY_DAY.tyre.shade)} * footLit * uFootDown) * (1.0 - sampledDiffuseColor.a * ${decimal(FOOT_BY_DAY.around)} * footAloft)) * opacity / ${decimal(opacity)}, uFootDay);`);
   };
   return {
     material,
@@ -127,6 +139,7 @@ diffuseColor.a = mix(min(diffuseColor.a * ${decimal(night)} * mix(${decimal(FOOT
       material.blendAlpha = day;
       material.blending = day > 0 ? THREE.CustomBlending : THREE.NormalBlending;
     },
+    setSun(sun) { inSun.value = sun; },
     setDown(down) { onRoad.value = down; },
   };
 }

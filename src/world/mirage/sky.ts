@@ -5,6 +5,7 @@ import { loadVisibleSkyPhoto, SKY_PHOTO } from '../../render/sky-photo.ts';
 import { skyEnvironment, skyMix, snapShare } from '../../render/sky-environment.ts';
 import { createShadowLight, type Sky } from '../../render/sky.ts';
 import type { GradeLook } from '../../render/world-grade.ts';
+import { cloudSunAt } from './cloud-shade.ts';
 import { DAY_SKY, daySkyGlsl, visibleSun } from './day-sky.ts';
 import { BLAZE_SKY, type MirageUniforms } from './finish.ts';
 import { LOOKS, lookAt } from './looks.ts';
@@ -22,8 +23,8 @@ interface ActLight {
   readonly exposure: number;
 }
 
-export const DAY: ActLight = { sun: [0.313, 0.4, 0.859], sunColour: 0xffd4a4, sunIntensity: 4.9, environment: 0.95, fog: [0.42, 0.405, 0.385], fogDensity: 0.00044, exposure: 1 };
-export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.38, 0.272, 0.222], fogDensity: 0.00092, exposure: 1.06 };
+export const DAY: ActLight = { sun: [0.313, 0.4, 0.859], sunColour: 0xffd4a4, sunIntensity: 4.9, environment: 0.95, fog: [0.42, 0.405, 0.385], fogDensity: 0.00044, exposure: 0.95 };
+export const DUSK: ActLight = { sun: [0.86, 0.2, 0.32], sunColour: 0xffb07e, sunIntensity: 5.4, environment: 1.45, fog: [0.32, 0.268, 0.25], fogDensity: 0.00052, exposure: 1.12 };
 export const NIGHT: ActLight = { sun: [-0.3, 0.74, -0.5], sunColour: 0xc6cfd9, sunIntensity: 0.34, environment: 1.5, fog: [0.05, 0.0545, 0.068], fogDensity: 0.0013, exposure: 1.52 };
 
 export const MIRAGE_SKY = {
@@ -37,7 +38,9 @@ export const MIRAGE_SKY = {
   indoorEnvironment: 0.05,
   shelteredExposure: 0.86,
   turnLift: 0.3,
-  street: { lift: 0.3, fill: [1.9, 1.7, 1.46], from: [1742, 1806], until: [1850, 1940] },
+  sunGain: { day: 1.4, dusk: 1.45 },
+  bay: { dim: 0.2, from: [1236, 1330], until: [1560, 1650] },
+  street: { lift: 0.3, fill: [1.9, 1.57, 1.39], from: [1742, 1806], until: [1850, 1940] },
   fogTurn: [0.06, 0.8],
   shelteredFog: [0.03, 0.022, 0.016],
   switchPace: 3.2,
@@ -45,10 +48,10 @@ export const MIRAGE_SKY = {
   skyStep: 1 / 48,
   moonBlend: [0.3, 0.7],
   shelteredFogShare: 0.82,
-  dayTint: [1.42, 1.31, 1.19],
-  duskTint: [1.92, 1.57, 1.28],
-  probeDay: [1.1, 1.05, 1],
-  probeDusk: [1.66, 1.28, 1.08],
+  dayTint: [1.0, 0.98, 1.0],
+  duskTint: [1.22, 1.12, 1.1],
+  probeDay: [0.814, 0.819, 0.86],
+  probeDusk: [1.08, 0.94, 0.92],
   bloomCeiling: { day: 1.35, night: 2.2 },
   probeCeiling: 1.5,
   glintCeiling: 0.34,
@@ -77,6 +80,7 @@ export const NIGHT_SKY = {
 
 const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint), PROBE_DAY = new THREE.Color().setRGB(...MIRAGE_SKY.probeDay), STREET_FILL = new THREE.Color().setRGB(...MIRAGE_SKY.street.fill), PLAIN = new THREE.Color(1, 1, 1);
 
+export const bayDark = (station: number): number => smoothstep(...MIRAGE_SKY.bay.from, station) * (1 - smoothstep(...MIRAGE_SKY.bay.until, station));
 export const streetShade = (station: number): number => smoothstep(...MIRAGE_SKY.street.from, station) * (1 - smoothstep(...MIRAGE_SKY.street.until, station));
 
 export const handOver = (night: number): number => 1 - smoothstep(0, 1, Math.max(0, 1 - Math.abs(night - MIRAGE_SKY.nightTurn) * MIRAGE_SKY.switchPace));
@@ -268,6 +272,12 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
 
   const blend = (pick: (act: ActLight) => number): number => lerp(lerp(pick(DAY), pick(DUSK), moment.dusk), pick(NIGHT), moment.night);
 
+  let sunlight = DAY.sunIntensity;
+  const shadeSun = (): void => {
+    const { x, y } = shared.uCloud.value;
+    sun.light.intensity = sunlight * lerp(1, x, y);
+  };
+
   function apply(): void {
     const { night, dusk, shelter } = moment, street = streetShade(moment.station);
     look = lookAt(moment);
@@ -281,11 +291,13 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     shared.uOutdoor.value = 1 / scale;
     shared.uIndoor.value = MIRAGE_SKY.indoorEnvironment / scale;
     shared.uShade.value = shelter;
-    exposure = lerp(blend((act) => act.exposure) * (1 + MIRAGE_SKY.turnLift * 4 * night * (1 - night) * dusk) * (1 + MIRAGE_SKY.street.lift * street), MIRAGE_SKY.shelteredExposure, shelter);
+    exposure = lerp(blend((act) => act.exposure) * (1 + MIRAGE_SKY.turnLift * 4 * night * (1 - night) * dusk) * (1 + MIRAGE_SKY.street.lift * street) * (1 - MIRAGE_SKY.bay.dim * bayDark(moment.station) * night), MIRAGE_SKY.shelteredExposure, shelter);
     const [dayColour, duskColour, nightColour] = colours, [dayFog, duskFog, nightFog] = fogs, [dayWay, duskWay, nightWay] = directions;
     if (!dayColour || !duskColour || !nightColour || !dayFog || !duskFog || !nightFog || !dayWay || !duskWay || !nightWay) return;
     sun.light.color.copy(dayColour).lerp(duskColour, dusk).lerp(nightColour, smoothstep(...MIRAGE_SKY.moonBlend, night));
-    sun.light.intensity = blend((act) => act.sunIntensity) * handOver(night);
+    sunlight = blend((act) => act.sunIntensity) * handOver(night) * lerp(lerp(MIRAGE_SKY.sunGain.day, MIRAGE_SKY.sunGain.dusk, dusk), 1, night);
+    shared.uCloud.value.y = (1 - Math.max(night, dusk)) * (1 - shelter);
+    shadeSun();
     sun.direction.copy(dayWay).lerp(duskWay, dusk);
     shared.uDayWay.value.copy(sun.direction).normalize();
     if (night > MIRAGE_SKY.nightTurn) sun.direction.copy(nightWay);
@@ -324,6 +336,8 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     glintWay,
     get lampDay() { return (1 - moment.night) * (1 - moment.shelter); },
     follow(x, z, y) {
+      shared.uCloud.value.x = cloudSunAt(x, y ?? 0, z, shared.uDayWay.value);
+      shadeSun();
       const lead = sun.halfExtent * MIRAGE_SKY.shadowLead;
       sun.follow(x + viewed.x * lead, z + viewed.y * lead, y);
     },

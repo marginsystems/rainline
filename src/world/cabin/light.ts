@@ -7,11 +7,11 @@ import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
 import { restingPalms, TOUCH_GLSL } from './touch.ts';
 
 export const CABIN_LIGHT = {
-  fill: { night: 2.6, day: 2.8 },
-  bounce: { night: 0.5, day: 0.4 },
+  fill: { night: 1.5, day: 2.8 },
+  bounce: { night: 0.7, day: 0.4 },
   gain: { sun: { night: 1, day: 3.8 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
   street: { front: [0.128, 0.184, 0.233], side: [0.072, 0.067, 0.063], tunnel: [0.062, 0.048, 0.034] },
-  passing: { deep: 0.4, metres: [31, 13.7], apart: 9 },
+  passing: { deep: 0.47, metres: [31, 13.7], apart: 9 },
   spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.34, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.55, floor: -0.72, sill: -0.3 },
   depth: { least: 0.4, from: [0.1, 0.9] },
   falls: { ahead: [0.34, 0.66], above: [-0.08, 0.04], windows: 0.36, bounce: 0.42, sun: 0.4 },
@@ -26,7 +26,7 @@ export const CABIN_LIGHT = {
   aside: 2.8,
   unseen: 0.0002,
   glow: { soft: 0.03, wrap: 0.25 },
-  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.17, below: [-0.42, -0.27] },
+  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.4, below: [-0.42, -0.27] },
   screen: { at: [0.355, -0.298, -0.745], face: [-0.106, 0.292, 0.95], colour: [0.42, 0.46, 0.5] },
   lamp: { share: 0.16, reach: 40, fade: 22, least: 1.5 },
 } as const;

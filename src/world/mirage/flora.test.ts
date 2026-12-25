@@ -41,3 +41,8 @@ test('the sun shines through a crown that stands between it and the eye, most at
   assert.ok(through(1, 0, 0) > through(-1, 0, 0) * 5, 'the far side of a crown stays dark');
   assert.ok(SOURCE.includes('dot(-leafEye, directionalLights[0].direction)'));
 });
+
+test('the sun shines through a leaf as strongly as it reaches that leaf, not as it reaches the car, so no hill pulses while the car drives through the shade of a cloud', () => {
+  assert.ok(SOURCE.includes('mix(1.0, cloudSun(vMirage, uDayWay) / uCloud.x, uCloud.y)'));
+  assert.ok(SOURCE.includes('directionalLights[0].color * leafCloud * leafBack'));
+});

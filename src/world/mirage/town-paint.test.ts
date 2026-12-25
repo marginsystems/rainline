@@ -36,7 +36,7 @@ test('every wash of a quarter is somewhere in it, and none takes it over', () =>
   }
 });
 
-test('the houses at the water are more colourful than those on the hill', () => {
+test('the houses at the water are more colourful than those on the hill, and faded all the same', () => {
   const strength = (quarter: Quarter): number => {
     const washes = washHouses(places, seeds, [], places.map(() => quarter));
     return washes.reduce((sum, wash) => {
@@ -44,7 +44,7 @@ test('the houses at the water are more colourful than those on the hill', () => 
       return sum + 1 - Math.min(...colour) / Math.max(...colour);
     }, 0) / count;
   };
-  assert.ok(strength('quay') > strength('hill') * 1.5, `${strength('quay')} against ${strength('hill')}`);
+  assert.ok(strength('quay') > strength('hill') * 1.2 && strength('hill') > 0.3 && strength('quay') < 0.6, `${strength('quay')} against ${strength('hill')}`);
 });
 
 test('the washes reach from chalk white to dark brick without glowing', () => {

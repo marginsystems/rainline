@@ -22,16 +22,17 @@ export const WEAR = {
     follow: [0.02, 0.46],
     loose: 0.85,
     broad: { turns: [5, 4.2], warp: 0.34 },
-    fold: { round: 6.2, along: 9.5, lean: [7, -4], turned: 9, ease: 0.42, middle: 0.78, taut: [0.12, -0.35, 0.95] },
+    fold: { round: 6.2, along: 9.5, lean: [7, -4], turned: 9, ease: 0.2, middle: 0.72, taut: [0.12, -0.35, 0.95] },
     high: { cuff: [0.034, 0.06], wrist: [0.1, 0.17], elbow: [0.2, 0.3], metres: [0.0028, 0.0022, 0.005] },
     small: { round: 17, along: 22, warp: 0.5, slope: 0.05 },
     wool: [0.037, 0.042, 0.05],
     crumple: 0.2,
-    valley: { from: [-0.3, 0.1], dark: 0.82 },
+    valley: { from: [-0.46, 0.02], dark: 0.56 },
     fluff: 0.05,
-    fuzz: { lift: 0.3, sharp: 1.8, even: 0.7, broken: 0.6 },
-    knit: { columns: 132, rows: 430, vee: 0.6, loose: 0.12, gone: [0.2, 0.44], tone: [0.05, 0.12], slope: [0.12, 0.05] },
-    rib: { count: 104, from: [0.07, 0.084], gone: [0.2, 0.44], tone: 0.09, slope: 0.18 },
+    fuzz: { lift: 0.1, sharp: 1.8, even: 0.7, broken: 0.6 },
+    knit: { columns: 96, rows: 320, vee: 0.6, loose: 0.1, gone: [0.24, 0.46], tone: [0.15, 0.32], slope: [0.3, 0.14] },
+    rib: { count: 104, from: [0.07, 0.084], gone: [0.2, 0.44], tone: 0.2, slope: 0.34 },
+    seam: { turn: 0.29, groove: 0.0009, dark: 0.62, lap: { wide: 0.0034, slope: 0.34 }, thread: { beside: 0.0042, half: 0.00055, every: 0.0048, long: 0.68, tone: 1.2, gone: [0.3, 0.6] }, pucker: { every: 0.013, reach: 0.011, slope: 0.13, stray: 1.5 } },
     yarn: { turns: 270, warp: 0.6, gone: [0.2, 0.44], tone: 0.14 },
   },
   glove: { broad: 13, middle: { turns: [41, 19], warp: 0.14 }, crack: { turns: [118, 67], warp: 0.2, wide: 0.3, slope: 0.1, dark: 0.08, gone: [0.14, 0.34] }, hollow: [0.42, 0.95], tint: [0.42, 0.42, 0.415], grime: [0.62, 0.55, 0.47], patch: [0.2, 0.2, 0.12], shine: [1, 1.15], relief: 0.85, soft: 1.1, hide: { luma: 0.36, hue: [0.2, 0.36, 0.66, 0.82], green: [0.66, 0.8], least: 0.04, lift: 0.45 },
@@ -63,6 +64,7 @@ vec4 wearWave(vec3 at){
   return vec4(level * level.yzx - rise * rise.zxy, dot(rise, level.yzx));
 }`;
 
+const { seam } = WEAR.sleeve;
 const { sleeve, dash, dust, lid, suede, leather, stitch, metal, vinyl, fine, middle } = WEAR, { fold, high, small, broad } = sleeve;
 
 export const FOLD_GLSL = `${WAVE_GLSL}
@@ -162,10 +164,18 @@ const SLEEVE = `
   float rib = turn * ${glsl(sleeve.rib.count * Math.PI * 2)}, row = (vWear.z * ${glsl(sleeve.knit.rows)} + lane * ${glsl(sleeve.knit.vee)}) * ${glsl(Math.PI * 2)};
   climb.xy += vec2(-vWear.y, vWear.x) * ((cos(rib) * ribKept * ${glsl(sleeve.rib.slope)} + sin(column * ${glsl(Math.PI * 2)}) * knitKept * ${glsl(sleeve.knit.slope[0])}) / reach);
   climb.z -= sin(row) * knitKept * ${glsl(sleeve.knit.slope[1])};
+  float seamAway = (turn - ${glsl(seam.turn)}) * reach * ${glsl(Math.PI * 2)}, seamBeside = abs(seamAway), seamSoft = max(wearStep, 0.0002);
+  float seamLine = (1.0 - smoothstep(${glsl(seam.groove)} - seamSoft * 0.5, ${glsl(seam.groove)} + seamSoft * 0.5, seamBeside)) * min(${glsl(seam.groove * 2)} / seamSoft, 1.0);
+  float seamDash = abs(fract(vWear.z * ${glsl(1 / seam.thread.every)}) - 0.5) * 2.0, seamStep = seamSoft * ${glsl(1 / seam.thread.every)};
+  float seamThread = (1.0 - smoothstep(${glsl(seam.thread.half)} - seamSoft * 0.5, ${glsl(seam.thread.half)} + seamSoft * 0.5, abs(seamBeside - ${glsl(seam.thread.beside)}))) * min(${glsl(seam.thread.half * 2)} / seamSoft, 1.0) * mix(1.0 - smoothstep(${glsl(seam.thread.long)} - seamStep, ${glsl(seam.thread.long)} + seamStep, seamDash), ${glsl(seam.thread.long)}, smoothstep(${pair(seam.thread.gone)}, seamStep));
+  float seamLap = (1.0 - smoothstep(0.0, ${glsl(seam.lap.wide)}, seamBeside)) * min(${glsl(seam.lap.wide)} / seamSoft, 1.0);
+  climb.xy += vec2(-vWear.y, vWear.x) * (sign(seamAway) * seamLap * ${glsl(seam.lap.slope)} / reach);
+  climb.z += sin(vWear.z * ${glsl(Math.PI * 2 / seam.pucker.every)} + wearMiddle.w * ${glsl(seam.pucker.stray)}) * exp(-seamBeside * ${glsl(1 / seam.pucker.reach)}) * ${glsl(seam.pucker.slope)};
   climb.xy = vec2(climb.x * vTwist.x + climb.y * vTwist.y, climb.y * vTwist.x - climb.x * vTwist.y);
   wearSlope = vec3(climb.x, 0.0, 0.0) + ${vector(sleeve.side)} * climb.y + ${vector(sleeve.axis)} * climb.z;
   wearTone = mix(${glsl(sleeve.valley.dark)}, 1.0, smoothstep(${pair(sleeve.valley.from)}, cloth.w)) * (1.0 + ${glsl(sleeve.fluff)} * (wearFine.w + wearMiddle.w * 0.5) + ${glsl(sleeve.yarn.tone)} * yarn.w) * (1.0 + sin(rib) * ribKept * ${glsl(sleeve.rib.tone)} + (cos(row) * ${glsl(sleeve.knit.tone[0])} - lane * lane * lane * ${glsl(sleeve.knit.tone[1])}) * knitKept);
-  wearTone *= 1.0 + ${glsl(sleeve.fuzz.lift)} * pow(max(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 0.0), ${glsl(sleeve.fuzz.sharp)}) * (${glsl(sleeve.fuzz.even)} + ${glsl(sleeve.fuzz.broken)} * wearFine.w);`;
+  wearTone *= 1.0 + ${glsl(sleeve.fuzz.lift)} * pow(max(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 0.0), ${glsl(sleeve.fuzz.sharp)}) * (${glsl(sleeve.fuzz.even)} + ${glsl(sleeve.fuzz.broken)} * wearFine.w);
+  wearTone = (wearTone + ${glsl(seam.thread.tone)} * seamThread) * (1.0 - ${glsl(seam.dark)} * seamLine);`;
 
 const LID = `
   if (vWear.x > ${glsl(lid.from[0])} && vWear.y < ${glsl(lid.from[1])} && vWear.z < ${glsl(lid.from[2])}) {

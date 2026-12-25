@@ -8,6 +8,21 @@ import { TOWN_FRAGMENT, TOWN_LIGHT, TOWN_OCCLUDED, TOWN_PARS, TOWN_SKIN, TOWN_VE
 
 const shaders = { houses: TOWN_FRAGMENT, light: TOWN_LIGHT, occluded: TOWN_OCCLUDED, declare: TOWN_PARS };
 
+test('windows, frames, sills and tiles fade into their mean with the distance, slowly and only by day', () => {
+  const { faint } = TOWN_SKIN;
+  assert.ok(faint.from > 40 && faint.to - faint.from > 150 && faint.share < 0.6 && faint.wider > 1.5 && faint.wider < 5);
+  assert.match(shaders.houses, /float townFaint = .*\* \(1\.0 - uTurn\), townCrisp = 1\.0 - /);
+  for (const [, name = ''] of shaders.houses.matchAll(/^float (townBelted|townLedged|townFlap|townCasing) = .*townCrisp/gm)) assert.ok(name);
+  assert.equal([...shaders.houses.matchAll(/^float (?:townBelted|townLedged|townFlap|townCasing) = .*townCrisp/gm)].length, 4);
+  assert.match(shaders.houses, /if \(townFaint > 0\.0\) .*texture2DGradEXT\(map, /);
+});
+
+test('the edge of a roof throws a short shade on a wall in the sun, longer the more the sun grazes it, and only by day and where no shadow map reaches', () => {
+  const { brim } = TOWN_SKIN.light, long = (facing: number): number => brim.out * DAY.sun[1] / Math.max(facing, brim.least);
+  assert.ok(long(0.9) > 0.15 && long(0) < 1.4 && long(0.3) > long(0.9) * 2 && brim.dark < 1 && brim.full < 1);
+  assert.match(TOWN_LIGHT, /townBrim .*\* \(1\.0 - probeCast\) \* townOpen \* \(1\.0 - uDusk\);/);
+});
+
 test('every number in the town shader is written as a decimal', () => {
   for (const [name, text] of Object.entries(shaders)) for (const [found] of text.matchAll(/(?:smoothstep|clamp|mix|step|max|min|vec[234])\((?:[^()]|\([^()]*\))*\)/g)) assert.doesNotMatch(found, /(?<![\w.[])\d+(?![\w.\]])/, `${name}: ${found}`);
 });
@@ -192,9 +207,9 @@ test('stains are quiet on most houses and strong on a few', () => {
   assert.ok(plaster.stained * worn[0] < 0.12 && age.runs.share * worn[1] < 0.6 && recess >= 0.45);
 });
 
-test('a wall in the shade is warm near the street and cooler under the sky', () => {
+test('a wall in the shade is hardly warm near the street and cool under the sky', () => {
   const { bounce, sky, climbs } = TOWN_SKIN.light;
-  assert.ok(bounce[0] / bounce[2] > 1.2 && sky[0] / sky[2] < bounce[0] / bounce[2] - 0.15 && climbs[1] - climbs[0] > 8);
+  assert.ok(bounce[0] / bounce[2] > 1 && bounce[0] / bounce[2] < 1.2 && sky[0] / sky[2] < 0.95 && sky[0] / sky[2] < bounce[0] / bounce[2] - 0.15 && climbs[1] - climbs[0] > 8);
 });
 
 test('a far window row is as dark as its share of the wall: it fades into the average before it is smaller than a pixel', () => {
@@ -218,20 +233,29 @@ test('walled up windows lose their glass, their shutters and their flower box, a
 
 test('two walls of one house never stand in the same shade, and the house keeps its brightness', () => {
   const { dim, bright, band } = TOWN_SKIN.light.sides, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
-  assert.ok(grey(bright) / grey(dim) > 1.4 && Math.abs(Math.sqrt(grey(bright) * grey(dim)) - 1.06) < 0.06 && bright[0] > bright[2] && band[1] < 0.2);
+  assert.ok(grey(bright) / grey(dim) > 1.2 && Math.abs(Math.sqrt(grey(bright) * grey(dim)) - 1) < 0.06 && bright[0] > bright[2] && band[1] < 0.2);
   const [east, , north] = DAY.sun, flat = Math.hypot(east, north), sunward = [east / flat, north / flat].map((part) => glslNumber(+part.toFixed(4))).join(', ');
   assert.ok(TOWN_LIGHT.includes(`dot(probeRise.xz, vec2(${sunward}))`) && TOWN_LIGHT.includes('townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));'));
 });
 
-test('sunlit road and houses fill the shade with warm light, most at the foot of a wall, at the same brightness and never in the sun, and only a house painted blue is blue in it', () => {
+test('the light in the shade is neutral high on a wall and a little warm at its foot, never as warm as the sun, at the same brightness and never in the sun', () => {
   const { foot, high, share } = TOWN_SKIN.light.filled, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0), blue = [0.62, 0.66, 0.77];
-  assert.ok(Math.abs(grey(foot) - 1) < 0.005 && Math.abs(grey(high) - 1) < 0.005 && foot[0] / foot[2] > high[0] / high[2] + 0.2);
-  for (const { name, colour } of TOWN_PAINT.washes) for (const fill of [foot, high]) {
-    const [red = 0, , last = 0] = colour.map((part, i) => part * ((blue[i] ?? 0) / grey(blue) * (1 - share) + (fill[i] ?? 0) * share)), shaded = red / last, painted = colour[0] / colour[2];
-    assert.ok(shaded > painted, `${name} is ${shaded.toFixed(2)} in the shade and ${painted.toFixed(2)} in its paint`);
-    assert.equal(shaded < 1, name === 'azure', `${name} is ${shaded.toFixed(2)} in the shade`);
+  assert.ok(Math.abs(grey(foot) - 1) < 0.005 && Math.abs(grey(high) - 1) < 0.005 && foot[0] / foot[2] > high[0] / high[2] + 0.1);
+  for (const { name, colour } of TOWN_PAINT.washes) {
+    const painted = colour[0] / colour[2], [low = 0, top = 0] = [foot, high].map((fill) => {
+      const [red = 0, , last = 1] = colour.map((part, i) => part * ((blue[i] ?? 0) / grey(blue) * (1 - share) + (fill[i] ?? 0) * share));
+      return red / last / painted;
+    });
+    assert.ok(top > 0.95 && top < 1.06 && low > top + 0.1 && low < 1.2, `${name} keeps ${low.toFixed(2)} of its warmth at the foot and ${top.toFixed(2)} high up`);
   }
-  assert.ok(TOWN_LIGHT.includes('townOpen * townWall * 0.85 * (1.0 - max(townSunny, 0.5 * uDusk))'));
+  assert.ok(TOWN_LIGHT.includes(`townOpen * townWall * ${glslNumber(share)} * (1.0 - max(townSunny, 0.5 * uDusk))`));
+});
+
+test('light between painted walls takes on some of their paint, so a rose house stays rose in the shade, at the same brightness and only by day', () => {
+  const { painted } = TOWN_SKIN.light.filled, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
+  assert.ok(painted > 0.2 && painted < 0.6);
+  for (const { name, colour } of TOWN_PAINT.washes) assert.ok(Math.abs(grey(colour.map((part) => 1 - painted + painted * part / grey(colour))) - 1) < 1e-9, name);
+  assert.ok(TOWN_LIGHT.includes(`${glslNumber(painted)} * townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));`) && TOWN_LIGHT.indexOf('vPaint.rgb / max(') > TOWN_LIGHT.indexOf('float townGiven = '));
 });
 
 test('only dark walls are lifted: a wall in the shade never becomes as bright as the sunny one beside it', () => {

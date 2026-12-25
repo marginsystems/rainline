@@ -6,7 +6,7 @@ import { createMirageUniforms } from './finish.ts';
 import { vergeHeight } from './ground-plan.ts';
 import type { LandAssets } from './land.ts';
 import { SCREE } from './scree-plan.ts';
-import { buildScree, screeProfile, SCREE_NORMAL } from './scree.ts';
+import { buildScree, screeProfile, SCREE_LIT, SCREE_NORMAL } from './scree.ts';
 
 test('the fallen soil starts under the verge and dives under the bank, so no edge hangs in the air', () => {
   for (const station of [40, STATION.tunnelFrom - 70, 700, 2100]) {
@@ -26,6 +26,8 @@ test('it is one small mesh of its own that the light plan never reads', () => {
 });
 
 test('its shader writes every number as a decimal', () => {
-  assert.deepEqual(SCREE_NORMAL.match(/(?<![\w.])\d+(?![\w.])/g), null);
-  assert.ok(!/undefined|NaN/.test(SCREE_NORMAL));
+  for (const glsl of [SCREE_NORMAL, SCREE_LIT]) {
+    assert.deepEqual(glsl.match(/(?<![\w.])\d+(?![\w.])/g), null);
+    assert.ok(!/undefined|NaN/.test(glsl));
+  }
 });

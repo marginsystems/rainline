@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { COAT, COAT_GLSL, coatOf } from './flora-coat.ts';
+import { COAT, COAT_GLSL, coatOf, coatReachOf } from './flora-coat.ts';
 import { FLORA, LEAF_LIGHT, speciesNames } from './flora.ts';
 import { DAY } from './sky.ts';
 
@@ -94,4 +94,11 @@ test('its shader writes every number as a decimal and names nothing twice', () =
   }
   const names = [...COAT_GLSL.body.matchAll(/(?:float|vec[234]) (\w+) = /g)].map(([, name]) => name);
   assert.equal(new Set(names).size, names.length);
+});
+
+test('a tree is darker inside and lighter outside than a bush, and as bright on the whole', () => {
+  const { base, gain, deep } = COAT.inner, bush = (open: number): number => base + gain * open, tree = (open: number): number => deep.base + deep.gain * open;
+  assert.ok(Math.abs(tree(0.55) / bush(0.55) - 1) < 0.06);
+  assert.ok(tree(0.3) < bush(0.3) * 0.9 && tree(0.9) > bush(0.9) * 1.1);
+  for (const name of speciesNames()) assert.equal(coatReachOf(name).value.w > 0, FLORA.species[name].reach[3] >= 1000 && name !== 'pot', name);
 });

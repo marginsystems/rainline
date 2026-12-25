@@ -87,7 +87,15 @@ test('the knitting closes around the arm and gives way to the ribs of the cuff',
   for (const count of [knit.columns, rib.count]) assert.ok(Number.isInteger(count) && count > 0);
   assert.ok(rib.from[0] < rib.from[1] && rib.from[0] > high.cuff[1] && rib.from[1] < high.wrist[0]);
   assert.ok(rib.tone + WEAR.sleeve.fluff < 1 && knit.tone[0] + knit.tone[1] < 1);
-  assert.ok(around / rib.count < 0.003 && around / knit.columns < 0.0025 && 1 / knit.rows < 0.0025);
+  assert.ok(around / rib.count < 0.003 && around / knit.columns < 0.0035 && 1 / knit.rows < 0.0035);
+});
+
+test('one seam runs along the sleeve: a groove between two rows of stitches, drawn on the wool and never finer than a pixel', () => {
+  const { seam: { turn, groove, dark, lap, thread, pucker }, wool } = WEAR.sleeve;
+  assert.ok(Math.abs(turn) < 0.45 && groove < lap.wide && lap.wide < thread.beside && thread.beside + thread.half < pucker.reach && dark > 0.4 && dark < 0.9);
+  assert.ok(thread.long > 0.5 && thread.long < 0.85 && thread.every > thread.half * 6 && thread.gone[0] < thread.gone[1] && Math.max(...wool) * (1 + thread.tone) < 0.2, 'the thread is lighter than the wool and never shines');
+  for (const width of [groove, thread.half]) assert.ok(WEAR_SURFACE.includes(`* min(${width * 2} / seamSoft, 1.0)`));
+  assert.ok(WEAR_SURFACE.indexOf('float seamAway = ') < WEAR_SURFACE.indexOf('climb.xy = vec2(climb.x * vTwist.x'));
 });
 
 test('the glove is darkest where it presses on the rim and where the sleeve covers it, and an open hand lifts the first', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { facedToRoad, ROCKS, ROCK_FRAGMENT, ROCK_SKIN, ROCK_VERTEX, SEAT, SEAT_GLSL, seatOf, standingOf } from './rocks.ts';
+import { facedToRoad, ROCKS, ROCK_FRAGMENT, ROCK_LIT, ROCK_SKIN, ROCK_VERTEX, SEAT, SEAT_GLSL, seatOf, standingOf } from './rocks.ts';
 
 test('the cliff itself, the hillside and the sea side keep their place', () => {
   assert.equal(standingOf('long', 13.4, -0.75, 1.02), 'wall');
@@ -48,15 +48,21 @@ test('loose stones never show their hollow back', () => {
   assert.ok(Math.abs(facedToRoad(1.3, 1)) < 1e-9);
 });
 
-test('cracks stay darker than faces, and the shade is cool above and warm below', () => {
-  const { crack, fill, grain, tone } = ROCK_SKIN;
-  assert.ok((1 - crack.dark) * grain.dark < 0.4 * grain.light);
+test('cracks stay darker than faces but never turn black, and the shade is cool above and warm below', () => {
+  const { bounce, crack, fill, grain } = ROCK_SKIN, darkest = Math.min(...crack.tint) * grain.dark * crack.least;
+  assert.ok(darkest < 0.55 * grain.light && darkest > 0.3, String(darkest));
+  assert.ok(crack.tint[0] > crack.tint[2] && bounce.colour[0] > bounce.colour[2]);
   assert.ok(fill.sky[2] > fill.sky[0] && fill.ground[0] > fill.ground[2] && fill.sky[1] > fill.ground[1]);
-  assert.ok(tone.most / tone.least > 1.5 && tone.most / tone.least < 2);
+});
+
+test('a rock face reads as one mass: it varies more over many metres than from stone to stone', () => {
+  const { mass, tone, beds } = ROCK_SKIN;
+  assert.ok(mass.light / mass.dark > 1.3 * tone.most / tone.least);
+  assert.ok(beds.wide > beds.own + beds.share);
 });
 
 test('its shader writes every number as a decimal and names nothing twice', () => {
-  for (const glsl of [ROCK_FRAGMENT, ROCK_VERTEX.body]) {
+  for (const glsl of [ROCK_FRAGMENT, ROCK_LIT, ROCK_VERTEX.body]) {
     assert.deepEqual(glsl.replace(/\[\d\]/g, '').match(/(?<![\w.])\d+(?![\w.])/g), null);
     assert.ok(!/undefined|NaN/.test(glsl));
     const names = [...glsl.matchAll(/(?:^|[;{}\n]|, )\s*(?:float |vec[234] |mat[23] )?(stone\w+) = /g)].map(([, name]) => name).filter((name) => name !== 'stoneDust');

@@ -124,8 +124,8 @@ export const FLORA_LEVELS: Readonly<Record<SpeciesName, readonly LevelLook[]>> =
   pot: LEVEL_NAMES.map(() => look([1, 1, 1, 1], [0.42, 0.42], [4, 5])),
 };
 
-export function growCards(positions: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, index: THREE.BufferAttribute, factor: number, longest: number): void {
-  const parent = Int32Array.from({ length: positions.count }, (_, i) => i), cards = new Map<number, THREE.Box3>(), corner = new THREE.Vector3(), middle = new THREE.Vector3();
+export function cardRoots(count: number, index: THREE.BufferAttribute): Int32Array {
+  const parent = Int32Array.from({ length: count }, (_, i) => i);
   const root = (from: number): number => {
     let at = from;
     for (let up = parent[at] ?? at; up !== at; up = parent[at] ?? at) {
@@ -135,12 +135,17 @@ export function growCards(positions: THREE.BufferAttribute | THREE.InterleavedBu
     return at;
   };
   for (let i = 0; i < index.count; i += 3) for (const next of [index.getX(i + 1), index.getX(i + 2)]) parent[root(next)] = root(index.getX(i));
+  return parent.map((_, i) => root(i));
+}
+
+export function growCards(positions: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, index: THREE.BufferAttribute, factor: number, longest: number): void {
+  const roots = cardRoots(positions.count, index), cards = new Map<number, THREE.Box3>(), corner = new THREE.Vector3(), middle = new THREE.Vector3();
   for (let i = 0; i < positions.count; i++) {
-    const card = cards.get(root(i)) ?? new THREE.Box3();
-    cards.set(root(i), card.expandByPoint(corner.fromBufferAttribute(positions, i)));
+    const card = cards.get(roots[i] ?? i) ?? new THREE.Box3();
+    cards.set(roots[i] ?? i, card.expandByPoint(corner.fromBufferAttribute(positions, i)));
   }
   for (let i = 0; i < positions.count; i++) {
-    const card = cards.get(root(i));
+    const card = cards.get(roots[i] ?? i);
     if (!card || card.min.distanceTo(card.max) > longest) continue;
     corner.fromBufferAttribute(positions, i).sub(card.getCenter(middle)).multiplyScalar(factor).add(middle);
     positions.setXYZ(i, corner.x, corner.y, corner.z);

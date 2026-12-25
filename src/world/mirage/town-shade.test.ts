@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { HOUSE_ROW, type Dress } from './dress.ts';
-import { cloudShade, gridAround, packTops, raise, shadeTops, TOWN_SHADE, TOWN_SHADE_GLSL, townShade, type ShadeGrid } from './town-shade.ts';
+import { gridAround, packTops, raise, roofsAround, shadeTops, TOWN_SHADE, TOWN_SHADE_GLSL, townShade, type ShadeGrid } from './town-shade.ts';
 
 const grid: ShadeGrid = { wide: 80, deep: 80, metres: 1, x: 0, z: 0 }, LOW_SUN = [0.6, 0.5, 0.8] as const;
 
@@ -33,10 +33,18 @@ test('the shade is the same whichever way the sun leans', () => {
   }
 });
 
+test('a wall knows how many roofs stand around it and how high they are', () => {
+  const { top, share } = roofsAround(tower(20), grid), at = (x: number, z: number): readonly [number, number] => [top[z * grid.wide + x] ?? 0, share[z * grid.wide + x] ?? 0], [high, beside] = at(38, 44), [, amid] = at(44, 44);
+  assert.ok(Math.abs(high - 20) < 0.01 && beside > 0.15 && amid > beside * 1.5 && amid <= 1);
+  assert.deepEqual(at(10, 10), [TOWN_SHADE.low, 0]);
+  assert.ok(Math.abs(at(37, 44)[1] - beside) < 0.12, 'it changes slowly from metre to metre');
+});
+
 test('heights survive the packing to within a step a pixel cannot show', () => {
-  const step = TOWN_SHADE.tall / TOWN_SHADE.levels, packed = packTops(new Float32Array([31.4, -Infinity]), new Float32Array([90, 500]));
+  const step = TOWN_SHADE.tall / TOWN_SHADE.levels, packed = packTops(new Float32Array([31.4, -Infinity]), new Float32Array([90, 500]), { top: new Float32Array([20, TOWN_SHADE.low]), share: new Float32Array([0.4, 0]) });
   assert.ok(Math.abs((packed[0] ?? 0) * step + TOWN_SHADE.low - 31.4) <= step / 2);
-  assert.deepEqual([packed[1] === undefined, packed[2], packed[3]], [false, 0, TOWN_SHADE.levels]);
+  assert.deepEqual([packed.length, packed[4], packed[5], packed[6], packed[7]], [8, 0, TOWN_SHADE.levels, 0, 0]);
+  assert.ok(Math.abs((packed[2] ?? 0) * step + TOWN_SHADE.low - 20) <= step / 2 && Math.abs((packed[3] ?? 0) / TOWN_SHADE.levels - 0.4) < 0.003);
   assert.ok(step < TOWN_SHADE.soft);
 });
 
@@ -49,19 +57,8 @@ test('the sheet covers every house', () => {
     const u = (atX - x) * z, v = (atZ - y) * w;
     assert.ok(u > 0 && u < 1 && v > 0 && v < 1);
   }
-  assert.equal(tTownShade.value.format, THREE.RGFormat);
+  assert.equal(tTownShade.value.format, THREE.RGBAFormat);
   assert.deepEqual(gridAround([]), { wide: 1, deep: 1, metres: TOWN_SHADE.metres, x: 0, z: 0 });
-});
-
-test('cloud shade is wide and soft: it never changes faster than a wall is long', () => {
-  let least = 1, most = 0;
-  for (let x = -600; x < 600; x += 7) for (let z = -450; z < 490; z += 7) {
-    const here = cloudShade(x, 10, z);
-    least = Math.min(least, here);
-    most = Math.max(most, here);
-    assert.ok(Math.abs(here - cloudShade(x + 1, 10, z)) < 0.09 && Math.abs(here - cloudShade(x, 10, z + 1)) < 0.09);
-  }
-  assert.ok(most === 1 && least < 0.4 && least > 0.2);
 });
 
 test('its shader writes every number as a decimal and leaves the night alone', () => {

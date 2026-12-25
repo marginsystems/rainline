@@ -31,3 +31,18 @@ test('umbrella pines carry needles, and the sun lifts their cushions out of the 
   assert.ok(LEAF_LIGHT[umbrella.light].lift > LEAF_LIGHT.green.lift && LEAF_LIGHT.needle.lift < 1.8, 'the shaded side of a cushion is dark green, not black');
   assert.ok(Math.max(...umbrella.tint) / Math.min(...umbrella.tint) < 1.12, 'a pine is a quiet green, never a lime');
 });
+
+test('at its rim a crown breaks up into needles, in the middle it stays closed, and far away nothing is thinned', () => {
+  const { edge, rim } = NEEDLES;
+  assert.ok(needleMean(rim.edge) < needleMean(edge) && needleMean(rim.edge) > 0.5, 'loose, not bald');
+  assert.ok(rim.from > 0.4 && rim.from < rim.to && rim.to <= 1);
+  assert.ok(NEEDLE_GLSL.cut.includes('* needleHeld;') && NEEDLE_GLSL.cut.includes('abs(dot(normalize(vNormal), normalize(vViewPosition)))'));
+});
+
+test('needles stand in bunches with a light top and a dark gap below, as bright on the whole, and the bunches melt before they are finer than two pixels', () => {
+  const { bunch } = NEEDLES;
+  assert.equal(needleMean(bunch.shade), 1);
+  assert.ok(bunch.metres > 0.3 && bunch.fine[0] < bunch.fine[1] && bunch.fine[1] < 1);
+  assert.ok(bunch.hole[0] < 1 && bunch.hole[1] > 1 && bunch.above < bunch.metres);
+  assert.ok(NEEDLE_GLSL.cut.includes('fwidth(vMirage)'));
+});

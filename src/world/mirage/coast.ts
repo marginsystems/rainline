@@ -12,6 +12,7 @@ import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { DAY_FILL_GLSL } from './day-fill.ts';
 import { buildFlora } from './flora.ts';
+import { glslVector } from './glsl.ts';
 import { withFlowerBanks } from './flower-banks.ts';
 import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS, groundLaid, horizonOf } from './land.ts';
@@ -36,6 +37,7 @@ const LAP = 2595.64;
 export const COAST = {
   harbourUntil: 1868,
   plaster: [1.34, 1.04, 0.74],
+  weathered: [0.67, 0.76, 0.89],
   stone: [1.42, 1.2, 0.94],
   wall: { lateral: 12.98, lean: 0.05, thick: 0.62, coping: [0.12, 0.13], step: 1.5, rises: [-0.4, 0.2, 0.5, 1, 1.75, 2.7, 3.6] },
   verge: { ...VERGE, step: 1.2, points: 9, ragged: 0.8 },
@@ -65,7 +67,7 @@ function strip(track: Track, from: number, to: number, lateral: number, low: num
 
 const WALL_WEAR = `float wallBase = vMapUv.x * 4.0;
 float wallCloud = texture2D(map, vMapUv * 0.11).g, wallPatch = texture2D(map, vMapUv * 0.37 + 0.4).g, wallStreak = texture2D(map, vec2(vMapUv.y * 0.9, vMapUv.x * 0.06)).g;
-diffuseColor.rgb *= 0.74 + 0.5 * wallCloud;
+diffuseColor.rgb *= ${glslVector(COAST.weathered)} * (0.74 + 0.5 * wallCloud);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.25, 0.17) * (0.7 + 0.6 * wallPatch), clamp(smoothstep(0.52, 0.7, wallStreak) * 0.5 + (1.0 - smoothstep(0.0, 1.1, vMirage.y - wallFoot + (wallPatch - 0.5) * 1.4)) * 0.62, 0.0, 0.85));`;
 
 export function wallFace(): ProfilePoint[] {

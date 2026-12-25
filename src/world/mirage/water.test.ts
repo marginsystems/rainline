@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { DAY_SKY } from './day-sky.ts';
+import { hazeAt } from './finish.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
-import { bedDepth, depthAt, drawnLevel, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, waveSlopes } from './water.ts';
+import { bedDepth, depthAt, drawnLevel, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waveSlopes } from './water.ts';
 import { MIRAGE_SKY } from './sky.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
@@ -70,4 +71,26 @@ test('the waves run with one wind', () => {
 test('the glitter of the sun is held below white and the shader holds plain numbers only', () => {
   assert.ok(WATER.glow.day < 1 && WATER.glow.day < WATER.glow.dark);
   assert.doesNotMatch(FRAGMENT, /undefined|NaN|Infinity|\[object|\bcast\b/);
+});
+
+test('by day the sea is dark enough to show the mirrored town, and never turquoise', () => {
+  const { deep, shallow } = WATER_MOODS.day, stone = HARBOUR.stone;
+  for (const colour of [deep, shallow]) assert.ok(Math.max(...colour) < Math.min(...stone) / 5, colour.join(' '));
+  assert.ok(deep[2] > deep[1] && deep[1] > deep[0] * 4, deep.join(' '));
+});
+
+test('the harbour is calmer than the open bay, by day more than by night', () => {
+  const { force, swell } = WATER.lee;
+  assert.ok(force.day < force.night && force.night < 1 && swell < 1);
+});
+
+test('by day the sea fades in the same haze as the land behind it, and the night keeps its own air', () => {
+  const air = FRAGMENT.slice(FRAGMENT.indexOf('if (uTurn < 1.0)'));
+  assert.ok(air.includes(hazeAt('vPlace')) && air.includes('mix(gl_FragColor.rgb, nightAir, uTurn)'));
+  for (const name of ['uTurn', 'uShade', 'uDayWay']) assert.equal(FRAGMENT.split(` ${name};`).length, 2, name);
+});
+
+test('foam lies only on the shallow edge of the bay, never in stripes across it', () => {
+  const { deep, ragged, wash, gain } = WATER.surf;
+  assert.ok(deep * (0.62 + 0.57 * ragged) < 1 && wash * gain < 0.5);
 });

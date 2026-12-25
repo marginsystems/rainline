@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createWrapUniforms, FACET, facetFrame, LIVERIES, LIVERY_IDS, loadWrap, NEVER, WRAP, wrapGlsl, type Ink } from './car-livery.ts';
 
 const PLAIN: Ink = { colour: 0x336699, metalness: 0.4, roughness: 0.3, tone: 0 };
+const EVEN = 0.08;
 const PURPLE = { from: 0.7, to: 0.92, strong: 0.35 } as const;
 
 test('every wrap fits the shader slots and only uses inks it carries', () => {
@@ -29,6 +30,10 @@ test('no wrap uses a purple ink', () => {
     const { h, s, l } = new THREE.Color(colour).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
     assert.equal(h > PURPLE.from && h < PURPLE.to && s > PURPLE.strong && l > 0.1, false, id + ' ' + colour.toString(16));
   }
+});
+
+test('a wrap is one even coat: no shard is so much lighter than its neighbour that a panel looks dented', () => {
+  for (const id of LIVERY_IDS) for (const { tone, colour } of LIVERIES[id].inks) assert.ok(tone >= 0 && tone <= EVEN, `${id} ${colour.toString(16)}: ${tone}`);
 });
 
 test('the facet planes span space so each shard has one centre', () => {

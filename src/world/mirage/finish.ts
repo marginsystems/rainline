@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces, WORLD_PLACE } from '../../render/lean-vertices.ts';
+import { CLOUD_SHADE_GLSL } from './cloud-shade.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blanks, FAMILIES, gathered, KIND, oneOf, whole, type Family, type Text } from './finish-kin.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
@@ -27,11 +28,11 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const ROAD_SUN = { day: 0.6 } as const;
+export const ROAD_SUN = { day: 0.8 } as const;
 
 export const SOFT_CUT = { least: 0.001, most: 0.2 } as const;
 
-export const THIN_AIR = { toward: [1.18, 1, 0.88], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.85, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
+export const THIN_AIR = { toward: [1.18, 1, 0.88], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 1.8, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
@@ -58,6 +59,7 @@ export interface MirageUniforms {
   readonly uProbeTint: THREE.IUniform<THREE.Color>;
   readonly uBlaze: THREE.IUniform<THREE.Color>;
   readonly uBlazeAt: THREE.IUniform<THREE.Vector3>;
+  readonly uCloud: THREE.IUniform<THREE.Vector2>;
   readonly uWatch: THREE.IUniform<THREE.Vector4>;
   readonly uEye: THREE.IUniform<THREE.Vector4>;
 }
@@ -67,7 +69,7 @@ export function createMirageUniforms(): MirageUniforms {
     uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
     uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
     tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) }, uEye: { value: new THREE.Vector4() },
-    uBlaze: { value: new THREE.Color(0, 0, 0) }, uBlazeAt: { value: new THREE.Vector3(0, 0, 0) },
+    uBlaze: { value: new THREE.Color(0, 0, 0) }, uBlazeAt: { value: new THREE.Vector3(0, 0, 0) }, uCloud: { value: new THREE.Vector2(1, 0) },
   };
 }
 
@@ -139,7 +141,8 @@ const SLIM_VERTEX = `#ifdef USE_INSTANCING
   vSlim = 1.0;
 #endif`;
 
-const UNIFORM_GLSL = 'uniform vec3 uSunWay; uniform vec3 uDayWay; uniform float uOutdoor; uniform float uIndoor; uniform float uShade; uniform float uFront; uniform float uFlipMetres; uniform float uTime; uniform vec3 uBlaze; uniform vec3 uBlazeAt;';
+const CLOUDED = 'if (uCloud.y > 0.0) { float clouded = mix(1.0, cloudSun(vMirage, uDayWay) / uCloud.x, uCloud.y); reflectedLight.directDiffuse *= clouded; reflectedLight.directSpecular *= clouded; }';
+const UNIFORM_GLSL = 'uniform vec3 uSunWay; uniform vec3 uDayWay; uniform float uOutdoor; uniform float uIndoor; uniform float uShade; uniform float uFront; uniform float uFlipMetres; uniform float uTime; uniform vec3 uBlaze; uniform vec3 uBlazeAt; uniform vec2 uCloud;' + `\n${CLOUD_SHADE_GLSL}`;
 
 const BLAZE_LIGHT = `if (uBlaze.r > 0.0) {
   vec3 blazeWay = uBlazeAt - vMirage;
@@ -205,7 +208,8 @@ irradiance *= mirageSky;
 iblIrradiance *= mirageSky;
 radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, mix(${glsl(LAMPS.sheen.skyHue)}, 1.0, uTurn));
 radiance *= mix(vec3(1.0), ${vec3(LAMPS.sheen.night)}, uTurn) * (mirageSky * mirageShine.y);
-${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)', vec3(lampGain))}`);
+${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)', vec3(lampGain))}
+${CLOUDED}`);
   };
   return material;
 }
@@ -365,6 +369,7 @@ ${pick((one) => one.fragment)}
 ${lampGlow}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 ${inside === glsl(0) ? '' : `reflectedLight.directDiffuse *= ${sun};\nreflectedLight.directSpecular *= ${sun};`}
+${CLOUDED}
 #if defined( RE_IndirectDiffuse )
   irradiance *= ${air('uIndoor')};
   iblIrradiance *= ${air('uIndoor')};

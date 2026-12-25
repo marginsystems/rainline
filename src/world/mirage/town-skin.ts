@@ -1,6 +1,7 @@
 import { BAY_GLSL, BAY_PARS, TOWN_BAYS } from './town-bays.ts';
 import { glslNumber as n, glslVector as v, glslVectors } from './glsl.ts';
 import { DAY } from './sky.ts';
+import { TOWN_SHADE } from './town-shade.ts';
 
 export const TOWN_SKIN = {
   gain: { near: 0.955, far: 0.9 },
@@ -8,8 +9,9 @@ export const TOWN_SKIN = {
   recess: 0.5,
   worn: [0.45, 1.5],
   beside: { from: 26, to: 130, kept: 0.22 },
-  far: { from: 30, to: 270, share: 0.38, plain: 0.6, relief: 0.75, reliefFrom: 30, reliefTo: 220 },
-  rows: { from: 60, to: 220, dark: [0.05, 0.046, 0.042], mirror: 0.065, share: 0.92, least: 0.012, eave: 0.55, under: 0.55 },
+  faint: { from: 45, to: 200, share: 0.55, wider: 3.5 },
+  far: { from: 30, to: 270, share: 0.55, plain: 0.6, relief: 0.75, reliefFrom: 30, reliefTo: 220 },
+  rows: { from: 60, to: 220, dark: [0.076, 0.077, 0.082], mirror: 0.065, share: 0.72, least: 0.012, eave: 0.9, under: 0.3 },
   mist: { from: 80, metres: 780, share: 0.33, climbs: [0, 15], high: 0.36, tint: [1.04, 1, 0.97], dusk: 0.5 },
   casing: { wide: 0.062, post: 0.044, rail: 0.021, cross: [0.68, 0.42], tall: 1.9, single: 0.24, strip: [0.9434, 0.9609], sorts: [0.58, 0.78, 0.9], paints: [[0.7, 0.675, 0.62], [0.5, 0.46, 0.39], [0.2, 0.13, 0.085], [0.105, 0.15, 0.115]], afar: 0.22 },
   reveal: { deep: 0.27, dark: 0.5, full: 0.3, aside: 0.25, sunk: [0.36, 0.62], side: 0.52 },
@@ -32,7 +34,7 @@ export const TOWN_SKIN = {
   },
   sill: { drip: 0.95, wider: 0.18, dirt: [0.66, 0.635, 0.6], least: 0.14, most: 0.62 },
   stone: { wide: [0.1, 0.24], colour: [0.62, 0.595, 0.56], pale: [0.82, 0.795, 0.745], palest: 0.6, share: 0.8, full: 0.27, mixed: 0.76 },
-  belt: { wide: 0.23, under: 0.34, dark: 0.76, share: 0.76, mixed: 0.36, full: 0.26, from: 2.9, clear: 3 },
+  belt: { wide: 0.23, under: 0.34, dark: 0.8, share: 0.62, mixed: 0.28, full: 0.2, from: 2.9, clear: 3 },
   eave: { near: [0.0044, 1.5, 0.2], far: [0.0092, 2.5, 0.13] },
   flaps: { share: 0.7, seed: 19.3, lost: 0.12, who: 31.7, gap: 0.05, widest: 0.62, lowest: 0.45, full: 0.3, slat: 0.085, slats: [0.86, 1.08], melt: [0.02, 0.06], tone: 1.05, edge: 0.05, rim: 0.78 },
   closed: { least: 0.06, most: 0.62, one: 0.34, tone: 0.96, glows: 0.1 },
@@ -42,7 +44,7 @@ export const TOWN_SKIN = {
   shutters: { steps: 16, colours: [[0.095, 0.125, 0.09], [0.175, 0.205, 0.155], [0.14, 0.17, 0.18], [0.17, 0.125, 0.09], [0.18, 0.1, 0.077], [0.31, 0.295, 0.265], [0.125, 0.155, 0.14]], share: 0.92, darkest: [0.15, 0.3], ruddy: [1.35, 1.7], lifted: [0.72, 2.8], brown: 1.7, varied: [0.8, 0.4] },
   roof: { grey: 0.2, old: [0.8, 0.665, 0.6], fresh: [1.34, 0.9, 0.72], mottled: 0.26, lichen: [0.22, 0.212, 0.196], lichenTone: [0.7, 1.2], grown: [0.52, 0.8], share: 0.34 },
   glass: { lane: 0.72, sheer: 0.62, rough: 0.4, narrowest: 0.05, dark: [0.04, 0.038, 0.036], cloth: [[0.66, 0.635, 0.57], [0.5, 0.44, 0.35]], behind: 0.38, drawn: 0.12, sorts: [0.1, 0.32, 0.46], sheen: [0.72, 1.22], ridge: { size: 7.5, high: 0.16 }, drape: [0.32, 0.5], blind: [0.35, 0.4], hem: 0.04, lean: 0.12, least: 0.14, most: 0.46, bright: [1.25, 1.1, 0.98], high: [0.62, 0.86, 1.22], climbs: [-0.02, 0.45], ground: 0.62, horizon: [-0.16, 0.02], bars: [0.12, 0.3] },
-  light: { sun: [0.545, 0.68, 0.9], shade: [1.06, 1.05, 1.05], sunny: [0.03, 0.36], bounce: [1.9, 1.62, 1.38], sky: [1.56, 1.54, 1.34], given: { enough: 0.58, least: 0.04, open: [0.86, 0.98, 1.08] }, filled: { foot: [1.15, 0.985, 0.71], high: [1.115, 0.978, 0.85], share: 0.85 }, sides: { band: [-0.9, 0.05], dim: [0.84, 0.84, 0.84], bright: [1.38, 1.335, 1.25] }, climbs: [2, 15], low: 0.86, lowMetres: 8, side: 0.9, dusk: 0.5, street: { foot: [0.43, 0.345, 0.26], high: [0.3, 0.262, 0.215], roofs: 0.5, far: [140, 430], kept: 0.4 }, afar: 1.32, apart: 0.74 },
+  light: { sun: [0.45, 0.6, 0.9], shade: [1.06, 1.05, 1.05], sunny: [0.03, 0.36], bounce: [1.5, 1.46, 1.44], sky: [1.32, 1.38, 1.5], given: { enough: 0.47, least: 0.04, open: [0.86, 0.98, 1.08] }, filled: { foot: [1.085, 0.985, 0.898], high: [1.02, 0.998, 0.961], share: 0.8, painted: 0.4 }, sides: { band: [-0.9, 0.05], dim: [0.88, 0.88, 0.9], bright: [1.14, 1.12, 1.08] }, climbs: [2, 15], low: 0.86, lowMetres: 8, side: 0.9, dusk: 0.5, street: { foot: [0.185, 0.16, 0.135], high: [0.09, 0.085, 0.079], roofs: 0.5, far: [140, 430], kept: 0.4 }, afar: 1.08, apart: 0.88, brim: { out: 0.55, least: 0.2, dark: 0.8, full: 0.7 } },
   night: {
     stone: [0.88, 0.84, 0.8], calm: 0.06, grey: [1.05, 1, 0.92], dusk: 0.55, waking: [0.6, 0.4],
     lamp: { colour: [1, 0.6, 0.28], every: 8.4, high: 3, higher: 0.8, share: 0.66, reach: 5.2, bright: 0.95, above: 0.42, shaded: [-0.3, 1.3], shift: [5, 0.37], dusk: 0.14, quay: [4, 30], inland: 0.68 },
@@ -52,7 +54,7 @@ export const TOWN_SKIN = {
   },
 } as const;
 
-const { edge, dice, melt, noise, plaster, age, sill, stone, belt, eave, beside, far, rows, mist, casing, reveal, stained, ledge, blind, flaps, closed, cloth, boxes, ivy, shutters, roof, glass, light, night } = TOWN_SKIN, sunLength = Math.hypot(DAY.sun[0], DAY.sun[2]), sunward = [DAY.sun[0] / sunLength, DAY.sun[2] / sunLength] as const, pair = (value: readonly [number, number]): string => value.map(n).join(', ');
+const { edge, dice, melt, noise, plaster, age, sill, stone, belt, eave, beside, far, rows, mist, casing, reveal, stained, ledge, blind, faint, flaps, closed, cloth, boxes, ivy, shutters, roof, glass, light, night } = TOWN_SKIN, sunLength = Math.hypot(DAY.sun[0], DAY.sun[2]), sunward = [DAY.sun[0] / sunLength, DAY.sun[2] / sunLength] as const, pair = (value: readonly [number, number]): string => value.map(n).join(', ');
 
 export const TOWN_VERTEX = {
   declare: 'attribute vec4 aPaint;\nattribute vec4 color;\nattribute float aHouse;\nvarying vec4 vPaint;\nvarying vec4 vTone;\nvarying vec4 vTownSpot;\nvarying vec3 vTownWay;',
@@ -109,12 +111,12 @@ townCoat *= mix(vec3(1.0), ${v(plaster.damp)}, (1.0 - smoothstep(${n(plaster.dam
 float townBeside = 1.0 - smoothstep(townHalf, townHalf + ${n(sill.wider)}, abs(townOff)), townUnder = max(townSill - townRise, 0.0);
 townCoat *= mix(vec3(1.0), ${v(sill.dirt)}, townFound * townWall * townBeside * step(townRise, townSill) * exp(-townUnder * ${n(sill.drip)}) * mix(${n(sill.least)}, ${n(sill.most)}, fract(townWho * ${n(dice.sill)})) * townSeen);
 float townFrame = mix(${pair(stone.wide)}, fract(townSeed * ${n(dice.frame)}));
-townCoat = mix(townCoat, mix(${v(stone.colour)}, ${v(stone.pale)}, step(${n(1 - stone.palest)}, fract(townSeed * ${n(dice.pale)}))), townFound * townWall * (1.0 - smoothstep(townFrame - townFine, townFrame + townFine, townRing)) * clamp(${n(stone.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0) * step(${n(1 - stone.share)}, fract(townSeed * ${n(dice.stone)})) * townTone.r * ${n(stone.mixed)});
-float townBelted = step(${n(1 - belt.share)}, fract(townSeed * ${n(dice.belt)})) * step(${n(belt.from)}, townY) * townFound * step(townHead, ${n(belt.clear)}) * townWall * clamp(${n(belt.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0);
+townCoat = mix(townCoat, mix(${v(stone.colour)}, ${v(stone.pale)}, step(${n(1 - stone.palest)}, fract(townSeed * ${n(dice.pale)}))), townFound * townWall * (1.0 - smoothstep(townFrame - townFine, townFrame + townFine, townRing)) * clamp(${n(stone.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0) * step(${n(1 - stone.share)}, fract(townSeed * ${n(dice.stone)})) * townTone.r * townCrisp * ${n(stone.mixed)});
+float townBelted = step(${n(1 - belt.share)}, fract(townSeed * ${n(dice.belt)})) * step(${n(belt.from)}, townY) * townFound * step(townHead, ${n(belt.clear)}) * townWall * townCrisp * clamp(${n(belt.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0);
 townCoat = mix(townCoat, ${v(stone.colour)}, townBelted * (1.0 - smoothstep(${n(belt.wide)} - townFine, ${n(belt.wide)} + townFine, townRise)) * ${n(belt.mixed)});
 townCoat *= mix(1.0, ${n(belt.dark)}, townBelted * smoothstep(${n(TOWN_BAYS.storey - belt.under)} - townFine, ${n(TOWN_BAYS.storey)}, townRise));
 townCoat *= mix(vec3(1.0), ${v(age.runs.colour)}, townRuns * townBelted * exp((townRise - ${n(TOWN_BAYS.storey)}) / ${n(age.runs.belt)}) * ${n(age.runs.under)});
-float townLedged = townFound * (1.0 - townSolid) * townWall * step(${n(ledge.lowest)}, townSill) * step(townHead, ${n(belt.clear)}) * townCover(townOff, townHalf + ${n(ledge.wider)}, townStride.x), townBelow = townSill - townRise;
+float townLedged = townFound * (1.0 - townSolid) * townWall * step(${n(ledge.lowest)}, townSill) * step(townHead, ${n(belt.clear)}) * townCover(townOff, townHalf + ${n(ledge.wider)}, townStride.x) * townCrisp, townBelow = townSill - townRise;
 townCoat = mix(townCoat, ${v(ledge.colour)}, townLedged * townCover(townBelow - ${n(ledge.tall / 2)}, ${n(ledge.tall / 2)}, townStride.y) * ${n(ledge.mixed)});
 townCoat *= 1.0 - townLedged * townCover(townBelow - ${n(+(ledge.tall + ledge.under / 2).toFixed(4))}, ${n(ledge.under / 2)}, townStride.y) * ${n(ledge.dark)};
 vec3 townShutter = TOWN_SHUTTERS[int((vTownSpot.w - floor(vTownSpot.w + 0.5)) * ${n(shutters.steps)} + 0.5)] * (${n(shutters.varied[0])} + ${n(shutters.varied[1])} * townWho);
@@ -122,7 +124,7 @@ float townOpened = townFound * (1.0 - townSolid) * (1.0 - townShut) * townWall *
 float townClosed = townOpened * step(fract(townWho * ${n(dice.closed)}), mix(${n(closed.least)}, ${n(closed.most)}, townCloses * townCloses)) * mix(1.0, step(0.0, townOff * (step(0.5, fract(townWho * ${n(dice.leaf[1])})) - 0.5)), step(${n(1 - closed.one)}, fract(townWho * ${n(dice.leaf[0])}))) * (1.0 - uTurn);
 float townSlats = mix(mix(${pair(flaps.slats)}, fract(townRise / ${n(flaps.slat)})), 1.0, smoothstep(${pair(flaps.melt)}, townPixel));
 float townFlapWide = min(townHalf, ${n(flaps.widest)}), townFlapAt = abs(townOff) - townHalf - ${n(flaps.gap)}, townFlapIn = max(max(-townFlapAt, townFlapAt - townFlapWide), max(townSill - townRise, townRise - townHead));
-float townFlap = (1.0 - smoothstep(-townFine, townFine, townFlapIn)) * townOpened * (1.0 - townClosed) * step(${n(1 - flaps.share)}, fract(townSeed * ${n(flaps.seed)})) * step(${n(flaps.lost)}, fract(townWho * ${n(flaps.who)})) * clamp(${n(flaps.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0);
+float townFlap = (1.0 - smoothstep(-townFine, townFine, townFlapIn)) * townOpened * (1.0 - townClosed) * step(${n(1 - flaps.share)}, fract(townSeed * ${n(flaps.seed)})) * step(${n(flaps.lost)}, fract(townWho * ${n(flaps.who)})) * townCrisp * clamp(${n(flaps.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0);
 townCoat = mix(townCoat, townShutter * ${n(flaps.tone)} * townSlats * mix(${n(flaps.rim)}, 1.0, smoothstep(0.0, ${n(flaps.edge)} + townPixel, -townFlapIn)), townFlap);
 float townBox = townFound * (1.0 - townSolid) * townWall * step(${n(flaps.lowest)}, townSill) * step(${n(1 - boxes.share)}, fract(townWho * ${n(boxes.who)})) * step(townHead, ${n(belt.clear)}) * clamp(${n(boxes.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0);
 if (townBox > 0.0) {
@@ -162,7 +164,7 @@ float townShine = mix(mix(${n(glass.least)}, ${n(glass.most)}, townGloss * townG
 float townOpening = townFound * (1.0 - townShut) * (1.0 - townSolid) * (1.0 - townClosed) * townWall * step(townHead, ${n(belt.clear)}), townUp = townRise - (townSill + townHead) * 0.5, townTall = max(townHead - townSill, 0.0) * 0.5;
 float townWithin = townCover(townOff, townHalf, townStride.x) * townCover(townUp, townTall, townStride.y), townPost = townCover(townOff, ${n(casing.post)}, townStride.x) * step(${n(casing.single)}, townHalf), townRail = townCover(townRise - mix(townSill, townHead, townTall < ${n(casing.tall / 2)} ? ${n(casing.cross[0])} : ${n(casing.cross[1])}), ${n(casing.rail)}, townStride.y);
 float townGlazed = townCover(townOff, max(townHalf - ${n(casing.wide)}, ${n(edge.thin)}), townStride.x) * townCover(townUp, max(townTall - ${n(casing.wide)}, ${n(edge.thin)}), townStride.y) * (1.0 - townPost) * (1.0 - townRail);
-float townCasing = max(townWithin - townGlazed, 0.0) * townOpening * (uTownLevel.x > 0.5 ? max(townTone.b, townStrip) : 1.0);
+float townCasing = max(townWithin - townGlazed, 0.0) * townOpening * townCrisp * (uTownLevel.x > 0.5 ? max(townTone.b, townStrip) : 1.0);
 float townSort = fract(townSeed * ${n(dice.casing)}), townNook = 1.0 - ${n(reveal.dark)} * (1.0 - smoothstep(0.0, ${n(reveal.deep)}, townHead - townRise)) * townWithin * townOpening * clamp(${n(reveal.full)} / max(townPixel, ${n(edge.thin)}), 0.0, 1.0);
 vec3 townJoinery = TOWN_CASINGS[townSort < ${n(casing.sorts[0])} ? 0 : townSort < ${n(casing.sorts[1])} ? 1 : townSort < ${n(casing.sorts[2])} ? 2 : 3] * mix(${n(TOWN_SKIN.recess)}, 1.0, townTone.g) * townHang;
 #ifdef USE_FOG
@@ -231,6 +233,9 @@ vec2 townStride = max(fwidth(vec2(townU, townY)), vec2(${n(rows.least)}));
 float townSolid = townFound * (1.0 - townShut) * (1.0 - townLeaved) * townWall * step(townHead, ${n(belt.clear)}) * step(fract(townWho * ${n(dice.solid)}), mix(${n(blind.few)}, ${n(blind.many)}, townBlank * townBlank * townBlank));
 float townRing = max(abs(townOff) - townHalf, max(townSill - townRise, townRise - townHead)), townFine = max(townPixel * ${n(edge.soft)}, ${n(edge.least)}), townBlind = townSolid * (1.0 - smoothstep(${n(blind.margin)} - townFine, ${n(blind.margin)} + townFine, townRing));
 townTone = mix(townTone, vec4(1.0, townTone.g, 0.0, townTone.a), townBlind);
+float townFaint = smoothstep(${n(faint.from)}, ${n(faint.to)}, length(vViewPosition)) * (1.0 - uTurn), townCrisp = 1.0 - ${n(faint.share)} * townFaint;
+vec2 townAcrossX = dFdx(vMapUv) * ${n(faint.wider)}, townAcrossY = dFdy(vMapUv) * ${n(faint.wider)};
+if (townFaint > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2DGradEXT(map, vMapUv, townAcrossX, townAcrossY).rgb, townFaint);
 vec3 townRaw = mix(diffuseColor.rgb, ${v(blind.tone)}, townBlind), townBlaze = totalEmissiveRadiance / max(townRaw, vec3(${n(edge.least)}));
 float townLuma = dot(townRaw, ${v(TOWN_SKIN.luma)}), townRuddy = smoothstep(${pair(shutters.ruddy)}, townRaw.r / max(townRaw.b, ${n(edge.least)}));
 float townFit = clamp((1.0 - townTone.r) * (1.0 - townTone.b), 0.0, 1.0);
@@ -255,12 +260,16 @@ export const TOWN_OCCLUDED = `${NEAR} {
 
 export const TOWN_LIGHT = `float townOpen = 1.0 - uTurn, townFarther = smoothstep(${pair(light.street.far)}, length(vViewPosition)), townSunny = smoothstep(${pair(light.sunny)}, dot(reflectedLight.directDiffuse, ${v(TOWN_SKIN.luma)}) / max(dot(diffuseColor.rgb, ${v(TOWN_SKIN.luma)}), ${n(edge.thin)}));
 reflectedLight.directDiffuse *= mix(vec3(1.0), ${v(light.sun)}, townOpen * (1.0 - ${n(light.dusk)} * uDusk)) * mix(1.0, ${n(light.afar)}, townOpen * (1.0 - uDusk) * smoothstep(${n(far.from)}, ${n(far.to)}, length(vViewPosition)));
+float townBrim = ${n(+(light.brim.out * DAY.sun[1]).toFixed(4))} / max(dot(probeRise.xz, vec2(${n(DAY.sun[0])}, ${n(DAY.sun[2])})), ${n(light.brim.least)});
+reflectedLight.directDiffuse *= 1.0 - ${n(light.brim.dark)} * townUpright * (1.0 - smoothstep(townBrim * ${n(light.brim.full)} - townStride.y * 0.5, townBrim + townStride.y * 0.5, townDrop)) * (1.0 - probeCast) * townOpen * (1.0 - uDusk);
 #if defined( RE_IndirectDiffuse )
   float townGiven = ${n(light.given.enough)} / max(dot(irradiance, ${v(TOWN_SKIN.luma)}), ${n(light.given.least)}), townLift = clamp(townGiven - 1.0, 0.0, 1.0);
   vec3 townShade = mix(${v(light.given.open)} * sqrt(min(townGiven, 1.0)), mix(${v(light.bounce)}, ${v(light.sky)}, max(smoothstep(${pair(light.climbs)}, townY), 1.0 - townWall)), townLift);
   irradiance *= mix(vec3(1.0), ${v(light.shade)} * mix(townShade, vec3(1.0), max(townSunny, ${n(light.dusk)} * uDusk)) * mix(${n(light.low)}, 1.0, smoothstep(0.0, ${n(light.lowMetres)}, townY)) * mix(1.0, ${n(light.side)}, townWall * step(0.5, townFace)), townOpen);
   irradiance = mix(irradiance, dot(irradiance, ${v(TOWN_SKIN.luma)}) * mix(${v(light.filled.high)}, ${v(light.filled.foot)}, max(1.0 - smoothstep(${pair(light.climbs)}, townY), townLift)), townOpen * townWall * ${n(light.filled.share)} * (1.0 - max(townSunny, ${n(light.dusk)} * uDusk)));
   irradiance += mix(${v(light.street.foot)}, ${v(light.street.high)}, smoothstep(${pair(light.climbs)}, townY)) * mix(${n(light.street.roofs)}, 1.0, townWall) * mix(1.0, ${n(light.street.kept)}, townFarther) * townOpen * (1.0 - max(townSunny, ${n(light.dusk)} * uDusk));
+  irradiance *= mix(vec3(1.0), vPaint.rgb / max(dot(vPaint.rgb, ${v(TOWN_SKIN.luma)}), ${n(edge.thin)}), ${n(light.filled.painted)} * townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));
+  irradiance *= 1.0 - ${n(TOWN_SHADE.around.dark)} * townHemmed;
   irradiance *= mix(vec3(1.0), mix(${v(light.sides.dim)} * mix(1.0, ${n(light.apart)}, townFarther), ${v(light.sides.bright)}, smoothstep(${pair(light.sides.band)}, dot(probeRise.xz, vec2(${sunward.map((part) => n(+part.toFixed(4))).join(', ')})))), townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));
 #endif`;
 

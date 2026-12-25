@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { carHull } from '../../sim/world/car-hull.ts';
-import { dayShade, FOOT_ALOFT, FOOT_BY_NIGHT, floorShade, footMaterial, footShade, FOOT_SHADOW, footShadow, layFoot, tyreShade } from './rival-shadow.ts';
+import { CLOUD_SHADE } from './mirage/cloud-shade.ts';
+import { DAY, DUSK } from './mirage/sky.ts';
+import { dayShade, FOOT_ALOFT, FOOT_BY_DAY, FOOT_BY_NIGHT, floorShade, footMaterial, footShade, FOOT_SHADOW, footShadow, layFoot, sunShare, tyreShade } from './rival-shadow.ts';
 
 const TYRE_HALF = 0.17;
 const HUBS = { front: [-0.853, 0.35, 1.36], rear: [-0.846, 0.362, -1.36] } as const, HULL = carHull('ponente');
@@ -73,34 +75,55 @@ test('the shadow lies flat where the game knows no road heights and stays low wh
 
 test('by day the contact is dark but never pitch black under the car, keeps close to its sills and fades softly into the road', () => {
   const [middle, sill, beside, far] = [0, HULL.halfWidth - 0.1, HULL.halfWidth + 0.1, HULL.halfWidth + 0.5].map((x) => byDay(x, 0));
-  assert.ok(middle !== undefined && middle > 0.6 && middle < 0.8, `${middle}`);
-  assert.ok(sill !== undefined && sill > 0.45 && sill < middle + 0.01, `${sill}`);
-  assert.ok(beside !== undefined && beside > 0.06 && beside < sill * 0.3, `${beside}`);
-  assert.ok(far !== undefined && far < 0.01, `${far}`);
+  assert.ok(middle !== undefined && middle > 0.72 && middle < 0.9, `${middle}`);
+  assert.ok(sill !== undefined && sill > 0.55 && sill < middle + 0.01, `${sill}`);
+  assert.ok(beside !== undefined && beside > 0.12 && beside < sill * 0.45, `${beside}`);
+  assert.ok(far !== undefined && far < 0.04, `${far}`);
   assert.ok(at(0, 0) * 0.88 * FOOT_BY_NIGHT > 0.8, 'at night the ground under the car stays dark');
 });
 
 test('by day every tyre stands on its own dark contact that can be seen beside the tyre and is gone a hand further out', () => {
   for (const [x, , z] of [HUBS.front, HUBS.rear]) {
     const wall = Math.abs(x) + TYRE_HALF, [under, edge, close, away] = [Math.abs(x), wall, wall + 0.05, wall + 0.18].map((place) => tyreShade(place, z, HUBS));
-    assert.ok(under === 1 && edge !== undefined && edge > 0.7 && close !== undefined && close > 0.1 && close < edge * 0.6 && away === 0, `${edge} ${close} ${away}`);
+    assert.ok(under === 1 && edge !== undefined && edge > 0.7 && close !== undefined && close > 0.3 && close < edge * 0.6 && away === 0, `${edge} ${close} ${away}`);
     assert.ok(tyreShade(x, z + 0.12, HUBS) > 0.5 && tyreShade(x, z + 0.32, HUBS) === 0 && dayShade(1, 1, 1) < 1);
-    assert.ok(byDay(x, z) > byDay(0, 0) + 0.2, 'the tyres can be told from the shade under the car');
+    assert.ok(byDay(x, z) > byDay(0, 0) + 0.08, 'the tyres can be told from the shade under the car');
   }
 });
 
 test('the shadow keeps its shape at speed by day and only at day', () => {
-  const { material, setDay, setDown } = footMaterial(new THREE.Texture(), 0.88);
+  const { material, setDay, setSun, setDown } = footMaterial(new THREE.Texture(), 0.88);
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
   Reflect.apply(material.onBeforeCompile, material, [shader, null]);
   assert.ok(shader.fragmentShader.includes(`diffuseColor.a = mix(min(diffuseColor.a * ${FOOT_BY_NIGHT} * mix(${FOOT_ALOFT.pale}, 1.0, uFootDown) * footWithin, opacity), (1.0 - `) && shader.fragmentShader.includes(' * opacity / 0.88, uFootDay);'));
+  assert.ok(shader.fragmentShader.includes(`diffuseColor.rgb = vec3(${FOOT_BY_DAY.bounce.join(', ')}) * uFootDay * footLit;`) && Math.min(...FOOT_BY_DAY.bounce) > 0.005 && Math.max(...FOOT_BY_DAY.bounce) < 0.05, 'a little light finds its way under the car by day');
   assert.ok(shader.fragmentShader.includes(`texture2D( map, vMapUv, (1.0 - uFootDown) * ${FOOT_ALOFT.blur} )`) && !shader.fragmentShader.includes('#include <map_fragment>'), 'the higher the car, the softer the shadow it leaves on the road');
   assert.ok(FOOT_ALOFT.blur > 3 && FOOT_ALOFT.blur < Math.log2(FOOT_SHADOW.texels[0]) && FOOT_ALOFT.pale > 0.2 && FOOT_ALOFT.pale < 0.7 && FOOT_ALOFT.border < 0.5);
   setDay(0);
   assert.equal(material.blending, THREE.NormalBlending);
-  assert.deepEqual(shader.uniforms, { uFootDay: { value: 0 }, uFootDown: { value: 1 } });
+  assert.deepEqual(shader.uniforms, { uFootDay: { value: 0 }, uFootSun: { value: 1 }, uFootDown: { value: 1 } });
   setDay(0.4);
   assert.deepEqual([material.blending, material.blendAlpha, material.blendDstAlpha], [THREE.CustomBlending, 0.4, THREE.OneFactor]);
   setDown(0.3);
-  assert.deepEqual(shader.uniforms, { uFootDay: { value: 0.4 }, uFootDown: { value: 0.3 } });
+  setSun(0.6);
+  assert.deepEqual(shader.uniforms, { uFootDay: { value: 0.4 }, uFootSun: { value: 0.6 }, uFootDown: { value: 0.3 } });
+});
+
+test('under a cloud the contact grows paler with the sun, without a step, and stays darkest at the tyres', () => {
+  const scene = new THREE.Scene(), holder = new THREE.Group(), car = new THREE.Group(), sun = new THREE.DirectionalLight(0xffffff, FOOT_BY_DAY.sun[1]);
+  scene.add(holder.add(car));
+  assert.equal(sunShare(car), 1, 'a scene without a sun keeps the usual contact');
+  scene.add(sun);
+  assert.equal(sunShare(car), 1);
+  let last = 1;
+  for (let intensity: number = FOOT_BY_DAY.sun[1]; intensity > FOOT_BY_DAY.sun[0] - 0.1; intensity -= 0.05) {
+    sun.intensity = intensity;
+    const now = sunShare(car);
+    assert.ok(now <= last && last - now < 0.03, `${last} to ${now} at ${intensity}`);
+    last = now;
+  }
+  const { clouded, floor, tyre, sun: [shade, open] } = FOOT_BY_DAY, stronger = 1.5;
+  assert.ok(last === 0 && clouded > 0.6 && clouded < 0.95 && tyre.shade * clouded > floor.shade * clouded + 0.1);
+  assert.ok(Math.min(DAY.sunIntensity, DUSK.sunIntensity) >= open, 'the open sun of the coast counts as full sun');
+  assert.ok(stronger * DAY.sunIntensity * CLOUD_SHADE.left < shade + (open - shade) * 0.2, 'the middle of a cloud counts as shade, also under a sun half as strong again');
 });

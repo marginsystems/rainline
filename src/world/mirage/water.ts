@@ -4,7 +4,7 @@ import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_DRAWN, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { DRAW_ORDER } from './draw-order.ts';
-import type { MirageUniforms } from './finish.ts';
+import { hazeAt, type MirageUniforms } from './finish.ts';
 import { HULL_MAP, hullMap, planFleet } from './fleet.ts';
 import { coarseLocator, groundAt, inHeadland, LAND, overWater } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
@@ -27,11 +27,12 @@ export const WATER = {
   shoreRise: [0, -3.6, -6.4, -9.5, -20, LAND.seabed],
   layers: [[61, -0.021, -0.017, 0.74, 0], [19.7, -0.044, -0.036, 0.8, 0.42], [6.1, -0.086, -0.071, 0.52, -0.37], [1.9, -0.17, -0.12, 0.34, 0.86]],
   chop: 0.112,
-  gust: { metres: [260, 96], pace: [0.004, 0.011], mip: 3, level: [0.41, 0.6], force: [0.58, 1.2], body: [1.16, 0.74], sky: [1, 0.84] },
-  lee: { metres: [3, 48], force: 0.84, shallows: { metres: [20, 105], share: 0.2 } },
+  gust: { metres: [260, 96], pace: [0.004, 0.011], mip: 3, level: [0.41, 0.6], force: { night: [0.58, 1.2], day: [0.7, 1.1] }, body: [1.06, 0.9], sky: [1, 0.92] },
+  lee: { metres: [3, 80], force: { night: 0.84, day: 0.4 }, swell: 0.2 },
+  calm: { coarse: 1.6, unseen: { perMetre: 28.6, share: 0.109 }, smear: [0.02, 0.5], tint: [0.7, 0.73, 0.74] },
   reach: { least: 0.9, slack: 1.25, ahead: 3, heading: [0.2, 1.7], hull: [6, 13], tall: [1.8, 5], wall: [8, 17] },
   shade: { gone: [2.5, 9], heights: [0.6, 1.7], soft: [-0.6, 0.9], steep: 0.24, body: 0.46, contact: [-0.3, 1.5], dark: 0.5 },
-  line: { from: 0.06, wide: 0.42, lace: [1.7, 0.83], tears: [0.4, 0.62], gain: 0.74 },
+  line: { from: 0.06, wide: 0.42, lace: [1.7, 0.83], tears: [0.4, 0.62], gain: { night: 0.74, day: 0.14 } },
   glow: { day: 0.82, dark: 1.7 },
   reachMetres: 170,
   farShore: 260,
@@ -42,10 +43,10 @@ export const WATER = {
   brightest: { day: 1.6, night: 14 },
   sharp: 8,
   swell: [[47, 0.6, 0.62, 1], [29, 1.25, 0.83, 0.7], [17.5, 0.1, 1.1, 0.46]],
-  swellSlope: 0.085,
+  swellSlope: 0.07,
   path: { near: 0.0016, far: 0.021, over: [0.15, 2.6], gain: 0.3, most: 5, glitter: [0.5, 0.95], streaks: { metres: [83, 23], level: [0.4, 0.62], low: 0.16, high: 1.5 }, calm: [0.5, 4] },
-  surf: { deep: 2.6, metres: [7.5, 3.1], pace: 0.42, bands: 1.9, width: 0.3, wash: 0.85, gain: 0.94 },
-  sand: { deep: 1.5, colour: [0.21, 0.2, 0.13] },
+  surf: { deep: 0.8, metres: [7.5, 3.1], ragged: 1, wash: 0.8, gain: 0.45, even: [0.5, 2.4], mean: 0.4 },
+  sand: { deep: 1.2, colour: [0.1, 0.1, 0.075], share: 0.5 },
 } as const;
 
 export interface WaterMood {
@@ -58,7 +59,7 @@ export interface WaterMood {
 }
 
 export const WATER_MOODS = {
-  day: { deep: [0.0085, 0.043, 0.079], shallow: [0.038, 0.232, 0.213], foam: [0.78, 0.76, 0.7], sun: [3.2, 2.36, 1.44], coastal: 1, clear: 0.19 },
+  day: { deep: [0.005, 0.043, 0.058], shallow: [0.014, 0.084, 0.084], foam: [0.78, 0.76, 0.7], sun: [3.2, 2.36, 1.44], coastal: 1, clear: 0.34 },
   dusk: { deep: [0.018, 0.034, 0.046], shallow: [0.06, 0.09, 0.09], foam: [0.42, 0.33, 0.27], sun: [3.4, 1.9, 0.9], coastal: 0, clear: 0.32 },
   night: { deep: [0.0022, 0.005, 0.0095], shallow: [0.004, 0.009, 0.013], foam: [0.035, 0.042, 0.052], sun: [0.05, 0.06, 0.08], coastal: 0, clear: 0.32 },
 } as const satisfies Record<string, WaterMood>;
@@ -169,7 +170,7 @@ void main(){
 export const FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uTime;
-uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk;
+uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk; uniform float uTurn; uniform float uShade; uniform vec3 uDayWay;
 uniform sampler2D tHulls; uniform vec3 uHullsAt; uniform float uHullInset; uniform float uHullReach; uniform vec4 uQuayAt; uniform vec2 uQuayWay;
 ${PROBE_PARS}
 varying vec3 vPlace;
@@ -216,12 +217,13 @@ void main(){
   vec2 stepX = dFdx(vPlace.xz), stepY = dFdy(vPlace.xz);
   float footprint = max(length(stepX), length(stepY)), grain = max(min(length(stepX), length(stepY)), footprint / ${glsl(WATER.sharp)});
   float hull = hullAway(vPlace.xz), quay = quayAway(vPlace.xz), gust = gustAt(vPlace.xz, footprint), seen = 1.0 - smoothstep(${WATER.shade.gone.map(glsl).join(', ')}, footprint);
-  float force = mix(${WATER.gust.force.map(glsl).join(', ')}, gust) * mix(${glsl(WATER.lee.force)}, 1.0, smoothstep(${WATER.lee.metres.map(glsl).join(', ')}, quay));
-  vec2 slope = slopeAt(vPlace.xz, grain) * force;
-  if (uCoastal > 0.0) slope += swellAt(vPlace.xz, footprint) * uCoastal;
+  vec2 blows = mix(vec2(${WATER.gust.force.night.map(glsl).join(', ')}), vec2(${WATER.gust.force.day.map(glsl).join(', ')}), uCoastal);
+  float open = smoothstep(${WATER.lee.metres.map(glsl).join(', ')}, quay), force = mix(blows.x, blows.y, gust) * mix(mix(${glsl(WATER.lee.force.night)}, ${glsl(WATER.lee.force.day)}, uCoastal), 1.0, open);
+  vec2 slope = slopeAt(vPlace.xz, mix(grain, max(grain, footprint * ${glsl(WATER.calm.coarse)}), uCoastal)) * force;
+  if (uCoastal > 0.0) slope += swellAt(vPlace.xz, footprint) * uCoastal * mix(${glsl(WATER.lee.swell)}, 1.0, open);
   float sunSeen = mix(1.0, probeSun(vPlace, uDusk), uProbed);
   vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
-  float rough = ${glsl(WATER.chop)} * force;
+  float unseen = clamp(log2(max(footprint, 0.001) * ${glsl(WATER.calm.unseen.perMetre)}) * ${glsl(WATER.calm.unseen.share)}, 0.0, 1.0), rough = ${glsl(WATER.chop)} * force * mix(1.0, sqrt(unseen), uCoastal);
   float facing = clamp(dot(normal, view), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(max(1.0 - facing, 0.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * pow(max(rough, 0.0), 1.5));
   vec3 way = reflect(-view, normal);
@@ -235,19 +237,19 @@ void main(){
   }
   float least = max((cameraPosition.y - vPlace.y) * ((away + reach) / max(away, ${glsl(WATER.farShore)}) - 1.0) / reach, 0.0) + ${glsl(WATER.least)};
   float far = smoothstep(20.0, 420.0, away);
-  float smear = mix(${WATER.smear.map(glsl).join(', ')}, far), mip = mix(${WATER.mips.map(drawnLevel).map(glsl).join(', ')}, far);
+  float smear = mix(mix(${WATER.smear.map(glsl).join(', ')}, far), ${glsl(WATER.calm.smear[0])} + ${glsl(WATER.calm.smear[1])} * rough, uCoastal), mip = mix(${WATER.mips.map(drawnLevel).map(glsl).join(', ')}, far);
   vec3 sky = mirrored(way, reach, least, mip) * 0.34;
   sky += (mirrored(way + vec3(0.0, smear, 0.0), reach, least, mip) + mirrored(way - vec3(0.0, smear, 0.0) * 0.7, reach, least, mip)) * 0.21;
   sky += (mirrored(way + vec3(0.0, smear * 2.6, 0.0), reach, least, mip + 0.8) + mirrored(way + vec3(0.0, smear * 4.6, 0.0), reach, least, mip + 1.2)) * 0.12;
-  sky = mix(uSkyLow, sky, uMirrorOn) * mix(${WATER.gust.sky.map(glsl).join(', ')}, gust * uCoastal);
+  sky = mix(uSkyLow, sky, uMirrorOn) * mix(${WATER.gust.sky.map(glsl).join(', ')}, gust * uCoastal) * mix(vec3(1.0), vec3(${WATER.calm.tint.map(glsl).join(', ')}), uCoastal);
   vec2 sunStep = uSunWay.xz / max(uSunWay.y, ${glsl(WATER.shade.steep)});
   float shaded = seen - seen * (${WATER.shade.heights.map((metres) => `smoothstep(${WATER.shade.soft.map(glsl).join(', ')}, hullAway(vPlace.xz + sunStep * ${glsl(metres)}))`).join(' + ')}) * ${glsl(1 / WATER.shade.heights.length)};
   vec2 shoreAt = vPlace.xz / ${glsl(WATER.shoreHalf * 2)} + 0.5;
   float inside = step(0.0, shoreAt.x) * step(shoreAt.x, 1.0) * step(0.0, shoreAt.y) * step(shoreAt.y, 1.0);
   vec2 shores = texture2D(tShore, shoreAt).rg;
-  float depth = mix(1.0, mix(shores.r, shores.g, uCoastal), inside) * ${glsl(WATER.shoreDepth)}, harboured = depth * mix(1.0, mix(${glsl(WATER.lee.shallows.share)}, 1.0, smoothstep(${WATER.lee.shallows.metres.map(glsl).join(', ')}, quay)), uCoastal);
-  vec3 body = mix(uShallow, uDeep, 1.0 - exp(-max(harboured, 0.0) * uClear));
-  body = mix(body, ${`vec3(${WATER.sand.colour.map(glsl).join(', ')})`}, uCoastal * (1.0 - smoothstep(0.0, ${glsl(WATER.sand.deep)}, depth)) * 0.7);
+  float depth = mix(1.0, mix(shores.r, shores.g, uCoastal), inside) * ${glsl(WATER.shoreDepth)};
+  vec3 body = mix(uShallow, uDeep, 1.0 - exp(-max(depth, 0.0) * uClear));
+  body = mix(body, ${`vec3(${WATER.sand.colour.map(glsl).join(', ')})`}, uCoastal * (1.0 - smoothstep(0.0, ${glsl(WATER.sand.deep)}, depth)) * ${glsl(WATER.sand.share)});
   body *= (0.86 + 0.95 * clamp(dot(slope, WIND) * 1.5, -0.4, 0.6)) * mix(${WATER.gust.body.map(glsl).join(', ')}, gust);
   body *= (1.0 - ${glsl(WATER.shade.body)} * shaded * sunSeen) * mix(1.0, mix(${glsl(WATER.shade.dark)}, 1.0, smoothstep(${WATER.shade.contact.map(glsl).join(', ')}, min(hull, quay))), seen);
   vec3 half3 = normalize(view + uSunWay);
@@ -265,24 +267,31 @@ void main(){
   vec3 sunLight = uSunColour * sunSeen * (1.0 - shaded) * sunPart;
   float sunCap = mix(${glsl(WATER.glow.dark)}, ${glsl(WATER.glow.day)}, uCoastal);
   vec3 colour = body * (1.0 - fresnel) + sky * fresnel + sunLight * sunCap / (sunCap + max(sunLight.r, max(sunLight.g, sunLight.b)));
-  vec2 ripple = texture2D(tWaves, vPlace.xz / 7.3 + uTime * 0.03).xy + texture2D(tWaves, vPlace.zx / 3.1 - uTime * 0.05).xy;
-  float lap = depth - 0.75 - 0.5 * sin(uTime * 0.8 + (vPlace.x + vPlace.z) * 0.11) + (ripple.x + ripple.y - 2.0) * 1.7;
-  float foam = (1.0 - smoothstep(0.0, 1.5, lap)) * smoothstep(0.62, 1.2, ripple.x + ripple.y * 0.4) * (1.0 - smoothstep(0.5, 3.0, footprint) * 0.5);
-  colour = mix(colour, uFoam, clamp(foam, 0.0, 1.0) * 0.8 * (1.0 - uCoastal));
+  if (uCoastal < 1.0) {
+    vec2 ripple = texture2D(tWaves, vPlace.xz / 7.3 + uTime * 0.03).xy + texture2D(tWaves, vPlace.zx / 3.1 - uTime * 0.05).xy;
+    float lap = depth - 0.75 - 0.5 * sin(uTime * 0.8 + (vPlace.x + vPlace.z) * 0.11) + (ripple.x + ripple.y - 2.0) * 1.7;
+    float foam = (1.0 - smoothstep(0.0, 1.5, lap)) * smoothstep(0.62, 1.2, ripple.x + ripple.y * 0.4) * (1.0 - smoothstep(0.5, 3.0, footprint) * 0.5);
+    colour = mix(colour, uFoam, clamp(foam, 0.0, 1.0) * 0.8 * (1.0 - uCoastal));
+  }
   if (uCoastal > 0.0) {
     float froth = texture2D(tWaves, vPlace.xz / ${glsl(WATER.surf.metres[0])} + uTime * 0.02).x * 0.6 + texture2D(tWaves, vPlace.zx / ${glsl(WATER.surf.metres[1])} - uTime * 0.035).y * 0.55;
-    float reach = depth / ${glsl(WATER.surf.deep)} + (froth - 0.57) * 1.5;
-    float band = fract(reach * ${glsl(WATER.surf.bands)} * 0.5 + uTime * ${glsl(WATER.surf.pace)} * 0.25 + texture2D(tWaves, vPlace.xz / 61.0).x * 2.0);
-    float crest = smoothstep(1.0 - ${glsl(WATER.surf.width)}, 1.0, band) * (1.0 - smoothstep(0.5, 1.35, reach));
-    float wash = (1.0 - smoothstep(0.05, 0.62, reach)) * ${glsl(WATER.surf.wash)};
-    float surf = clamp(max(crest, wash), 0.0, 1.0) * smoothstep(0.36, 0.66, froth + wash * 0.3) * step(depth, ${glsl(WATER.surf.deep * 2)});
+    float wash = (1.0 - smoothstep(0.05, 0.62, depth / ${glsl(WATER.surf.deep)} + (froth - 0.57) * ${glsl(WATER.surf.ragged)})) * ${glsl(WATER.surf.wash)};
+    float surf = wash * mix(smoothstep(0.36, 0.66, froth + wash * 0.3), ${glsl(WATER.surf.mean)}, smoothstep(${WATER.surf.even.map(glsl).join(', ')}, footprint));
     colour = mix(colour, uFoam, surf * ${glsl(WATER.surf.gain)} * uCoastal);
   }
   float edge = max(min(hull, quay), 0.0), lace = texture2D(tWaves, vPlace.xz / ${glsl(WATER.line.lace[0])} + uTime * 0.03).x * 0.55 + texture2D(tWaves, vPlace.zx / ${glsl(WATER.line.lace[1])} - uTime * 0.04).y * 0.45;
   float line = (1.0 - smoothstep(${glsl(WATER.line.from)}, ${glsl(WATER.line.wide)} * (0.6 + lace) + footprint, edge)) * ${glsl(WATER.line.wide)} / (${glsl(WATER.line.wide)} + footprint);
-  colour = mix(colour, uFoam * (1.0 - 0.4 * shaded), line * mix(smoothstep(${WATER.line.tears.map(glsl).join(', ')}, lace), 0.5, smoothstep(0.2, 0.9, footprint)) * ${glsl(WATER.line.gain)});
+  colour = mix(colour, uFoam * (1.0 - 0.4 * shaded), line * mix(smoothstep(${WATER.line.tears.map(glsl).join(', ')}, lace), 0.5, smoothstep(0.2, 0.9, footprint)) * mix(${glsl(WATER.line.gain.night)}, ${glsl(WATER.line.gain.day)}, uCoastal));
   gl_FragColor = vec4(colour, 1.0);
   #include <fog_fragment>
+  #ifdef USE_FOG
+  if (uTurn < 1.0) {
+    vec3 nightAir = gl_FragColor.rgb;
+    gl_FragColor.rgb = colour;
+    ${hazeAt('vPlace')}
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, nightAir, uTurn);
+  }
+  #endif
 }`;
 
 export interface WaterView {
@@ -294,7 +303,7 @@ export function buildWater(track: Track, mirror: PlanarReflection, shared: Mirag
   const colour = (): THREE.IUniform<THREE.Color> => ({ value: new THREE.Color() }), hulls = hullTexture(track, shore), block = quayBlock(track);
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uTime: shared.uTime, uDusk: shared.uDusk, tProbe: shared.tProbe, uProbed: shared.uProbed, uProbeTint: shared.uProbeTint,
+    tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uTime: shared.uTime, uDusk: shared.uDusk, uTurn: shared.uTurn, uShade: shared.uShade, uDayWay: shared.uDayWay, tProbe: shared.tProbe, uProbed: shared.uProbed, uProbeTint: shared.uProbeTint,
     uDeep: colour(), uShallow: colour(), uFoam: colour(), uSunColour: colour(), uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uMirrorOn: { value: 1 }, uSkyLow: colour(), uCoastal: { value: 1 }, uClear: { value: 0 },
     tHulls: { value: hulls.texture }, uHullsAt: { value: hulls.at }, uHullInset: { value: HULL_MAP.inset }, uHullReach: { value: HULL_MAP.reach }, uQuayAt: { value: new THREE.Vector4(...block.at) }, uQuayWay: { value: new THREE.Vector2(...block.way) },
   };

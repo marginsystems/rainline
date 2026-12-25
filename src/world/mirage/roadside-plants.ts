@@ -1,8 +1,9 @@
 import { mod } from '../../../sim/math.ts';
 import { COURSE_METRES } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
-import { between, seededRandom } from '../random.ts';
+import { between, seededRandom, type Random } from '../random.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
+import { COAT } from './flora-coat.ts';
 import { terraced } from './ground-plan.ts';
 import { tileAt } from './place.ts';
 import { footing, ROADSIDE } from './roadside-plan.ts';
@@ -22,14 +23,15 @@ export const EDGE_PLANTS = {
   seed: 71,
   clump: { metres: 17, least: 0.35 },
   sunk: 0.03,
+  quiet: { kind: [0.5, 0.71], bright: [0.04, 0.56], grains: 997 },
   banks: [
     { kinds: ['grass'], spans: whole, each: 0.42, lateral: [11.15, 12.35], scale: [0.3, 0.72], fall: 0 },
-    { kinds: ['straw'], spans: whole, each: 0.5, lateral: [10.98, 12.3], scale: [1.1, 2.2], fall: 0 },
-    { kinds: ['grass'], spans: whole, each: 0.36, lateral: [12.5, 14.5], scale: [0.55, 1.2], fall: 0 },
-    { kinds: ['rooibos', 'didelta'], spans: whole, each: 2.3, lateral: [12.75, 14.4], scale: [0.8, 1.5], fall: 0 },
-    { kinds: ['scrub', 'lucida', 'burchell'], spans: whole, each: 5.2, lateral: [13.5, 14.8], scale: [0.5, 0.95], fall: 0 },
+    { kinds: ['straw'], spans: whole, each: 1.7, lateral: [10.98, 12.3], scale: [0.8, 1.6], fall: 0 },
+    { kinds: ['grass'], spans: whole, each: 0.36, lateral: [12.5, 14.5], scale: [0.5, 1.1], fall: 0 },
+    { kinds: ['burchell'], spans: whole, each: 5, lateral: [12.75, 14.4], scale: [0.4, 0.8], fall: 0 },
+    { kinds: ['scrub', 'burchell'], spans: whole, each: 4.8, lateral: [13.5, 14.8], scale: [0.45, 0.95], fall: 0 },
     { kinds: ['grass'], spans: whole, each: 0.5, lateral: [-12.2, -11.55], scale: [0.26, 0.6], fall: 0 },
-    { kinds: ['straw'], spans: whole, each: 0.55, lateral: [-12.2, -11.3], scale: [1, 1.9], fall: 0 },
+    { kinds: ['straw'], spans: whole, each: 1.5, lateral: [-12.2, -11.3], scale: [0.9, 1.7], fall: 0 },
     { kinds: ['scrub', 'lucida', 'burchell'], spans: walled, each: 2.7, lateral: [-15.4, -13.35], scale: [0.85, 1.35], fall: 0.42 },
     { kinds: ['grass'], spans: walled, each: 0.8, lateral: [-13.6, -13.05], scale: [1.1, 1.7], fall: 0.42 },
   ] as readonly EdgeBank[],
@@ -46,6 +48,11 @@ export const SHADE_TREES = {
   ] as readonly (readonly [station: number, lateral: number, scale: number])[],
 } as const;
 
+const lies = (value: number, [from, to]: readonly [number, number]): boolean => value > from && value < to;
+const QUIET = Array.from({ length: EDGE_PLANTS.quiet.grains }, (_, i) => (i + 0.5) / EDGE_PLANTS.quiet.grains).filter((seed) => lies(seed * COAT.lots[0] % 1, EDGE_PLANTS.quiet.kind) && lies(seed * COAT.lots[1] % 1, EDGE_PLANTS.quiet.bright));
+
+export const quietSeed = (random: Random): number => QUIET[Math.floor(random() * QUIET.length)] ?? 0;
+
 export const seaFall = (lateral: number, fall: number): number => -fall * Math.max(0, -lateral - ROADSIDE.paved);
 
 export function edgePlants(track: Track, names: readonly string[]): Float32Array {
@@ -55,7 +62,7 @@ export function edgePlants(track: Track, names: readonly string[]): Float32Array
     if (pieces.length === 0) continue;
     for (const [from, to] of spans) for (let station: number = from; station < to; station += each * between(random, 0.35, 1.65)) {
       const lateral = between(random, low, high), piece = pieces[Math.floor(random() * pieces.length)] ?? 0, lush = 0.5 + 0.5 * Math.sin(station / clump.metres + low) * Math.sin(station / (clump.metres * 0.37) + high), kept = random() < clump.least + (1 - clump.least) * lush;
-      const size = between(random, scale[0], scale[1]) * (0.8 + 0.3 * lush), turn = random() * Math.PI * 2, seed = random(), lean = (random() - 0.5) * 0.2;
+      const size = between(random, scale[0], scale[1]) * (0.8 + 0.3 * lush), turn = random() * Math.PI * 2, seed = quietSeed(random), lean = (random() - 0.5) * 0.2;
       if (!kept || terraced(mod(station, LAP)) && lateral > ROADSIDE.paved) continue;
       const spot = tileAt(track, { station, lateral, y: footing(station, lateral) + seaFall(lateral, fall) - EDGE_PLANTS.sunk, size: [1, 1, 1] }), row = new Array<number>(wide).fill(0);
       row[PLANT_ROW.piece] = piece;

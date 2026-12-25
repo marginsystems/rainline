@@ -94,7 +94,7 @@ vNormal = normalize(normalMatrix * (normal - vec3(normal.z, 0.0, -normal.x) * wi
 vMirage = (modelMatrix * vec4(transformed, 1.0)).xyz;`;
 
 const THROUGH = `#if NUM_DIR_LIGHTS > 0
-  totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb, ${glslNumber(CLOTH.through.dyed)}) * directionalLights[0].color * max(dot(-normal, directionalLights[0].direction), 0.0) * ${glslNumber(CLOTH.through.glow)} * ${glslNumber(CLOTH.through.spread)};
+  totalEmissiveRadiance += (uCloud.y > 0.0 ? mix(1.0, cloudSun(vMirage, uDayWay) / uCloud.x, uCloud.y) : 1.0) * diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb, ${glslNumber(CLOTH.through.dyed)}) * directionalLights[0].color * max(dot(-normal, directionalLights[0].direction), 0.0) * ${glslNumber(CLOTH.through.glow)} * ${glslNumber(CLOTH.through.spread)};
 #endif`;
 
 export interface ClothView {

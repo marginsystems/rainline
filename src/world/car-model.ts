@@ -32,7 +32,7 @@ import { createExhaustEmbers } from './exhaust-embers.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
 import { UNHARMED, wear, wearKind } from './rival-damage.ts';
-import { FOOT_SHADOW, footMaterial, footShadow, layFoot } from './rival-shadow.ts';
+import { FOOT_SHADOW, footMaterial, footShadow, layFoot, sunShare } from './rival-shadow.ts';
 import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
@@ -76,7 +76,7 @@ export const CAR_LOOK = {
   environmentScale: 0.83,
   gloss: { face: 0.095, graze: 0.6, blaze: 0.34, spill: 0.5 },
   lacquer: { rough: 0.05, under: 0.3, parts: ['TailFrame'] },
-  metal: { clear: 0.6, hue: 0.45, lift: 3 },
+  metal: { clear: 0.6, hue: 0.45, lift: 1.6 },
   glassReflection: 1.18,
   blacks: {
     Graphite: { colour: [0.007, 0.0072, 0.0078], metalness: 0, roughness: 0.34, clearcoat: 0.9 },
@@ -463,6 +463,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     setDaylight(day) {
       daylightBeam = headlightShare(day, HEADLIGHT_DAY.beamShare);
       coatUniforms.uCarNight.value = 1 - clamp(day, 0, 1);
+      foot.setSun(sunShare(root));
       if (daylightFinish !== day) {
         daylightFinish = day;
         tuneSunHighlights();

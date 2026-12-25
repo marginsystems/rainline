@@ -39,7 +39,7 @@ test('close up at night the coloured rivals keep their colour in the dark parts,
   for (const { id } of FLEET) {
     const { metal: { clear, hue, lift } } = styleOf(id);
     assert.deepEqual(rivalPaint(BARE, styleOf(id)).uniforms['uFlakes']?.value.toArray(), [clear, hue, lift], id);
-    assert.ok(clear > 0.2 && clear < 0.7 && (id === 'ponente' ? hue === 0 && lift < 1.5 : hue > 0.2 && lift >= 2 && lift <= 4), id);
+    assert.ok(clear > 0.2 && clear < 0.7 && (id === 'ponente' ? hue === 0 && lift < 1.5 : hue > 0.2 && lift > 1 && lift < 2.5), id);
   }
   assert.deepEqual(styleOf('strada').metal, { clear: 0, hue: 0, lift: 0 });
 });

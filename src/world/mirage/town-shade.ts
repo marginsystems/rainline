@@ -1,22 +1,14 @@
 import * as THREE from 'three';
-import { smoothstep } from '../../../sim/math.ts';
 import { HOUSE_ROW, type Dress } from './dress.ts';
-import { glslNumber as n, glslVector as v } from './glsl.ts';
+import { glslNumber as n } from './glsl.ts';
 import { DAY, DUSK } from './sky.ts';
 
 type Triple = readonly [number, number, number];
 
 export const TOWN_SHADE = {
   metres: 1.25, margin: 12, low: -24, tall: 180, soft: 1.3, out: 1.9, most: 0.94, levels: 255,
-  clouds: { waves: [0.043, 0.029, 0.037, 0.021], bends: [1.7, 1.9], shift: 0.9, from: -0.42, to: 0.18, dark: 0.7 },
+  around: { reach: 5, ahead: 5, high: [0, 9], dark: 0.55 },
 } as const;
-
-const { clouds } = TOWN_SHADE, slant = [DAY.sun[0] / DAY.sun[1], DAY.sun[2] / DAY.sun[1]] as const;
-
-export function cloudShade(x: number, y: number, z: number): number {
-  const { waves: [a, b, c, d], bends, shift, from, to, dark } = clouds, u = x - y * slant[0], w = z - y * slant[1], wave = Math.sin(u * a + Math.sin(w * b) * bends[0]) * Math.sin(w * c + shift + Math.sin(u * d) * bends[1]);
-  return 1 - dark * (1 - smoothstep(from, to, wave));
-}
 
 export interface ShadeGrid {
   readonly wide: number;
@@ -59,11 +51,46 @@ export function shadeTops(heights: Float32Array, { wide, deep, metres }: ShadeGr
   return tops;
 }
 
-export function packTops(day: Float32Array, dusk: Float32Array): Uint8Array<ArrayBuffer> {
-  const { low, tall, levels } = TOWN_SHADE, packed = new Uint8Array(day.length * 2), level = (top = -Infinity): number => Math.round(Math.min(1, Math.max(0, (top - low) / tall)) * levels);
+export interface RoofsAround {
+  readonly top: Float32Array;
+  readonly share: Float32Array;
+}
+
+export function roofsAround(heights: Float32Array, { wide, deep, metres }: ShadeGrid): RoofsAround {
+  const { low, around } = TOWN_SHADE, reach = Math.round(around.reach / metres), cells = (reach * 2 + 1) ** 2, top = new Float32Array(heights.length).fill(low), share = new Float32Array(heights.length), roofs = new Float64Array(wide), sums = new Float64Array(wide);
+  const pass = (row: number, by: number): void => {
+    if (row < 0 || row >= deep) return;
+    for (let column = 0; column < wide; column++) {
+      const height = heights[row * wide + column] ?? -Infinity;
+      if (height === -Infinity) continue;
+      roofs[column] = (roofs[column] ?? 0) + by;
+      sums[column] = (sums[column] ?? 0) + by * (Math.max(height, low) - low);
+    }
+  };
+  for (let row = -reach; row < deep; row++) {
+    pass(row + reach, 1);
+    pass(row - reach - 1, -1);
+    if (row < 0) continue;
+    let count = 0, sum = 0;
+    for (let column = -reach; column < wide; column++) {
+      const next = column + reach, last = column - reach - 1;
+      count += (next < wide ? roofs[next] ?? 0 : 0) - (last >= 0 ? roofs[last] ?? 0 : 0);
+      sum += (next < wide ? sums[next] ?? 0 : 0) - (last >= 0 ? sums[last] ?? 0 : 0);
+      if (column < 0 || count === 0) continue;
+      top[row * wide + column] = low + sum / count;
+      share[row * wide + column] = count / cells;
+    }
+  }
+  return { top, share };
+}
+
+export function packTops(day: Float32Array, dusk: Float32Array, { top: around, share }: RoofsAround): Uint8Array<ArrayBuffer> {
+  const { low, tall, levels } = TOWN_SHADE, packed = new Uint8Array(day.length * 4), part = (value: number): number => (value > 0 ? Math.round(Math.min(1, value) * levels) : 0), level = (top = -Infinity): number => part((top - low) / tall);
   for (let at = 0; at < day.length; at++) {
-    packed[at * 2] = level(day[at]);
-    packed[at * 2 + 1] = level(dusk[at]);
+    packed[at * 4] = level(day[at]);
+    packed[at * 4 + 1] = level(dusk[at]);
+    packed[at * 4 + 2] = level(around[at]);
+    packed[at * 4 + 3] = part(share[at] ?? 0);
   }
   return packed;
 }
@@ -83,9 +110,8 @@ export function townShade(dress: Dress, shapes: readonly (THREE.BufferGeometry |
     const corner = (i: number): Triple => { const v = index.getX(i), px = position.getX(v), pz = position.getZ(v); return [x + px * cos + pz * sin, y + position.getY(v), z - px * sin + pz * cos]; };
     for (let i = 0; i < index.count; i += 3) raise(heights, grid, [corner(i), corner(i + 1), corner(i + 2)]);
   }
-  const texture = new THREE.DataTexture(packTops(shadeTops(heights, grid, DAY.sun), shadeTops(heights, grid, DUSK.sun)), grid.wide, grid.deep, THREE.RGFormat);
+  const texture = new THREE.DataTexture(packTops(shadeTops(heights, grid, DAY.sun), shadeTops(heights, grid, DUSK.sun), roofsAround(heights, grid)), grid.wide, grid.deep);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
-  texture.unpackAlignment = 1;
   texture.needsUpdate = true;
   return { tTownShade: { value: texture }, uTownShade: { value: new THREE.Vector4(grid.x, grid.z, 1 / (grid.wide * grid.metres), 1 / (grid.deep * grid.metres)) } };
 }
@@ -94,10 +120,9 @@ export const TOWN_SHADE_GLSL = {
   pars: 'uniform sampler2D tTownShade;\nuniform vec4 uTownShade;',
   lit: `vec3 townStand = vMirage + probeRise * ${n(TOWN_SHADE.out)};
 vec2 townShaded = texture2D(tTownShade, (townStand.xz - uTownShade.xy) * uTownShade.zw).rg * ${n(TOWN_SHADE.tall)} + ${n(TOWN_SHADE.low)};
-vec2 townDrift = vMirage.xz - vMirage.y * ${v(slant.map((by) => +by.toFixed(4)))};
-float townVeil = sin(townDrift.x * ${n(clouds.waves[0])} + sin(townDrift.y * ${n(clouds.waves[1])}) * ${n(clouds.bends[0])}) * sin(townDrift.y * ${n(clouds.waves[2])} + ${n(clouds.shift)} + sin(townDrift.x * ${n(clouds.waves[3])}) * ${n(clouds.bends[1])});
 float townCast = 1.0 - ${n(TOWN_SHADE.most)} * (1.0 - smoothstep(${n(-TOWN_SHADE.soft)}, ${n(TOWN_SHADE.soft)}, townStand.y - mix(townShaded.r, townShaded.g, uDusk))) * (1.0 - probeCast) * (1.0 - uTurn);
-townCast *= 1.0 - ${n(clouds.dark)} * (1.0 - smoothstep(${n(clouds.from)}, ${n(clouds.to)}, townVeil)) * (1.0 - uTurn);
+vec2 townRoofs = texture2D(tTownShade, (vMirage.xz + probeRise.xz * ${n(TOWN_SHADE.around.ahead)} - uTownShade.xy) * uTownShade.zw).ba;
+float townHemmed = townRoofs.y * smoothstep(${TOWN_SHADE.around.high.map(n).join(', ')}, townRoofs.x * ${n(TOWN_SHADE.tall)} + ${n(TOWN_SHADE.low)} - vMirage.y) * (1.0 - uTurn);
 reflectedLight.directDiffuse *= townCast;
 reflectedLight.directSpecular *= townCast;`,
 } as const;

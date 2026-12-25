@@ -22,8 +22,9 @@ test('the look never jumps between two metres', () => {
   }
 });
 
-test('the day is a warm evening, and the dusk stays warm between it and the night', () => {
-  const warmth = ({ lights }: { readonly lights: readonly [number, number, number] }): number => lights[0] - lights[2];
-  assert.ok(warmth(LOOKS.riviera) > 0.05 && warmth(LOOKS.sunset) > 0 && warmth(LOOKS.riviera) > warmth(LOOKS.sunset) && warmth(LOOKS.downtown) < 0);
+test('by day and at dusk the sun is warm and the shade is cool, and only the night is cool all through', () => {
+  const warmth = (tint: readonly [number, number, number]): number => tint[0] - tint[2];
+  for (const look of [LOOKS.riviera, LOOKS.sunset]) assert.ok(warmth(look.lights) > 0.01 && warmth(look.shadows) < -0.1);
+  assert.ok(warmth(LOOKS.downtown.lights) < 0 && warmth(LOOKS.downtown.shadows) < 0);
   assert.ok(LOOKS.riviera.pale > LOOKS.sunset.pale && LOOKS.downtown.pale === 0);
 });

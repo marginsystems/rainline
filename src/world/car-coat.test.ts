@@ -114,10 +114,10 @@ test('by day the lacquer of the paint tells sky from ground: the ground gets dar
   for (let light = 0.01; light < 4; light += 0.01) assert.ok(shown(light) >= shown(light - 0.005) - 1e-9 && shown(light, skimmed.most) >= shown(light - 0.005, skimmed.most) - 1e-9 && shown(light) <= Math.max(light, brightest) + 1e-9, `${light}`);
   assert.ok(skimmed.most > 0.5 && skimmed.most <= 1 && skimmed.facing[0] > 0.1 && skimmed.facing[1] < 1 && coatFragment(fragmentShader, BARE).includes(`mix(${skimmed.most}, ${most}, smoothstep(${skimmed.facing.join(', ')}, facing))), max(`), 'at a flat angle lacquer mirrors enough by itself, so a black roof stays black under the sky');
   assert.ok(CAR_LOOK.gloss.face * paint.face < strongest && strongest <= 0.3 && CAR_LOOK.gloss.graze * paint.graze > 0.95);
-  const source = coatFragment(fragmentShader, BARE), sun = source.indexOf('if (coatWorld > 0.0) clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, dayCast(vRest, bodyMirror, directionalLights[0].direction) * bodyLine);'), { rise, share } = COAT.mirrored.zenith;
+  const source = coatFragment(fragmentShader, BARE), sun = source.indexOf('float bodyCast = dayCast(vRest, bodyMirror, directionalLights[0].direction) * bodyLine;\n      clearcoatRadiance *= dayMirror(clearcoatRadiance, bodyMirror, bodyFacing, bodyCast);\n      bodyBroad *= dayMirror(bodyBroad, bodyMirror, bodyFacing, bodyCast);'), { rise, share } = COAT.mirrored.zenith;
   assert.ok(source.includes('\nfloat coatWorld = 0.0;\n') && source.includes(`return mix(1.0, gain * lit * mix(1.0, ${share}, smoothstep(${rise.join(', ')}, way.y)), coatWorld);`) && !source.includes('coatWorld = 1.0'));
   assert.ok(share > 0.3 && share < 0.8 && rise[0] >= 0.15 && rise[1] < 1, 'what looks up shows a deeper sky than the horizon, so the colour of the paint stays');
-  assert.ok(sun > source.indexOf('#if NUM_DIR_LIGHTS > 0') && sun < source.indexOf('radiance = mix(radiance, clearcoatRadiance'));
+  assert.ok(sun > source.indexOf('#if NUM_DIR_LIGHTS > 0') && sun < source.indexOf('radiance = mix(radiance, bodyBroad'));
 });
 
 test('the paint shows a clear horizon in every light: dark ground below, the brightest sky just above it, and a line that is never finer than a pixel', () => {
@@ -125,7 +125,7 @@ test('the paint shows a clear horizon in every light: dark ground below, the bri
   const shown = (up: number, blur = 0): number => THREE.MathUtils.lerp(THREE.MathUtils.lerp(far, near, ease(0, fall, -up)), THREE.MathUtils.lerp(brink, 1, ease(0, rise, up)), ease(-soft - blur, soft + blur, up));
   assert.ok(near < far && far < 1.2 && brink > far * 1.4 && brink < 2.2 && soft > 0 && soft < 0.08 && night > 0 && night < 1);
   assert.ok(shown(soft) > shown(-soft) * 1.3 && shown(-fall) < shown(-soft) * 0.6 && Math.abs(shown(rise) - 1) < 1e-9);
-  assert.ok(source.includes(`float bodyUp = dot(reflect(-geometryViewDir, nonPerturbedNormal), viewMatrix[1].xyz), bodyBrink = ${soft} + fwidth(bodyUp), bodyOver = smoothstep(-bodyBrink, bodyBrink, bodyUp), bodyLine = skyline(bodyUp, bodyOver)`) && source.includes(`clearcoatRadiance *= mix(1.0, bodyLine, ${night} * (1.0 - coatWorld));`));
+  assert.ok(source.includes(`float bodyUp = dot(reflect(-geometryViewDir, nonPerturbedNormal), viewMatrix[1].xyz), bodyBrink = ${soft} + fwidth(bodyUp), bodyOver = smoothstep(-bodyBrink, bodyBrink, bodyUp), bodyLine = skyline(bodyUp, bodyOver)`) && source.includes(`float bodyDusk = mix(1.0, bodyLine, ${night} * (1.0 - coatWorld));\n      clearcoatRadiance *= bodyDusk;\n      bodyBroad *= bodyDusk;`));
   for (let up = -1; up < 1; up += 0.01) assert.ok(Math.abs(shown(up + 0.01, 0.2) - shown(up, 0.2)) < 0.05, `${up}`);
 });
 
@@ -134,7 +134,7 @@ test('metallic paint scatters a part of its light from all sides, so a panel in 
   const spread = source.indexOf(`radiance = mix(radiance, (irradiance + iblIrradiance) * RECIPROCAL_PI, coatFlake * mix(${night}, mix(${ground}, ${sky}, smoothstep(${below}, ${above}, bodyUp)), coatWorld));`);
   assert.ok(night > 0 && night < sky && sky < ground && ground < 1 && below < 0 && above > 0, 'where the mirror shows the dark road, the colour comes from the light of all sides');
   assert.ok(metal.ground < metal.sky / 3 && metal.sky < 1 && source.includes(`coatClear * mix(1.0, mix(${metal.ground}, ${metal.sky}, bodyOver), coatWorld));`));
-  assert.ok(spread > source.indexOf('iblIrradiance *= bodyUnder;') && spread < source.indexOf('radiance = mix(radiance, clearcoatRadiance, coatClear'));
+  assert.ok(spread > source.indexOf('iblIrradiance *= bodyUnder * bodyDim;') && spread < source.indexOf('radiance = mix(radiance, bodyBroad, coatClear'));
   assert.ok(source.includes('\nfloat coatFlake = 0.0;\n') && !source.includes('coatFlake = 1.0'));
 });
 
@@ -142,7 +142,7 @@ test('a car in the air turns dark from below and leaves its shadow and the light
   const { most, full, dark, under: [below, side], mirror, below: [deep, level], bounce } = COAT.aloft, source = coatFragment(fragmentShader, BARE);
   assert.equal(createCoatUniforms().uCarAloft.value, 0);
   assert.ok(full > 1 && full <= most && most < COAT.street.height - 2 && below < side && deep < level && Math.max(dark, mirror, bounce) < 0.8 && Math.min(dark, mirror, bounce) > 0.2);
-  assert.ok(source.includes(`bodyAir = smoothstep(0.0, ${full}, uCarAloft);`) && source.includes('bodyRoad *= 1.0 - bodyAir;') && source.includes('irradiance *= bodyUnder;\n  iblIrradiance *= bodyUnder;'));
+  assert.ok(source.includes(`bodyAir = smoothstep(0.0, ${full}, uCarAloft);`) && source.includes('bodyRoad *= 1.0 - bodyAir;') && source.includes('irradiance *= bodyUnder * bodyDim;\n  iblIrradiance *= bodyUnder * bodyDim;'));
   assert.equal(source.match(/groundReach\(p, way, /g)?.length, 3);
 });
 
@@ -151,6 +151,21 @@ test('by day what stands at the horizon melts together in the paint, as it does 
   assert.ok(source.includes(`+ coatDull + dayCalm( reflect( - normalize( vRestView ), normalize( vRestNormal ) ).y ) )`));
   assert.ok(source.includes(`return coatWorld * ${dull} * (1.0 - smoothstep(${near}, ${high}, abs(up)));`));
   assert.ok(dull > 0.05 && COAT.mirror + dull < 0.3 && near > 0.1 && near < high && high < 0.7);
+});
+
+test('the paint mirrors one calm picture of sky and ground, taken from the smooth shape of the body, so no grain and no dent crumples it', () => {
+  const { rough, lean, day, night } = COAT.calm.broad, source = coatFragment(fragmentShader, BARE), across = source.indexOf(`vec3 bodyAcross = normalize(reflect(-geometryViewDir, nonPerturbedNormal) + viewMatrix[1].xyz * mix(-${lean}, ${lean}, bodyOver));`);
+  assert.ok(rough > COAT.mirror + COAT.calm.dull && rough < 0.6 && lean > 0 && lean < 0.7 && Math.min(day, night) > 0.4 && Math.max(day, night) < 0.9);
+  assert.ok(across > source.indexOf('bodyOver = smoothstep(') && source.indexOf(`bodyBroad = getIBLRadiance( bodyAcross, bodyAcross, ${rough} );`) > across && source.indexOf(`mix(clearcoatRadiance, bodyBroad, mix(${night}, ${day}, coatWorld));`) > across);
+  assert.equal(source.slice(0, across).split('#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )\n  if (coatFlake > 0.0) {').length, 2, 'only the paint pays for it');
+  assert.ok(source.slice(0, across).includes('#if defined( RE_IndirectSpecular ) && defined( USE_CLEARCOAT )\n  bodyBroad = clearcoatRadiance;\n#endif'), 'a finish without that picture keeps its own and never turns black');
+});
+
+test('at night the light of all sides and the lamps over the road leave the sides of a car dark, darker still in the air, and by day nothing changes', () => {
+  const { lamp, shine, side, top, facing, mirror, aloft } = COAT.dark, source = coatFragment(fragmentShader, BARE);
+  assert.ok(side > 0.4 && side < top && top < 0.8 && facing[0] < 0 && facing[1] > 0 && lamp > 0.3 && lamp < 0.6 && shine > lamp && shine < 1 && mirror > side && mirror < 0.8 && aloft > 0.5 && aloft < 0.8);
+  assert.ok(source.includes(`* bodyHigh, uCarNight);\nbodyDeep *= mix(1.0, ${mirror}, uCarNight);\nreflectedLight.directDiffuse *= mix(1.0, ${lamp} * bodyHigh, uCarNight);\nreflectedLight.directSpecular *= mix(1.0, ${shine}, uCarNight);`));
+  assert.ok(source.includes('(1.0 - bodyAir) * shopWindows(') && source.includes('streetLamps(vRest, bodyMirror, bodyRough) * (1.0 - bodyAir);'), 'over the water no shop window and no row of street lamps stands beside the car');
 });
 
 test('the dark ground under the reflected horizon is the shadow of the car itself: as long as the car, and soft at its edge', () => {
@@ -179,9 +194,9 @@ test('what lies under lacquer is not seen at a grazing angle, where the lacquer 
   assert.ok(source.includes(`#else\n  material.specularF90 *= ${open};\n#endif`));
 });
 
-test('a metallic paint mirrors the sharp picture of its lacquer in the metal below, and at night it alone keeps its own hue in it', () => {
+test('a metallic paint mirrors a calm picture in the metal below its lacquer, and at night it alone keeps its own hue in it', () => {
   const paint = metallic(BARE, { clear: 0.6, hue: 0.4, lift: 5 }), source = coatFragment(fragmentShader, paint), plain = coatFragment(fragmentShader, BARE);
-  const mirrored = source.indexOf('radiance = mix(radiance, clearcoatRadiance, coatClear * mix(1.0, '), tinted = source.indexOf('clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb');
+  const mirrored = source.indexOf('radiance = mix(radiance, bodyBroad, coatClear * mix(1.0, '), tinted = source.indexOf('clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb');
   for (const [name, share] of [['coatClear', '0.6'], ['coatHue', '0.4'], ['coatLift', '5.0']] as const) {
     assert.ok(source.includes(`\nfloat ${name} = 0.0;\n`) && source.includes(`\n${name} = ${share};`), name);
     assert.ok(!plain.includes(`\n${name} = `), name);
@@ -198,7 +213,7 @@ test('by day the sky in any warm paint, metallic or solid, takes on its colour, 
 
 test('at night a dim place still shows the colour of the paint: weak light is lifted, strong light hardly, and more light never looks darker', () => {
   const { below, tint } = COAT.lift, { lift } = CAR_LOOK.metal, lifted = (light: number): number => light * (1 + lift / (1 + (light / below) ** 2));
-  assert.ok(lifted(below / 3) > below / 3 * 2.5 && lifted(below * 6) < below * 6 * 1.12);
+  assert.ok(lifted(below / 3) > below / 3 * 2 && lifted(below * 6) < below * 6 * 1.12);
   for (let light = 0.01; light < 2; light += 0.01) assert.ok(lifted(light) > lifted(light - 0.01));
   assert.ok(tint[2] < tint[1] && Math.max(...tint) === 1);
   const source = coatFragment(fragmentShader, BARE);

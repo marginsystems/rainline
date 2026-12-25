@@ -58,7 +58,8 @@ test('some wall flowers are missing, some are small and most are whole', () => {
   assert.ok(sizes.small[1] < sizes.full[0]);
 });
 
-test('the petals are a deep pink, not a pure magenta', () => {
-  const [red, , blue] = WILD.flowers.pink;
-  assert.ok(blue < red * 0.8);
+test('the petals run from wine red to a dusty magenta, never purple, and no two bushes are equally bright', () => {
+  const { deep, wine, dim, bright } = WILD.flowers.petals;
+  for (const [red, green, blue] of [deep, wine]) assert.ok(blue < red * 0.5 && green > red * 0.1 && green < blue, [red, green, blue].join());
+  assert.ok(bright > dim * 1.8 && bright < 0.8);
 });

@@ -23,3 +23,10 @@ test('a crown darkens together with the evening around it, not in the moment the
   const [from, to] = STREET_TREES.dark.falls;
   assert.ok(from > 0.25 && to === 1);
 });
+
+test('a street tree has dark hollows and light tufts, and at night no crown is one smooth green', () => {
+  const { depth, lump, leafCalm } = STREET_TREES;
+  assert.ok(depth.open[0] < depth.open[1] && depth.shade[0] < 0.2 && depth.shade[1] > 1);
+  assert.ok(lump.waves.every((wave) => Math.PI / wave > 0.9), 'a patch is wider than a leaf');
+  assert.ok(lump.shade[0] > 0.5 && lump.shade[1] / lump.shade[0] < 2.2 && leafCalm < 0.7);
+});

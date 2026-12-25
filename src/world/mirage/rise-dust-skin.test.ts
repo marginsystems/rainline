@@ -39,14 +39,20 @@ test('the gold goes with the real sun, and what is left is a dim blue that never
   assert.ok(luma(dustLightAt(1).key) === 0 && last.air[2] > last.air[0] && last.lamp[0] > last.lamp[2] && luma(sun) > luma(glow) * 2);
 });
 
-test('dust is dark earth at the ground, thins out upwards and glows only where it is thin and high', () => {
-  const { albedo, bulk, low, relief, shut, stands, tear } = DUST_SKIN, through = (toward: number, thick: number): number => Math.exp(-clamp(shut.middle - shut.lean * toward, 0, 1) * shut.side - thick * shut.back);
+test('dust is dark earth that hugs the ground, thins out upwards and lets light through only where it is thin', () => {
+  const { albedo, body, bulk, flat, foot, low, relief, shut, stands, tear } = DUST_SKIN, through = (toward: number, thick: number): number => Math.exp(-clamp(shut.middle - shut.lean * toward, 0, 1) * shut.side - thick * shut.back);
   assert.ok(albedo.low[1] < albedo.high[1] * 0.7 && albedo.high[0] / albedo.high[2] < 1.16);
-  assert.ok(through(0.7, 0.1) > 0.65 && through(-0.6, 0.9) < 0.05, 'light from behind comes through thin dust only');
-  assert.ok(relief.least < 0.35 && bulk.least < 0.5 && low.key < 0.5 && low.key < low.sky);
-  assert.ok(tear.eats[0] < tear.eats[1] && tear.open > tear.whole && tear.most < 1, 'old dust is torn more, and nothing is divided by zero');
+  assert.ok(through(0.7, 0.1) > 0.65 && through(-0.6, 0.9) < 0.12, 'light from behind comes through thin dust only');
+  assert.ok(relief.slope < 1 && relief.least > 0.3 && relief.crease[0] > 0.7 && bulk.least >= 0.5 && low.key < 0.5 && low.key < low.sky, 'no puff is dark on one side and bright on the other like a ball');
+  assert.ok(tear.eats[0] < tear.eats[1] && tear.open > tear.whole && tear.most < 1 && body.gaps[0] < 0.5 && flat.tall < 0.8 && foot[0] < 0 && foot[1] > 0, 'old dust is torn more, and nothing is divided by zero');
   const left = (thin: 0 | 1, high: number): number => Math.exp(-Math.max(high - stands.from[thin], 0) / stands.fall[thin]);
-  assert.ok(left(0, 4) > 0.9 && left(0, 26) < 0.1 && left(1, 55) < 0.1 && left(1, 20) > left(0, 20) * 3);
+  assert.ok(left(0, 3) > 0.9 && left(0, 14) < 0.35 && left(0, 24) < 0.1 && left(1, 45) < 0.1 && left(1, 20) > left(0, 20) * 2);
+});
+
+test('the streaks belong to the place and not to a puff, lie along the ground and take the colour of the haze behind them', () => {
+  const { haze, streaks: { along, up, leans } } = DUST_SKIN, streak = Math.hypot(...along);
+  assert.ok(up > streak * 2.5 && leans < streak && haze.share.every((share) => share > 0.25 && share < 0.6));
+  assert.ok(PUFF_VERTEX.includes('vLump = vec4(dot(vPlace.xz, ') && PUFF_FRAGMENT.includes('dustColour(vPuff.w), fogColor * '));
 });
 
 test('the dust stands in the same air as the towers behind it, and no program declares a name twice', () => {

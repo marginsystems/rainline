@@ -1,4 +1,4 @@
-export const DAY_FILL = { colour: [0.15, 0.156, 0.166], level: 0.62, up: 0.38 } as const;
+export const DAY_FILL = { colour: [0.094, 0.1, 0.114], level: 0.62, up: 0.38 } as const;
 
 const colour = `vec3(${DAY_FILL.colour.join(', ')})`;
 

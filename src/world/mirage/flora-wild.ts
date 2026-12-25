@@ -23,17 +23,17 @@ export const WILD = {
     dry: { share: 0.2, most: 0.5, colour: [1.12, 1.06, 0.36] },
   },
   flowers: {
-    missing: 0.2,
-    small: 0.5,
+    missing: 0.3,
+    small: 0.62,
     sizes: { small: [0.45, 0.7], full: [0.8, 1.12] },
     lump: { cell: 0.6, reach: [0.74, 1.3] },
     hang: { from: 0.15, to: -0.45, metres: [0, 0.6], strand: 0.5, close: 0.75, broad: 1.4 },
     hole: { cell: 0.26, gone: 0.3, soft: 0.12, far: [90, 220] },
-    bloom: { cell: 0.34, from: 0.46, to: 0.6, outer: 0.3 },
+    bloom: { cell: 0.34, from: 0.5, to: 0.66, outer: 0.3 },
     petal: { over: 1.5, sharp: 3 },
-    green: [0.64, 0.66, 0.42],
-    pink: [1.0, 0.9, 0.7],
-    side: { middle: 0.3, reach: 1, light: [0.5, 1.15] },
+    green: [0.6, 0.72, 0.36],
+    petals: { deep: [1, 0.15, 0.4], wine: [0.92, 0.13, 0.24], from: 0.35, to: 0.65, dim: 0.42, bright: 0.79 },
+    side: { middle: 0.3, reach: 1, light: [0.45, 0.95] },
   },
 } as const;
 
@@ -97,7 +97,7 @@ transformed *= wildSize;`;
 const FLOWER_SENT = `vec3 wildAt = (instanceMatrix * vec4(transformed, 1.0)).xyz;
 float wildFar = ${step(flowers.hole.far, 'wildAway')}, wildBloom = wildNoise(${skewed(flowers.bloom.cell)} + 11.0);
 ${sideOf(flowers.side)}
-vWild = vec4(mix(wildNoise(${skewed(flowers.hole.cell)}) - ${glslNumber(flowers.hole.gone)}, 1.0, wildFar), mix(wildBloom * ${glslNumber(1 - flowers.bloom.outer)} + color.r * ${glslNumber(flowers.bloom.outer)}, ${glslNumber((flowers.bloom.from + flowers.bloom.to) / 2)}, wildFar), 0.0, wildSide);`;
+vWild = vec4(mix(wildNoise(${skewed(flowers.hole.cell)}) - ${glslNumber(flowers.hole.gone)}, 1.0, wildFar), mix(wildBloom * ${glslNumber(1 - flowers.bloom.outer)} + color.r * ${glslNumber(flowers.bloom.outer)}, ${glslNumber((flowers.bloom.from + flowers.bloom.to) / 2)}, wildFar), wildOther, wildSide);`;
 
 const cutBy = (soft: number): string => `diffuseColor.a *= smoothstep(${glslNumber(-soft)}, ${glslNumber(soft)}, vWild.x);`;
 const litBy = ({ light }: { readonly light: Pair }): string => `reflectedLight.directDiffuse *= mix(${between(light, 'clamp(vWild.w, 0.0, 1.0)')}, 1.0, uTurn);`;
@@ -133,7 +133,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.2126, 0.71
     pars: 'varying vec4 vWild;',
     cut: cutBy(flowers.hole.soft),
     tone: `float wildPetal = clamp((diffuseColor.r / max(diffuseColor.g, 0.001) - ${glslNumber(flowers.petal.over)}) * ${glslNumber(flowers.petal.sharp)}, 0.0, 1.0), wildLeaf = 1.0 - ${step([flowers.bloom.from, flowers.bloom.to], 'vWild.y')};
-diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * ${glslVector(flowers.pink)}, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${glslVector(flowers.green)}, wildLeaf), wildPetal);`,
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.r * mix(${glslVector(flowers.petals.wine)}, ${glslVector(flowers.petals.deep)}, ${step([flowers.petals.from, flowers.petals.to], 'fract(vWild.z * 7.0)')}) * ${between([flowers.petals.dim, flowers.petals.bright], 'vWild.z')}, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${glslVector(flowers.green)}, wildLeaf), wildPetal);`,
     lit: litBy(flowers.side),
   },
 };

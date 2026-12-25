@@ -20,12 +20,12 @@ export const WEAR = {
   },
   film: {
     dull: 0.05,
-    wave: { pitch: [0.17, 0.13, 0.31], tilt: 0.022, fade: [0.02, 0.06] },
+    wave: { pitch: [0.17, 0.13, 0.31], tilt: 0.004, fade: [0.02, 0.06] },
     bead: { pitch: 0.021, size: [0.1, 0.3], share: 0.46, tilt: 0.36, pixels: [1.4, 2.8] },
     run: { pitch: 0.052, long: 0.34, half: 0.0034, bend: 0.004, lean: 0.35, share: 0.55, tilt: 0.3, fade: [0.0022, 0.0055], upright: [0.35, 0.75] },
     lens: 0.42,
   },
-  grounded: { from: 0.1, to: 0.62, least: 0.55, raised: 0.35 },
+  grounded: { from: 0.1, to: 0.68, least: 0.42, raised: 0.35 },
 } as const;
 
 const { dust, film, grounded } = WEAR, { patch, speck, thrown } = dust, { wave, bead, run } = film;

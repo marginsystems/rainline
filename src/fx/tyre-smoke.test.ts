@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
+import { CLOUD_SHADE, CLOUD_SHADE_GLSL, cloudSunAt } from '../world/mirage/cloud-shade.ts';
 import { dustLumps } from '../world/mirage/dust-lumps.ts';
 import { glslNumber } from '../world/mirage/glsl.ts';
 import { FIRE } from '../world/exhaust-backfire.ts';
@@ -21,6 +22,7 @@ const arrived = { loaded: Promise.resolve(), sent: Promise.resolve() };
 const smokeOf = (): TyreSmoke => createTyreSmoke(createPuffSheets(() => arrived));
 const puffAt = (z: number): TyrePuff => ({ x: 0.9, y: 0.13, z, vx: 0, vz: SPEED, ground: 0, thick: 1, late: 0, car: 0 });
 const uniform = ({ object }: TyreSmoke, name: string): unknown => object.material.uniforms[name]?.value;
+const drawn = ({ count, shaded }: TyreSmoke): number[] => Array.from({ length: count }, (_, i) => shaded + i);
 
 test('a puff grows all its life and comes and goes over several frames', () => {
   for (const { life: lives, alpha: alphas, start, end, grow: slow } of [dry, dust, wet]) for (const grow of [slow, slow * spread.grow]) for (const life of lives) for (const alpha of alphas) {
@@ -40,8 +42,8 @@ test('smoke stays above the road, falls behind the car that made it and is gone 
   smoke.puff(puffAt(0));
   for (let time = STEP; time < dry.life[0] * older.life[0]; time += STEP) {
     smoke.update(STEP, rolling);
-    assert.ok(places.getY(0) >= places.getW(0) * TYRE_SMOKE.sit - 1e-6);
-    if (time > 0.5) assert.ok(SPEED * time - places.getZ(0) > 5);
+    assert.ok(places.getY(smoke.shaded) >= places.getW(smoke.shaded) * TYRE_SMOKE.sit - 1e-6);
+    if (time > 0.5) assert.ok(SPEED * time - places.getZ(smoke.shaded) > 5);
   }
   for (let time = 0; time < dry.life[1] * older.life[1]; time += STEP) smoke.update(STEP, rolling);
   assert.deepEqual([smoke.count, smoke.object.geometry.instanceCount], [0, 0]);
@@ -54,10 +56,10 @@ test('a new puff starts at the tyre at any frame rate, never ahead of it', () =>
     smoke.clear();
     smoke.puff({ ...puffAt(-SPEED * late), late });
     smoke.update(frame, rolling);
-    const behind = -places.getZ(0), aside = dry.aside * late + 1e-6;
+    const behind = -places.getZ(smoke.shaded), aside = dry.aside * late + 1e-6;
     assert.ok(behind >= SPEED * (1 - dry.carry[1]) * late - aside && behind <= SPEED * (1 - dry.carry[0]) * late + aside, `${frame} ${share}: ${behind}`);
     smoke.update(frame, rolling);
-    assert.ok(places.getZ(0) + behind > SPEED * frame * 0.6);
+    assert.ok(places.getZ(smoke.shaded) + behind > SPEED * frame * 0.6);
   }
 });
 
@@ -67,8 +69,8 @@ test('the newest smoke is drawn first, so the older smoke nearer to the camera l
     smoke.puff(puffAt(i * 40));
     smoke.update(STEP, rolling);
   }
-  assert.ok(smoke.count >= 12 && smoke.object.geometry.instanceCount === smoke.count);
-  for (let i = 1; i < smoke.count; i++) assert.ok(places.getZ(i) < places.getZ(i - 1) + 10);
+  assert.ok(smoke.count >= 12 && smoke.object.geometry.instanceCount === smoke.shaded + smoke.count);
+  for (const i of drawn(smoke).slice(1)) assert.ok(places.getZ(i) < places.getZ(i - 1) + 10);
 });
 
 test('a weak slide makes thinner smoke, never single balls: at any demand and speed the new puffs of a tyre overlap', () => {
@@ -102,7 +104,7 @@ test('full and thin pictures follow one another evenly on each tyre, so no part 
   const smoke = smokeOf(), { thin, full } = TYRE_SMOKE.cells, few: readonly number[] = thin, [places, looks, froms] = ['aPlace', 'aLook', 'aFrom'].map((name) => smoke.object.geometry.getAttribute(name));
   for (let i = 0; i < 200; i++) smoke.puff({ ...puffAt(0), x: i % 2 ? 0.9 : -0.9 });
   smoke.update(STEP, rolling);
-  const born = Array.from({ length: smoke.count }, (_, i) => i).filter((i) => froms?.getW(i) === 0);
+  const born = drawn(smoke).filter((i) => froms?.getW(i) === 0);
   for (const hand of [1, -1]) {
     const pictures = born.filter((i) => Math.sign(places?.getX(i) ?? 0) === hand).map((i) => looks?.getX(i) ?? -1);
     assert.ok(pictures.length === 100 && [...thin, ...full].every((picture) => pictures.includes(picture)));
@@ -119,7 +121,7 @@ test('high and low births are mixed evenly on each tyre, so no part of a plume i
     smoke.clear();
     for (let i = 0; i < each * 2; i++) smoke.puff(from);
     for (let i = 0; i < 2; i++) smoke.update(STEP, { ...rolling, vz: 0 });
-    return Array.from({ length: each }, (_, i) => (places.getY(i * 2) - from.y) / each).reduce((sum, up) => sum + up, 0);
+    return Array.from({ length: each }, (_, i) => (places.getY(smoke.shaded + i * 2) - from.y) / each).reduce((sum, up) => sum + up, 0);
   });
   const middle = heights.reduce((sum, up) => sum + up / heights.length, 0), apart = Math.sqrt(heights.reduce((sum, up) => sum + (up - middle) ** 2 / heights.length, 0));
   assert.ok(apart < middle * 0.1, `${apart} m apart around ${middle} m`);
@@ -138,7 +140,7 @@ test('a slide at full speed makes thick smoke at the foot of the tyre within a t
     }
     views.forEach(([up, behind], view) => {
       let through = 1;
-      for (let i = 0; i < smoke.count; i++) {
+      for (const i of drawn(smoke)) {
         const off = Math.hypot((places?.getY(i) ?? 0) - up, (places?.getZ(i) ?? 0) - gone + behind) / Math.max((places?.getW(i) ?? 0) * 0.4, 0.001);
         through *= 1 - (looks?.getZ(i) ?? 0) * Math.max(0, 1 - off * off) * 0.8;
       }
@@ -152,11 +154,11 @@ test('a slide at full speed makes thick smoke at the foot of the tyre within a t
 test('the tyres tear brown dust off a dry road in a fast slide, lower and shorter than the smoke, none off a wet road or on the spot', () => {
   const { more, tint: [red, green, blue] } = TYRE_SMOKE.dusty;
   assert.deepEqual([dustShare(0, 0), dustShare(SPEED, 1), dustShare(SPEED, 0)], [0, 0, more]);
-  assert.ok(red > green && green > blue && red < 0.6);
+  assert.ok(red > green && green > blue && red < 0.7);
   assert.ok(dust.rise[1] < dry.rise[1] && dust.lift[1] < 0 && dust.life[1] < dry.life[1] && dust.end[1] < dry.end[1] && dust.carry[0] < dry.carry[0] && dust.stretch[0] > dry.stretch[0]);
-  const { smoke } = slide(rolling, 0.8), froms = smoke.object.geometry.getAttribute('aFrom'), kinds = Array.from({ length: smoke.count }, (_, i) => froms.getW(i));
+  const { smoke } = slide(rolling, 0.8), froms = smoke.object.geometry.getAttribute('aFrom'), kinds = drawn(smoke).map((i) => froms.getW(i));
   const torn = kinds.filter((kind) => kind === -1).length;
-  assert.ok(torn > smoke.count * 0.3 && torn < smoke.count * 0.65 && kinds.every((kind) => kind === 0 || kind === -1), `${torn} of ${smoke.count}`);
+  assert.ok(torn > smoke.count * 0.2 && torn < smoke.count * 0.55 && kinds.every((kind) => kind === 0 || kind === -1), `${torn} of ${smoke.count}`);
 });
 
 test('smoke just before the own car never whitens it and comes back softly the further it stands before the car', () => {
@@ -204,7 +206,7 @@ test('smoke climbs and falls with the road of its car, so its foot neither sinks
     }
     smoke.update(STEP, { ...rolling, car });
     assert.ok(smoke.count > 20);
-    for (let i = 0; i < smoke.count; i++) {
+    for (const i of drawn(smoke)) {
       const road = climb * (places?.getZ(i) ?? 0), foot = froms?.getX(i) ?? 0;
       assert.ok(Math.abs(foot - road) < 0.03 && (places?.getY(i) ?? 0) > road, `${foot - road} m off a road that climbs ${climb}`);
     }
@@ -215,7 +217,7 @@ test('a car that tumbles does not drag its smoke up or down with it', () => {
   const smoke = smokeOf(), froms = smoke.object.geometry.getAttribute('aFrom');
   smoke.puff(puffAt(0));
   for (const lean of [0.6, 1.5, 2.6, Math.PI]) smoke.update(STEP, { ...rolling, car: new THREE.Matrix4().makeRotationX(lean) });
-  assert.equal(froms.getX(0), 0);
+  assert.equal(froms.getX(smoke.shaded), 0);
 });
 
 test('the smoke of each rear tyre leaves outwards, so two trails stand beside the car whichever way it points', () => {
@@ -230,48 +232,82 @@ test('the smoke of each rear tyre leaves outwards, so two trails stand beside th
       smoke.clear();
       smoke.puff({ ...puffAt(born.z), x: born.x, vz: 0 });
       for (let i = 0; i < 12; i++) smoke.update(STEP, frame);
-      aside += ((places.getX(0) - born.x) * right.x + (places.getZ(0) - born.z) * right.z) * hand / runs;
+      aside += ((places.getX(smoke.shaded) - born.x) * right.x + (places.getZ(smoke.shaded) - born.z) * right.z) * hand / runs;
     }
     assert.ok(aside > 0.1, `${aside} m at ${yaw} on side ${hand}`);
   }
 });
 
-test('by day the upper and sunward puffs are warm and bright, the others a dark grey, so a cloud has two sides, and thrown water stays grey', () => {
-  const { cool, warm, tall } = TYRE_SMOKE.side, smoke = smokeOf(), [places, flows, froms] = ['aPlace', 'aFlow', 'aFrom'].map((name) => smoke.object.geometry.getAttribute(name));
+test('by day the upper and sunward puffs take the warm sun and the others keep the cool light of the sky, so a cloud has two sides, and thrown water stays grey', () => {
+  const { side: { dim, near, open, own, shaded, sunlit, tall }, day: { key, air } } = TYRE_SMOKE, smoke = smokeOf(), [places, flows, froms] = ['aPlace', 'aFlow', 'aFrom'].map((name) => smoke.object.geometry.getAttribute(name)), { vertexShader, fragmentShader } = smoke.object.material;
   for (let i = 0; i < 300; i++) smoke.puff(puffAt(0));
   for (let i = 0; i < 10; i++) smoke.update(STEP, rolling);
-  const puffs = Array.from({ length: smoke.count }, (_, i) => ({ up: places?.getY(i) ?? 0, lit: flows?.getW(i) ?? 0, kind: froms?.getW(i) })).filter(({ kind }) => kind === 0).sort((a, b) => a.up - b.up), third = Math.floor(puffs.length / 3), mean = (part: typeof puffs): number => part.reduce((sum, { lit }) => sum + lit / part.length, 0);
+  const puffs = drawn(smoke).map((i) => ({ up: places?.getY(i) ?? 0, lit: flows?.getW(i) ?? 0, kind: froms?.getW(i) })).filter(({ kind }) => kind === 0).sort((a, b) => a.up - b.up), third = Math.floor(puffs.length / 3), mean = (part: typeof puffs): number => part.reduce((sum, { lit }) => sum + lit / part.length, 0);
   assert.ok(puffs.every(({ lit }) => lit >= 0 && lit <= 1) && mean(puffs.slice(-third)) > mean(puffs.slice(0, third)) + 0.12);
-  assert.ok(warm[0] > warm[1] && warm[1] > warm[2] && cool[0] > cool[1] && cool[1] > cool[2] && warm[2] > cool[0] * 3 && cool[0] / cool[2] < warm[0] / warm[2]);
-  assert.ok(tall > 0.3 && smoke.object.material.vertexShader.includes(`aFlow.w + corner.y * ${glslNumber(tall)})`) && smoke.object.material.fragmentShader.includes(', max(vKind.z, 0.0));') && smoke.object.material.fragmentShader.includes('mix(mix(tone, vec3((tone.r + tone.g + tone.b) / 3.0), vKind.x), vec3(1.0), uDark);'));
+  assert.ok(key[0] > key[1] && key[1] > key[2] && air[0] < air[1] && air[1] < air[2] && sunlit > shaded * 5 && open > dim && dim > shaded);
+  assert.ok(own < tall && near < tall && vertexShader.includes(`aFlow.w * ${glslNumber(own)} + (above * ${glslNumber(tall)} + dot(off.xz, `) && fragmentShader.includes('float facing = mix(clamp(vKind.z, 0.0, 1.0), 0.5, vKind.x);'), 'the light goes by the height in the plume more than by the single puff');
 });
 
-test('a cloud by day is torn and two-toned, never one solid white wall: dark underneath and where it is thick, bright at its thin rims', () => {
-  const { back: { least, most, thick }, side: { cool, warm } } = TYRE_SMOKE, through = (cover: number): number => least + most * Math.exp(-cover * thick.day);
-  assert.ok(through(1) < through(0.1) * 0.2 && Math.max(...cool) < Math.min(...warm) * 0.35 && Math.max(...warm) < 1.7);
+test('a cloud by day is torn and lit through, never one solid white wall: dim where it is thick, bright at its thin rims and thinner the higher it hangs', () => {
+  const { back: { least, most, thick }, thinning } = TYRE_SMOKE, through = (cover: number): number => least + most * Math.exp(-cover * thick.day), left = (above: number): number => thinning.least + (1 - thinning.least) * Math.exp(-above * thinning.per);
+  assert.ok(through(1) < through(0.1) * 0.2 && left(0) === 1 && left(2) < 0.65 && left(9) >= thinning.least);
   assert.ok(dry.wisps >= 0.3 && dry.stretch[0] > 1.2 && thick.dark < thick.day);
 });
 
-test('every puff is made of lumps that turn against its outline while it grows, each lump and the whole puff bright towards the sun and dark on the other side', () => {
-  const { billow: { crease, curl, least, relief, round, share, sky, tear, warp }, turn } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material, looks = smoke.object.geometry.getAttribute('aLook');
+test('the wisps belong to the trail and not to one puff: neighbours share them wherever they drift, and each wisp is bright towards the sun, dark on the other side and never glows', () => {
+  const { billow: { across, along, crease, held, least, relief, round, sky, tear, thin, up, warp }, side: { sunlit }, day: { key } } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material;
   assert.equal(uniform(smoke, 'tLumps'), dustLumps());
-  assert.ok(relief > 1 && round > 0.3 && least > 0 && least < 0.3 && crease[0] < crease[1] * 0.5 && sky[0] < sky[1] && tear > 0.2 && warp > 0 && share * Math.sqrt(dry.end[1]) < 0.6);
-  assert.ok(vertexShader.includes(`curled = aLook.w * ${glslNumber(curl)}`) && fragmentShader.includes(`max(1.0 + dot(lump.gb * 2.0 - 1.0, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
-  const brightest = (1 + relief + round) * crease[1] * TYRE_SMOKE.side.warm[0], seen = brightest / (1 + brightest * TYRE_SMOKE.billow.held);
-  assert.ok(seen < 2.4 && brightest > seen * 2 && fragmentShader.includes(`light /= 1.0 + light.r * ${glslNumber(TYRE_SMOKE.billow.held)} * (1.0 - uDark) * (1.0 - drop);`), `${brightest} held to ${seen}, so no lump glows`);
-  smoke.puff({ ...puffAt(0), haze: true });
-  smoke.update(STEP, rolling);
-  let before = looks.getW(0), most = 0, turned = 0;
-  for (let age = STEP; age < dry.life[1] * older.life[1]; age += STEP) {
+  assert.ok(relief > 1 && round > 0.2 && least > 0 && least < 0.3 && crease[0] < crease[1] && sky[0] < sky[1] && tear > 0.2 && warp > 0 && thin.least < 0.3 && thin.born > thin.least * 3 && thin.born - TYRE_SMOKE.worn * thin.opens < 0.3 && thin.most > 1 && along * 2 < Math.min(across, up));
+  assert.ok(vertexShader.includes('aTrail.x + dot(off, ahead) * aTrail.y') && fragmentShader.includes(`max(1.0 + dot(lump.gb * 2.0 - 1.0, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
+  const brightest = (1 + relief + round) * crease[1] * sunlit * key[0], seen = brightest / (1 + brightest * held);
+  assert.ok(seen < 2.4 && brightest > seen * 2 && fragmentShader.includes(`light /= 1.0 + light.r * ${glslNumber(held)} * (1.0 - uDark) * (1.0 - drop);`), `${brightest} held to ${seen}`);
+  const [places, froms, trails] = ['aPlace', 'aFrom', 'aTrail'].map((name) => smoke.object.geometry.getAttribute(name));
+  let gone = 0;
+  for (let frame = 0; frame < 60; frame++) {
     smoke.update(STEP, rolling);
-    if (smoke.count === 0) break;
-    const step = (looks.getW(0) - before) * curl;
-    assert.ok(step > 0, `the lumps stand still at ${age}`);
-    most = Math.max(most, step);
-    turned += step;
-    before = looks.getW(0);
+    gone += SPEED * STEP;
+    smoke.puff(puffAt(gone));
   }
-  assert.ok(turned > 1.5 && most < 0.7 && Math.abs(turn[0]) < 1, `${turned} in all, ${most} in one frame`);
+  smoke.update(STEP, rolling);
+  const trail = drawn(smoke).filter((i) => froms?.getW(i) === 0), apart = trail.slice(1).map((i, nth) => {
+    const next = trail[nth] ?? i, off = (trails?.getX(i) ?? 0) + ((places?.getZ(next) ?? 0) - (places?.getZ(i) ?? 0)) * (trails?.getY(i) ?? 0) - (trails?.getX(next) ?? 0);
+    return Math.abs(off - Math.round(off));
+  });
+  assert.ok(apart.length > 30 && apart.reduce((sum, off) => sum + off / apart.length, 0) < 0.16, `${apart.reduce((sum, off) => sum + off / apart.length, 0)} of a picture apart`);
+});
+
+test('by day the smoke throws a soft shadow on the road, away from the sun and under all smoke, and none at night', () => {
+  const { every, alpha, lift, furthest } = TYRE_SMOKE.shadow, [sunX, , sunZ] = TYRE_SMOKE.day.way, smoke = smokeOf(), [places, looks, froms] = ['aPlace', 'aLook', 'aFrom'].map((name) => smoke.object.geometry.getAttribute(name)), ground = 2, born = 200;
+  for (let i = 0; i < born; i++) smoke.puff({ ...puffAt(0), y: ground + 1, ground });
+  for (let i = 0; i < 12; i++) smoke.update(STEP, rolling);
+  const towards = (from: number[]): number => from.reduce((sum, i) => sum + ((places?.getX(i) ?? 0) * sunX + (places?.getZ(i) ?? 0) * sunZ) / from.length, 0), shadows = Array.from({ length: smoke.shaded }, (_, i) => i);
+  assert.ok(Math.abs(shadows.length - born / every) <= 1 && smoke.object.geometry.instanceCount === smoke.shaded + smoke.count);
+  for (const i of shadows) assert.ok(froms?.getW(i) === 2 && Math.abs((places?.getY(i) ?? 0) - ground - lift) < 1e-4 && (looks?.getZ(i) ?? 1) <= alpha);
+  assert.ok(drawn(smoke).every((i) => (froms?.getW(i) ?? 2) < 2) && towards(shadows) < towards(drawn(smoke).filter((i) => froms?.getW(i) === 0)) - 0.2 && towards(shadows) > towards(drawn(smoke)) - furthest);
+  smoke.update(STEP, { ...rolling, daylight: 0, wet: 0 });
+  assert.deepEqual([smoke.shaded, smoke.object.geometry.instanceCount], [0, smoke.count]);
+});
+
+test('under a cloud the smoke loses the same sun as the land and throws a fainter shadow, and at night no cloud counts', () => {
+  const [x, y, z] = TYRE_SMOKE.day.way, sun = { x, y, z }, born = 300, places = Array.from({ length: 900 }, (_, i) => ({ x: (i % 30) * 10, z: Math.floor(i / 30) * 10 }));
+  const light = (at: { readonly x: number; readonly z: number }): number => cloudSunAt(at.x, 0, at.z, sun), open = places.reduce((best, at) => light(at) > light(best) ? at : best), under = places.reduce((best, at) => light(at) < light(best) ? at : best);
+  const cast = (at: { readonly x: number; readonly z: number }): number => {
+    const smoke = smokeOf(), looks = smoke.object.geometry.getAttribute('aLook');
+    for (let i = 0; i < born; i++) smoke.puff({ ...puffAt(at.z), x: at.x, vz: 0 });
+    for (let i = 0; i < 6; i++) smoke.update(STEP, { ...rolling, vz: 0 });
+    return Array.from({ length: smoke.shaded }, (_, i) => looks.getZ(i)).reduce((sum, strength) => sum + strength, 0);
+  };
+  assert.ok(light(open) > 0.99 && light(under) < CLOUD_SHADE.left + 0.01);
+  const share = cast(under) / cast(open);
+  assert.ok(share > CLOUD_SHADE.left * 0.6 && share < CLOUD_SHADE.left * 1.5, `${share} of the shadow left`);
+  const { vertexShader } = smokeOf().object.material;
+  assert.ok(vertexShader.includes(CLOUD_SHADE_GLSL) && /mix\(cloudSun\(place, vec3\([^)]*\)\), 1\.0, uDark\)\);/.test(vertexShader));
+});
+
+test('no puff has an outline of its own: each one fades from its middle to its rim, the young ones at the tyre the most', () => {
+  const { feather: { born, old }, rim } = TYRE_SMOKE.soft, left = (outward: number, over: number): number => smoothstep(0, over, 1 - outward * outward) * (1 - smoothstep(rim, 1, outward));
+  assert.ok(old < born && born <= 1 && left(0, born) === 1 && left(0.35, old) === 1 && left(0.7, born) < 0.7 && left(0.9, old) < 0.2);
+  assert.ok(smokeOf().object.material.fragmentShader.includes(`smoothstep(0.0, mix(${glslNumber(born)}, ${glslNumber(old)}, min(vPuff.y * ${glslNumber(TYRE_SMOKE.billow.thin.opens)}, 1.0)), bead)`));
 });
 
 test('a puff too faint to be seen is not drawn at all, and none comes or goes with a step', () => {
@@ -286,7 +322,7 @@ test('a soaked road gives only a low, faint mist beside the water, and the water
     for (let frame = 0; frame < 240; frame++) {
       for (let puff = 0; puff < 2; puff++) smoke.puff({ ...puffAt(SPEED * STEP * frame), car });
       smoke.update(STEP, rainy);
-      for (let i = 0; i < smoke.count; i++) if (froms?.getW(i) === 0) {
+      for (const i of drawn(smoke)) if (froms?.getW(i) === 0) {
         const kind = froms.getZ(i) > 0.9 ? water : mist;
         kind[0] = Math.max(kind[0], places?.getY(i) ?? 0);
         kind[1] = Math.max(kind[1], looks?.getZ(i) ?? 0);
@@ -316,7 +352,7 @@ test('the full pictures of a slide are torn from birth on, the thin ones, the du
     smoke.update(STEP, frame);
     for (let i = 0; i < 200; i++) smoke.puff({ ...puffAt(0), haze });
     smoke.update(STEP, frame);
-    return Array.from({ length: smoke.count }, (_, i) => i).filter((i) => (froms?.getW(i) ?? 1) < 1 && (froms?.getZ(i) ?? 1) < 0.5).map((i) => ({ share: looks?.getW(i) ?? 1, thin: few.includes(looks?.getX(i) ?? -1) }));
+    return drawn(smoke).filter((i) => (froms?.getW(i) ?? 1) < 1 && (froms?.getZ(i) ?? 1) < 0.5).map((i) => ({ share: looks?.getW(i) ?? 1, thin: few.includes(looks?.getX(i) ?? -1) }));
   };
   const torn = born(0, false);
   assert.ok(ragged > 0.05 && ragged < 0.3 && torn.length > 200 && torn.every(({ share, thin }) => Math.abs(share - (thin ? 0 : ragged)) < 1e-6));
@@ -331,7 +367,7 @@ test('a burnout on the spot stays cheap: few small puffs, because none of them f
     smoke.clear();
     smoke.puff({ ...puffAt(0), vz: speed });
     for (let time = 0; time < life[0] * older.life[0] * spread.life - STEP * 2; time += STEP) smoke.update(STEP, { ...rolling, vz: speed });
-    return places.getW(0);
+    return places.getW(smoke.shaded);
   };
   assert.ok(grown(0) < end[1] * spread.size && grown(SPEED) > end[0] * 0.7);
 });
@@ -351,7 +387,7 @@ test('smoke of a rival knows the drawn body of that rival, so it can spare it li
   smoke.follow(2, root, hull);
   smoke.puff({ ...puffAt(0), ground: 3, car: 2 });
   smoke.update(STEP, rolling);
-  assert.deepEqual([froms.getX(0), froms.getY(0)], [3, 2]);
+  assert.deepEqual([froms.getX(smoke.shaded), froms.getY(smoke.shaded)], [3, 2]);
   const cars = uniform(smoke, 'uCars');
   assert.ok(Array.isArray(cars) && cars.length === TYRE_SMOKE.spare.cars && cars[2] instanceof THREE.Matrix4);
   const corner = new THREE.Vector3(hull.halfWidth, hull.tall, hull.front).applyMatrix4(root).applyMatrix4(cars[2]);
@@ -407,7 +443,7 @@ test('smoke is drawn out along the way only while the car moves, and gathers int
     smoke.clear();
     smoke.puff({ ...puffAt(0), vz: speed });
     for (let i = 0; i < frames; i++) smoke.update(STEP, { ...rolling, vz: speed });
-    return Math.hypot(flows.getX(0), flows.getY(0), flows.getZ(0));
+    return Math.hypot(flows.getX(smoke.shaded), flows.getY(smoke.shaded), flows.getZ(smoke.shaded));
   };
   assert.equal(length(0, 1), 0);
   assert.ok(Math.abs(length(SPEED, 1) - dry.stretch[0]) < 1e-5);
@@ -432,7 +468,7 @@ const slide = (frame: TyreSmokeFrame, seconds: number): { smoke: TyreSmoke; wets
     smoke.update(STEP, frame);
     gone = SPEED * time;
   }
-  const all = Array.from({ length: smoke.count }, (_, i) => ({ size: places?.getW(i) ?? 0, wet: froms?.getZ(i) ?? 0, drop: froms?.getW(i) === 1, share: fitted[looks?.getX(i) ?? 0] ?? 1, away: CHASE.eye - gone + (places?.getZ(i) ?? 0) }));
+  const all = drawn(smoke).map((i) => ({ size: places?.getW(i) ?? 0, wet: froms?.getZ(i) ?? 0, drop: froms?.getW(i) === 1, share: fitted[looks?.getX(i) ?? 0] ?? 1, away: CHASE.eye - gone + (places?.getZ(i) ?? 0) }));
   return { smoke, wets: all.filter((puff) => !puff.drop).map((puff) => puff.wet), drops: all.filter((puff) => puff.drop).length, cover: all.reduce((sum, { size, away, wet, share }) => sum + (away > (wet > 0.5 ? CHASE.near.wet : CHASE.near.dry) ? share * (wet > 0.5 ? size / away : Math.min(size / away, CHASE.widest)) ** 2 : 0), 0) };
 };
 
@@ -453,7 +489,7 @@ test('a dry tunnel at night keeps its smoke dry when the caller says how wet the
 test('drops are thin and gone before they fall back onto the road', () => {
   const { smoke } = slide(soaked, 0.4), places = smoke.object.geometry.getAttribute('aPlace'), froms = smoke.object.geometry.getAttribute('aFrom'), { y: start } = puffAt(0);
   let seen = 0;
-  for (let i = 0; i < smoke.count; i++) if (froms.getW(i) === 1) {
+  for (const i of drawn(smoke)) if (froms.getW(i) === 1) {
     seen++;
     assert.ok(places.getW(i) <= drop.wide[1] && places.getY(i) > start * 0.65, `drop ${i} at ${places.getY(i)} m`);
   }

@@ -266,7 +266,7 @@ const PONENTE: RivalStyle = {
   drawn: ['Seam'],
 };
 
-const COLOURED: Pick<RivalStyle, 'gloss' | 'metal' | 'parts' | 'flop'> = { gloss: { face: 0.07, graze: 0.5, blaze: 0, spill: 0.5 }, metal: { clear: 0.5, hue: 0.4, lift: 2.6 }, parts: { Paint: { under: 0.1 } }, flop: 0.9 };
+const COLOURED: Pick<RivalStyle, 'gloss' | 'metal' | 'parts' | 'flop'> = { gloss: { face: 0.07, graze: 0.5, blaze: 0, spill: 0.5 }, metal: { clear: 0.5, hue: 0.4, lift: 1.5 }, parts: { Paint: { under: 0.1 } }, flop: 0.9 };
 
 const LIBECCIO: RivalStyle = {
   ...PLAIN,

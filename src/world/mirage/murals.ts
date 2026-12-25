@@ -13,18 +13,18 @@ export interface Mural {
 }
 
 export const MURALS: readonly Mural[] = [
-  { text: 'LIDO AZZURRO', metres: 21, ground: '#bfae8c', ink: '#23515a', accent: '#9c4a36', emblem: 'waves' },
-  { text: 'STASERA SI PARTE', metres: 27, ground: '#27473a', ink: '#c9b78a', accent: '#a65138', emblem: 'rocket' },
-  { text: 'OLIO SERENA', metres: 20, ground: '#c1ad7f', ink: '#4f5c2c', accent: '#93432e', emblem: 'lemon' },
-  { text: 'GRAN PREMIO DEL GOLFO', metres: 31, ground: '#93452f', ink: '#d3c19c', accent: '#bd8d41', emblem: 'stripes' },
-  { text: 'VIVA AURORA', metres: 21, ground: '#bda277', ink: '#7a3628', accent: '#b87636', emblem: 'sun' },
+  { text: 'LIDO AZZURRO', metres: 21, ground: '#827b6d', ink: '#24474e', accent: '#83412f', emblem: 'waves' },
+  { text: 'STASERA SI PARTE', metres: 27, ground: '#2b443a', ink: '#aea388', accent: '#8f4a35', emblem: 'rocket' },
+  { text: 'OLIO SERENA', metres: 20, ground: '#857c69', ink: '#454f2f', accent: '#823f2d', emblem: 'lemon' },
+  { text: 'GRAN PREMIO DEL GOLFO', metres: 31, ground: '#7d4131', ink: '#b5a78d', accent: '#9c7a45', emblem: 'stripes' },
+  { text: 'VIVA AURORA', metres: 21, ground: '#847762', ink: '#6b3529', accent: '#97663a', emblem: 'sun' },
 ];
 
 const SHEET = {
   width: 2048, row: 256, wear: 520, seed: 12,
-  runs: { count: 330, wide: [2, 9], long: [40, 210], colour: '84,68,50', faint: [0.05, 0.16] },
+  runs: { count: 330, wide: [2, 9], long: [40, 210], colour: '62,54,44', faint: [0.06, 0.2] },
   foot: { tall: 0.34, colour: '88,72,54', strong: 0.5 },
-  bleach: { tall: 0.3, colour: '214,200,172', strong: 0.09 },
+  bleach: { tall: 0.3, colour: '176,168,152', strong: 0.16 },
   joints: { every: 341, wide: 2, colour: 'rgba(52,42,32,0.34)' },
 } as const;
 
@@ -93,7 +93,7 @@ export function muralTexture(): THREE.CanvasTexture {
     for (let i = 0; i < SHEET.wear * MURALS.length; i++) {
       const x = random() * SHEET.width, y = random() * height, size = 3 + random() ** 3 * 46;
       context.globalAlpha = 0.05 + random() * 0.2;
-      context.fillStyle = random() < 0.6 ? '#cdb592' : '#6c5a44';
+      context.fillStyle = random() < 0.6 ? '#a59c88' : '#5f5344';
       context.beginPath();
       context.ellipse(x, y, size * 1.6, size * (0.3 + random() * 0.6), random() * 3, 0, Math.PI * 2);
       context.fill();

@@ -5,7 +5,7 @@ import { worldAt } from '../../../sim/mirage/world.ts';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial, streetShade } from './sky.ts';
+import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial, bayDark, streetShade } from './sky.ts';
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
   assert.equal(handOver(MIRAGE_SKY.nightTurn), 0);
@@ -92,4 +92,13 @@ test('the sky dome and the sky in reflections are one program, because three.js 
     assert.doesNotMatch(own, /#include|texture2D\(|attribute |toneMapping|isOrthographic|viewMatrix\b/);
   }
   assert.match(dome.fragmentShader, /uniform vec3 cameraPosition;/);
+});
+
+test('the night grows darker out over the bay, slowly, and the harbour town by day gets none of it', () => {
+  const { dim, from, until } = MIRAGE_SKY.bay;
+  assert.ok(dim > 0.1 && dim < 0.35, `${dim}`);
+  assert.equal(bayDark(from[0]), 0);
+  assert.equal(bayDark(1420), 1);
+  assert.equal(bayDark(until[1]), 0);
+  for (let station: number = from[0] - 5; station < until[1] + 5; station++) assert.ok(Math.abs(bayDark(station + 1) - bayDark(station)) * dim < 0.005, `${station}`);
 });

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
+import { seededRandom } from '../random.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { LAUNCH_DAY, planPoles } from './festa-plan.ts';
-import { EDGE_PLANTS, edgePlants, seaFall, SHADE_TREES, shadeTrees, withEdgePlants } from './roadside-plants.ts';
+import { COAT } from './flora-coat.ts';
+import { EDGE_PLANTS, edgePlants, quietSeed, seaFall, SHADE_TREES, shadeTrees, withEdgePlants } from './roadside-plants.ts';
 import { DAY } from './sky.ts';
 
 const track = buildTrack(MIRAGE_COAST), names = ['grass-a', 'grass-b', 'straw-a', 'scrub-a', 'lucida-a', 'rooibos-a', 'cypress-a'], wide = Object.keys(PLANT_ROW).length;
@@ -27,6 +29,15 @@ test('the edge plants are the same on every load and only use kinds that exist',
     assert.ok([PLANT_ROW.x, PLANT_ROW.y, PLANT_ROW.z, PLANT_ROW.scale].every((field) => Number.isFinite(plants[row * wide + field])));
   }
   assert.equal(edgePlants(track, ['cypress-a']).length, 0);
+});
+
+test('the plants of the verge take the quiet colours, neither khaki nor bright', () => {
+  const random = seededRandom(5), { kind, bright } = EDGE_PLANTS.quiet;
+  for (let i = 0; i < 300; i++) {
+    const seed = quietSeed(random), hue = seed * COAT.lots[0] % 1, light = seed * COAT.lots[1] % 1;
+    assert.ok(hue > kind[0] && hue < kind[1] && light > bright[0] && light < bright[1], `${seed}`);
+  }
+  assert.ok(kind[1] < COAT.kinds.driesFrom[1]);
 });
 
 test('the scattered plants keep their rows when the edge is added', () => {

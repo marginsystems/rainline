@@ -31,7 +31,7 @@ import { FINS, liftFins, type FinCut } from './rival-fins.ts';
 import { fleetCar, START_NUMBER, type FleetCar } from './rival-fleet.ts';
 import type { WheelPlace } from './rival-fx.ts';
 import { RIVAL_PACK, type RivalFinish, type RivalNote, type RivalShape } from './rival-pack.ts';
-import { footMaterial, footShadow, FOOT_SHADOW, type FootMaterial } from './rival-shadow.ts';
+import { footMaterial, footShadow, FOOT_SHADOW, sunShare, type FootMaterial } from './rival-shadow.ts';
 import { headlightBeamTexture, tailGlowTexture } from './textures.ts';
 import { groundPitch, groundUnder } from './traffic-view.ts';
 import { createTyreLoads, pressTyre, softTyre, TYRE, tyreShapeOf, tyreSink, type TyreLoads, type TyreSkin } from './tyre-squash.ts';
@@ -321,6 +321,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       });
     },
     update(rivals, track, { alpha, dt, daylight, wet, glint, exhaust }) {
+      const sun = sunShare(group);
       setGlint(glint === null ? null : glint * RIVAL_LOOK.glint, lerp(1, RIVAL_LOOK.sunGlint, clamp(daylight, 0, 1)));
       for (const { from, to, kept } of tracked) {
         to.envMap = from.envMap;
@@ -382,6 +383,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
           material.opacity = kind === 'shadow' ? CAR_LOOK.shadowOpacity * (1 - smoothstep(...look.shadowFade, height - surface)) : near * (kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(look.splash.idle, look.splash.braked, car.brake) * splashShare);
         }
         car.foot.setDay(clamp(daylight, 0, 1));
+        car.foot.setSun(sun);
         car.foot.setDown(1 - smoothstep(0, CAR_LOOK.shadowGone, car.aloft));
         car.coats.uCarNight.value = 1 - clamp(daylight, 0, 1);
         car.coats.uCarBrake.value = car.brake;

@@ -9,6 +9,7 @@ import { glslNumber, glslVector } from './glsl.ts';
 import { alongTrack, createHerds, createSpots, measure, patchesOf, shellOf, type HerdPart } from './herd.ts';
 import { CAR_LAMPS } from './lamps.ts';
 import { placeAt, RETAINING, standBeside } from './retaining.ts';
+import { unevenOf, unevenUniforms, UNEVEN_GLSL } from './uneven-crown.ts';
 import { wallTop } from './wall.ts';
 
 export const STREET_TREES = {
@@ -20,7 +21,10 @@ export const STREET_TREES = {
   middle: { olive: 2.9, bougain: 0.4, cypress: 2.6 },
   dark: { sky: 0.22, passing: 0.4, falls: [0.35, 1] },
   bark: [0.62, 0.58, 0.52],
-  leafCalm: 0.3,
+  leafCalm: 0.5,
+  depth: { open: [0.22, 0.95], shade: [0.1, 1.3] },
+  lump: { waves: [2.6, 3, 2.3], reach: 0.36, shade: [0.64, 1.22] },
+  lot: [0.137, 0.291],
   leaf: [0.38, 0.43, 0.32],
   ivy: [0.34, 0.42, 0.22],
   ivyGain: 1.3,
@@ -28,6 +32,7 @@ export const STREET_TREES = {
 } as const;
 
 const { lamp: streetLamp, middle: crownMiddle, dark } = STREET_TREES, VERTEX = 'attribute vec4 color;\nattribute vec3 aLamp;\nvarying vec2 vTone;\nvarying vec3 vLamp;\nuniform float uCrownMiddle;';
+const SHAPE = UNEVEN_GLSL.body(`fract(dot(instanceMatrix[3].xz, ${glslVector(STREET_TREES.lot)}))`), { depth: crownDepth, lump: crownLump } = STREET_TREES;
 
 const LAMP_VERTEX = `vTone = color.ra;
 vec3 lampWay = aLamp - (instanceMatrix * vec4(position, 1.0)).xyz, crownOut = mat3(instanceMatrix) * (position - vec3(0.0, uCrownMiddle, 0.0));
@@ -52,10 +57,11 @@ type StreetSpecies = keyof typeof crownMiddle;
 function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets, shared: MirageUniforms): THREE.MeshStandardMaterial | null {
   const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf', ivy = leafy && species === 'bougain';
   if (!maps) return null;
-  return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha } : {}) }), shared, `street-${species}-${sheet}`, {
-    world: 'night', fade: 'metres', vertex: { declare: VERTEX, body: LAMP_VERTEX }, lit: NIGHT_SKY, declare: `varying vec2 vTone; varying vec3 vLamp; uniform vec3 uTreeTint; uniform float uTreeCalm; uniform float uLeafRound;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+  return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha, alphaToCoverage: true } : {}) }), shared, `street-${species}-${sheet}`, {
+    world: 'night', fade: 'metres', vertex: { declare: `${VERTEX}\n${UNEVEN_GLSL.declare}`, body: `${LAMP_VERTEX}\n${SHAPE}` }, lit: NIGHT_SKY, declare: `varying vec2 vTone; varying vec3 vLamp; uniform vec3 uTreeTint; uniform float uTreeCalm; uniform float uLeafRound;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
     ...(leafy ? { normal: LEAF_WAY, cutout: LEVEL_GLSL.cut('vTone.y') } : {}),
     uniforms: {
+      ...unevenUniforms(species),
       uLevelCut: levelCuts(species),
       uLevelHue: levelHues(species),
       uLeafRound: leafRound(species),
@@ -65,7 +71,7 @@ function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets
     },
     fragment: `${leafy ? LEVEL_GLSL.hue : ''}
 float leafLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(leafLuma), uTreeCalm) * uTreeTint * (0.35 + 0.65 * vTone.x);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(leafLuma), uTreeCalm) * uTreeTint * mix(${crownDepth.shade.map(glslNumber).join(', ')}, smoothstep(${crownDepth.open.map(glslNumber).join(', ')}, vTone.x)) * mix(${crownLump.shade.map(glslNumber).join(', ')}, smoothstep(${glslNumber(-crownLump.reach)}, ${glslNumber(crownLump.reach)}, sin(vMirage.x * ${glslNumber(crownLump.waves[0])}) * sin(vMirage.y * ${glslNumber(crownLump.waves[1])}) * sin(vMirage.z * ${glslNumber(crownLump.waves[2])})));
 ${LAMP_LIGHT}`,
   });
 }
@@ -105,6 +111,12 @@ export function buildStreetTrees(track: Track, assets: FloraAssets, shared: Mira
     });
     if (rows.length === 0) continue;
     measure(spots, rows, shapes('near').map(({ geometry }) => geometry));
+    const { stretch, lean, bump } = unevenOf(species);
+    for (const row of rows) {
+      const scale = matrices[row]?.getMaxScaleOnAxis() ?? 1;
+      spots.room[row] = (spots.room[row] ?? 0) * (1 + stretch) + lean * scale;
+      spots.tall[row] = (spots.tall[row] ?? 0) + bump * scale;
+    }
     const patches = patchesOf(spots, rows);
     for (const { name, from, until, step } of STREET_TREES.levels) for (const mesh of herds.add({ name: 'flora', spots, patches, parts: shapes(name), kept, inner: from, outer: until, step })) {
       mesh.layers.set(UNREFLECTED_LAYER);
