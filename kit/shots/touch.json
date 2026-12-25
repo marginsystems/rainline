@@ -1,0 +1,430 @@
+[
+ {
+  "name": "finish",
+  "query": "track=mirage&capture=lap&sound=1&laps=1&lead=78&pace=1&race=1&view=chase&traffic=0&at=2470&kmh=150",
+  "settle": 9000,
+  "css": ".lap > :not(.place), .menu.results{display:none!important} .hud .shade{opacity:0!important}",
+  "aim": [
+   [
+    0.0,
+    0,
+    -3
+   ],
+   [
+    2.2,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   4.2,
+   5.4,
+   6.6,
+   7.6
+  ]
+ },
+ {
+  "name": "vinea",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=0&rivals=0&view=chase&traffic=0&at=130&kmh=60",
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    38,
+    6
+   ]
+  ],
+  "at": [
+   0.6,
+   2.2
+  ],
+  "settle": 9000
+ },
+ {
+  "name": "sunstart",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=40&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.2,
+   4.0
+  ]
+ },
+ {
+  "name": "jrisec",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=560&kmh=190",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    1.2,
+    0,
+    -3
+   ],
+   [
+    2.6,
+    -5,
+    -6
+   ],
+   [
+    4.0,
+    -10,
+    -8
+   ],
+   [
+    5.607,
+    2,
+    -4
+   ]
+  ],
+  "at": [
+   0.3,
+   2.6,
+   3.0,
+   3.4,
+   3.8,
+   4.4
+  ]
+ },
+ {
+  "name": "jday",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=1262&kmh=218",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    30,
+    -2
+   ],
+   [
+    2.4,
+    74,
+    -6
+   ],
+   [
+    3.208,
+    60,
+    -5
+   ],
+   [
+    4.206,
+    30,
+    -2
+   ],
+   [
+    5.206,
+    24,
+    -1
+   ],
+   [
+    6.206,
+    22,
+    -1
+   ],
+   [
+    7.206,
+    14,
+    -1
+   ],
+   [
+    8.406,
+    4,
+    -2
+   ]
+  ],
+  "events": [],
+  "at": [
+   7.04
+  ]
+ },
+ {
+  "name": "jnight",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=1262&kmh=218",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    30,
+    -2
+   ],
+   [
+    1.6,
+    71.6,
+    -5.8
+   ],
+   [
+    2.9,
+    71.6,
+    -5.8
+   ],
+   [
+    4.2,
+    27.1,
+    -1.5
+   ],
+   [
+    6,
+    27.1,
+    -1.5
+   ]
+  ],
+  "at": [
+   2.58,
+   4.69
+  ]
+ },
+ {
+  "name": "jrain",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&at=905&kmh=170&view=cockpit&traffic=0",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0.0,
+    0,
+    0
+   ]
+  ],
+  "at": [
+   2.4
+  ]
+ },
+ {
+  "name": "front",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&view=chase&traffic=0&at=940&kmh=130",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    34,
+    -6
+   ],
+   [
+    6,
+    34,
+    -6
+   ]
+  ],
+  "at": [
+   0.5,
+   3.2
+  ]
+ },
+ {
+  "name": "ramp",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=0&rivals=0&view=chase&traffic=0&at=1215&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    -14,
+    -3
+   ],
+   [
+    2.0,
+    -26,
+    -2
+   ],
+   [
+    4.0,
+    -30,
+    -2
+   ],
+   [
+    5.4,
+    -14,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.4
+  ]
+ },
+ {
+  "name": "bayroad",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=2110&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.6
+  ]
+ },
+ {
+  "name": "sunharb",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=1700&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    20,
+    -3
+   ],
+   [
+    9,
+    12,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.4
+  ]
+ },
+ {
+  "name": "homerun",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=2440&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.6
+  ]
+ },
+ {
+  "name": "jslide90",
+  "query": "track=mirage&capture=lap&sound=1&at=230&kmh=150&pace=1&race=0&rivals=0&traffic=0&view=chase",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -2
+   ],
+   [
+    0.7,
+    0,
+    -3
+   ],
+   [
+    0.996,
+    8,
+    -4
+   ],
+   [
+    1.396,
+    16,
+    -5
+   ],
+   [
+    1.897,
+    16,
+    -5
+   ],
+   [
+    2.204,
+    6,
+    -3
+   ],
+   [
+    2.604,
+    0,
+    -2
+   ]
+  ],
+  "events": [
+   [
+    0,
+    "down",
+    "KeyW"
+   ],
+   [
+    0.1,
+    "down",
+    "KeyA"
+   ],
+   [
+    0.65,
+    "up",
+    "KeyA"
+   ],
+   [
+    0.65,
+    "down",
+    "KeyD"
+   ],
+   [
+    0.65,
+    "down",
+    "Space"
+   ],
+   [
+    1.171,
+    "up",
+    "Space"
+   ],
+   [
+    1.821,
+    "up",
+    "KeyD"
+   ],
+   [
+    1.952,
+    "down",
+    "KeyA"
+   ],
+   [
+    2.321,
+    "up",
+    "KeyA"
+   ],
+   [
+    3.204,
+    "up",
+    "KeyW"
+   ]
+  ],
+  "at": [
+   1.39
+  ]
+ }
+]

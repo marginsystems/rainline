@@ -1,0 +1,175 @@
+[
+ {
+  "name": "sunstart",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=40&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.2,
+   4.0
+  ]
+ },
+ {
+  "name": "sundish",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=215&kmh=120",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    14,
+    -4
+   ],
+   [
+    6,
+    20,
+    -4
+   ]
+  ],
+  "at": [
+   2.0
+  ]
+ },
+ {
+  "name": "shadnear",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=110&kmh=60",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    -35,
+    -14
+   ],
+   [
+    3,
+    -35,
+    -14
+   ]
+  ],
+  "at": [
+   0.6
+  ]
+ },
+ {
+  "name": "suncock",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=cockpit&traffic=0&at=60&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.6
+  ]
+ },
+ {
+  "name": "sunharb",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=1700&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    20,
+    -3
+   ],
+   [
+    9,
+    12,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.4
+  ]
+ },
+ {
+  "name": "sunback",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=2010&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   2.6
+  ]
+ },
+ {
+  "name": "bayroad",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=2110&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.6
+  ]
+ },
+ {
+  "name": "homerun",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=1&view=chase&traffic=0&at=2440&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    9,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.6
+  ]
+ }
+]

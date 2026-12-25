@@ -42,12 +42,12 @@
     else if (kind === 'look') canvas().dispatchEvent(new MouseEvent('mousemove', { movementX: a, movementY: b, bubbles: true }));
     else if (kind === 'css') { const el = document.createElement('style'); el.textContent = a; document.head.append(el); }
   };
-  F.step = async (events) => {
+  F.step = async (events, rate = 1) => {
     if (F.lift) { window.dispatchEvent(new KeyboardEvent('keyup', { code: F.lift, key: F.lift })); F.lift = null; }
     for (const e of events) F.send(e);
-    F.now += 1000 / FPS; F.frame++;
+    F.now += 1000 / FPS * rate; F.frame++;
     const due = F.timers.filter((t) => t.at <= F.now); F.timers = F.timers.filter((t) => t.at > F.now); for (const t of due.sort((x, y) => x.at - y.at)) t.fn();
-    await new Promise((done) => realRaf(() => { run(); animate(1000 / FPS); done(); }));
+    await new Promise((done) => realRaf(() => { run(); animate(1000 / FPS * rate); done(); }));
     if (F.audio && F.rendered) {
       const next = F.frame / FPS;
       if (next < F.seconds - 0.02) { const p = suspend.call(F.audio, next); await resume.call(F.audio); await p; }

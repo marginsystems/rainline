@@ -19,6 +19,13 @@ socket.onmessage = (event) => { const m = JSON.parse(event.data); if (m.id) { wa
 const send = (method, params = {}) => new Promise((done) => { const n = ++id; waiting.set(n, done); socket.send(JSON.stringify({ id: n, method, params })); });
 const evaluate = async (expression) => { const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (m.error || m.result?.exceptionDetails) throw new Error(JSON.stringify(m.error ?? m.result.exceptionDetails).slice(0, 500)); return m.result.result.value; };
 await send('Page.enable'); await send('Runtime.enable'); await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
+const TURN = 0.0045 * 180 / Math.PI;
+const aimed = (shot) => {
+  const keys = shot.aim; if (!keys) return () => [];
+  let sentX = 0, sentY = 0;
+  const value = (t, k) => { if (t <= keys[0][0]) return keys[0][k]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) { const a = keys[i - 1], b = keys[i], s = (t - a[0]) / (b[0] - a[0]), e = s * s * (3 - 2 * s); return a[k] + (b[k] - a[k]) * e; } return keys.at(-1)[k] + (t - keys.at(-1)[0]) * 0.6 * (k === 1 ? 1 : 0); };
+  return (t) => { const dx = Math.round(-value(t, 1) / TURN - sentX), dy = Math.round(value(t, 2) / TURN - sentY); sentX += dx; sentY += dy; return dx || dy ? [['look', dx, dy]] : []; };
+};
 let script;
 for (const shot of shots) {
   errors.clear();
@@ -33,9 +40,9 @@ for (const shot of shots) {
   await sleep(shot.settle ?? 2500);
   if (shot.css) await evaluate(`window.__film.send(['css', ${JSON.stringify(shot.css)}])`);
   await evaluate('window.__film.begin()');
-  const loaded = Date.now(); let drawn = 0, drawing = 0;
+  const loaded = Date.now(); let drawn = 0, drawing = 0; const aim = aimed(shot);
   for (let i = 0; i <= last; i++) {
-    const seen = takes.some((t) => i >= t - warm && i <= t), from = Date.now(), events = (shot.events ?? []).filter(([at]) => Math.round(at * FPS) === i).map(([, kind, a, b]) => [kind, a, b]);
+    const seen = takes.some((t) => i >= t - warm && i <= t), from = Date.now(), events = [...(shot.events ?? []).filter(([at]) => Math.round(at * FPS) === i).map(([, kind, a, b]) => [kind, a, b]), ...aim(i / FPS)];
     await evaluate(`window.__film.blind = ${!seen}; window.__film.step(${JSON.stringify(events)})`);
     if (seen) { drawn++; drawing += Date.now() - from; }
     if (!takes.includes(i)) continue;
@@ -44,6 +51,9 @@ for (const shot of shots) {
     if (shot.report) console.log(shot.name, (i / FPS).toFixed(1), JSON.stringify(await evaluate(shot.report)));
   }
   console.log(shot.name, `loaded in ${((loaded - began) / 1000).toFixed(1)} s, ${last + 1} steps in ${((Date.now() - loaded) / 1000).toFixed(1)} s, ${drawn} drawn at ${(drawing / Math.max(1, drawn) / 1000).toFixed(2)} s each`);
+  const restarted = await evaluate(`localStorage.getItem('rainline.graphics-restart')`).catch(String);
+  if (restarted) console.log(shot.name, 'GRAPHICS LOST, page restarted', ((Number(restarted) - loaded) / 1000).toFixed(1), 's after the start');
+  await evaluate(`localStorage.removeItem('rainline.graphics-restart')`).catch(() => null);
   for (const e of [...errors].slice(0, 6)) console.log('ERR', e);
 }
 process.exit(0);

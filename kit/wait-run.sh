@@ -8,5 +8,5 @@ while true; do
   case "$now" in completed*) break;; esac
   sleep 20
 done
-mkdir -p "$folder" && gh run download "$run" -R marginsystems/rainline -D "$folder" 2>&1 | tail -2
+mkdir -p "$folder" && gh run download "$run" -R marginsystems/rainline -p "look*" -D "$folder" 2>&1 | tail -2
 ls -R "$folder" | head -60

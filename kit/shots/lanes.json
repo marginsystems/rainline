@@ -1,0 +1,47 @@
+[
+ {
+  "name": "lanea",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&view=chase&traffic=1&at=10&kmh=190",
+  "settle": 9000,
+  "css": ".lap > :not(.place){display:none!important}",
+  "at": [
+   0.4,
+   2.0,
+   3.6,
+   6.8,
+   10.0,
+   14.8,
+   16.4
+  ]
+ },
+ {
+  "name": "laneb",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&view=chase&traffic=1&at=880&kmh=190",
+  "settle": 9000,
+  "css": ".lap > :not(.place){display:none!important}",
+  "at": [
+   1.2,
+   3.6,
+   9.2,
+   12.4,
+   14.8,
+   16.4
+  ]
+ },
+ {
+  "name": "lanec",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&view=chase&traffic=1&at=1750&kmh=190",
+  "settle": 9000,
+  "css": ".lap > :not(.place){display:none!important}",
+  "at": [
+   0.4,
+   2.0,
+   3.6,
+   6.8,
+   7.6,
+   9.2,
+   12.4,
+   15.6
+  ]
+ }
+]

@@ -1,0 +1,179 @@
+[
+ {
+  "name": "tcity",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&view=chase&traffic=0&at=930&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    0,
+    -3
+   ],
+   [
+    6,
+    0,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   1.6,
+   2.8,
+   4.6
+  ]
+ },
+ {
+  "name": "front",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&view=chase&traffic=0&at=940&kmh=130",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    34,
+    -6
+   ],
+   [
+    6,
+    34,
+    -6
+   ]
+  ],
+  "at": [
+   0.5,
+   1.8,
+   3.2,
+   4.8
+  ]
+ },
+ {
+  "name": "across",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=0&rivals=0&view=chase&traffic=0&at=1010&kmh=120",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    -20,
+    -2
+   ],
+   [
+    1.2,
+    -45,
+    -1
+   ],
+   [
+    2.6,
+    -70,
+    0
+   ],
+   [
+    4.0,
+    -40,
+    -1
+   ],
+   [
+    5.2,
+    -20,
+    -2
+   ]
+  ],
+  "at": [
+   0.4,
+   2.2,
+   4.4
+  ]
+ },
+ {
+  "name": "ramp",
+  "query": "track=mirage&capture=lap&sound=1&pace=1&race=0&rivals=0&view=chase&traffic=0&at=1215&kmh=150",
+  "settle": 9000,
+  "css": "#hud{display:none!important}",
+  "aim": [
+   [
+    0,
+    -14,
+    -3
+   ],
+   [
+    2.0,
+    -26,
+    -2
+   ],
+   [
+    4.0,
+    -30,
+    -2
+   ],
+   [
+    5.4,
+    -14,
+    -3
+   ]
+  ],
+  "at": [
+   0.4,
+   2.4,
+   4.4
+  ]
+ },
+ {
+  "name": "jump",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&at=1262&kmh=218&view=chase&traffic=0",
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important}",
+  "aim": [
+   [
+    0.0,
+    30,
+    -4
+   ],
+   [
+    2.4,
+    74,
+    -8
+   ],
+   [
+    3.173,
+    60,
+    -7
+   ],
+   [
+    4.208,
+    44,
+    -5
+   ],
+   [
+    6.908,
+    38,
+    -4
+   ]
+  ],
+  "events": [
+   [
+    3.741,
+    "css",
+    ".callouts{visibility:visible!important}"
+   ]
+  ],
+  "at": [
+   2.8,
+   4.4,
+   5.2
+  ],
+  "storage": {
+   "rainline.strada.paint": "teal"
+  },
+  "settle": 9000
+ },
+ {
+  "name": "nrain",
+  "query": "track=mirage&capture=lap&pace=1&race=1&sound=1&at=905&kmh=170&view=cockpit&traffic=0",
+  "css": ".lap > :not(.place){display:none!important}",
+  "settle": 9000,
+  "at": [
+   0.45,
+   2.2
+  ]
+ }
+]

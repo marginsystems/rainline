@@ -1,5 +1,7 @@
 # Checks kit
 
+`POLISH.md`: the rules for several people polishing at the same time, each with their own files. `before/` holds pictures of the game as it is now.
+
 Scripts that test, bake, film and measure Rainline on machines instead of a laptop. This branch is never merged. Pull requests in this repository have no checks of their own, so a full machine round belongs before every landing.
 
 One round on a Mergestorm machine (types, build and all tests in about five minutes):
@@ -14,7 +16,9 @@ Rounds on GitHub, for the few things that need a Mac's graphics card or Blender:
 - `make.sh <name> <worktree> '<command>'`: one CAD and Blender build (build123d, Blender 4.4.3, node modules, a sky at /tmp/sky.hdr). It keeps `out/`.
 - `bake.sh <name> <worktree> <shots.json> '"a,b", "c,d"'`: the light bake, a build, then game pictures.
 - `shares.sh <name> <worktree> [shots.json]`: how long each part of a frame takes to draw, live against new. The times of single parts scatter by 30 ms and more on GitHub's Macs, so trust only `whole` and the exact draw and triangle counts (`measure/shares-diff.mjs`, `measure/shares-count.mjs`).
-- `wait-run.sh <run id> <folder>`: waits for a run and fetches everything it made.
+- `wait-run.sh <run id> <absolute folder>`: waits for a run and fetches its pictures.
+- `shader-check.sh <run id>`: counts shader and graphics errors in the picture jobs. Run it after every round.
+- `joblog.sh <run id> "<job name>"`: the log of a finished job.
 
 Every round pushes the working tree, uncommitted edits included, to a temporary branch `claude/<name>-look-on-github` (or `-make-`, `-bake-`, `-full-`, `-live-`). Delete those branches afterwards.
 

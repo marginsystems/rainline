@@ -20,6 +20,13 @@ const evaluate = async (expression) => { const m = await send('Runtime.evaluate'
 const size = (width, height, deviceScaleFactor) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: dpr, mobile: false });
+const TURN = 0.0045 * 180 / Math.PI;
+const aimed = (shot) => {
+  const keys = shot.aim; if (!keys) return () => [];
+  let sentX = 0, sentY = 0;
+  const value = (t, k) => { if (t <= keys[0][0]) return keys[0][k]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) { const a = keys[i - 1], b = keys[i], s = (t - a[0]) / (b[0] - a[0]), e = s * s * (3 - 2 * s); return a[k] + (b[k] - a[k]) * e; } return keys.at(-1)[k] + (t - keys.at(-1)[0]) * 0.6 * (k === 1 ? 1 : 0); };
+  return (t) => { const dx = Math.round(-value(t, 1) / TURN - sentX), dy = Math.round(value(t, 2) / TURN - sentY); sentX += dx; sentY += dy; return dx || dy ? [['look', dx, dy]] : []; };
+};
 let script;
 for (const shot of shots) {
   errors.clear();
@@ -37,13 +44,14 @@ for (const shot of shots) {
   await evaluate('window.__film.begin()');
   const file = join(out, `${shot.name}.mkv`), enc = spawn('/usr/sbin/taskpolicy', ['-a', 'ffmpeg', '-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS / every), '-i', '-', ...(process.env.FIT ? ['-vf', `scale=${process.env.FIT}:flags=lanczos`] : []), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', process.env.CRF ?? '11', '-threads', '3', '-pix_fmt', 'yuv444p', file], { stdio: ['pipe', 'inherit', 'inherit'] });
   const loaded = Date.now(), closed = new Promise((done) => enc.on('close', done));
-  let large = true;
+  let large = true; const aim = aimed(shot);
   for (let i = 0; i < frames; i++) {
     const near = !shot.soundOnly && windows.some(([from, to]) => i >= from * FPS - 50 && i < to * FPS), taken = windows.some(([from, to]) => i >= Math.round(from * FPS) && i < Math.round(to * FPS));
     if (near !== large) { large = near; await (large ? size(W, H, dpr) : size(480, 270, 0.5)); }
     if (process.env.SPY && i % 120 === 0) console.log('frame', i, ((Date.now() - loaded) / 1000).toFixed(1));
     const t = (i - first) / FPS, events = [];
     for (const e of shot.events ?? []) { const [at, kind, a, b] = e; if (kind === 'look') { if (t >= at && t < e[4]) events.push(['look', a, b]); } else if (Math.round((at + pre) * FPS) === i) events.push([kind, a, b]); }
+    events.push(...aim(i / FPS));
     await evaluate(`window.__film.step(${JSON.stringify(events)})`);
     if (!taken || (i - first) % every) continue;
     if (shot.soundOnly) continue;
