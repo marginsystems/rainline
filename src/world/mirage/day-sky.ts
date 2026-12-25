@@ -6,7 +6,7 @@ export const DAY_SKY = {
   file: 'mirage/sky/breaking.webp',
   sunAt: 0.602,
   sunHigh: 15.6,
-  gain: 0.62,
+  gain: 0.57,
   tint: [1.05, 0.98, 0.95],
   encodeGain: 4,
   encodeStops: 6.7,

@@ -9,6 +9,7 @@ export const HELICOPTER_MODEL = {
   lenses: [0.5, 1.4],
   glass: { shine: 2.4, leastAlpha: 0.1 },
   drawnByBlur: ['Blades', 'Fan'],
+  dayAir: { colour: 0.78, haze: 0.2 },
 } as const;
 
 export interface HelicopterBody {
@@ -28,9 +29,15 @@ const OPEN_COAT = `#if defined( USE_CLEARCOAT ) && defined( RE_IndirectSpecular 
 #endif
 #include <lights_fragment_end>`;
 
+const DAY_AIR = `outgoingLight = mix(mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, ${HELICOPTER_MODEL.dayAir.colour.toFixed(2)}), outgoingLight, uTurn);
+#ifdef USE_FOG
+  outgoingLight = mix(outgoingLight, fogColor, ${HELICOPTER_MODEL.dayAir.haze.toFixed(2)} * (1.0 - uTurn));
+#endif`;
+
 const MIRRORING = `float glassEdge = pow(max(1.0 - abs(dot(geometryNormal, geometryViewDir)), 0.0), 5.0);
 diffuseColor.a = mix(diffuseColor.a, 1.0, glassEdge);
 outgoingLight = totalDiffuse + (reflectedLight.directSpecular + reflectedLight.indirectSpecular * ${HELICOPTER_MODEL.glass.shine.toFixed(2)}) / max(diffuseColor.a, ${HELICOPTER_MODEL.glass.leastAlpha.toFixed(2)}) + totalEmissiveRadiance;
+${DAY_AIR}
 #include <opaque_fragment>`;
 
 function amend(material: THREE.MeshStandardMaterial, key: string, place: string, code: string): THREE.MeshStandardMaterial {
@@ -61,7 +68,7 @@ export function dressHelicopter(model: THREE.Object3D, shared: MirageUniforms): 
     const { name } = loaded, material = loaded.clone();
     for (const picture of [material.map, material.normalMap, material.roughnessMap]) if (picture) picture.anisotropy = HELICOPTER_MODEL.sharp;
     if (name === 'Glass') amend(finish(material, shared, name, {}), 'glass', '#include <opaque_fragment>', MIRRORING);
-    else amend(finish(material, shared, name, { declare: 'uniform vec3 uGlowBelow;', normal: LIT_FROM_BELOW, uniforms: { uGlowBelow: glow } }), 'coat', '#include <lights_fragment_end>', OPEN_COAT);
+    else amend(finish(material, shared, name, { declare: 'uniform vec3 uGlowBelow;', normal: LIT_FROM_BELOW, shown: DAY_AIR, uniforms: { uGlowBelow: glow } }), 'coat', '#include <lights_fragment_end>', OPEN_COAT);
     if (name === 'Lit') lenses.push(material);
     worn.set(name, material);
     return material;

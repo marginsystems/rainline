@@ -53,6 +53,12 @@ test('the washes reach from chalk white to dark brick without glowing', () => {
   assert.ok(Math.max(...colours.map(luma)) > Math.min(...colours.map(luma)) * 3.5);
 });
 
+test('the sun takes a little of the colour out of every wash and none of its light', () => {
+  const rosso = TOWN_PAINT.washes.findIndex(({ name }) => name === 'rosso'), { colour: [red, green, blue] } = TOWN_PAINT.washes[rosso] ?? TOWN_PAINT.washes[0], fresh = new THREE.Color().setRGB(red, green, blue), worn = washed(rosso, fresh, 0.37), spread = ({ r, g, b }: THREE.Color): number => (Math.max(r, g, b) - Math.min(r, g, b)) / luma(new THREE.Color().setRGB(r, g, b));
+  assert.ok(spread(worn) < spread(fresh) * 0.95 && spread(worn) > spread(fresh) * 0.8);
+  assert.ok(TOWN_PAINT.calm > 0 && TOWN_PAINT.calm < 0.2);
+});
+
 test('a town washed twice looks the same twice', () => {
   assert.deepEqual(washHouses(places, seeds), washHouses(places, seeds));
   assert.deepEqual(washed(3, new THREE.Color('#e4b3a9'), 0.37).toArray(), washed(3, new THREE.Color('#e4b3a9'), 0.37).toArray());

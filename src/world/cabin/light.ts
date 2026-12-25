@@ -7,9 +7,9 @@ import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
 import { restingPalms, TOUCH_GLSL } from './touch.ts';
 
 export const CABIN_LIGHT = {
-  fill: { night: 2.6, day: 3.3 },
+  fill: { night: 2.6, day: 2.8 },
   bounce: { night: 0.5, day: 0.4 },
-  gain: { sun: { night: 1, day: 2.6 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
+  gain: { sun: { night: 1, day: 3.8 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
   street: { front: [0.128, 0.184, 0.233], side: [0.072, 0.067, 0.063], tunnel: [0.062, 0.048, 0.034] },
   passing: { deep: 0.4, metres: [31, 13.7], apart: 9 },
   spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.34, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.55, floor: -0.72, sill: -0.3 },

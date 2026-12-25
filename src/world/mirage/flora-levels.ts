@@ -6,7 +6,7 @@ import type { Kit, KitMesh } from './kit.ts';
 import type { Triple } from './solid.ts';
 
 export const LEVEL_NAMES = ['near', 'mid', 'far', 'speck'] as const;
-export const LEAF_CUT = 0.42;
+export const LEAF_CUT = 0.5;
 
 const LARGEST_CARD = 0.42, TRUNK_SHARE = 0.25;
 

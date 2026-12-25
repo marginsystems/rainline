@@ -33,12 +33,12 @@ export const ROAD_WEAR = {
   rough: { base: 0.88, least: 0.44 },
   shine: { rough: [0.48, 0.72], worn: [0.68, 0.88], oil: 0.4, rubber: 0.6, used: 0.2, wet: 0.8, damp: 0.62, broad: [0.22, 0.14], least: 0.3, night: 0.72 },
   dusk: { near: [0.62, 0.44], far: [1, 1.3], gain: [0.5, 0.6], grit: 0.6, streak: 0.55 },
-  day: [2, 1.95, 1.86],
+  day: [1.96, 1.92, 1.9],
   sun: {
-    grain: -0.55, quiet: -0.75, seen: [0.3, 2.2], strip: 0.09, flat: 0.82,
-    streak: { size: [7.3, 83], least: 0.12, gain: 0.6, most: 0.08, wet: { least: 0.09, gain: 0.8, most: 0.2 }, tone: 0.35 }, patch: 0.2,
-    track: { away: 0.95, wide: 0.46, sway: 0.5, run: 61, least: 0.35, dark: 0.11, smooth: 0.1 },
-    oil: { wide: 0.5, run: 37, dark: 0.11 },
+    grain: -0.55, quiet: -0.75, seen: [0.3, 2.2], strip: 0.06, flat: 0.82,
+    streak: { size: [7.3, 83], least: 0.12, gain: 0.6, most: 0.1, wet: { least: 0.09, gain: 0.8, most: 0.2 }, tone: 0.35 }, patch: 0.08, repaired: 0.45,
+    track: { away: 0.95, wide: 0.46, sway: 0.5, run: 61, least: 0.35, dark: 0.15, smooth: 0.1 },
+    oil: { wide: 0.5, run: 37, dark: 0.15 },
     seam: { keep: 0.72, sway: 0.5, run: 31, wide: [0.03, 0.06], pale: 0.52, every: 47, broken: [0.34, 0.62], solid: 0.85 },
     crack: { thin: 0.5, pale: 0.8 }, marks: 0.7,
     tyre: { runs: [67, 97, 131], apart: 0.79, wide: 0.27, soft: 0.13, stray: 3.6, drift: 2.4, bow: 2.2, begin: [0, 0.16], until: [0.52, 1], share: 0.9, base: 0.12, often: 0.12, dark: 0.52, torn: [0.84, 0.3] },
@@ -136,7 +136,7 @@ float tracked = exp(-trackAway * trackAway) * mix(${n(sun.track.least)}, 1.0, ${
 float patchRun = wearAt.y / ${n(patch.every)} + wearHash(stripWho * 3.7 + 3.1), patchWho = floor(patchRun) * 7.13 + stripWho * 3.7;
 float patchEnd = (mix(${patch.half.map(n).join(', ')}, wearHash(patchWho + 1.3)) - abs(fract(patchRun) - 0.5)) * ${n(patch.every)} + broad * ${n(patch.ragged)} * uTurn;
 float patchSoft = max(mix(${n(sun.cut)}, ${n(patch.soft)}, uTurn), wearSoft.y), patched = step(${n(1 - patch.share)}, wearHash(patchWho)) * smoothstep(-patchSoft, patchSoft, patchEnd), patchBright = step(${n(1 - patch.bright)}, wearHash(patchWho + 2.9));
-tone *= mix(1.0, mix(${patch.tones.map(n).join(', ')}, patchBright), patched);
+tone *= mix(1.0, mix(${patch.tones.map(n).join(', ')}, patchBright), patched * mix(${n(sun.repaired)}, 1.0, uTurn));
 rough -= patched * (1.0 - patchBright) * ${n(patch.smooth)};
 float laneSway = laneAt + (${run(sway.run, 'laneWho * 9.1 + 5.0')} - 0.5) * ${n(sway.wide)}, wheelAway = (abs(laneSway) - ${n(wheel.away)}) / ${n(wheel.wide)};
 float worn = exp(-wheelAway * wheelAway) * mix(${n(wheel.least)}, 1.0, ${run(wheel.run, 'laneWho * 4.3 + step(0.0, laneSway) * 2.1 + 11.0')});

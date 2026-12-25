@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
-import { buildTrack } from '../../../sim/track.ts';
+import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
-import { EDGE_PLANTS, edgePlants, seaFall, withEdgePlants } from './roadside-plants.ts';
+import { LAUNCH_DAY, planPoles } from './festa-plan.ts';
+import { EDGE_PLANTS, edgePlants, seaFall, SHADE_TREES, shadeTrees, withEdgePlants } from './roadside-plants.ts';
+import { DAY } from './sky.ts';
 
 const track = buildTrack(MIRAGE_COAST), names = ['grass-a', 'grass-b', 'straw-a', 'scrub-a', 'lucida-a', 'rooibos-a', 'cypress-a'], wide = Object.keys(PLANT_ROW).length;
 
@@ -36,4 +38,24 @@ test('the ground behind the sea wall falls away from the road', () => {
   assert.ok(Math.abs(seaFall(-12, 0.4)) < 1e-9);
   assert.ok(seaFall(-15, 0.4) < seaFall(-13, 0.4));
   assert.ok(Math.abs(seaFall(14, 0.4)) < 1e-9);
+});
+
+test('the pines on the sea side stand clear of cars, flags and the banner', () => {
+  const masts = [...planPoles().filter(({ side }) => side < 0).map(({ station }) => station), ...LAUNCH_DAY.overhead.map(({ station }) => station)];
+  for (const [station, lateral] of SHADE_TREES.spots) {
+    assert.ok(lateral < -WIDTH.wall - 1.5, `${station} ${lateral}`);
+    assert.ok(masts.every((mast) => Math.abs(mast - station) > 7), String(station));
+    assert.ok(station < LAUNCH_DAY.lookout.from || station > LAUNCH_DAY.lookout.to + 10, String(station));
+  }
+});
+
+test('by day the crown of each of these pines throws its shade onto the road', () => {
+  const rows = shadeTrees(track, ['grass-a', 'umbrella-a', 'umbrella-b']), [sunX, sunY, sunZ] = DAY.sun, crown = 9.4;
+  assert.equal(rows.length / wide, SHADE_TREES.spots.length);
+  assert.equal(shadeTrees(track, ['grass-a']).length, 0);
+  for (const [i, [station, lateral, scale]] of SHADE_TREES.spots.entries()) {
+    const frame = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), high = crown * scale + seaFall(lateral, SHADE_TREES.fall) - SHADE_TREES.sunk, across = lateral - (sunX * frame.nx + sunZ * frame.nz) / sunY * high;
+    assert.ok(Math.abs(across) < WIDTH.road, `${station}: ${across}`);
+    assert.ok([1, 2].includes(rows[i * wide + PLANT_ROW.piece] ?? 0) && rows[i * wide + PLANT_ROW.station] === station);
+  }
 });

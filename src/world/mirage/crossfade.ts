@@ -57,6 +57,8 @@ export function watch({ uWatch, uTime }: Pick<MirageUniforms, 'uWatch' | 'uTime'
   return { x: at.x, z: at.z, yaw: at.yaw, detail: held.z };
 }
 
+export const follow = ({ uWatch: { value } }: Pick<MirageUniforms, 'uWatch'>, yaw: number): Facing => ({ x: value.x, z: value.y, yaw, detail: value.z });
+
 const noiseGlsl = (spot: string): string => `fract(${glslNumber(LOD_FADE.noiseScale)} * fract(dot(${spot}, vec2(${LOD_FADE.noiseStep.map(glslNumber).join(', ')}))))`;
 
 const FADE_PARS = `attribute vec4 aFade;

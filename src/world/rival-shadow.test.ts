@@ -75,7 +75,7 @@ test('by day the contact is dark but never pitch black under the car, keeps clos
   const [middle, sill, beside, far] = [0, HULL.halfWidth - 0.1, HULL.halfWidth + 0.1, HULL.halfWidth + 0.5].map((x) => byDay(x, 0));
   assert.ok(middle !== undefined && middle > 0.6 && middle < 0.8, `${middle}`);
   assert.ok(sill !== undefined && sill > 0.45 && sill < middle + 0.01, `${sill}`);
-  assert.ok(beside !== undefined && beside > 0.15 && beside < sill * 0.7, `${beside}`);
+  assert.ok(beside !== undefined && beside > 0.06 && beside < sill * 0.3, `${beside}`);
   assert.ok(far !== undefined && far < 0.01, `${far}`);
   assert.ok(at(0, 0) * 0.88 * FOOT_BY_NIGHT > 0.8, 'at night the ground under the car stays dark');
 });

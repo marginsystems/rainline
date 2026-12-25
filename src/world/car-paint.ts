@@ -10,7 +10,7 @@ export const FLAKE = {
   fade: 0.95,
 } as const;
 
-export const METAL_BY_DAY = { gain: 1.3, pearl: 0.16, most: 0.9 } as const;
+export const METAL_BY_DAY = { gain: 1.7, pearl: 0.2, most: 0.9 } as const;
 
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
 

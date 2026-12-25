@@ -274,7 +274,7 @@ test('a soaked road gives only a low, faint mist beside the water, and the water
 test('the car throws its shadow through the smoke behind it by day, and smoke fades as a whole before it reaches the lens', () => {
   const { shade, nearFade } = TYRE_SMOKE, { vertexShader, fragmentShader } = smokeOf().object.material;
   assert.ok(shade.left > 0.05 && shade.left < 0.4 && shade.soft > 0.2 && shade.low.every((low, axis) => low < (shade.high[axis] ?? 0)));
-  assert.ok(vertexShader.includes('vPuff.w *= mix(sunLeft(') && vertexShader.includes(', 1.0, uDark);'));
+  assert.ok(vertexShader.includes('vSunWay = mat3(own) * ') && !vertexShader.includes('sunLeft') && fragmentShader.includes('mix(sunLeft(vOwn.xyz, vSunWay), 1.0, uDark)'), 'worked out for every pixel, so no crease runs across a puff');
   assert.ok(nearFade.puff[0] > 0.5 && nearFade.puff[0] * (1 - nearFade.widest / 2) > 0.4 && nearFade.widest < 0.7, 'a puff still shows with the lens inside it');
   assert.ok(nearFade.puff[1] - nearFade.puff[0] > 0.75);
   assert.ok(vertexShader.includes(`clamp((away - veil * aPlace.w * ${glslNumber(nearFade.veil)} - ${glslNumber(nearFade.puff[0])}) * `) && vertexShader.includes('if (shown <= 0.0) {'));

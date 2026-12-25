@@ -6,7 +6,7 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { BAKE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, SLIM, THIN_AIR, type FinishOptions } from './finish.ts';
+import { BAKE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
@@ -76,7 +76,7 @@ test('what belongs to one world is moved as a whole and never cut into pieces wh
   for (const [world, lift] of [['day', 'sinkLift(turnAway)'], ['night', 'riseLift(turnAway)']] as const) {
     const { vertex, fragment } = sourcesOf({ world });
     assert.ok(vertex.indexOf(`turnLift = ${lift};`) > vertex.indexOf('#include <project_vertex>'), world);
-    assert.ok(!fragment.includes('discard'), world);
+    assert.ok(!fragment.replace('if (diffuseColor.a <= 0.0) discard;', '').includes('discard'), world);
   }
   const both = sourcesOf({ world: 'both', holds: '-3.0' });
   assert.ok(both.vertex.includes('turnLift = max(turnLift, -3.0);') && both.fragment.includes('if (uTurn >= 1.0 ? vCut > 0.5 : uTurn <= 0.0 && vCut < -0.5) discard;'));
@@ -133,6 +133,12 @@ test('a plant shapes its cut before the holes are punched, its sun after the lig
   for (const chunk of ['#include <alphatest_fragment>', '#include <opaque_fragment>']) assert.equal(plain.split(chunk).length, 2, chunk);
 });
 
+test('the edge of a leaf is as wide as one pixel, so its rim is shared out and its middle stays whole', () => {
+  const { fragment } = sourcesOf({}), soft = fragment.indexOf('float cutSoft = clamp(fwidth(diffuseColor.a) * 0.5');
+  assert.ok(soft > fragment.indexOf('#if defined( ALPHA_TO_COVERAGE )') && soft < fragment.indexOf('#include <alphatest_fragment>'));
+  assert.ok(SOFT_CUT.least > 0 && SOFT_CUT.most < 0.5);
+});
+
 test('a road under the lamps wears its own marks before it is lit, and its sheen towards the sun stays soft', () => {
   const material = lampLit(new THREE.MeshStandardMaterial(), createMirageUniforms(), 'probe', [0, 1], [1, 1, 1], '', { pars: '', body: 'float wornHere = 1.0;', vertex: { declare: 'attribute float aWorn;', body: 'float wornCorner = aWorn;' } });
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
@@ -143,6 +149,8 @@ test('a road under the lamps wears its own marks before it is lit, and its sheen
   assert.ok(fragment.indexOf('#include <lights_fragment_maps>') < fragment.indexOf('float sheenPeak'));
   const { from, soft } = LAMPS.sheen;
   assert.ok(from[1] < from[0] && soft[1] > soft[0], 'a lamp just above the wet road blinds no one');
+  const bright = fragment.indexOf(`mirageSun * mix(${ROAD_SUN.day}, 1.0, max(uTurn, uDusk))`);
+  assert.ok(bright > fragment.indexOf('float mirageSun') && ROAD_SUN.day > 0.4 && ROAD_SUN.day < 1, 'the asphalt lies darker in the sun than in the photograph it is made of, by day only');
   const greyer = fragment.indexOf('radiance = mix(vec3(dot(radiance');
   assert.ok(greyer > 0 && greyer < fragment.indexOf('radiance *= mix(vec3(1.0)'), 'the dry road mirrors a blue sky with less of its blue');
   assert.ok(LAMPS.sheen.skyHue > 0 && LAMPS.sheen.skyHue < 1);

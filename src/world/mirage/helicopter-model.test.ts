@@ -42,6 +42,16 @@ test('the turning parts stand on their pivots and the blades themselves are left
   for (const name of HELICOPTER_MODEL.drawnByBlur) assert.equal(hull.getObjectByName(name)?.visible, false, name);
 });
 
+test('the air of the day lies on all of it, and none of it at night', () => {
+  const { hull } = dressHelicopter(model, createMirageUniforms()), { colour, haze } = HELICOPTER_MODEL.dayAir;
+  assert.ok(colour > 0.6 && colour < 1 && haze > 0 && haze < 0.4);
+  for (const materials of clothes(hull).values()) for (const material of materials) {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+    assert.equal(shader.fragmentShader.split('* (1.0 - uTurn));').length, 2, material.name);
+  }
+});
+
 test('its lamps are brighter at night, and a model without its parts is refused', () => {
   const { hull, setNight } = dressHelicopter(model, createMirageUniforms()), glow = (): number[] => [...clothes(hull).get('Lit') ?? []].map((material) => (material instanceof THREE.MeshStandardMaterial ? material.emissiveIntensity : 0));
   setNight(0);

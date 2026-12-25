@@ -27,7 +27,11 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
+export const ROAD_SUN = { day: 0.6 } as const;
+
+export const SOFT_CUT = { least: 0.001, most: 0.2 } as const;
+
+export const THIN_AIR = { toward: [1.18, 1, 0.88], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.85, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
@@ -193,7 +197,7 @@ ${BLAZE_LIGHT}
 ${night}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 float mirageSky = mix(uOutdoor, uIndoor, mirageInside), mirageSun = mix(1.0, uShade, mirageInside);
-reflectedLight.directDiffuse *= mirageSun;
+reflectedLight.directDiffuse *= mirageSun * mix(${glsl(ROAD_SUN.day)}, 1.0, max(uTurn, uDusk));
 reflectedLight.directSpecular *= mix(${vec3(LAMPS.sheen.cool)}, vec3(1.0), uTurn) * mirageSun;
 float sheenPeak = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
 reflectedLight.directSpecular *= mirageShine.x / (1.0 + max(sheenPeak - mix(${LAMPS.sheen.from.map(glsl).join(', ')}, uTurn), 0.0) * mix(${LAMPS.sheen.soft.map(glsl).join(', ')}, uTurn));
@@ -344,7 +348,13 @@ ${pick((one) => (one.fade ? FADE_GLSL.fragment : ''))}
 ${options.lean ? `${PIXEL_PLACE}\nvMirage = ${WORLD_PLACE};\n${sunPlaces('vMirage')}` : ''}
 ${pick((one) => (cuts(one) ? cutFragment('vCut') : ''))}`)
       .replace('#include <alphatest_fragment>', `${pick((one) => one.cutout)}
-#include <alphatest_fragment>`)
+#if defined( ALPHA_TO_COVERAGE ) && defined( USE_ALPHATEST )
+  float cutSoft = clamp(fwidth(diffuseColor.a) * 0.5, ${glsl(SOFT_CUT.least)}, ${glsl(SOFT_CUT.most)});
+  diffuseColor.a = smoothstep(alphaTest - cutSoft, alphaTest + cutSoft, diffuseColor.a);
+  if (diffuseColor.a <= 0.0) discard;
+#else
+#include <alphatest_fragment>
+#endif`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${pick((one) => one.normal)}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

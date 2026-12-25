@@ -4,6 +4,7 @@ import { carHull } from '../../sim/world/car-hull.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
+import { DAY } from '../world/mirage/sky.ts';
 import { between } from '../world/random.ts';
 import { bodyBox, type SmokedHull } from './car-box.ts';
 import { FULL_OUTLINE, outlineCorners, PUFF_OUTLINES } from './puff-outlines.ts';
@@ -22,7 +23,7 @@ export const TYRE_SMOKE = {
   cells: { across: 4, down: 4, thin: [15, 11, 3, 7], full: [1, 12, 2, 8, 6, 9, 10, 14, 5, 0, 4, 13] },
   cellShare: 0.985,
   drag: 1.6,
-  dry: { life: [0.8, 1.7], carry: [0.93, 1], aside: 1.1, out: 1.3, rise: [0.6, 6.4], lift: [0.8, 2.4], start: [0.26, 0.46], end: [1.3, 3], few: 1.6, grow: 4.4, alpha: [0.8, 1], wisps: 0.35, stretch: [1.3, 0.42], loosen: 5, swirl: 1.1, gust: 0.5, thins: 0.2, calms: 5 },
+  dry: { life: [0.8, 1.7], carry: [0.93, 1], aside: 1.1, out: 1.3, rise: [0.6, 6.4], lift: [0.8, 2.4], start: [0.26, 0.46], end: [1.3, 3], few: 1.6, grow: 4.4, alpha: [0.45, 0.76], wisps: 0.35, stretch: [2.8, 0.8], loosen: 4, swirl: 1.1, gust: 0.5, thins: 0.2, calms: 5 },
   dust: { life: [0.38, 0.85], carry: [0.6, 0.92], aside: 1.6, out: 1.6, rise: [0.4, 3.2], lift: [-3, -0.5], start: [0.14, 0.3], end: [0.65, 1.6], few: 1.6, grow: 5, alpha: [0.65, 0.92], wisps: 0.6, stretch: [3.2, 1.4], loosen: 3, swirl: 0.4, gust: 0.8, thins: 0.4, calms: 3 },
   dusty: { more: 1.8, over: [10, 30], tint: [0.5, 0.41, 0.32] },
   wet: { life: [0.42, 0.95], carry: [0.62, 0.88], aside: 1.7, out: 0, rise: [1, 5.8], lift: [-6.5, -3], start: [0.13, 0.3], end: [0.7, 2], few: 1.4, grow: 4.2, alpha: [0.38, 0.78], wisps: 0.7, stretch: [4.5, 2.1], loosen: 1.7, swirl: 0.25, gust: 0.9, thins: 0.55, calms: 1.6 },
@@ -44,12 +45,12 @@ export const TYRE_SMOKE = {
   ragged: 0.16,
   wear: [0.1, 0.5],
   flat: 0.2,
-  soft: { blur: { dry: 0.5, wet: 0.1 }, rim: 0.8, ground: 0.24, even: { day: 0.02, dark: 0.4 } },
+  soft: { blur: { dry: 0.35, wet: 0.1 }, rim: 0.8, ground: 0.24, even: { day: 0.02, dark: 0.4 } },
   nearFade: { player: [0.5, 1.5], haze: [0.7, 2.2], rival: [2, 5], puff: [0.6, 2.2], widest: 0.56, veil: 1 },
   back: { least: 0.08, most: 0.92, thick: { day: 5.5, dark: 3 } },
   high: { metres: [0, 1.5], share: { dry: 0.32, wet: 0.75 } },
-  side: { level: 0.06, up: 0.62, sun: 0.22, loose: 0.22, plain: 0.6, tall: 0.5, cool: [0.3, 0.295, 0.29], warm: [1.6, 1.52, 1.4] },
-  day: { key: [1, 0.91, 0.8], way: [0.55, 0.4, 0.73], air: [0.155, 0.176, 0.196], sky: 0.8, ahead: 0.5 },
+  side: { level: 0.06, up: 0.62, sun: 0.22, loose: 0.22, plain: 0.6, tall: 0.5, cool: [0.27, 0.268, 0.266], warm: [1.52, 1.48, 1.42] },
+  day: { key: [1, 0.94, 0.87], way: DAY.sun, air: [0.155, 0.176, 0.196], sky: 0.8, ahead: 0.5 },
   shade: { low: [-0.95, 0.05, -1], high: [0.95, 0.8, 0.95], soft: 0.4, left: 0.36 },
   night: { key: [0.5, 0.47, 0.42], way: [0.2, 0.94, -0.28], air: [0.09, 0.096, 0.11] },
   spray: { key: [0.42, 0.37, 0.285], air: [0.09, 0.087, 0.083], tail: 1.9 },
@@ -103,22 +104,17 @@ const { soft, back, high, day, night, spray, tail, cut, spare, side, drop, flat,
 const span = (range: Range): string => `vec2(${range.map(number).join(', ')})`;
 const unit = (way: readonly [number, number, number]): string => vector(new THREE.Vector3(...way).normalize().toArray());
 const { halfWidth, tall, front, rear } = carHull('player'), boxed = ([x, y, z]: readonly [number, number, number]): string => vector([x, y, z - (front + rear) / 2]);
-const VARYINGS = 'varying vec4 vAt; varying vec3 vRay; varying vec4 vPuff; varying vec3 vKey; varying vec4 vTail; varying vec3 vPlayer; varying vec3 vPlayerRay; varying vec4 vOwn; varying vec3 vOwnRay; varying vec3 vKind; varying vec3 vSky;';
+const VARYINGS = 'varying vec4 vAt; varying vec3 vRay; varying vec4 vPuff; varying vec3 vKey; varying vec4 vTail; varying vec3 vPlayer; varying vec3 vPlayerRay; varying vec4 vOwn; varying vec3 vOwnRay; varying vec3 vKind; varying vec3 vSky; varying vec3 vSunWay;';
 
 const VERTEX = `attribute vec4 aPlace; attribute vec4 aLook; attribute vec4 aFrom; attribute vec4 aFlow;
 uniform mat4 uCars[${spare.cars}]; uniform vec2 uOutline[${PUFF_OUTLINES.edges.length * FULL_OUTLINE.length}]; uniform vec3 uTail; uniform float uDark;
 ${VARYINGS}
-float sunLeft(vec3 from, vec3 ray){
-  ray = mix(ray, vec3(${number(spare.least)}), lessThan(abs(ray), vec3(${number(spare.least)})));
-  vec3 one = (${vector(shade.low)} - from) / ray, two = (${vector(shade.high)} - from) / ray, first = min(one, two), last = max(one, two);
-  return mix(1.0, ${number(shade.left)}, smoothstep(0.0, ${number(shade.soft)}, min(min(last.x, last.y), last.z) - max(max(max(first.x, first.y), first.z), 0.0)));
-}
 vec3 turnedInto(vec3 way, float c, float s){ return vec3(c * way.x + s * way.y, c * way.y - s * way.x, way.z); }
 void main(){
   float away = -(viewMatrix * vec4(aPlace.xyz, 1.0)).z, veil = min(1.0 - abs(2.0 * abs(aFrom.w) - 1.0) + aFrom.z * ${number(1 / TYRE_SMOKE.soaked.stays)}, 1.0), shown = aLook.z * mix(clamp((away - veil * aPlace.w * ${number(nearFade.veil)} - ${number(nearFade.puff[0])}) * ${number(1 / (nearFade.puff[1] - nearFade.puff[0]))}, 0.0, 1.0), 1.0, aFrom.z);
   if (shown <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    vAt = vPuff = vTail = vOwn = vec4(0.0); vRay = vKey = vPlayer = vPlayerRay = vOwnRay = vKind = vSky = vec3(0.0);
+    vAt = vPuff = vTail = vOwn = vec4(0.0); vRay = vKey = vPlayer = vPlayerRay = vOwnRay = vKind = vSky = vSunWay = vec3(0.0);
     return;
   }
   float wide = mix(min(aPlace.w, max(away, ${number(nearFade.puff[0])}) * ${number(nearFade.widest)}), aPlace.w, aFrom.z), c = cos(aLook.y), s = sin(aLook.y), size = mix(wide, max(wide, away * ${number(drop.least * 2)}), max(aFrom.w, 0.0));
@@ -139,7 +135,7 @@ void main(){
   vAt = vec4((vec2(mod(aLook.x, 4.0), floor(aLook.x * 0.25)) + 0.5 + vec2(turned.x, -turned.y) * ${number(0.5 * TYRE_SMOKE.cellShare)}) * 0.25, turned);
   float above = place.y - aFrom.x;
   vPuff = vec4(shown * wide / size, aLook.w, above / (size * ${number(soft.ground)}), mix(mix(${number(high.share.dry)}, ${number(high.share.wet)}, aFrom.z), 1.0, smoothstep(${high.metres.map(number).join(', ')}, above)));
-  vPuff.w *= mix(sunLeft(vOwn.xyz, mat3(own) * ${unit(day.way)}), 1.0, uDark);
+  vSunWay = mat3(own) * ${unit(day.way)};
   vKind = vec3(aFrom.z, aFrom.w, aFlow.w + corner.y * ${number(side.tall)});
   vec3 sun = seen * normalize(mix(${unit(day.way)}, ${unit(night.way)}, uDark));
   vKey = turnedInto(normalize(vec3(sun.xy, sun.z * mix(${number(day.ahead)}, 1.0, uDark))), c, s);
@@ -154,6 +150,11 @@ ${VARYINGS}
 float sixWay(vec3 way, vec3 near, vec3 far){
   vec3 up = max(way, vec3(0.0)), down = max(-way, vec3(0.0));
   return dot(up * up, near) + dot(down * down, far);
+}
+float sunLeft(vec3 from, vec3 ray){
+  ray = mix(ray, vec3(${number(spare.least)}), lessThan(abs(ray), vec3(${number(spare.least)})));
+  vec3 one = (${vector(shade.low)} - from) / ray, two = (${vector(shade.high)} - from) / ray, first = min(one, two), last = max(one, two);
+  return mix(1.0, ${number(shade.left)}, smoothstep(0.0, ${number(shade.soft)}, min(min(last.x, last.y), last.z) - max(max(max(first.x, first.y), first.z), 0.0)));
 }
 float insideBox(vec3 from, vec3 turn, vec3 way, vec3 pair, vec2 near, vec3 low, vec3 high){
   vec3 one = (low - from) * turn, two = (high - from) * turn, first = min(one, two), last = max(one, two);
@@ -194,7 +195,7 @@ void main(){
   float even = (near.r + near.g + near.b + shade.r + shade.g) * 0.2;
   vec3 key = mix(${vector(day.key)}, mix(${vector(night.key)}, ${vector(spray.key)}, vKind.x), uDark), air = mix(${vector(day.air)}, mix(${vector(night.air)}, ${vector(spray.air)}, vKind.x), uDark);
   vec3 tone = mix(${vector(side.cool)}, ${vector(side.warm)}, max(vKind.z, 0.0));
-  vec3 light = (key * mix(sixWay(vKey, near.rgb, far), even, mix(${number(soft.even.day)}, ${number(soft.even.dark)}, uDark)) * vPuff.w + air * mix(even, sixWay(vSky, near.rgb, far), ${number(day.sky)} * (1.0 - uDark))) * mix(mix(tone, vec3((tone.r + tone.g + tone.b) / 3.0), vKind.x), vec3(1.0), uDark);
+  vec3 light = (key * mix(sixWay(vKey, near.rgb, far), even, mix(${number(soft.even.day)}, ${number(soft.even.dark)}, uDark)) * vPuff.w * (uDark < 1.0 ? mix(sunLeft(vOwn.xyz, vSunWay), 1.0, uDark) : 1.0) + air * mix(even, sixWay(vSky, near.rgb, far), ${number(day.sky)} * (1.0 - uDark))) * mix(mix(tone, vec3((tone.r + tone.g + tone.b) / 3.0), vKind.x), vec3(1.0), uDark);
   light += ${vector(tail.colour)} * uGlow * vTail.w * mix(1.0, ${number(spray.tail)}, vKind.x) * (0.3 * even + 0.7 * sixWay(vTail.xyz, near.rgb, far));
   light *= mix(mix(vec3(1.0), ${vector(dusty.tint)}, max(-vKind.y, 0.0)), vec3(${number(drop.glint)}), drop);
   alpha *= besideCar(vPlayer, vPlayerRay / metres, ${span(spare.player)});

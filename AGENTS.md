@@ -56,7 +56,7 @@ The game targets 60 fps or better on an Apple Silicon MacBook at Retina resoluti
 
 - Nothing drawn should be thinner than a pixel where the player sees it. `src/render/pixel-footprint.ts` has the shared formula; a new thin feature gets a test against it, or fades out before it goes sub-pixel (the skyline windows do this with `fwidth`).
 - A shader never raises a possibly negative number to a power and never divides by something that can reach zero: wrap the base in `max(x, 0.0)`. One NaN or infinite pixel becomes a black square once bloom blurs it. `test/rules.test.ts` checks `pow`, and the bloom and lens passes drop non-finite pixels as a last line of defence.
-- Keep highlights broad. A mirror-sharp clearcoat or puddle under a point light makes single-pixel sparks that flicker; the car and road keep a roughness floor.
+- Keep highlights broad. A mirror-sharp clearcoat or puddle under a point light makes single-pixel sparks that flicker; the car and road keep a roughness floor. Only the lacquer of the paint goes below it, so that it mirrors the sky: `car-glint.ts` caps every direct highlight on it, and the curve of the body widens them.
 - No light sits inside or right against a mesh it can light.
 
 ## Realistic look

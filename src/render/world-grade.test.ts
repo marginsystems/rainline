@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { blendLooks, gradeWorldOutput, PLAIN_LOOK, setWorldLook, WORLD_GRADE_GLSL, type GradeLook } from './world-grade.ts';
 
-const WARM: GradeLook = { shadows: [0.8, 1, 1.2], lights: [1.1, 1, 0.9], contrast: 1.2, saturation: 1.3, vibrance: 0.4, bright: [1.4, 0, 0.2], pale: 0.6, yellow: 0.5 };
+const WARM: GradeLook = { shadows: [0.8, 1, 1.2], lights: [1.1, 1, 0.9], contrast: 1.2, saturation: 1.3, vibrance: 0.4, bright: [1.4, 0, 0.2], pale: 0.6, yellow: 0.5, leaves: 0.5 };
 
 test('a blend starts at one look, ends at the other and passes half way', () => {
   assert.equal(blendLooks(PLAIN_LOOK, WARM, 0), PLAIN_LOOK);
@@ -16,6 +16,7 @@ test('a blend starts at one look, ends at the other and passes half way', () => 
   assert.ok(Math.abs(half.bright[0] - 1.2) < 1e-9);
   assert.ok(Math.abs(half.pale - 0.3) < 1e-9);
   assert.ok(Math.abs(half.yellow - 0.25) < 1e-9);
+  assert.ok(Math.abs(half.leaves - 0.25) < 1e-9);
 });
 
 test('the grade replaces the ACES branch of the output pass and only shows with a look', () => {
@@ -30,6 +31,7 @@ test('the grade replaces the ACES branch of the output pass and only shows with 
   assert.deepEqual(material.uniforms['uLookBright']?.value, WARM.bright);
   assert.equal(material.uniforms['uLookPale']?.value, WARM.pale);
   assert.equal(material.uniforms['uLookYellow']?.value, WARM.yellow);
+  assert.equal(material.uniforms['uLookLeaves']?.value, WARM.leaves);
   setWorldLook(material, null);
   assert.equal(material.uniforms['uLookGraded']?.value, 0);
 });
@@ -60,6 +62,15 @@ test('yellow light turns to cream while leaves, orange paint and greys keep thei
   assert.ok(share(0.74, 0.81, 0.3) < 0.01, 'a vine leaf in full sun');
   assert.ok(share(0.7, 0.16, 0.04) < 0.01, 'orange paint');
   assert.equal(share(0.5, 0.5, 0.5), 0);
+});
+
+test('leaves in warm sunlight are spared from the cream, walls and sky are not', () => {
+  const [, redder] = /redder = (.+);/.exec(WORLD_GRADE_GLSL) ?? [], [, sunlit] = /float sunlitLeaf = (.+);/.exec(WORLD_GRADE_GLSL) ?? [];
+  assert.ok(redder && sunlit && WORLD_GRADE_GLSL.includes('golden *= 1.0 - uLookLeaves * sunlitLeaf;'));
+  const spared = new Function('r', 'g', 'b', `const { min, max } = Math, smoothstep = (from, to, value) => { const t = min(max((value - from) / (to - from), 0), 1); return t * t * (3 - 2 * t); }, toned = { r, g, b }, strongest = max(r, g, b), redder = ${redder}; return ${sunlit};`) as (r: number, g: number, b: number) => number;
+  assert.ok(spared(0.27, 0.24, 0.04) > 0.99, 'a vine in the sun');
+  assert.ok(spared(0.12, 0.085, 0.022) > 0.5, 'a bush in the sun');
+  for (const [r, g, b, name] of [[0.5, 0.33, 0.15, 'a stone wall under a lamp'], [0.9, 0.8, 0.5, 'the sky beside the sun'], [0.68, 0.46, 0.26, 'a rock in the sun'], [0.79, 0.51, 0.16, 'an ochre wall in the sun']] as const) assert.ok(spared(r, g, b) < 0.05, name);
 });
 
 test('a changed output shader fails loudly', () => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { WIDE_SHARE } from './close-shadow.ts';
 import type { CoastalSun } from './coastal-air.ts';
 import type { GradeLook } from './world-grade.ts';
 
@@ -55,13 +56,14 @@ export function createShadowLight(scene: THREE.Scene, options: ShadowLightOption
   light.castShadow = true;
   light.shadow.camera.near = SHADOW.near;
   light.shadow.normalBias = SHADOW.normalBias;
+  light.shadow.getViewport(0).set(0, 0, 1, WIDE_SHARE);
   scene.add(light, light.target);
 
   let halfExtent: number = options.halfExtent, distance: number = options.distance, texel = 0;
   const frame = (mapSize: number): void => {
     ({ halfExtent, distance } = options.wide && mapSize >= options.wide.mapSize ? options.wide : options);
     texel = (halfExtent * 2) / mapSize;
-    Object.assign(light.shadow.camera, { left: -halfExtent, right: halfExtent, top: halfExtent, bottom: -halfExtent, far: distance * 2 });
+    Object.assign(light.shadow.camera, { left: -halfExtent, right: halfExtent, top: halfExtent * WIDE_SHARE, bottom: -halfExtent * WIDE_SHARE, far: distance * 2 });
     light.shadow.bias = SHADOW.bias * options.distance / distance;
     light.shadow.camera.updateProjectionMatrix();
   };

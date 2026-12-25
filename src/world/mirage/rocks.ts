@@ -23,7 +23,7 @@ export const ROCKS = {
   crest: { long: 6.15, round: 9, layer: 9, ledge: 9 },
   crestSunk: { share: 0.8, sway: 0.42, wave: 1.9 },
   cut: { from: 654, to: 1332 },
-  relief: 2,
+  relief: 1.6,
 } as const;
 
 export const SEAT = { beside: [12, 21], face: 13.1, lean: 0.62, from: -0.75, into: 0.55, most: 2.6, foot: -0.5, low: 1.5, loose: 0.45, turned: 0.8, middle: -2 } as const;
@@ -33,8 +33,8 @@ export const ROCK_SKIN = {
   grey: [1.04, 0.99, 0.94],
   tone: { least: 0.72, most: 1.1 },
   beds: { cool: [0.92, 1, 1.1], rust: [1.1, 0.97, 0.86], tall: 2.3, sway: [0.45, 1.1], spread: 19, share: 0.55, own: 0.75, less: 0.15 },
-  grain: { from: 0.35, to: 1.7, dark: 0.68, light: 1.24 },
-  crack: { from: 0.2, to: 0.66, bent: [0.1, 0.45], bentShare: 0.55, dark: 0.6, fill: 0.8 },
+  grain: { from: 0.35, to: 1.7, dark: 0.76, light: 1.2 },
+  crack: { from: 0.2, to: 0.66, bent: [0.1, 0.45], bentShare: 0.55, dark: 0.44, fill: 0.35, least: 0.34 },
   streak: { wide: 8, tall: 70, from: 0.08, to: 0.1, dark: 0.62, side: [0.35, 0.75] },
   dust: { grassMetres: 5, soilMetres: 3, tint: [1.2, 1.3, 1.6], share: 0.7, metres: 0.9, rough: 1.6, less: 0.3 },
   ledge: { from: 0.42, to: 0.86, rough: 2.4, middle: 0.122, share: 0.6 },
@@ -120,7 +120,7 @@ float stoneBent = 1.0 - dot(normal, nonPerturbedNormal);
 float stoneGap = max(1.0 - smoothstep(${n(crack.from)}, ${n(crack.to)}, stoneShare), smoothstep(${n(crack.bent[0])}, ${n(crack.bent[1])}, stoneBent) * ${n(crack.bentShare)});
 float stoneBed = 0.5 + 0.5 * sin(vStand.w * ${n(beds.tall)} + sin(vStand.z * ${n(beds.sway[0])}) * ${n(beds.sway[1])} + stoneOdd * ${n(beds.spread)});
 vec3 stoneHue = mix(${v(beds.cool)}, ${v(beds.rust)}, clamp(stoneBed * ${n(beds.share)} + fract(stoneOdd * 7.3) * ${n(beds.own)} - ${n(beds.less)}, 0.0, 1.0));
-diffuseColor.rgb = mix(diffuseColor.rgb, stoneRaw * ${v(ROCK_SKIN.grey)}, ${n(ROCK_SKIN.greyed)}) * uStoneTint.rgb * stoneHue;
+diffuseColor.rgb = mix(diffuseColor.rgb, stoneRaw * ${v(ROCK_SKIN.grey)}, ${n(ROCK_SKIN.greyed)}) * uStoneTint.rgb * stoneHue * (max(stoneShare, ${n(crack.least)}) / max(stoneShare, ${n(crack.least / 8)}));
 diffuseColor.rgb *= mix(${n(tone.least)}, ${n(tone.most)}, stoneOdd) * mix(${n(grain.dark)}, ${n(grain.light)}, smoothstep(${n(grain.from)}, ${n(grain.to)}, stoneShare));
 float stoneSide = 1.0 - smoothstep(${n(streak.side[0])}, ${n(streak.side[1])}, stoneForm.y);
 diffuseColor.rgb *= mix(1.0, ${n(streak.dark)}, (1.0 - smoothstep(${n(streak.from)}, ${n(streak.to)}, stoneOld)) * stoneSide);

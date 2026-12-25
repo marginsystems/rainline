@@ -18,9 +18,9 @@ export const FOOT_SHADOW = {
 } as const;
 
 export const FOOT_BY_DAY = {
-  floor: { edge: [-0.2, 0.2], shade: 0.66 },
+  floor: { edge: [-0.22, 0.07], shade: 0.66 },
   tyre: { half: 0.15, beside: 0.12, lift: 0.075, shade: 0.86 },
-  around: 0.3,
+  around: 0.25,
   aloft: 0.5,
 } as const;
 export const FOOT_BY_NIGHT = 1.22;

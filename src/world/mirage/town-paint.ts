@@ -32,6 +32,7 @@ export const TOWN_PAINT = {
   aged: [0.74, 1.06],
   agedBy: 5.9,
   old: 0.08,
+  calm: 0.12,
   light: 0.45,
   shutters: { spread: 7.31, near: 21, closest: 3 },
 } as const;
@@ -93,7 +94,7 @@ export function shutterHues(places: readonly Spot[], seeds: readonly number[], h
 }
 
 export function washed(wash: number, before: THREE.Color, seed: number): THREE.Color {
-  const { washes, aged, agedBy, old } = TOWN_PAINT, { colour } = washes[wash] ?? washes[0], worn = aged[0] + (aged[1] - aged[0]) * ((seed * agedBy) % 1);
-  const [red, green, blue] = colour, made = new THREE.Color().setRGB(red, green, blue).lerp(before, old).multiplyScalar(worn);
+  const { washes, aged, agedBy, old, calm } = TOWN_PAINT, { colour } = washes[wash] ?? washes[0], worn = aged[0] + (aged[1] - aged[0]) * ((seed * agedBy) % 1);
+  const [red, green, blue] = colour, grey = lumaOf(colour), made = new THREE.Color().setRGB(red, green, blue).lerp(new THREE.Color().setRGB(grey, grey, grey), calm).lerp(before, old).multiplyScalar(worn);
   return made.setRGB(Math.min(1, made.r), Math.min(1, made.g), Math.min(1, made.b));
 }

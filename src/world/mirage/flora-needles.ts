@@ -2,10 +2,10 @@ import { glslNumber, glslVector } from './glsl.ts';
 import { WILD_NOISE } from './flora-wild.ts';
 
 export const NEEDLES = {
-  pixels: 2.6,
+  pixels: 2.1,
   least: 0.000001,
-  edge: [0.6, 1.4],
-  tone: [0.82, 1.18],
+  edge: [0.48, 1.52],
+  tone: [0.7, 1.3],
   calm: [110, 300],
   sky: { from: -0.15, to: 0.85, share: 0.2, colour: [1.12, 1.12, 0.94] },
 } as const;

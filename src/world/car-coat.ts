@@ -4,11 +4,11 @@ import { sendUvOnce } from '../render/lean-vertices.ts';
 import type { WearKind } from './rival-damage.ts';
 
 export const COAT = {
-  mirror: 0.09,
-  day: { face: 1.1, paint: { face: 1.68, graze: 1.67 }, most: 0.2 },
-  mirrored: { pivot: 0.31, power: 1.1, least: 0.18, most: 2.6, skimmed: { most: 0.8, facing: [0.2, 0.85] }, brightest: 1.3, zenith: { rise: [0.2, 0.8], share: 0.5 }, metal: 0.32, pale: 0.89, warm: [0.2, 0.8] },
-  calm: { dull: 0.13, clear: [0.18, 0.5] },
-  bounce: { gain: 0.35, floor: 11, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
+  mirror: 0.04,
+  day: { face: 1.1, paint: { face: 3, graze: 1.67 }, most: 0.3 },
+  mirrored: { pivot: 0.31, power: 1.35, least: 0.12, most: 2.6, skimmed: { most: 0.98, facing: [0.2, 0.85] }, brightest: 1.6, zenith: { rise: [0.2, 0.8], share: 0.72 }, metal: 0.32, pale: 0.89, warm: [0.2, 0.8], tinted: 0.78 },
+  calm: { dull: 0.08, clear: [0.18, 0.5] },
+  bounce: { gain: 0.27, floor: 8.5, facing: [0.6, 0.4], cave: 0.5, high: 0.4, rise: [0.16, 0.55], low: 0.5 },
   cast: { half: [0.95, 2.1], tall: 1.05, soft: 0.35, slope: 0.06, lowest: 0.2, level: 0.05, dark: 0.3 },
   baseGraze: { open: 0.8, lacquered: 0.08 },
   gloss: { face: 0.04, graze: 0.62, blaze: 0, spill: 1 },
@@ -233,7 +233,7 @@ bodyRoad += bodyWet;
     clearcoatRadiance *= 1.0 + uCarGloss.z * smoothstep(${COAT.blaze.map(glsl).join(', ')}, dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722)));
     clearcoatRadiance = max(clearcoatRadiance * bodySheen + bodyLamps, bodyRoad)${sky};
     float bodyMost = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.0001)), bodyPale = 1.0 - bodyFacing;
-    clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / bodyMost, coatHue * mix(1.0, smoothstep(${list(mirrored.warm)}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${glsl(mirrored.pale)} * bodyPale * bodyPale * bodyPale), coatWorld));
+    clearcoatRadiance *= mix(vec3(1.0), diffuseColor.rgb / bodyMost, mix(coatHue, ${glsl(mirrored.tinted)} * smoothstep(${list(mirrored.warm)}, (diffuseColor.r - diffuseColor.b) / bodyMost) * (1.0 - ${glsl(mirrored.pale)} * bodyPale * bodyPale * bodyPale), coatWorld));
   #endif
 #endif`;
 }

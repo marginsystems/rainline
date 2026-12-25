@@ -57,8 +57,11 @@ test('the tyres of every car lie inside the outline that keeps them sharp, down 
 
 test('sunlight drowns what a tail lamp lays on the road, for the player and for the rivals', () => {
   const most = CAR_LOOK.tailSplashBrakeOpacity;
-  assert.ok(most * CAR_LOOK.tailSplashByDay < 0.04 && most * RIVAL_LOOK.splashDayShare < 0.04);
+  assert.ok(most * CAR_LOOK.tailSplashByDay < 0.04 && RIVAL_LOOK.splash.braked * RIVAL_LOOK.splash.dayShare < 0.04);
   assert.ok(CAR_LOOK.tailSplashAtNight > CAR_LOOK.tailSplashByDay * 10);
+  const { size: [wide, long], back, idle, braked } = RIVAL_LOOK.splash;
+  assert.ok(wide < CAR_LOOK.tailSplashSize[0] && long < CAR_LOOK.tailSplashSize[1] && idle < braked && braked < most, 'the glow behind a rival is smaller than that of the car up close');
+  assert.ok(back + long / 2 > -2 && back + long / 2 < 0, 'it begins under the bumper');
 });
 
 test('wet asphalt throws the headlights of a rival forward, so little of them lies on the road, and it comes on gently', () => {

@@ -7,6 +7,7 @@ import { sampleAt, type Track } from '../../sim/track.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import { SHUTTER, type Mover, type Rolling } from '../render/camera-shutter.ts';
+import { castClose } from '../render/close-shadow.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { fetchParcel } from '../render/parcel.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
@@ -54,8 +55,7 @@ export const RIVAL_LOOK = {
   droop: 0.1,
   droopRate: 9,
   poolFade: 0.7,
-  splashDayShare: 0.04,
-  splashBraked: 0.125,
+  splash: { size: [2.7, 3.2], back: -2.8, idle: 0.05, braked: 0.1, dayShare: 0.04 },
   beamWet: { share: 0.3, full: 0.3 },
   brakeRate: 18,
   plain: { color: 0x0b0c0e, roughness: 0.5 },
@@ -245,6 +245,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         if (part !== place || !shape || style.drawn.includes(material)) continue;
         const mesh = new THREE.Mesh(shape, material === TYRE.material ? dress(material, `${material}-${parent.id}`, (bare) => skins.set(parent, softTyre(bare, tyreShapeOf(shape)))) : dress(material)), clear = (RIVAL_LOOK.clear as readonly string[]).includes(material);
         mesh.castShadow = (RIVAL_LOOK.shadowed as readonly string[]).includes(material);
+        castClose(mesh, root, seat + 1);
         mesh.receiveShadow = !clear;
         parent.add(mesh);
         if (clear) overlays.push(mesh);
@@ -277,7 +278,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       return { pivot, spin, skin: skins.get(spin) ?? null, side, front: place === 'front', rest: y };
     }));
     const { overlayHeight, shadowHeight, shadowOpacity } = CAR_LOOK, foot = footMaterial(footShadow(hull, hubs), shadowOpacity, 1, RIVAL_LOOK.shadowOrder);
-    const shadow = pool(foot.material, FOOT_SHADOW.size, 0, shadowHeight), beam = pool(poolLight(beamMap, RIVAL_LOOK.lightOrder, CAR_LOOK.beamColour), CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, overlayHeight), splash = pool(poolLight(splashMap, RIVAL_LOOK.lightOrder, CAR_LOOK.tailColour), CAR_LOOK.tailSplashSize, CAR_LOOK.tailSplashZ, overlayHeight);
+    const shadow = pool(foot.material, FOOT_SHADOW.size, 0, shadowHeight), beam = pool(poolLight(beamMap, RIVAL_LOOK.lightOrder, CAR_LOOK.beamColour), CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, overlayHeight), splash = pool(poolLight(splashMap, RIVAL_LOOK.lightOrder, CAR_LOOK.tailColour), RIVAL_LOOK.splash.size, RIVAL_LOOK.splash.back, overlayHeight);
     ground.add(shadow, beam, splash);
     overlays.push(shadow, beam, splash);
     group.add(root, ground);
@@ -373,9 +374,9 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
           spin.rotation.x = (spin.rotation.x - side * wheelPace(pace, front, loose) * dt / rest) % (Math.PI * 2);
           if (skin) pressTyre(skin, pivot, spin, sink, car.loads.drag);
         }
-        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splashDayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
+        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
         for (const { material, kind } of car.pools) {
-          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(CAR_LOOK.tailSplashIdleOpacity, look.splashBraked, car.brake) * splashShare);
+          material.opacity = near * (kind === 'shadow' ? CAR_LOOK.shadowOpacity : kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(look.splash.idle, look.splash.braked, car.brake) * splashShare);
         }
         car.foot.setDay(clamp(daylight, 0, 1));
         car.foot.setDown(near);

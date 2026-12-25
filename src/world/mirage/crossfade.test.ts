@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { LOD_FADE } from '../../render/lod-fade.ts';
-import { CROSSFADE, FADE_GLSL, fadedDepth, fadeEnd, fadeHolds, fadeKeeps, fadeOf, fadesApart, fadeSent, fadeShare, fadeWhole, fadeWidth, sentKeeps, watch, type ShadeOptions } from './crossfade.ts';
+import { CROSSFADE, FADE_GLSL, fadedDepth, fadeEnd, fadeHolds, fadeKeeps, fadeOf, fadesApart, fadeSent, fadeShare, fadeWhole, fadeWidth, follow, sentKeeps, watch, type ShadeOptions } from './crossfade.ts';
 import { createMirageUniforms } from './finish.ts';
 
 const EDGES = [0, 14, 42, 120, 460] as const, LEAVES = EDGES.length - 2, STEP = 0.05;
@@ -67,6 +67,16 @@ test('the reach follows a slower machine gradually, the first time at once', () 
   shared.uTime.value = 90;
   assert.ok(watch(shared, { ...at, detail: 1 }).detail <= next.detail + CROSSFADE.glidePerSecond * LOD_FADE.maxGlideSeconds + 1e-9);
   assert.deepEqual(shared.uWatch.value.toArray().slice(0, 2), [3, 4]);
+});
+
+test('a later field follows the spot the first one set and never moves it', () => {
+  const shared = createMirageUniforms(), { value } = shared.uWatch;
+  shared.uTime.value = 5;
+  watch(shared, { x: 12, z: -30, yaw: 0, detail: 0.4 });
+  const before = value.toArray(), at = follow(shared, 1.2);
+  assert.deepEqual(at, { x: 12, z: -30, yaw: 1.2, detail: 0.4 });
+  assert.deepEqual(watch(shared, at), at);
+  assert.deepEqual(value.toArray(), before);
 });
 
 function depthShader(source: THREE.MeshStandardMaterial, options: ShadeOptions): { readonly vertexShader: string; readonly fragmentShader: string; readonly uniforms: Record<string, THREE.IUniform>; readonly key: string } {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { damp } from '../../sim/math.ts';
+import { damp, smoothstep } from '../../sim/math.ts';
 
 export const RAIN = {
   drops: 9000,
@@ -7,6 +7,7 @@ export const RAIN = {
   fall: [-3.5, -17, 1.5],
   streakSeconds: 0.028,
   opacity: 0.26,
+  shown: [0.06, 0.32],
   velocityStreakShare: 0.45,
   maxCameraSpeed: 65,
   teleportMetres: 18,
@@ -15,6 +16,8 @@ export const RAIN = {
   velocityDampRate: 8,
   visibleThreshold: 0.01,
 } as const;
+
+export const rainShown = (strength: number): number => strength * smoothstep(...RAIN.shown, strength);
 
 export interface Rain {
   readonly object: THREE.LineSegments;
@@ -100,8 +103,9 @@ void main(){ gl_FragColor = vec4(uColour, vAlpha * uOpacity); }`,
       lastSeconds = seconds;
       uniforms.uTime.value = seconds;
       uniforms.uCamera.value.copy(current);
-      uniforms.uOpacity.value = RAIN.opacity * strength;
-      object.visible = strength > RAIN.visibleThreshold;
+      const shown = rainShown(strength);
+      uniforms.uOpacity.value = RAIN.opacity * shown;
+      object.visible = shown > RAIN.visibleThreshold;
     },
     dispose() {
       geometry.dispose();

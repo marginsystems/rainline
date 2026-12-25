@@ -1,15 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { COURSE_METRES, STATION } from '../../../sim/mirage/course.ts';
+import { worldAt } from '../../../sim/mirage/world.ts';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial } from './sky.ts';
+import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial, streetShade } from './sky.ts';
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
   assert.equal(handOver(MIRAGE_SKY.nightTurn), 0);
   assert.equal(handOver(0), 1);
   assert.equal(handOver(1), 1);
   for (let night = 0; night < 1; night += 0.008) assert.ok(Math.abs(handOver(night + 0.008) - handOver(night)) < 0.05, String(night));
+});
+
+test('the shaded harbour street gets warm light back from its sunny side, and both that and the eye come and go without a step', () => {
+  const { lift, fill, from, until } = MIRAGE_SKY.street, metre = 0.9, [warm, middle, cool] = fill, most = Math.max(lift, warm - 1);
+  assert.ok(warm > middle && middle > cool && cool > 1);
+  assert.equal(streetShade((from[1] + until[0]) / 2), 1);
+  for (let station = 0; station < COURSE_METRES; station += metre) {
+    const { night, dusk, shelter } = worldAt(station), share = streetShade(station);
+    if (share > 0) assert.deepEqual([night, dusk, shelter], [0, 0, 0], `${station}`);
+    if (station < STATION.spanTo || station > until[1]) assert.equal(share, 0, `${station}`);
+    assert.ok(Math.abs(streetShade(station + metre) - share) * most < 0.02, `${station}`);
+  }
 });
 
 test('the sky in reflections turns from one light into the next in small steps', () => {

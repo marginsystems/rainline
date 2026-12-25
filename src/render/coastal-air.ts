@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
+import { WIDE_SHARE } from './close-shadow.ts';
 
 export const COASTAL_AIR = {
   horizon: [0, 0.19],
@@ -78,7 +79,7 @@ vec3 coastalScatter(vec2 uv){
     vec3 p = start + stepLight * (float(i) + jitter);
     vec3 border = min(p, 1.0 - p);
     float coverage = smoothstep(0.0, 0.07, min(min(border.x, border.y), border.z));
-    litMetres += stride * coverage * texture(uAirShadow, p);
+    litMetres += stride * coverage * texture(uAirShadow, vec3(p.x, p.y * ${WIDE_SHARE}, p.z));
   }
   return vec3(1.0, 0.80, 0.59) * (litMetres * ${COASTAL_AIR.density} * uAirStrength * facing);
 }`;

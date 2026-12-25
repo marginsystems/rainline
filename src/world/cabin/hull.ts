@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { castClose } from '../../render/close-shadow.ts';
 import { keepOut, letIn, ownMask } from '../../render/layer-hold.ts';
 import { MIRROR_LAYER, REFLECTED_LAYER } from '../../render/reflection.ts';
 import { swap } from './glsl.ts';
@@ -48,6 +49,7 @@ export function createHull(): THREE.Mesh {
   hull.name = 'CabinShadow';
   hull.customDepthMaterial = shadowOnly();
   hull.castShadow = true;
+  castClose(hull, hull, 0);
   hull.frustumCulled = false;
   hull.layers.set(MIRROR_LAYER);
   return hull;

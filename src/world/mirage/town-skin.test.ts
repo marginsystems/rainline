@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { glslNumber } from './glsl.ts';
+import { DAY } from './sky.ts';
 import { TOWN_PAINT } from './town-paint.ts';
 import { TOWN_FRAGMENT, TOWN_LIGHT, TOWN_OCCLUDED, TOWN_PARS, TOWN_SKIN, TOWN_VERTEX, townLevel } from './town-skin.ts';
 
@@ -147,7 +149,8 @@ test('walled up windows lose their glass, their shutters and their flower box, a
 test('two walls of one house never stand in the same shade, and the house keeps its brightness', () => {
   const { dim, bright, band } = TOWN_SKIN.light.sides, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0);
   assert.ok(grey(bright) / grey(dim) > 1.4 && Math.abs(Math.sqrt(grey(bright) * grey(dim)) - 1.06) < 0.06 && bright[0] > bright[2] && band[1] < 0.2);
-  assert.ok(TOWN_LIGHT.includes('dot(probeRise.xz, vec2(0.6017, 0.7987))') && TOWN_LIGHT.includes('townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));'));
+  const [east, , north] = DAY.sun, flat = Math.hypot(east, north), sunward = [east / flat, north / flat].map((part) => glslNumber(+part.toFixed(4))).join(', ');
+  assert.ok(TOWN_LIGHT.includes(`dot(probeRise.xz, vec2(${sunward}))`) && TOWN_LIGHT.includes('townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));'));
 });
 
 test('sunlit road and houses fill the shade with warm light, most at the foot of a wall, at the same brightness and never in the sun, and only a house painted blue is blue in it', () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { WIDE_SHARE } from './close-shadow.ts';
 import { createShadowLight } from './sky.ts';
 
 const WIDE = { mapSize: 4096, halfExtent: 150, distance: 520 } as const;
@@ -16,6 +17,16 @@ test('a big shadow map covers more road at the same sharpness', () => {
   assert.ok(Math.abs((sun.halfExtent * 2) / 4096 / sharp - 1) < 0.02);
   assert.equal(sun.light.shadow.camera.right, 150);
   assert.equal(sun.light.shadow.camera.far, 1040);
+});
+
+test('the wide view leaves a strip of the map to the cars and keeps square texels', () => {
+  const sun = make();
+  for (const size of [1024, 2048, 4096]) {
+    sun.setMapSize(size);
+    const { camera, mapSize } = sun.light.shadow, share = sun.light.shadow.getViewport(0);
+    assert.deepEqual(share.toArray(), [0, 0, 1, WIDE_SHARE]);
+    assert.ok(Math.abs((camera.top - camera.bottom) / (mapSize.y * share.w) - (camera.right - camera.left) / mapSize.x) < 1e-9);
+  }
 });
 
 test('the shadow box moves in whole texels, so edges do not crawl', () => {

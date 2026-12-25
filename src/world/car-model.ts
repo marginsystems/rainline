@@ -8,6 +8,7 @@ import { createSuspension, resetSuspension, stepSuspension, type RideSample, typ
 import { carHull } from '../../sim/world/car-hull.ts';
 import { clamp, damp, lerp } from '../../sim/math.ts';
 import { createBoostFeel } from '../boost-feel.ts';
+import { castClose } from '../render/close-shadow.ts';
 import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-reflections.ts';
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
@@ -73,7 +74,7 @@ export const CAR_LOOK = {
   wheelspinSpeed: 15,
   environmentScale: 0.83,
   gloss: { face: 0.095, graze: 0.6, blaze: 0.34, spill: 0.5 },
-  lacquer: { rough: 0.14, under: 0.3 },
+  lacquer: { rough: 0.05, under: 0.3 },
   metal: { clear: 0.6, hue: 0.45, lift: 3 },
   glassReflection: 1.18,
   blacks: {
@@ -99,7 +100,7 @@ export const CAR_LOOK = {
   roughnessFloor: 0.22,
   glassRoughnessFloor: 0.08,
   coatRoughnessFloor: 0.24,
-  sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.14 },
+  sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.05 },
   sunGlint: 3,
   headlampIntensity: 46,
   headlampReach: 90,
@@ -197,6 +198,7 @@ export interface CarVisual {
 }
 
 const GLAZED: readonly string[] = ['Glass', 'EngineGlass', 'BayGlass', 'Optic'];
+const OWN_SHADOW = 0;
 
 function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THREE.MeshStandardMaterial[] {
   const found = new Set<THREE.MeshStandardMaterial>();
@@ -205,6 +207,7 @@ function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THR
     const materials: THREE.Material[] = Array.isArray(child.material) ? child.material : [child.material];
     const glazed = materials.every((material) => GLAZED.includes(material.name) && material.transparent);
     child.castShadow = !glazed && child.parent?.name !== 'Inboard suspension';
+    castClose(child, object, OWN_SHADOW);
     child.receiveShadow = !glazed;
     if (glazed) glass.push(child);
     for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) found.add(material);

@@ -7,6 +7,7 @@ import { between, seededRandom } from '../random.ts';
 import { fillShader, RUIN_SKIN, ruinShader } from './aqueduct-skin.ts';
 import { wearKit } from './aqueduct-wear.ts';
 import { mirageAssets } from './assets.ts';
+import { follow } from './crossfade.ts';
 import { DAY_FILL_GLSL } from './day-fill.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { finish, type MirageUniforms } from './finish.ts';
@@ -204,7 +205,7 @@ export const buildAqueduct: LandmarkMaker = ({ track, shared, stage }) => {
       ruin.plants.group.visible = away < AQUEDUCT.plants.reach;
       if (!ruin.plants.group.visible) return;
       stage.camera.getWorldDirection(ahead);
-      ruin.plants.update({ x: eye.x, z: eye.z, yaw: Math.atan2(ahead.x, ahead.z), detail: 1 });
+      ruin.plants.update(follow(shared, Math.atan2(ahead.x, ahead.z)));
     },
   };
 };

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { COAT } from './car-coat.ts';
 import { GLINT, glintCeilingOf, glintShader, softened, softenGlints } from './car-glint.ts';
+import { CAR_LOOK } from './car-model.ts';
+import { MIRAGE_SKY } from './mirage/sky.ts';
 
 test('a soft ceiling holds the sun back and an open one changes nothing', () => {
   assert.ok(softened(8, 0.8) < 0.8);
@@ -14,6 +17,11 @@ test('the paint shader softens both the paint and its lacquer', () => {
   assert.ok(source.includes('reflectedLight.directSpecular /='));
   assert.ok(source.includes('clearcoatSpecularDirect /='));
   assert.throws(() => glintShader('void main(){}'));
+});
+
+test('the lacquer of the paint may be sharper than every other part only because its highlights stay capped', () => {
+  const { lacquer, coatRoughnessFloor, sunGlint } = CAR_LOOK, brightest = softened(1e6, glintCeilingOf(MIRAGE_SKY.glintCeiling) * sunGlint);
+  assert.ok(lacquer.rough >= COAT.mirror && lacquer.rough < coatRoughnessFloor && brightest < 1.1, `${lacquer.rough}, ${brightest}`);
 });
 
 test('a softened material keeps its earlier shader changes', () => {

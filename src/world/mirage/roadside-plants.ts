@@ -35,6 +35,17 @@ export const EDGE_PLANTS = {
   ] as readonly EdgeBank[],
 } as const;
 
+export const SHADE_TREES = {
+  kind: 'umbrella',
+  sunk: 0.35,
+  fall: 0.42,
+  turn: 2.4,
+  spots: [
+    [41, -14.9, 0.86], [49.5, -15.4, 0.98], [93, -15.2, 1.02], [101.5, -14.6, 0.84], [131, -15, 0.95], [139.5, -15.5, 0.8], [190, -14.8, 0.92], [216, -15.3, 1], [224.5, -14.7, 0.82], [248, -15.1, 0.9], [277, -14.7, 0.96], [284.5, -15.4, 0.8], [309, -15, 0.9],
+    [2391, -14.9, 0.9], [2399, -15.4, 0.8], [2428, -15, 1], [2471, -14.8, 0.88], [2479, -15.5, 0.96], [2519, -15.2, 0.92], [2556, -14.8, 0.9], [2564, -15.3, 1],
+  ] as readonly (readonly [station: number, lateral: number, scale: number])[],
+} as const;
+
 export const seaFall = (lateral: number, fall: number): number => -fall * Math.max(0, -lateral - ROADSIDE.paved);
 
 export function edgePlants(track: Track, names: readonly string[]): Float32Array {
@@ -62,8 +73,25 @@ export function edgePlants(track: Track, names: readonly string[]): Float32Array
   return Float32Array.from(rows);
 }
 
+export function shadeTrees(track: Track, names: readonly string[]): Float32Array {
+  const { kind, sunk, fall, turn, spots } = SHADE_TREES, wide = Object.keys(PLANT_ROW).length, pieces = names.flatMap((name, piece) => name.split('-')[0] === kind ? [piece] : []);
+  if (pieces.length === 0) return new Float32Array(0);
+  return Float32Array.from(spots.flatMap(([station, lateral, scale], i) => {
+    const spot = tileAt(track, { station, lateral, y: footing(station, lateral) + seaFall(lateral, fall) - sunk, size: [1, 1, 1] }), row = new Array<number>(wide).fill(0);
+    row[PLANT_ROW.piece] = pieces[i % pieces.length] ?? 0;
+    row[PLANT_ROW.x] = spot.x;
+    row[PLANT_ROW.y] = spot.y;
+    row[PLANT_ROW.z] = spot.z;
+    row[PLANT_ROW.yaw] = i * turn;
+    row[PLANT_ROW.scale] = scale;
+    row[PLANT_ROW.station] = station;
+    row[PLANT_ROW.seed] = i / spots.length;
+    return row;
+  }));
+}
+
 export function withEdgePlants(track: Track, dress: Dress): Dress {
-  const extra = edgePlants(track, dress.note.plants), plants = new Float32Array(dress.plants.length + extra.length);
+  const extra = Float32Array.from([...edgePlants(track, dress.note.plants), ...shadeTrees(track, dress.note.plants)]), plants = new Float32Array(dress.plants.length + extra.length);
   plants.set(dress.plants);
   plants.set(extra, dress.plants.length);
   return { ...dress, plants };

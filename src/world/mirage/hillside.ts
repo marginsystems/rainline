@@ -1,7 +1,7 @@
 import { SCRUB_SHEET } from './scrub-sheet.ts';
 
 export const HILLSIDE = {
-  from: [38, 150],
+  from: [16, 90],
   wide: { metres: 171, turn: 0.61, share: 0.3, slower: 2.6 },
   bunch: 0.87,
   sparse: [0.05, 0.08],

@@ -10,6 +10,7 @@ import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { CameraShutter, type Mover } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
+import { lendCloseViews } from './close-shadow.ts';
 import { skipUnlitDirectLights } from './direct-lights.ts';
 import { EdgeWeightsPass, SMOOTH_READ, smoothOutput } from './edge-smoothing.ts';
 import { ExhaustHeat } from './exhaust-heat.ts';
@@ -216,6 +217,7 @@ export interface StageOptions {
 export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, report = () => undefined, stuck }: StageOptions = {}): Stage {
   THREE.ShaderChunk.lights_fragment_begin = skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.shadowmap_pars_fragment = stableShadowReceivers(THREE.ShaderChunk.shadowmap_pars_fragment);
+  lendCloseViews();
   const renderer = openGraphics(() => new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
   recoverGraphics(canvas, stuck);
   renderer.debug.checkShaderErrors = checksShaders;
