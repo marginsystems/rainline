@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lerp } from '../../../sim/math.ts';
 import { puffSheets, type PuffSheets } from '../../fx/puff-sheets.ts';
 import type { MirageUniforms } from './finish.ts';
 import { glslNumber as number, glslVector as vector } from './glsl.ts';
@@ -13,9 +14,10 @@ export const SMOKE = {
   fire: { gain: 0.34, reach: 52, fades: 170, hot: [1, 0.82, 0.58], warm: [1, 0.42, 0.12], pale: [1, 0.6, 0.37], warms: [12, 55], pales: [95, 190], deep: [15, 85], even: [0.3, 0.05], inner: 0.8, fold: [0.5, 1], high: [2, 74], behind: [0.1, 1], faces: [-0.9, 0.5] },
   spark: { glow: [8.5, 3.3, 0.85], fall: 1.9, reach: 70 },
   lamps: { reach: 44, colour: [1, 0.93, 0.8], tall: 0.45, below: 0.34, aside: 0.2, under: 0.26, outshone: 0.2 },
-  dayAir: [0.4, 0.47, 0.58],
+  daySun: { share: 0.5, paler: 0.35 },
+  dayAir: [0.152, 0.179, 0.22],
   dayTop: 0.6,
-  dayGround: [0.2, 0.21, 0.2],
+  dayGround: [0.1, 0.105, 0.1],
   moon: 0.6,
   nightAir: [0.026, 0.038, 0.047],
   nightTop: 0.85,
@@ -28,14 +30,14 @@ export const SMOKE = {
   wear: [1.15, 0.38, 0.16],
   wearInside: 0.8,
   hazeMost: 0.6,
-  hazier: [1.3, 0.5],
+  hazier: [0.55, 0.5],
   thin: 4200,
   clear: 70,
   far: 1380,
   cell: 0.985,
   turn: 0.045,
-  soft: { blur: 1.5, rim: [0.84, 0.04], steam: { blur: [1.1, 2.9], over: [0.4, 5], rim: 0.5 }, sheet: { blur: 0.4, rim: 0.8, away: [26, 84], share: [0.35, 0.62] } },
-  bulk: { share: 0.5, lit: [0.16, 0.86], over: [-0.7, 0.9], high: 10, round: [0.3, 1, 0.5] },
+  soft: { blur: 1.5, rim: [0.84, 0.04], steam: { blur: [1.1, 2.9], over: [0.4, 5], rim: 0.5 }, sheet: { blur: 0.4, rim: 0.8, away: [26, 84], share: [0.35, 0.62] }, day: { blur: 0.35, sheet: 0.15, bulk: 0.5 } },
+  bulk: { share: 0.5, lit: [0.06, 0.94], over: [-0.7, 0.9], high: 10, round: [0.3, 1, 0.5] },
   moonrise: [0.2, 0.8],
   cut: { puff: 0.004, shown: 0.002 },
   tiny: 0.001,
@@ -63,7 +65,11 @@ export interface SmokeView {
 
 const share = (value: number): number => Number(value.toFixed(6));
 
-const sunOnWhite = (colour: number, strength: number): number[] => new THREE.Color(colour).multiplyScalar(strength * SMOKE.white / Math.PI).toArray();
+const sunOnWhite = (colour: number, strength: number, paler = 0): readonly [number, number, number] => {
+  const { r, g, b } = new THREE.Color(colour).multiplyScalar(strength * SMOKE.white / Math.PI), grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return [lerp(r, grey, paler), lerp(g, grey, paler), lerp(b, grey, paler)];
+};
+export const steamSun = sunOnWhite(DAY.sunColour, DAY.sunIntensity * SMOKE.daySun.share, SMOKE.daySun.paler);
 
 export function createSmokeLight(light: THREE.Texture, shade: THREE.Texture, lampsAt: THREE.Vector3, pad: number, { softLight, softShade }: Pick<PuffSheets, 'softLight' | 'softShade'> = puffSheets()): SmokeLight {
   return {
@@ -141,10 +147,12 @@ float sixWay(vec3 way, vec3 near, vec3 far){
   return dot(up * up, near) + dot(down * down, far);
 }
 void main(){
+  vec3 toPlace = vPlace - cameraPosition;
+  float metres = length(toPlace), night = nightAt(toPlace / metres);
   vec3 along = uFireTo - uFireFrom, toFire = vReal - uFireFrom;
   toFire = along * clamp(dot(toFire, along) / max(dot(along, along), ${number(SMOKE.tiny)}), 0.0, 1.0) - toFire;
-  float fireMetres = length(toFire), veiled = uSoft > 0.5 ? 0.0 : mix(${SMOKE.soft.sheet.share.map(number).join(', ')}, max(vFireWay.w, smoothstep(${SMOKE.soft.sheet.away.map(number).join(', ')}, fireMetres)));
-  float blur = uSoft > 0.5 ? ${number(SMOKE.soft.blur)} : mix(${SMOKE.soft.steam.blur.map(number).join(', ')}, vFireWay.w), rim = uSoft > 0.5 ? ${number(SMOKE.soft.rim[1])} : mix(${number(SMOKE.soft.rim[0])}, ${number(SMOKE.soft.steam.rim)}, vFireWay.w);
+  float fireMetres = length(toFire), veiled = uSoft > 0.5 ? 0.0 : mix(${SMOKE.soft.sheet.share.map(number).join(', ')}, max(vFireWay.w, smoothstep(${SMOKE.soft.sheet.away.map(number).join(', ')}, fireMetres))) * mix(${number(SMOKE.soft.day.sheet)}, 1.0, night);
+  float blur = uSoft > 0.5 ? ${number(SMOKE.soft.blur)} : mix(${SMOKE.soft.steam.blur.map(number).join(', ')}, vFireWay.w) * mix(${number(SMOKE.soft.day.blur)}, 1.0, night), rim = uSoft > 0.5 ? ${number(SMOKE.soft.rim[1])} : mix(${number(SMOKE.soft.rim[0])}, ${number(SMOKE.soft.steam.rim)}, vFireWay.w);
   vec4 near = texture2D(tLight, vAt.xy, blur);
   float outward = length(vAt.zw);
   near.a *= 1.0 - smoothstep(rim, 1.0, outward);
@@ -159,10 +167,8 @@ void main(){
   float cover = near.a * smoothstep(worn - ${number(SMOKE.wear[1])}, worn + ${number(SMOKE.wear[2])}, mix(near.b * ${number(SMOKE.wearInside)} + near.a * ${number(share(1 - SMOKE.wearInside))}, near.a, veiled));
   float alpha = cover * vPuff.y * uAmount * smoothstep(0.0, 1.0, vPuff.z);
   if (alpha < ${number(SMOKE.cut.shown)}) discard;
-  float even = (near.r + near.g + near.b + shade.r + shade.g) * ${number(1 / 5)}, over = sixWay(vOver, near.rgb, far), under = sixWay(-vOver, near.rgb, far), sun = mix(sixWay(vSunWay.xyz, near.rgb, far), vSunWay.w, uSoft > 0.5 ? 0.0 : ${number(SMOKE.bulk.share)});
-  vec3 toPlace = vPlace - cameraPosition;
-  float metres = length(toPlace), night = nightAt(toPlace / metres);
-  vec3 day = ${vector(sunOnWhite(DAY.sunColour, DAY.sunIntensity))} * sun + ${vector(SMOKE.dayAir)} * mix(even, over, ${number(SMOKE.dayTop)}) + ${vector(SMOKE.dayGround)} * under;
+  float even = (near.r + near.g + near.b + shade.r + shade.g) * ${number(1 / 5)}, over = sixWay(vOver, near.rgb, far), under = sixWay(-vOver, near.rgb, far), sun = mix(sixWay(vSunWay.xyz, near.rgb, far), vSunWay.w, uSoft > 0.5 ? 0.0 : ${number(SMOKE.bulk.share)} * mix(${number(SMOKE.soft.day.bulk)}, 1.0, night));
+  vec3 day = ${vector(steamSun)} * sun + ${vector(SMOKE.dayAir)} * mix(even, over, ${number(SMOKE.dayTop)}) + ${vector(SMOKE.dayGround)} * under;
   vec3 dark = ${vector(sunOnWhite(NIGHT.sunColour, NIGHT.sunIntensity * SMOKE.moon))} * sun + ${vector(SMOKE.nightAir)} * mix(even, over, ${number(SMOKE.nightTop)}) * mix(${SMOKE.nightRise.share.map(number).join(', ')}, smoothstep(${SMOKE.nightRise.over.map(number).join(', ')}, vReal.y - uPad)) + vLamps * (near.b * ${number(SMOKE.lamps.below)} + (near.r + shade.r) * ${number(SMOKE.lamps.aside)} + under * ${number(SMOKE.lamps.under)});
   vec3 tint = mix(mix(${vector(SMOKE.fire.hot)}, ${vector(SMOKE.fire.warm)}, smoothstep(${SMOKE.fire.warms.map(number).join(', ')}, fireMetres)), ${vector(SMOKE.fire.pale)}, smoothstep(${SMOKE.fire.pales.map(number).join(', ')}, fireMetres));
   float deep = smoothstep(${SMOKE.fire.deep.map(number).join(', ')}, fireMetres), faces = dot(toFire, cameraPosition - vReal) / max(fireMetres * distance(cameraPosition, vReal), ${number(SMOKE.tiny)});

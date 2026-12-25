@@ -57,6 +57,7 @@ export interface FxFrame {
   readonly skids: Pick<SkidMarks, 'mark' | 'lift'>;
   readonly dt: number;
   readonly wet?: number;
+  readonly daylight?: number;
   readonly wheels?: readonly (readonly WheelPlace[])[] | undefined;
   readonly bodies?: readonly Pick<Mover, 'matrix'>[] | undefined;
   readonly tyres?: Pick<TyreSmoke, 'ready' | 'puff' | 'follow'> | undefined;
@@ -170,9 +171,9 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
     }
   }
 
-  function spray({ seat, body, height, airborne, sunk: under }: Rival, slide: number, { wet = 0, wheels, dt }: FxFrame): void {
+  function spray({ seat, body, height, airborne, sunk: under }: Rival, slide: number, { wet = 0, daylight = 0, wheels, dt }: FxFrame): void {
     const sin = Math.sin(body.yaw), cos = Math.cos(body.yaw), rear = (wheels?.[seat] ?? RIVAL_FX.wheels).filter(([, z]) => z < 0).map(([x, z]) => ({ x, z }));
-    sprays[seat]?.emit({ vx: body.vx, vz: body.vz, wet: airborne || under ? 0 : wet * (1 - (shelter[seat] ?? 0)), slide }, rear, { localToWorld: (x, y, z, out) => out.set(body.x + x * cos + z * sin, height + y, body.z - x * sin + z * cos) }, dt);
+    sprays[seat]?.emit({ vx: body.vx, vz: body.vz, wet: airborne || under ? 0 : wet * (1 - (shelter[seat] ?? 0)), slide, daylight }, rear, { localToWorld: (x, y, z, out) => out.set(body.x + x * cos + z * sin, height + y, body.z - x * sin + z * cos) }, dt);
   }
 
   function splash(rival: Rival): void {

@@ -20,6 +20,7 @@ export const QUAY = {
   shade: { under: 0.5, soft: 1.5 },
   coping: { deep: 0.42, colour: [0.5, 0.49, 0.47], shadow: [0.2, 0.62] },
   streaks: { metres: [0.7, 7.5], from: [0.42, 0.86], share: 0.66, colour: [0.135, 0.126, 0.112] },
+  end: { brick: [0.94, 0.41], stones: [0.84, 0.28], tint: [1.16, 1.02, 0.84], splash: { road: 0, metres: 0.8, dark: 0.66 } },
   above: 0.1,
 } as const;
 
@@ -41,7 +42,7 @@ export function archEdge(across: number, up: number): number {
   return Math.max(high > 0 ? Math.hypot(across, high) - half : Math.abs(across) - half, sill - up);
 }
 
-const { arch, brick, doors, vault, shade, coping, streaks, tide, patches } = QUAY, { lamp, street, sky } = TOWN_SKIN.night;
+const { arch, brick, doors, vault, shade, coping, streaks, tide, patches, end } = QUAY, { lamp, street, sky } = TOWN_SKIN.night;
 
 const terraceFoot = (terraces: readonly Terrace[]): string => terraces.reduceRight((above, { foot, top }) => `vMirage.y < ${number(top + QUAY.above)} ? ${number(foot)} : ${above}`, number(terraces.at(-1)?.top ?? 0));
 
@@ -56,21 +57,26 @@ float quayNoise(vec2 at){
 }`;
 
 export function quayFragment({ along, inland, start, top, terraces }: QuayWall): string {
-  return `vec2 quayBrick = vec2(vMirage.x + vMirage.z, vMirage.y) / ${vector(brick)};
+  return `vec3 quayWay = inverseTransformDirection(normal, viewMatrix);
+bool quaySea = -dot(quayWay.xz, ${vector(inland)}) > ${number(QUAY.faces)}, quayEnd = abs(dot(quayWay.xz, ${vector(along)})) > ${number(QUAY.faces)};
+vec2 quaySize = quayEnd ? ${vector(end.brick)} : ${vector(brick)}, quayBrick = vec2(quayEnd ? dot(vMirage.xz, ${vector(inland)}) : vMirage.x + vMirage.z, vMirage.y) / quaySize;
 quayBrick.x += 0.5 * mod(floor(quayBrick.y), 2.0);
-vec2 quayJoint = min(fract(quayBrick), 1.0 - fract(quayBrick)) * ${vector(brick)}, quayBlur = vec2(max(fwidth(vMirage.y), 0.01));
+vec2 quayJoint = min(fract(quayBrick), 1.0 - fract(quayBrick)) * quaySize, quayBlur = vec2(max(fwidth(vMirage.y), 0.01)), quayTone = quayEnd ? ${vector(end.stones)} : ${vector(QUAY.stones)};
 float quayFar = smoothstep(${number(QUAY.melt.from)}, ${number(QUAY.melt.to)}, quayBlur.x);
-diffuseColor.rgb *= ${vector(QUAY.weathered)} * (${number(QUAY.stones[0])} + ${number(QUAY.stones[1])} * mix(shardHash(floor(quayBrick)), 0.5, quayFar)) * mix(mix(${number(QUAY.joint)}, 1.0, smoothstep(0.012, 0.03 + quayBlur.x, min(quayJoint.x, quayJoint.y))), ${number(QUAY.melt.joint)}, quayFar);
+diffuseColor.rgb *= ${vector(QUAY.weathered)} * (quayTone.x + quayTone.y * mix(shardHash(floor(quayBrick)), 0.5, quayFar)) * mix(mix(${number(QUAY.joint)}, 1.0, smoothstep(0.012, 0.03 + quayBlur.x, min(quayJoint.x, quayJoint.y))), ${number(QUAY.melt.joint)}, quayFar);
 float quayUp = vMirage.y - ${number(LAND.seaLevel)}, quaySoft = quayBlur.x * 1.4;
-vec3 quayWay = inverseTransformDirection(normal, viewMatrix);
-if (-dot(quayWay.xz, ${vector(inland)}) > ${number(QUAY.faces)} && vMirage.y < ${number(top)}) {
-  float quayBay = (dot(vMirage.xz, ${vector(along)}) - ${number(start)}) / ${number(arch.every)}, quayNumber = floor(quayBay), quayKind = shardHash(vec2(quayNumber, 4.7));
-  vec2 quayAt = vec2((quayBay - quayNumber - 0.5) * ${number(arch.every)}, quayUp);
-  diffuseColor.rgb *= mix(${number(patches.tone[0])}, ${number(patches.tone[1])}, quayNoise(vec2(quayBay * ${number(arch.every / patches.metres[0])} + 7.3, quayUp / ${number(patches.metres[1])})));
-  float quayStreak = smoothstep(${streaks.from.map(number).join(', ')}, quayNoise(vec2(quayBay * ${number(arch.every / streaks.metres[0])}, quayUp / ${number(streaks.metres[1])})));
+if (quayEnd) diffuseColor.rgb *= ${vector(end.tint)} * mix(${number(end.splash.dark)}, 1.0, smoothstep(${number(end.splash.road)}, ${number(end.splash.road + end.splash.metres)}, vMirage.y));
+if ((quaySea || quayEnd) && vMirage.y < ${number(top)}) {
+  float quayRun = quayEnd ? dot(vMirage.xz, ${vector(inland)}) : dot(vMirage.xz, ${vector(along)}) - ${number(start)};
+  diffuseColor.rgb *= mix(${number(patches.tone[0])}, ${number(patches.tone[1])}, quayNoise(vec2(quayRun / ${number(patches.metres[0])} + 7.3, quayUp / ${number(patches.metres[1])})));
+  float quayStreak = smoothstep(${streaks.from.map(number).join(', ')}, quayNoise(vec2(quayRun / ${number(streaks.metres[0])}, quayUp / ${number(streaks.metres[1])})));
   diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(streaks.colour)}, quayStreak * ${number(streaks.share)});
   diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(coping.colour)}, smoothstep(${number(top - LAND.seaLevel - coping.deep)} - quaySoft, ${number(top - LAND.seaLevel - coping.deep)} + quaySoft, quayUp) * 0.8);
   diffuseColor.rgb *= 1.0 - ${number(coping.shadow[1])} * smoothstep(${number(top - LAND.seaLevel - coping.deep - coping.shadow[0])} - quaySoft, ${number(top - LAND.seaLevel - coping.deep)}, quayUp) * (1.0 - smoothstep(${number(top - LAND.seaLevel - coping.deep)}, ${number(top - LAND.seaLevel - coping.deep)} + quaySoft, quayUp));
+}
+if (quaySea && vMirage.y < ${number(top)}) {
+  float quayBay = (dot(vMirage.xz, ${vector(along)}) - ${number(start)}) / ${number(arch.every)}, quayNumber = floor(quayBay), quayKind = shardHash(vec2(quayNumber, 4.7));
+  vec2 quayAt = vec2((quayBay - quayNumber - 0.5) * ${number(arch.every)}, quayUp);
   float quayEdge = quayArch(quayAt), quayInside = 1.0 - smoothstep(-quaySoft, quaySoft, quayEdge);
   float quayRing = (1.0 - smoothstep(${number(arch.ring)} - quaySoft, ${number(arch.ring)} + quaySoft, quayEdge)) * step(${number(arch.sill)}, quayUp);
   float quayTurn = quayAt.y > ${number(arch.spring)} ? atan(quayAt.y - ${number(arch.spring)}, quayAt.x) * ${number(arch.half)} : quayAt.y, quayStone = quayTurn / ${number(arch.stones)};

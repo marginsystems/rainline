@@ -8,7 +8,7 @@ type Span = readonly [from: number, to: number];
 export const SPRAY = {
   wet: [0.04, 0.4],
   speed: [12, 48],
-  colour: { roll: [0.5, 0.54, 0.6], slide: [0.24, 0.226, 0.2] },
+  colour: { day: [0.5, 0.54, 0.6], dark: [0.23, 0.165, 0.142], slide: [0.24, 0.226, 0.2] },
   height: 0.12,
   overCar: 0.18,
   overRival: 0.04,
@@ -24,6 +24,7 @@ export interface SprayingCar {
   readonly vz: number;
   readonly wet: number;
   readonly slide: number;
+  readonly daylight: number;
 }
 
 export interface SprayReach {
@@ -40,7 +41,7 @@ export interface PlacedBody {
   localToWorld(x: number, y: number, z: number, out: Vector3): Vector3;
 }
 
-export function sprayRate({ vx, vz, wet, slide }: SprayingCar): number {
+export function sprayRate({ vx, vz, wet, slide }: Omit<SprayingCar, 'daylight'>): number {
   const { roll } = SPRAY;
   return smoothstep(...SPRAY.wet, wet) * lerp(roll.rate * smoothstep(...SPRAY.speed, Math.hypot(vx, vz)), SPRAY.slide.rate, slide);
 }
@@ -53,9 +54,9 @@ export function createWaterSpray(spawn: (puff: ParticleSpawn) => void, { size, r
       debt = 0;
     },
     emit(car: SprayingCar, wheels: readonly SprayWheel[], body: PlacedBody, dt: number): void {
-      const rate = sprayRate(car), { vx, vz, slide } = car;
+      const rate = sprayRate(car), { vx, vz, slide, daylight } = car, { day, dark, slide: thrown } = SPRAY.colour;
       const between = (gentle: Span, hard: Span): number => lerp(lerp(gentle[0], hard[0], slide), lerp(gentle[1], hard[1], slide), Math.random());
-      const loose = lerp(roll.loose, sheet.loose, slide), alpha = lerp(roll.alpha, sheet.alpha, slide), colour = [0, 1, 2].map((i) => lerp(SPRAY.colour.roll[i] ?? 0, SPRAY.colour.slide[i] ?? 0, slide)), [red = 0, green = 0, blue = 0] = colour;
+      const loose = lerp(roll.loose, sheet.loose, slide), alpha = lerp(roll.alpha, sheet.alpha, slide), colour = [0, 1, 2].map((i) => lerp(lerp(dark[i] ?? 0, day[i] ?? 0, daylight), thrown[i] ?? 0, slide)), [red = 0, green = 0, blue = 0] = colour;
       debt = rate > 0 ? debt + rate * dt : 0;
       for (; debt >= 1; debt--) {
         const wheel = wheels[next++ % wheels.length];

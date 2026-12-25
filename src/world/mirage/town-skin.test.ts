@@ -150,12 +150,13 @@ test('two walls of one house never stand in the same shade, and the house keeps 
   assert.ok(TOWN_LIGHT.includes('dot(probeRise.xz, vec2(0.6017, 0.7987))') && TOWN_LIGHT.includes('townOpen * townWall * (1.0 - townSunny) * (1.0 - uDusk));'));
 });
 
-test('sunlit road and houses fill the shade with warm light, most at the foot of a wall, at the same brightness and never in the sun', () => {
+test('sunlit road and houses fill the shade with warm light, most at the foot of a wall, at the same brightness and never in the sun, and only a house painted blue is blue in it', () => {
   const { foot, high, share } = TOWN_SKIN.light.filled, { luma } = TOWN_SKIN, grey = (tone: readonly number[]): number => tone.reduce((sum, part, i) => sum + part * (luma[i] ?? 0), 0), blue = [0.62, 0.66, 0.77];
   assert.ok(Math.abs(grey(foot) - 1) < 0.005 && Math.abs(grey(high) - 1) < 0.005 && foot[0] / foot[2] > high[0] / high[2] + 0.2);
   for (const { name, colour } of TOWN_PAINT.washes) for (const fill of [foot, high]) {
-    const [red = 0, , last = 0] = colour.map((part, i) => part * ((blue[i] ?? 0) / grey(blue) * (1 - share) + (fill[i] ?? 0) * share));
-    assert.ok(red > last * 0.98, `${name} ${(red / last).toFixed(2)}`);
+    const [red = 0, , last = 0] = colour.map((part, i) => part * ((blue[i] ?? 0) / grey(blue) * (1 - share) + (fill[i] ?? 0) * share)), shaded = red / last, painted = colour[0] / colour[2];
+    assert.ok(shaded > painted, `${name} is ${shaded.toFixed(2)} in the shade and ${painted.toFixed(2)} in its paint`);
+    assert.equal(shaded < 1, name === 'azure', `${name} is ${shaded.toFixed(2)} in the shade`);
   }
   assert.ok(TOWN_LIGHT.includes('townOpen * townWall * 0.85 * (1.0 - max(townSunny, 0.5 * uDusk))'));
 });

@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { createMirageUniforms } from './finish.ts';
 import { planGround, planVapour, PUFFS } from './launch-puffs.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
-import { buildSmoke, createSmokeLight, puffGeometry, SMOKE } from './launch-smoke.ts';
-import { NIGHT } from './sky.ts';
+import { buildSmoke, createSmokeLight, puffGeometry, SMOKE, steamSun } from './launch-smoke.ts';
+import { DAY, NIGHT } from './sky.ts';
 
 const light = createSmokeLight(new THREE.Texture(), new THREE.Texture(), new THREE.Vector3(0, 40, 0), -7);
 
@@ -87,7 +87,19 @@ test('the sky lights every puff from above however the puff is turned, so the cl
   assert.ok(vertexShader.includes('vOver = vec3(c * seen[1].x + s * seen[1].y, c * seen[1].y - s * seen[1].x, seen[1].z);'));
   assert.ok(fragmentShader.includes('over = sixWay(vOver, near.rgb, far), under = sixWay(-vOver, near.rgb, far)'));
   assert.ok(!fragmentShader.includes('shade.g *') && !fragmentShader.includes('near.g *'));
-  assert.ok(SMOKE.hazier[1] < SMOKE.hazier[0] * 0.5 && fragmentShader.includes(`* mix(${SMOKE.hazier.map((share) => share.toFixed(1)).join(', ')}, night), haze =`));
+  assert.ok(Math.max(...SMOKE.hazier) < 0.6 && fragmentShader.includes(`* mix(${SMOKE.hazier.join(', ')}, night), haze =`), 'the haze in front never hides the folds');
   const { share, over } = SMOKE.nightRise;
   assert.ok(share[1] > share[0] * 2 && fragmentShader.includes(`mix(${share.join(', ')}, smoothstep(${over.map((metres) => metres.toFixed(1)).join(', ')}, vReal.y - uPad))`));
+});
+
+test('by day the steam has a bright side and a dark one and never burns out to a white patch', () => {
+  const { dayAir, dayGround, dayTop, bulk, soft: { day }, hazier, hazeMost } = SMOKE, whole = bulk.share * day.bulk, away = 730 * hazier[0] * DAY.fogDensity, haze = Math.min(1 - Math.exp(-away * away), hazeMost), luma = [0.2126, 0.7152, 0.0722];
+  const shown = (puff: number, side: number, over: number, under: number): number => luma.reduce((sum, weight, i) => {
+    const steam = (steamSun[i] ?? 0) * (puff * (1 - whole) + side * whole) + (dayAir[i] ?? 0) * (0.5 * (1 - dayTop) + over * dayTop) + (dayGround[i] ?? 0) * under;
+    return sum + weight * (steam * (1 - haze) + (DAY.fog[i] ?? 0) * haze);
+  }, 0);
+  const bright = shown(0.8, bulk.lit[1], 0.8, 0.2), dark = shown(0.15, bulk.lit[0], 0.35, 0.55);
+  assert.ok(bright > 0.45 && bright < 0.65 && dark < bright / 2.4 && dark > 0.12, `${bright.toFixed(3)} and ${dark.toFixed(3)}`);
+  assert.ok(steamSun[0] > steamSun[1] && steamSun[1] > steamSun[2], 'warm where the sun meets it');
+  assert.ok(day.sheet < 0.3 && day.blur < 0.5 && buildSmoke('steam', planGround(), light, createMirageUniforms(), 0).mesh.material.fragmentShader.includes(`* mix(${day.sheet}, 1.0, night);`), 'the folds of each puff stay crisp by day');
 });

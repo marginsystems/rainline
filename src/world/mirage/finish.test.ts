@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { pixelsAcross } from '../../render/pixel-footprint.ts';
-import { smoothstep } from '../../../sim/math.ts';
+import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { BAKE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, SLIM, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
-import { handOver } from './sky.ts';
+import { NIGHT_HILLS } from './night-hills.ts';
+import { handOver, NIGHT } from './sky.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
 
@@ -95,6 +96,18 @@ test('the night city has its own haze, which is gone before the car jumps from t
   const { fall, thin, low, high } = THIN_AIR.city;
   assert.ok(thin < 0.5 && Math.exp(-120 / fall) < 0.05, 'the tops of the towers stand above it');
   assert.ok(low[0] > low[2] && high[0] < high[2], 'warm over the streets, blue above');
+});
+
+test('at night the hills across the bay wear the tone of the painted hills behind them and never glow like mist', () => {
+  const { clearMetres, city: { fall, low, high, across } } = THIN_AIR, { near, haze } = NIGHT_HILLS;
+  for (const [metres, up] of [[950, 85], [1150, 104], [1260, 100], [1400, 175], [1480, 188]] as const) {
+    const foot = Math.exp(-up / fall), far = smoothstep(...across.from, metres - clearMetres), behind = Math.exp(-up / metres * haze.fall);
+    for (const part of [0, 1, 2] as const) {
+      const air = NIGHT.fog[part] * lerp(lerp(high[part], across.tint[part], far), low[part], foot), painted = lerp(near.dark[part], haze.colour[part], behind);
+      assert.ok(air < painted * 1.2 && air > near.dark[part], `${metres} m away, ${up} m up, part ${part}: ${air.toFixed(4)} in front of ${painted.toFixed(4)}`);
+    }
+  }
+  assert.equal(smoothstep(...across.from, 380), 0, 'the towers of the city keep their blue air');
 });
 
 test('long shadows stay on the ground until the real sun is gone, and leave without a jump', () => {

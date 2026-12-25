@@ -228,6 +228,7 @@ async function boot(): Promise<void> {
   const ridePose = createRidePose();
   const jumpMeter = createJumpMeter(), landing = createLanding(sparks), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); if (!finish.over) hud.toast(tooSlowText(UNITS.current), 'bad'); } });
   const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
+  const lampDaylight = (): number => active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;
   let accumulator = 0;
   let countdown = 0;
   let countdownShown = 0;
@@ -536,7 +537,7 @@ async function boot(): Promise<void> {
     }
     wreckSmoke.emit(car, active.carVisual, dt);
     playerExhaust.emit(car, active.carVisual, input.throttle, rain, dt);
-    waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain : 0, slide: slideShare(car) }, active.rearWheels, active.carVisual, dt);
+    waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain : 0, slide: slideShare(car), daylight: lampDaylight() }, active.rearWheels, active.carVisual, dt);
   }
 
   function cycleQuality(): void {
@@ -670,7 +671,7 @@ async function boot(): Promise<void> {
     sparks.update(dt);
     debris.update(dt);
     active.carVisual.setEnvironmentLight?.(stage.scene.environmentIntensity);
-    const daylight = active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;
+    const daylight = lampDaylight();
     active.carVisual.setDaylight?.(daylight);
     active.carVisual.setGlintCeiling?.(active.sky.glintCeiling ?? null);
     stage.setCoastalSun(active.sky.coastalSun);

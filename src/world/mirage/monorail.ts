@@ -17,7 +17,7 @@ export const MONORAIL = {
   body: { half: 1.42, tall: 3.05, skirt: 1.15, shoulder: 0.5, taper: 0.16 },
   shell: [0.62, 0.64, 0.65],
   stripe: [0.46, 0.035, 0.03],
-  window: { gain: 1.75, warm: [1, 0.84, 0.62], pixels: [1024, 128], bays: 8 },
+  window: { gain: 0.6, warm: [1, 0.82, 0.57], pixels: [1024, 128], bays: 8 },
   start: 742,
   lead: 190,
   share: 0.5,
@@ -91,14 +91,14 @@ function windowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-function windowBand(): THREE.BufferGeometry {
+export function windowBand(): THREE.BufferGeometry {
   const { half, tall, taper, shoulder } = MONORAIL.body, low = 0.5, high = tall - shoulder - 0.1, lean = (y: number): number => half - taper * (y - 0.1) / (tall - shoulder - 0.1) + 0.012;
   const sides = [-1, 1].map((side) => {
     const plane = new THREE.PlaneGeometry(1, 1), at = plane.getAttribute('position'), uv = plane.getAttribute('uv');
     for (let i = 0; i < at.count; i++) {
-      const y = at.getY(i) > 0 ? high : low, along = at.getX(i) * side;
+      const upper = at.getY(i) > 0, y = upper ? high : low, along = at.getX(i) * side;
       at.setXYZ(i, side * lean(y), y, -along * MONORAIL.long * 0.97);
-      uv.setXY(i, uv.getX(i), at.getY(i) === high ? 1 : 0);
+      uv.setXY(i, uv.getX(i), upper ? 1 : 0);
     }
     plane.computeVertexNormals();
     return plane;

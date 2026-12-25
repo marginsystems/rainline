@@ -27,7 +27,7 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06] } } as const;
+export const THIN_AIR = { toward: [1.1, 1, 0.94], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 0.45, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.4, 0.38, 0.36] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
@@ -158,7 +158,7 @@ export const cityThick = (low: string): string => `${glsl(THIN_AIR.city.near)} *
 export const hazeAt = (place: string): string => `vec3 airWay = ${place} - cameraPosition;
   float airMetres = max(length(airWay) - ${glsl(THIN_AIR.clearMetres)}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);
   float airDepth = fogDensity * airMetres, airDay = (1.0 - uTurn) * (1.0 - uShade), airCity = ${cityAir('cameraPosition.xz', 'uTurn')}, airLow = ${lowAir(`${place}.y`)};
-  vec3 airTint = mix(mix(vec3(1.0), mix(${vec3(THIN_AIR.city.high)}, ${vec3(THIN_AIR.city.low)}, airLow), airCity), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), airDay);
+  vec3 airTint = mix(mix(vec3(1.0), mix(mix(${vec3(THIN_AIR.city.high)}, ${vec3(THIN_AIR.city.across.tint)}, smoothstep(${THIN_AIR.city.across.from.map(glsl).join(', ')}, airMetres)), ${vec3(THIN_AIR.city.low)}, airLow), airCity), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), airDay);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-airDepth * (airDepth + ${glsl(THIN_AIR.near)} * airDay + ${cityThick('airLow')} * airCity)));`;
 
 const HAZE = `#ifdef USE_FOG

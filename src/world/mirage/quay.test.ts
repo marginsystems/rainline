@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { courseHeight, MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { HARBOUR, harbourPlace, quayTop, quayWall } from './harbour.ts';
 import { LAND } from './ground-plan.ts';
@@ -42,4 +42,13 @@ test('at night the street in front of every terrace lights its wall from the foo
     assert.ok(source.includes(`vMirage.y < ${glslNumber(top + QUAY.above)} ? ${glslNumber(foot)}`));
   });
   assert.match(source, /uTurn \* \(vec3/);
+});
+
+test('the end of the quay beside the road is built of bigger, calmer and warmer blocks and has no arches', () => {
+  const { brick, stones, end, faces } = QUAY, source = quayFragment(wall);
+  assert.ok(end.brick[0] > brick[0] * 1.4 && end.brick[1] > brick[1] * 1.4 && end.stones[1] < stones[1] / 1.8);
+  assert.ok(Math.abs(end.stones[0] + end.stones[1] / 2 - (stones[0] + stones[1] / 2)) < 0.1 && end.tint[0] > end.tint[1] && end.tint[1] > end.tint[2]);
+  const { quay: { back, deep }, rows: [{ station }], lateral: [from] } = HARBOUR;
+  for (let along = -deep / 2; along <= deep / 2; along++) assert.ok(Math.abs(courseHeight(station + back + along, from, 0) - end.splash.road) < 0.05, 'the dirt of the street starts at the street, far above the water');
+  assert.ok(faces > Math.SQRT1_2 - 0.2 && source.includes('if (quaySea && ') && source.indexOf('if (quaySea && ') < source.indexOf('quayArch(quayAt)'));
 });

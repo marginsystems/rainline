@@ -206,7 +206,7 @@ export function createRoadRace({ stage, hud, capture, search, paint, bank, passe
       }
       if (racing && pools && fx) {
         hide(pools);
-        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wet, wheels: rivals?.wheels, bodies: rivals?.movers, tyres });
+        fx.update(racing.rivals, { track: here.track, skids: here.skids, dt: running ? dt : 0, wet, daylight, wheels: rivals?.wheels, bodies: rivals?.movers, tyres });
       }
       stage.setMovers([...(racing && rivals ? rivals.movers : []), ...(traffic && cars ? cars.movers : [])]);
     },

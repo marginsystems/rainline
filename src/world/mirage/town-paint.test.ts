@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { clashOf, shutterHues, TOWN_PAINT, washAt, washed, washHouses, type Spot } from './town-paint.ts';
+import { clashOf, shutterHues, TOWN_PAINT, washAt, washed, washHouses, type Quarter, type Spot } from './town-paint.ts';
 import { TOWN_SKIN } from './town-skin.ts';
 
 const ROWS = 40, STEP = 12, GOLDEN = 0.6180339887, count = ROWS * ROWS;
@@ -26,12 +26,25 @@ test('houses beside each other never wear shutters of the same colour, and every
   assert.ok((colours.length - 1) / steps < 0.5);
 });
 
-test('every wash of the old town is somewhere, and none takes it over', () => {
-  const washes = washHouses(places, seeds);
-  for (const [wash, { name }] of TOWN_PAINT.washes.entries()) {
-    const share = washes.filter((other) => other === wash).length / count;
-    assert.ok(share > 0 && share < 0.3, `${name} has ${(share * 100).toFixed(1)}% of the houses`);
+test('every wash of a quarter is somewhere in it, and none takes it over', () => {
+  for (const quarter of ['hill', 'quay'] as const) {
+    const washes = washHouses(places, seeds, [], places.map(() => quarter));
+    for (const [wash, { name, [quarter]: wanted }] of TOWN_PAINT.washes.entries()) {
+      const share = washes.filter((other) => other === wash).length / count;
+      assert.ok(wanted > 0 ? share > 0 && share < 0.3 : share === 0, `${name} has ${(share * 100).toFixed(1)}% of the ${quarter}`);
+    }
   }
+});
+
+test('the houses at the water are more colourful than those on the hill', () => {
+  const strength = (quarter: Quarter): number => {
+    const washes = washHouses(places, seeds, [], places.map(() => quarter));
+    return washes.reduce((sum, wash) => {
+      const colour = TOWN_PAINT.washes[wash]?.colour ?? [1, 1, 1];
+      return sum + 1 - Math.min(...colour) / Math.max(...colour);
+    }, 0) / count;
+  };
+  assert.ok(strength('quay') > strength('hill') * 1.5, `${strength('quay')} against ${strength('hill')}`);
 });
 
 test('the washes reach from chalk white to dark brick without glowing', () => {

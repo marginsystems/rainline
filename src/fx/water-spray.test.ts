@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Vector3 } from 'three';
 import type { ParticleSpawn } from './particles.ts';
-import { createWaterSpray, SPRAY, sprayRate } from './water-spray.ts';
+import { createWaterSpray, SPRAY, sprayRate, type SprayingCar } from './water-spray.ts';
 
 const WHEELS = [{ x: -0.9, z: -1.3 }, { x: 0.9, z: -1.3 }], BODY = { localToWorld: (x: number, y: number, z: number, out: Vector3) => out.set(x, y + 3, z) };
 
-function second(car: Partial<Parameters<typeof sprayRate>[0]>): ParticleSpawn[] {
+function second(car: Partial<SprayingCar>): ParticleSpawn[] {
   const puffs: ParticleSpawn[] = [], spray = createWaterSpray((puff) => puffs.push(puff));
-  for (let i = 0; i < 60; i++) spray.emit({ vx: 0, vz: 50, wet: 0.5, slide: 0, ...car }, WHEELS, BODY, 1 / 60);
+  for (let i = 0; i < 60; i++) spray.emit({ vx: 0, vz: 50, wet: 0.5, slide: 0, daylight: 0, ...car }, WHEELS, BODY, 1 / 60);
   return puffs;
 }
 
@@ -19,7 +19,7 @@ test('tyres throw water up behind a car on a soaked road, more the faster it goe
 });
 
 test('a slide on a soaked road throws a wider and higher sheet that travels with the car, as a thin dark mist behind the drops', () => {
-  const rolling = second({}), sliding = second({ slide: 1 }), mean = (puffs: readonly ParticleSpawn[], read: (puff: ParticleSpawn) => number): number => puffs.reduce((sum, puff) => sum + read(puff), 0) / puffs.length;
+  const rolling = second({ daylight: 1 }), sliding = second({ slide: 1 }), mean = (puffs: readonly ParticleSpawn[], read: (puff: ParticleSpawn) => number): number => puffs.reduce((sum, puff) => sum + read(puff), 0) / puffs.length;
   const water = (puffs: readonly ParticleSpawn[]): number => puffs.length * mean(puffs, ({ alpha, endSize }) => alpha * endSize ** 2);
   assert.ok(sliding.length > rolling.length * 1.5 && water(sliding) > water(rolling) * 5, `${water(sliding)} ${water(rolling)}`);
   assert.ok(mean(sliding, ({ endSize }) => endSize) > mean(rolling, ({ endSize }) => endSize) + 0.8 && mean(sliding, ({ vy }) => vy) > mean(rolling, ({ vy }) => vy) * 1.5);
@@ -29,7 +29,7 @@ test('a slide on a soaked road throws a wider and higher sheet that travels with
 
 test('the spray of a rival stays low and small, so it lies on the road behind its wheels and never covers a whole car', () => {
   const puffs: ParticleSpawn[] = [], spray = createWaterSpray((puff) => puffs.push(puff), SPRAY.rival);
-  for (const slide of [0, 1]) for (let i = 0; i < 60; i++) spray.emit({ vx: 0, vz: 50, wet: 0.5, slide }, WHEELS, BODY, 1 / 60);
+  for (const slide of [0, 1]) for (let i = 0; i < 60; i++) spray.emit({ vx: 0, vz: 50, wet: 0.5, slide, daylight: 0 }, WHEELS, BODY, 1 / 60);
   assert.ok(puffs.length > 200);
   const top = (at: number): number => Math.max(...puffs.map(({ y, vy, life, startSize, endSize }) => y - 3 + vy * life * at + (startSize + (endSize - startSize) * at) * 0.5));
   assert.ok(top(0.25) < 1.5 && SPRAY.rival.size < 0.7 && SPRAY.rival.rise < 0.7 && SPRAY.overRival < SPRAY.overCar, `${top(0.25)}`);
@@ -39,4 +39,11 @@ test('the spray of a rival stays low and small, so it lies on the road behind it
 test('the night road counts as soaked although the shower is light', () => {
   assert.equal(sprayRate({ vx: 0, vz: 60, wet: 0.5, slide: 0 }), SPRAY.roll.rate);
   assert.ok(sprayRate({ vx: 0, vz: 60, wet: 0.2, slide: 0 }) < SPRAY.roll.rate * 0.6);
+});
+
+test('in the dark the spray is a dim mist in the red of the tail lamps and never stands out as pale blots', () => {
+  const luma = ([red, green, blue]: readonly [number, number, number]): number => 0.2126 * red + 0.7152 * green + 0.0722 * blue, [night] = second({}), [day] = second({ daylight: 1 });
+  assert.ok(night && day);
+  assert.ok(luma(night.colour) < luma(day.colour) * 0.4 && night.colour[0] > night.colour[1] * 1.3 && night.colour[1] > night.colour[2], `${night.colour}`);
+  assert.ok(day.colour[2] > day.colour[0]);
 });
