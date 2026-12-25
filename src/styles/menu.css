@@ -49,8 +49,9 @@
 
 .paints { margin-top: 16px; transition: opacity var(--fade); }
 .paints.empty { visibility: hidden; opacity: 0; }
-.runs { display: grid; grid-template-rows: 1fr; margin-top: 14px; transition: grid-template-rows var(--move), margin-top var(--move), opacity var(--fade), visibility var(--fade); }
-.runs.empty { grid-template-rows: 0fr; margin-top: 0; opacity: 0; visibility: hidden; }
+.runs { display: grid; grid-template-rows: 1fr; margin-top: 14px; transition: grid-template-rows var(--move), margin-top var(--move), opacity var(--fade); }
+.runs[inert] { opacity: 0.45; }
+.runs.empty { grid-template-rows: 0fr; margin-top: 0; opacity: 0; visibility: hidden; transition: grid-template-rows var(--move), margin-top var(--move), opacity var(--fade), visibility var(--fade); }
 .runs .segmented { min-height: 0; height: auto; overflow: hidden; }
 .runs .segment { height: 30px; }
 .field-head { display: flex; gap: 10px; }

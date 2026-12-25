@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import sharp from 'sharp';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { filesIn, openModel, packModel, packShipped, PARCELS, type Model } from './parcels.ts';
+import { closeModel, filesIn, openModel, packModel, packShipped, PARCELS, type Model } from './parcels.ts';
 
 const WIDE: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const SLACK = { metres: 0.0002, step: 2 ** -15, way: 0.0008, picture: 0.0003, tint: 0.0001 } as const;
@@ -33,6 +34,14 @@ function corners(index: ArrayLike<number>, triangle: number): readonly number[] 
   return [...own.slice(first), ...own.slice(0, first)];
 }
 
+const pixelsOf = (picture: Uint8Array): Promise<Buffer> => sharp(picture).ensureAlpha().toColourspace('srgb').raw().toBuffer();
+
+function pictureOf({ head, body }: Model, index: number): { readonly kind: string | undefined; readonly bytes: Uint8Array } {
+  const image = head.images?.[index], view = head.bufferViews[image?.bufferView ?? -1];
+  assert.ok(view);
+  return { kind: image?.mimeType, bytes: body.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength) };
+}
+
 test('packing a model keeps every corner, every triangle and every picture', async () => {
   assert.ok(shipped.includes('models/strada.glb') && shipped.length > 10);
   for (const name of shipped) {
@@ -49,11 +58,16 @@ test('packing a model keeps every corner, every triangle and every picture', asy
       assert.equal(is.length, was.length);
       for (let i = 0; i < was.length; i += 3) assert.deepEqual(corners(is, i), corners(was, i), name);
     }
-    before.head.images?.forEach((image, i) => {
-      const other = after.head.images?.[i], from = before.head.bufferViews[image.bufferView], to = after.head.bufferViews[other?.bufferView ?? -1];
-      assert.ok(from && to);
-      assert.deepEqual(after.body.subarray(to.byteOffset ?? 0, (to.byteOffset ?? 0) + to.byteLength), before.body.subarray(from.byteOffset ?? 0, (from.byteOffset ?? 0) + from.byteLength), `${name} picture ${i}`);
-    });
+    for (const i of (before.head.images ?? []).keys()) {
+      const was = pictureOf(before, i), is = pictureOf(after, i), told = `${name} picture ${i}`;
+      if (is.kind === was.kind) {
+        assert.deepEqual(is.bytes, was.bytes, told);
+        continue;
+      }
+      assert.deepEqual([was.kind, is.kind, (await sharp(was.bytes).metadata()).depth], [PARCELS.picture.from, PARCELS.picture.to, 'uchar'], told);
+      assert.ok(is.bytes.length < was.bytes.length, told);
+      assert.ok((await pixelsOf(is.bytes)).equals(await pixelsOf(was.bytes)), `${told} changed`);
+    }
   }
 });
 
@@ -77,7 +91,18 @@ test('a model that is stored packed stays as it is', async () => {
   assert.deepEqual(await packModel(packed), packed);
 });
 
+test('a picture with 16 bits per colour keeps them, one with 8 bits becomes smaller', async () => {
+  const flat = sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 40, g: 90, b: 160 } } }), deep = await flat.clone().toColourspace('rgb16').png().toBuffer(), plain = await flat.clone().png({ compressionLevel: 0 }).toBuffer();
+  assert.deepEqual([(await sharp(deep).metadata()).depth, (await sharp(plain).metadata()).depth], ['ushort', PARCELS.picture.depth]);
+  for (const [picture, kind] of [[deep, PARCELS.picture.from], [plain, PARCELS.picture.to]] as const) {
+    const file = closeModel({ head: { accessors: [], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: picture.length }], buffers: [{ byteLength: picture.length }], images: [{ bufferView: 0, mimeType: PARCELS.picture.from }], meshes: [] }, body: picture });
+    const packed = pictureOf(openModel(await packModel(file)), 0);
+    assert.equal(packed.kind, kind);
+    assert.ok((await pixelsOf(packed.bytes)).equals(await pixelsOf(picture)));
+  }
+});
+
 test('the car a visitor downloads is under half the size of the one in the repository', async () => {
   const file = readFileSync('public/models/strada.glb');
-  assert.ok((await packModel(file)).length < file.length * 0.55);
+  assert.ok((await packModel(file)).length < file.length * 0.5);
 });

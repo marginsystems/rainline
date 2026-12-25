@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOOT, finishBoot, isEmbeddedFrame, openMenu, openScene, sceneRevealer, type BootWindow, type ReadyPortal } from './boot-flow.ts';
+import { BOOT, finishBoot, isEmbeddedFrame, menuFirst, openMenu, openScene, sceneRevealer, type BootWindow, type ReadyPortal } from './boot-flow.ts';
 
 test('the scene is shown one frame after the first render, and only once', () => {
   const host = { dataset: {} };
@@ -13,6 +13,21 @@ test('the scene is shown one frame after the first render, and only once', () =>
   assert.equal(Reflect.get(host.dataset, 'scene'), undefined);
   for (const show of scheduled) show();
   assert.equal(Reflect.get(host.dataset, 'scene'), 'shown');
+});
+
+test('the menu is painted before the heavy work starts, and a hidden page does not wait for that', async () => {
+  const calls: string[] = [], frames: (() => void)[] = [], never = (): Promise<void> => new Promise(() => undefined);
+  const first = menuFirst({ showMenu: () => { calls.push('menu'); } }, (then) => { frames.push(then); }, never).then(() => { calls.push('painted'); });
+  const settle = (): Promise<unknown> => new Promise((resolve) => setImmediate(resolve));
+  frames.shift()?.();
+  await settle();
+  assert.deepEqual(calls, ['menu'], 'the frame that shows the menu still has to be drawn');
+  frames.shift()?.();
+  await first;
+  assert.deepEqual(calls, ['menu', 'painted']);
+  const waited: number[] = [];
+  await menuFirst({ showMenu: () => undefined }, () => undefined, (ms) => { waited.push(ms); return Promise.resolve(); });
+  assert.deepEqual(waited, [BOOT.paintMs]);
 });
 
 test('openMenu shows the menu at once and holds the world until the portal has delivered ready', async () => {

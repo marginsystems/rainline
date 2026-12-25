@@ -1,5 +1,6 @@
 export const BOOT = {
   readyHoldMs: 4000,
+  paintMs: 400,
 } as const;
 
 export interface BootWindow {
@@ -20,6 +21,13 @@ export interface ReadyPortal {
 }
 
 export type Wait = (ms: number) => Promise<void>;
+export type NextFrame = (then: () => void) => void;
+
+export async function menuFirst(hud: MenuHud, nextFrame: NextFrame, wait: Wait): Promise<void> {
+  hud.showMenu();
+  const painted = new Promise<void>((done) => { nextFrame(() => { nextFrame(done); }); });
+  await Promise.race([painted, wait(BOOT.paintMs)]);
+}
 
 export async function openMenu(hud: MenuHud, portal: Promise<ReadyPortal>, wait: Wait): Promise<void> {
   hud.showMenu();
@@ -31,7 +39,7 @@ export interface SceneHost {
   readonly dataset: DOMStringMap;
 }
 
-export function sceneRevealer(host: SceneHost, nextFrame: (show: () => void) => void): () => void {
+export function sceneRevealer(host: SceneHost, nextFrame: NextFrame): () => void {
   let asked = false;
   return () => {
     if (asked) return;

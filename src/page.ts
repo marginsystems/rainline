@@ -1,5 +1,7 @@
 export const readStorage = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
 export const writeStorage = (key: string, value: string): boolean => { try { window.localStorage.setItem(key, value); return true; } catch { return false; } };
+export const nextFrame = (show: () => void): void => { window.requestAnimationFrame(show); };
+export const afterMs = (ms: number): Promise<void> => new Promise((done) => { window.setTimeout(done, ms); });
 
 export function element<T extends HTMLElement>(selector: string, type: new () => T): T {
   const found = document.querySelector(selector);

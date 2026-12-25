@@ -36,6 +36,7 @@ export interface HudTracks {
   readonly kicks: boolean;
   readonly paints?: readonly PaintOption[];
   readonly currentPaint?: string;
+  readonly run?: Run | null;
 }
 
 export interface HudView extends ClusterView, LapView, ScoreView, DriftView {
@@ -131,7 +132,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const courseOf = (id: string): CourseShape | null => courses.get(id) ?? null;
   const nameOf = (id: string): string => tracks.options.find((option) => option.id === id)?.name ?? '';
 
-  const lobby = createLobby({ tracks: tracks.options, current: tracks.current, tagline: tracks.tagline, courseOf });
+  const lobby = createLobby({ tracks: tracks.options, current: tracks.current, tagline: tracks.tagline, courseOf, run: tracks.run ?? null });
   lobby.paints.fill(tracks.paints ?? [], tracks.currentPaint);
   const pause = createPauseMenu(), results = createResultsPanel();
   const settings = createSettingsPanel({ storage: localStorageOrNull(), tiers: QUALITY_TIERS.map((tier) => tier.name), touch, kicks: tracks.kicks });
@@ -198,6 +199,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
     },
     showMenu() {
       if (readyShown) return;
+      void lobby.element.offsetWidth;
       root.dataset['loading'] = 'world';
       lobby.setBusy(true);
     },

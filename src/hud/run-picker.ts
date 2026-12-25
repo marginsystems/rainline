@@ -18,8 +18,8 @@ export interface RunPicker {
   onPick(handler: (run: Run) => void): void;
 }
 
-export function createRunPicker(): RunPicker {
-  const element = make('div', 'runs empty'), choice = createSegmented<Run>(RUNS, 'race', { label: 'Kind of run' });
+export function createRunPicker(first: Run | null = null): RunPicker {
+  const element = make('div', first === null ? 'runs empty' : 'runs'), choice = createSegmented<Run>(RUNS, first ?? 'race', { label: 'Kind of run' });
   element.inert = true;
   element.append(choice.element);
   return {

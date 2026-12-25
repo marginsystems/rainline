@@ -22,6 +22,15 @@ test('the race button waits for the course, and the pickers lock while one loads
   });
 });
 
+test('the menu has its full height before the course is there', () => {
+  withFakeDom(() => {
+    const options = { tracks: [{ id: 'mirage', name: 'Mirage Coast' }], current: 'mirage', tagline: '', courseOf: () => null };
+    const folded = (lobby: ReturnType<typeof createLobby>): boolean | undefined => fake(lobby.element).byClass('runs')[0]?.classes.has('empty');
+    assert.equal(folded(createLobby({ ...options, run: 'race' })), false);
+    assert.equal(folded(createLobby(options)), true);
+  });
+});
+
 test('one course needs no picker', () => {
   withFakeDom(() => {
     const lobby = createLobby({ tracks: [{ id: 'city', name: 'Midnight Loop' }], current: 'city', tagline: '', courseOf: () => null });

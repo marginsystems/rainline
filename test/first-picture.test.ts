@@ -34,3 +34,10 @@ test('the stills are as wide as the widest common window of their kind, so they 
   assert.ok(wide / tall >= 21 / 9);
   assert.ok(narrow / high >= 3 / 4 && narrow < high);
 });
+
+test('the letters are asked for together with the page, so the title never stands in another font first', () => {
+  const styles = readFileSync('src/styles/tokens.css', 'utf8'), faces = [...styles.matchAll(/url\('\.\/(fonts\/[^']+)'\)/g)].map((found) => found[1] ?? '');
+  assert.equal(faces.length, 2);
+  for (const face of faces) assert.ok(page.includes(`<link rel="preload" href="/src/styles/${face}" as="font" type="font/woff2" crossorigin />`), face);
+  assert.doesNotMatch(styles, /font-display: swap/);
+});

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { STATION } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
-import { surfaceMaps } from '../surfaces.ts';
+import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { SIDE_FACES, takesLight } from './baked.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { chevronTexture } from './murals.ts';
@@ -102,7 +102,7 @@ float zincLap = abs(fract(vMapUv.y * ${(scan / sheet).toFixed(3)}) - 0.5) * ${sh
 diffuseColor.rgb = diffuse * mix(0.66, 1.12, zinc) * mix(0.3, 1.0, smoothstep(0.004, 0.012, zincLap));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${rust.join(', ')}), 0.7 * exp(-zincLap * 6.0) * smoothstep(0.05, 0.14, zincFine));
 roughnessFactor = mix(0.68, 0.46, zinc);`;
-  const steel = (key: string, sides: THREE.Side): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map: surfaceMaps('guardrail', 1 / scan).map, color: new THREE.Color().setRGB(...colour), metalness: metal, side: sides }), shared, key, { family: sides === THREE.DoubleSide ? 'sheets' : 'signs', ...day, fragment: galvanised });
+  const steel = (key: string, sides: THREE.Side): THREE.MeshStandardMaterial => finish(new THREE.MeshStandardMaterial({ map: tiledTexture(surfaceUrl('guardrail', 'diff'), true, 1 / scan, 1 / scan), color: new THREE.Color().setRGB(...colour), metalness: metal, side: sides }), shared, key, { family: sides === THREE.DoubleSide ? 'sheets' : 'signs', ...day, fragment: galvanised });
   const beam = mergeGeometries(BARRIER.rails.map(([from, to]) => extrude(track, from, to, rail.step, beamProfile())));
   show(new THREE.Mesh(beam, steel('rail', THREE.DoubleSide)), 'rail');
   const posts: Tile[] = [], blocks: Tile[] = [];

@@ -59,6 +59,8 @@ export interface RoadFrame {
   readonly tyres?: FxFrame['tyres'];
 }
 
+export const firstRun = (venue: string, capture: boolean): Run | null => (venue === ROAD_RACE.venue && !capture ? runOf(readStorage(ROAD_RACE.storageKey)) : null);
+
 export function createRoadRace({ stage, hud, capture, search, paint, bank, passed }: RoadRaceOptions) {
   const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker(), calls = createRoadCalls(), haze = createRoadHaze();
   let here: ActiveVenue | null = null, road: ReturnType<typeof createRoadTraffic> | null = null, field: Rivals | null = null;

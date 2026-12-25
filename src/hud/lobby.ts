@@ -13,6 +13,7 @@ export interface LobbyOptions {
   readonly current: string;
   readonly tagline: string;
   readonly courseOf: (id: string) => CourseShape | null;
+  readonly run?: Run | null;
 }
 
 export interface Lobby {
@@ -31,13 +32,13 @@ export interface Lobby {
   onSettings(handler: () => void): void;
 }
 
-export function createLobby({ tracks, current, tagline, courseOf }: LobbyOptions): Lobby {
+export function createLobby({ tracks, current, tagline, courseOf, run: first = null }: LobbyOptions): Lobby {
   const element = make('section', 'menu lobby'), line = createSwapText('tagline', tagline);
-  const picker = createTrackPicker(tracks, current, courseOf), paints = createPaintPicker(), runs = createRunPicker();
+  const picker = createTrackPicker(tracks, current, courseOf), paints = createPaintPicker(), runs = createRunPicker(first);
   picker.element.hidden = tracks.length < 2;
   const startHandlers: (() => void)[] = [], settingsHandlers: (() => void)[] = [];
   const start = createStartButton(() => { for (const handler of startHandlers) handler(); });
-  let run: Run | null = null, ready = false;
+  let run: Run | null = first, ready = false;
   const settings = makeButton({ className: 'secondary', label: 'Settings', icon: 'settings', text: 'Settings' }, () => { for (const handler of settingsHandlers) handler(); });
   const actions = make('div', 'menu-actions');
   actions.append(start.element, settings);

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
+import sharp from 'sharp';
 
 export const PARCELS = {
   models: /^(small\/)?(models\/(strada|cockpit|helicopter|traffic\/[^/]+)|circuit\/axle|mirage\/landmarks\/[^/]+)\.glb$/,
@@ -9,6 +10,7 @@ export const PARCELS = {
   level: 9,
   bits: { way: 12, other: 16 },
   ways: ['NORMAL', 'TANGENT'],
+  picture: { from: 'image/png', to: 'image/webp', depth: 'uchar', effort: 6 },
 } as const;
 
 export const GLB = { mark: 0x46546c67, version: 2, json: 0x4e4f534a, body: 0x004e4942, header: 12, chunk: 8, align: 4 } as const;
@@ -48,7 +50,7 @@ export interface ModelHead {
   readonly accessors: readonly Accessor[];
   readonly bufferViews: readonly View[];
   readonly buffers: readonly { readonly byteLength: number }[];
-  readonly images?: readonly { readonly bufferView: number }[];
+  readonly images?: readonly { readonly bufferView: number; readonly mimeType?: string }[];
   readonly textures?: readonly { readonly source?: number }[];
   readonly materials?: readonly object[];
   readonly meshes: readonly { readonly primitives: readonly { readonly attributes: Readonly<Record<string, number>>; readonly indices?: number; readonly mode?: number }[] }[];
@@ -95,6 +97,13 @@ function squeeze(values: Uint8Array, count: number, stride: number, role: string
   return MeshoptEncoder.encodeGltfBuffer(MeshoptEncoder.encodeFilterExp(numbers, count, stride, way ? PARCELS.bits.way : PARCELS.bits.other, way ? 'SharedVector' : 'SharedComponent'), count, stride, 'ATTRIBUTES');
 }
 
+async function slimmer(picture: Uint8Array): Promise<Uint8Array | null> {
+  const { depth, effort } = PARCELS.picture;
+  if ((await sharp(picture).metadata()).depth !== depth) return null;
+  const slim = await sharp(picture).webp({ lossless: true, exact: true, effort }).toBuffer();
+  return slim.length < picture.length ? slim : null;
+}
+
 export async function packModel(file: Uint8Array): Promise<Uint8Array> {
   await MeshoptEncoder.ready;
   const { head, body } = openModel(file);
@@ -131,7 +140,12 @@ export async function packModel(file: Uint8Array): Promise<Uint8Array> {
     loose += aligned(values.length);
     return { ...rest, bufferView: views.length - 1 };
   });
-  const images = head.images?.map((image) => ({ ...image, bufferView: keep(image.bufferView) })), out = new Uint8Array(at);
+  const images = [];
+  for (const image of head.images ?? []) {
+    const { byteOffset = 0, byteLength } = viewAt(image.bufferView), slim = image.mimeType === PARCELS.picture.from ? await slimmer(body.subarray(byteOffset, byteOffset + byteLength)) : null;
+    images.push(slim ? { ...image, mimeType: PARCELS.picture.to, bufferView: views.push({ buffer: 0, byteOffset: place(slim), byteLength: slim.length }) - 1 } : { ...image, bufferView: keep(image.bufferView) });
+  }
+  const out = new Uint8Array(at);
   let to = 0;
   for (const piece of pieces) {
     out.set(piece, to);
@@ -139,7 +153,7 @@ export async function packModel(file: Uint8Array): Promise<Uint8Array> {
   }
   return closeModel({
     head: {
-      ...head, accessors, bufferViews: views, ...(images ? { images } : {}), buffers: [{ byteLength: at }, { byteLength: loose, extensions: { [SQUEEZE]: { fallback: true } } }] as ModelHead['buffers'],
+      ...head, accessors, bufferViews: views, ...(images.length > 0 ? { images } : {}), buffers: [{ byteLength: at }, { byteLength: loose, extensions: { [SQUEEZE]: { fallback: true } } }] as ModelHead['buffers'],
       extensionsUsed: [...head.extensionsUsed ?? [], SQUEEZE], extensionsRequired: [...head.extensionsRequired ?? [], SQUEEZE],
     },
     body: out,

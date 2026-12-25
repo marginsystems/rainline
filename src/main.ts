@@ -28,7 +28,7 @@ import { createStorm, stepStorm, STORM } from './fx/storm.ts';
 import { createNearExhaust } from './fx/near-exhaust.ts';
 import { createTyreSmoke, rearSmoke, TYRE_SMOKE } from './fx/tyre-smoke.ts';
 import { createPlayerExhaust, slideShare, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
-import { finishBoot, openMenu, openScene, sceneRevealer } from './hud/boot-flow.ts';
+import { finishBoot, menuFirst, openMenu, openScene, sceneRevealer } from './hud/boot-flow.ts';
 import { createHud, type GameMode } from './hud/hud.ts';
 import { createLoading } from './hud/loading.ts';
 import { explainStop, showStopped } from './hud/stopped.ts';
@@ -53,10 +53,10 @@ import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
 import { START_FILES } from './start-files.ts';
 import { createVenueChange } from './venue-change.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
-import { element, readStorage, writeStorage } from './page.ts';
+import { afterMs, element, nextFrame, readStorage, writeStorage } from './page.ts';
 import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
 import { createWaterSpray, SPRAY } from './fx/water-spray.ts';
-import { createRoadRace } from './world/road-race.ts';
+import { createRoadRace, firstRun } from './world/road-race.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
 import { chooseVenue, VENUE_STORAGE_KEY, venueInfo, VENUES, type VenueId, type VenueInfo } from './world/venue.ts';
@@ -98,9 +98,10 @@ async function boot(): Promise<void> {
   let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY) ?? initialInfo.paint ?? null).id;
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);
-  const hud = createHud(hudRoot, { current: initialInfo.id, options: VENUES, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint });
+  const hud = createHud(hudRoot, { current: initialInfo.id, options: VENUES, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint, run: firstRun(initialInfo.id, capture !== null) });
   const loading = createLoading(hud.setShare);
   if (initialInfo.id === 'mirage') openEarly(START_FILES, (share) => loading('files', share));
+  await menuFirst(hud, nextFrame, afterMs);
   const stage = createStage(element('#game', HTMLCanvasElement), { checksShaders: capture !== null, report: (share) => loading('graphics', share), stuck: () => showStopped(hudRoot, 'graphics') });
   const controls = createControls(window);
   const audio = createAudio();
@@ -128,8 +129,8 @@ async function boot(): Promise<void> {
   const alive = createComingAlive(capture === null);
   const drives = new Map<VenueId, CircuitDrive>();
 
-  const revealScene = sceneRevealer(document.body, (show) => void requestAnimationFrame(show));
-  await openMenu(hud, portalStarted, (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)));
+  const revealScene = sceneRevealer(document.body, nextFrame);
+  await openMenu(hud, portalStarted, afterMs);
 
   const session = createVenueSession({
     stage, hud, hudRoot, controls, smoke, sparks, debris,
