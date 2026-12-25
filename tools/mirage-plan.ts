@@ -22,6 +22,7 @@ import { mouthBanks } from '../src/world/mirage/mouth-slope.ts';
 import { PLANT_ROW } from '../src/world/mirage/dress.ts';
 import { PROBES, probeSpot } from '../src/world/mirage/probes.ts';
 import { townShare } from './coast/land.ts';
+import { LIGHT_POINTS, lightPoints } from './light-points.ts';
 import { DAY, DUSK, NIGHT, SKY_SHOT, skyTurn } from '../src/world/mirage/sky.ts';
 import { buildTunnel } from '../src/world/mirage/tunnel.ts';
 
@@ -32,7 +33,7 @@ const MAPS: Readonly<Record<string, Triple>> = {
 };
 const SURFACE: Readonly<Record<string, string>> = {
   land: 'land', rocks: 'stone', town: 'town', leaves: 'leaf', verge: 'land',
-  cliff: 'rock', 'cliff-dusk': 'rock', shore: 'rock', 'shore-dusk': 'rock', bank: 'stone', terraces: 'land', hill: 'grass', cape: 'grass', ridge: 'grass', plaster: 'stucco', murals: 'stucco', parapet: 'stucco',
+  cliff: 'rock', 'cliff-dusk': 'rock', shore: 'rock', 'shore-dusk': 'rock', bank: 'stone', terraces: 'land', hill: 'grass', cape: 'grass', ridge: 'grass', plaster: 'stucco', murals: 'stucco', parapet: 'stucco', roadside: 'stone',
   headwall: 'stone', 'front-plates': 'concrete', 'bridge-curb': 'concrete', 'bridge-piers': 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
 };
 const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014] } as const;
@@ -92,30 +93,32 @@ const settle = (station: number, dark: boolean): void => {
 settle(STATE.night, true);
 settle(STATE.day, false);
 const lit = collectLit(root), keys = new Map(lit.map(({ mesh, taker }) => [mesh, taker.key]));
-const spots: number[] = [], counts: number[] = [], modes: number[] = [], links: number[] = [], matrix = new THREE.Matrix4(), instance = new THREE.Matrix4(), turn = new THREE.Matrix3();
+const spots: number[] = [], counts: number[] = [], modes: number[] = [], slots: number[] = [], links: number[] = [], matrix = new THREE.Matrix4(), instance = new THREE.Matrix4(), turn = new THREE.Matrix3();
 
 function vertexSpots(mesh: THREE.Mesh): void {
-  const position = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal'), index = mesh.geometry.getIndex(), corners = index ? index.count : position.count;
-  const middle = new Float64Array(position.count * 4), p = new THREE.Vector3(), n = new THREE.Vector3();
+  const position = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal'), index = mesh.geometry.getIndex(), corners = index ? index.count : position.count, { of, first } = lightPoints(mesh.geometry), base = counts.length;
+  const middle = new Float64Array(first.length * 4), p = new THREE.Vector3(), n = new THREE.Vector3(), one = new THREE.Vector3(), other = new THREE.Vector3();
   for (let i = 0; i < corners; i += 3) {
     const tri = [0, 1, 2].map((k) => index ? index.getX(i + k) : i + k);
     for (const at of tri) for (const from of tri) {
-      middle[at * 4] = (middle[at * 4] ?? 0) + position.getX(from);
-      middle[at * 4 + 1] = (middle[at * 4 + 1] ?? 0) + position.getY(from);
-      middle[at * 4 + 2] = (middle[at * 4 + 2] ?? 0) + position.getZ(from);
-      middle[at * 4 + 3] = (middle[at * 4 + 3] ?? 0) + 1;
+      const point = (of[at] ?? 0) * 4;
+      middle[point] = (middle[point] ?? 0) + position.getX(from);
+      middle[point + 1] = (middle[point + 1] ?? 0) + position.getY(from);
+      middle[point + 2] = (middle[point + 2] ?? 0) + position.getZ(from);
+      middle[point + 3] = (middle[point + 3] ?? 0) + 1;
     }
+    for (const [a = 0, b = 0] of [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]]) if (index || of[a] !== of[b] && one.fromBufferAttribute(position, a).distanceTo(other.fromBufferAttribute(position, b)) < LIGHT_POINTS.reach) links.push(base + (of[a] ?? 0), base + (of[b] ?? 0));
   }
-  if (index) for (let i = 0; i < corners; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) links.push(counts.length + index.getX(i + a), counts.length + index.getX(i + b));
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material, both = material?.side === THREE.DoubleSide;
-  for (let i = 0; i < position.count; i++) {
+  first.forEach((vertex, i) => {
     const share = middle[i * 4 + 3] || 1;
-    p.fromBufferAttribute(position, i).lerp(new THREE.Vector3((middle[i * 4] ?? 0) / share, (middle[i * 4 + 1] ?? 0) / share, (middle[i * 4 + 2] ?? 0) / share), middle[i * 4 + 3] ? INWARD : 0);
-    n.fromBufferAttribute(normal, i).normalize();
+    p.fromBufferAttribute(position, vertex).lerp(new THREE.Vector3((middle[i * 4] ?? 0) / share, (middle[i * 4 + 1] ?? 0) / share, (middle[i * 4 + 2] ?? 0) / share), middle[i * 4 + 3] ? INWARD : 0);
+    n.fromBufferAttribute(normal, vertex).normalize();
     for (const side of both ? [1, -1] : [1]) spots.push(p.x + n.x * side * OFFSET, p.y + n.y * side * OFFSET, p.z + n.z * side * OFFSET, n.x * side, n.y * side, n.z * side);
     counts.push(both ? 2 : 1);
     modes.push(both ? 1 : 0);
-  }
+  });
+  for (const point of of) slots.push(base + point);
 }
 
 function instanceSpots(mesh: THREE.InstancedMesh, faces: readonly Triple[]): void {
@@ -129,6 +132,7 @@ function instanceSpots(mesh: THREE.InstancedMesh, faces: readonly Triple[]): voi
       p.set(centre.x + x * half.x, centre.y + y * half.y, centre.z + z * half.z).applyMatrix4(instance).addScaledVector(n, OFFSET * 2);
       spots.push(p.x, p.y, p.z, n.x, n.y, n.z);
     }
+    slots.push(counts.length);
     counts.push(faces.length);
     modes.push(3);
   }
@@ -182,7 +186,7 @@ const isLate = (mesh: LitMesh): boolean => LATE.includes(mesh.taker.key), take =
 const order = [...lit.filter((mesh) => !isLate(mesh)), ...lit.filter(isLate)], firsts = new Map<LitMesh, number>();
 for (const mesh of order) {
   if (isLate(mesh) && shared.uTurn.value === 0) settle(STATE.night, true);
-  firsts.set(mesh, counts.length);
+  firsts.set(mesh, slots.length);
   take(mesh);
 }
 const night = gather();
@@ -233,7 +237,7 @@ const looks = [look(DAY), look(DUSK), look(NIGHT)], [daylight, dusk, moonlight] 
 const signature = signatureOf([spots, day.soup.corners, day.soup.paint, night.soup.corners, night.soup.paint, night.soup.glow, night.lamps.flatMap(({ at, candela, colour, down }) => [...at, candela, ...colour, down ? 1 : 0]), looks.flatMap(({ sun, colour, strength, environment }) => [...sun, ...colour, strength, environment])]);
 
 export const BAKE_PLAN = {
-  day: day.soup, night: night.soup, spots, links, counts, modes,
+  day: day.soup, night: night.soup, spots, links, counts, modes, slots,
   plan: {
     mark: BAKED.mark, signature, probes: { first: probeFirst, size: PROBES.size, ways: PROBES.ways.length, range: PROBES.range }, photo: { ...SKY_SHOT.day, turn: skyTurn.day, haze: SKY_SHOT.dayHaze, shoulder: SKY_SHOT.shoulder },
     lamps: night.lamps, day: daylight, dusk, night: moonlight, meshes: lit.map((mesh) => [mesh.taker.key, firsts.get(mesh) ?? 0, mesh.slots] as const) },

@@ -16,5 +16,5 @@ test('a browser whose maths rounds differently builds the course the light was b
     });
   }
   const { BAKE_PLAN } = await import('../tools/mirage-plan.ts'), file = readFileSync(`public/${BAKED.file}`);
-  assert.equal(file.readUInt32BE(4), BAKE_PLAN.counts.length);
+  assert.equal(file.readUInt32BE(4), BAKE_PLAN.slots.length);
 });

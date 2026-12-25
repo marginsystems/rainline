@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { clamp } from '../../../sim/math.ts';
+import { clamp, mod } from '../../../sim/math.ts';
 import { roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
@@ -36,7 +36,7 @@ export const COAST = {
   harbourUntil: 1868,
   plaster: [1.34, 1.04, 0.74],
   stone: [1.42, 1.2, 0.94],
-  wall: { lateral: 12.98, lean: 0.05, thick: 0.62, coping: [0.12, 0.13], step: 1.5 },
+  wall: { lateral: 12.98, lean: 0.05, thick: 0.62, coping: [0.12, 0.13], step: 1.5, rises: [-0.4, 0.2, 0.5, 1, 1.75, 2.7, 3.6] },
   verge: { ...VERGE, step: 1.2, points: 9, ragged: 0.8 },
 } as const;
 
@@ -67,9 +67,30 @@ float wallCloud = texture2D(map, vMapUv * 0.11).g, wallPatch = texture2D(map, vM
 diffuseColor.rgb *= 0.74 + 0.5 * wallCloud;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.25, 0.17) * (0.7 + 0.6 * wallPatch), clamp(smoothstep(0.52, 0.7, wallStreak) * 0.5 + (1.0 - smoothstep(0.0, 1.1, vMirage.y - wallFoot + (wallPatch - 0.5) * 1.4)) * 0.62, 0.0, 0.85));`;
 
-function wallProfile(): ProfilePoint[] {
-  const { lateral, lean, thick, coping } = COAST.wall, top = LAND.terraceTop, [out, tall] = coping;
-  return [{ lateral, y: -0.4 }, { lateral: lateral + lean, y: top - tall }, { lateral: lateral + lean - out, y: top - tall + 0.01 }, { lateral: lateral + lean - out, y: top - 0.03 }, { lateral: lateral + lean - out + 0.03, y: top }, { lateral: lateral + thick, y: top + 0.02 }, { lateral: lateral + thick + 0.02, y: top - 0.7 }];
+export function wallFace(): ProfilePoint[] {
+  const { lateral, lean, coping: [, tall], rises } = COAST.wall, foot = rises[0], top = LAND.terraceTop - tall;
+  return [...rises, top].map((y) => ({ lateral: lateral + lean * (y - foot) / (top - foot), y }));
+}
+
+function wallCoping(): ProfilePoint[] {
+  const { lateral, lean, thick, coping: [out, tall] } = COAST.wall, top = LAND.terraceTop;
+  return [{ lateral: lateral + lean, y: top - tall }, { lateral: lateral + lean - out, y: top - tall + 0.01 }, { lateral: lateral + lean - out, y: top - 0.03 }, { lateral: lateral + lean - out + 0.03, y: top }, { lateral: lateral + thick, y: top + 0.02 }, { lateral: lateral + thick + 0.02, y: top - 0.7 }];
+}
+
+export function plasterWall(track: Track): THREE.BufferGeometry {
+  const { step } = COAST.wall, from = LAND.terracesFrom - 1, to = LAND.terracesTo + 1, coping = extrude(track, from, to, step, wallCoping()).toNonIndexed();
+  coping.computeVertexNormals();
+  coping.setIndex(Array.from({ length: coping.getAttribute('position').count }, (_, i) => i));
+  const wall = mergeGeometries([extrude(track, from, to, step, wallFace()), coping]), along = wall.getAttribute('uv');
+  return wall.setAttribute('aFoot', new THREE.BufferAttribute(Float32Array.from({ length: along.count }, (_, i) => roadLift(along.getY(i))), 1));
+}
+
+export function bankProfile(station: number): ProfilePoint[] {
+  const top = wallTop(mod(station, LAP)) - ROCK_WALL.lip;
+  return BANK.shares.map((share, k) => {
+    const crag = (layeredNoise(station * 0.16, k * 1.7, 3) - 0.5) * BANK.rough * Math.sin(share * Math.PI);
+    return { lateral: BANK.from + (BANK.to - BANK.from) * share + crag, y: -0.6 + (top + 0.6) * Math.min(1, share * 1.06) + crag * 0.6 };
+  });
 }
 
 export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageAssets): CoastView {
@@ -94,12 +115,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
   const plaster = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('stucco', 1 / 4), color: shade(COAST.plaster), roughness: 1, side: THREE.DoubleSide }), shared, 'plaster', {
     baked: true, vertex: { declare: 'attribute float aFoot;\nvarying float vFoot;', body: 'vFoot = aFoot;' }, declare: 'varying float vFoot;', fragment: `float wallFoot = vFoot;\n${WALL_WEAR}`,
   });
-  const wall = extrude(track, LAND.terracesFrom - 1, LAND.terracesTo + 1, COAST.wall.step, wallProfile()), foot = new Float32Array(wall.getAttribute('position').count), stationOf = wall.getAttribute('uv');
-  for (let i = 0; i < foot.length; i++) foot[i] = roadLift(stationOf.getY(i));
-  wall.setAttribute('aFoot', new THREE.BufferAttribute(foot, 1));
-  const flat = wall.toNonIndexed();
-  flat.computeVertexNormals();
-  add(new THREE.Mesh(flat, plaster), 'plaster');
+  add(new THREE.Mesh(plasterWall(track), plaster), 'plaster');
 
   const paintings: THREE.BufferGeometry[] = [];
   let next: number = LAND.terracesFrom + 3;
@@ -109,15 +125,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
   });
   add(new THREE.Mesh(mergeGeometries(paintings), finish(new THREE.MeshStandardMaterial({ map: muralTexture(), normalMap: surfaceMaps('stucco', 1).normalMap, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, 'murals', { baked: true })), 'murals', false);
 
-
-  const bank = (station: number): ProfilePoint[] => {
-    const top = wallTop(station) - ROCK_WALL.lip;
-    return BANK.shares.map((share, k) => {
-      const crag = (layeredNoise(station * 0.16, k * 1.7, 3) - 0.5) * BANK.rough * Math.sin(share * Math.PI);
-      return { lateral: BANK.from + (BANK.to - BANK.from) * share + crag, y: -0.6 + (top + 0.6) * Math.min(1, share * 1.06) + crag * 0.6 };
-    });
-  };
-  add(new THREE.Mesh(mergeGeometries([...BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bank)), ...mouthBanks(track, assets.land.geometry)]), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
+  add(new THREE.Mesh(mergeGeometries([...BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bankProfile)), ...mouthBanks(track, assets.land.geometry)]), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
     world: 'both', probes: true, uniforms: assets.land.ground, declare: GROUND_PARS,
     normal: `vec3 bankUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 bankUp *= bankUp.y < 0.0 ? -1.0 : 1.0;

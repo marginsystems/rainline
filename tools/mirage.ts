@@ -13,12 +13,13 @@ const store = (name: string, { corners, paint, glow }: Soup): void => {
   save(`${name}-glow.f32`, new Float32Array(glow));
 };
 
-const { day, night, spots, links, counts, modes, plan } = BAKE_PLAN;
+const { day, night, spots, links, counts, modes, slots, plan } = BAKE_PLAN;
 store('day', day);
 store('night', night);
 save('spots.f32', new Float32Array(spots));
 save('links.u32', new Uint32Array(links));
 save('counts.u8', new Uint8Array(counts));
 save('modes.u8', new Uint8Array(modes));
+save('slots.u32', new Uint32Array(slots));
 writeFileSync(join(out, 'plan.json'), JSON.stringify(plan));
-console.log(JSON.stringify({ slots: counts.length, spots: spots.length / 6, dayTriangles: day.paint.length / 3, nightTriangles: night.paint.length / 3, lamps: plan.lamps.length, meshes: plan.meshes.map(([key, , slots]) => `${key}:${slots}`) }));
+console.log(JSON.stringify({ slots: slots.length, points: counts.length, spots: spots.length / 6, dayTriangles: day.paint.length / 3, nightTriangles: night.paint.length / 3, lamps: plan.lamps.length, meshes: plan.meshes.map(([key, , size]) => `${key}:${size}`) }));

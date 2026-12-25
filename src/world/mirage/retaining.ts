@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mod } from '../../../sim/math.ts';
+import { lerp, mod } from '../../../sim/math.ts';
 import { roadLift } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { seededRandom } from '../random.ts';
@@ -18,6 +18,7 @@ export const RETAINING = {
   from: 655, to: 931, bay: 6.25,
   face: 13.62, back: 14.55, promenade: [14.25, 23.5],
   opening: 4.9, spring: 2.72, rise: 1.45, rounds: 8,
+  rows: { foot: 3, over: 6, back: 4 }, columns: 4,
   above: 0.25, coping: { height: 0.3, out: 0.12, wide: 0.6 },
   ring: { wide: 0.42, out: 0.07 },
   shares: { shop: 0.34, shutter: 0.58, door: 0.74 },
@@ -86,20 +87,25 @@ export interface RetainingPlan {
 }
 
 export function planRetaining(track: Track, walls: Solid): RetainingPlan {
-  const { face, back, opening, spring, rounds, above, coping, ring, lamp, rail, promenade, iron, stone: paint, door, board, leaf, jamb, lintel, pier: post, pipe } = RETAINING, stone = new Solid(), plan: RetainingPlan = { stone, fronts: [], lamps: [], parts: [], iron: [] };
+  const { face, back, opening, spring, rounds, rows, columns, above, coping, ring, lamp, rail, promenade, iron, stone: paint, door, board, leaf, jamb, lintel, pier: post, pipe } = RETAINING, stone = new Solid(), plan: RetainingPlan = { stone, fronts: [], lamps: [], parts: [], iron: [] };
   const at = (station: number, lateral: number, y: number): Triple => placeAt(track, station, lateral, y), top = (station: number): number => wallTop(station) + above;
-  const wall = (from: number, to: number, low: (station: number) => number, high: (station: number) => number, lateral: number): void => {
-    const middle = (station: number): number => (low(station) + high(station)) / 2;
-    for (const [a, b] of [[low, middle], [middle, high]] as const) stone.face([at(to, lateral, a(to)), at(to, lateral, b(to)), at(from, lateral, b(from)), at(from, lateral, a(from))], [[to, a(to)], [to, b(to)], [from, b(from)], [from, a(from)]]);
+  const wall = (from: number, to: number, low: (station: number) => number, high: (station: number) => number, lateral: number, rows: number): void => {
+    const level = (station: number, row: number): number => lerp(low(station), high(station), row / rows);
+    for (let row = 0; row < rows; row++) {
+      const [a, b, c, d] = [level(to, row), level(to, row + 1), level(from, row + 1), level(from, row)];
+      stone.face([at(to, lateral, a), at(to, lateral, b), at(from, lateral, c), at(from, lateral, d)], [[to, a], [to, b], [from, c], [from, d]]);
+    }
   };
-  const ground = (): number => 0;
+  const ground = (): number => 0, springing = (): number => spring;
   planArches().forEach((arch, i) => {
     const middle = (arch.from + arch.to) / 2, left = middle - opening / 2, right = middle + opening / 2, curve = (station: number): number => archTop(station - middle);
-    wall(arch.from, left, ground, top, face);
-    wall(right, arch.to, ground, top, face);
+    for (const [near, far] of [[arch.from, left], [right, arch.to]] as const) {
+      wall(near, far, ground, springing, face, rows.foot);
+      wall(near, far, springing, top, face, rows.over);
+    }
     for (let k = 0; k < rounds; k++) {
       const a = left + opening * k / rounds, b = left + opening * (k + 1) / rounds, out = face - ring.out, over = (station: number): number => curve(station) + ring.wide;
-      wall(a, b, curve, top, face);
+      wall(a, b, curve, top, face, rows.over);
       stone.face([at(a, face, curve(a)), at(b, face, curve(b)), at(b, back, curve(b)), at(a, back, curve(a))], [[a, 0], [b, 0], [b, back - face], [a, back - face]]);
       stone.face([at(b, out, curve(b)), at(b, out, over(b)), at(a, out, over(a)), at(a, out, curve(a))], [[b, 0.3], [b, 0.3 + ring.wide], [a, 0.3 + ring.wide], [a, 0.3]], { colour: [1.1, 1.08, 1.04] });
       stone.face([at(b, out, over(b)), at(b, face, over(b)), at(a, face, over(a)), at(a, out, over(a))], [[b, 0], [b, ring.out], [a, ring.out], [a, 0]]);
@@ -114,7 +120,7 @@ export function planRetaining(track: Track, walls: Solid): RetainingPlan {
       plan.fronts.push({ index: which, open: arch.fill === 'shop', corners: [at(middle - wide, back - 0.1, low), at(middle + wide, back - 0.1, low), at(middle + wide, back - 0.1, low + high), at(middle - wide, back - 0.1, low + high)] });
       plan.parts.push(stand.part(0, 0.04, lift + low + high / 2, [wide * 2 + board.border, high + board.border, 0.1], iron, { near: true }));
     } else {
-      wall(left, right, ground, () => crown, back);
+      for (let k = 0; k < columns; k++) wall(left + opening * k / columns, left + opening * (k + 1) / columns, ground, () => crown, back, rows.back);
       if (arch.fill === 'door') {
         const wood = door[i % door.length] ?? door[0];
         for (const side of [-1, 1]) {
