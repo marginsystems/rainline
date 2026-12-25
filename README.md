@@ -28,7 +28,7 @@ It is launch day on the coast. A helicopter follows the race, a tracking station
 |---|---|
 | ![The coast road, with a truck coming the other way and the helicopter overhead](docs/mirage-coast.jpg) | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) |
 | ![The city rising around the car as night falls](docs/mirage-night.jpg) | ![In the air over the missing stretch of the bridge, a rival right behind](docs/mirage-jump.jpg) |
-| ![A rival spinning out after a hit on its rear corner](docs/mirage-spin.jpg) | ![The cockpit, with working dials and mirrors](docs/mirage-cockpit.jpg) |
+| ![A rival spinning out after a hit on its rear corner](docs/mirage-spin.jpg) | ![The cockpit in the rain at night, with working dials, mirrors and wipers](docs/mirage-cockpit.jpg) |
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
