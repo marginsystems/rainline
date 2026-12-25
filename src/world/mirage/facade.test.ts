@@ -18,6 +18,23 @@ test('a lit window blurs into its wall at the same distance in a smaller mirror 
   assert.match(shader.fragmentShader, /fwidth\(vFacade\) \* 0\.75 \* uPointScale/);
 });
 
+test('office panes share a crossing and its clock with the mirror, leaving shop displays and stairs alone', () => {
+  const shared = createMirageUniforms(), material = facadeMaterial(shared, 'facade', { world: 'night' });
+  const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  Reflect.apply(material.onBeforeCompile, material, [shader, null]);
+  assert.equal(shader.uniforms.uTime, shared.uTime);
+  assert.match(shader.fragmentShader, /roomCell\.x = floor\(cell\.x \/ joined\)/);
+  assert.match(shader.fragmentShader, /if \(!shop && !lobby && landing < 0\.5 && nightfall > 0\.0 && footprint < [^}]+roomShadow\(from\.xy, way, roomSize\.x, footprint, who, uTime\)/);
+  assert.match(shader.fragmentShader, /mix\(room \* tint, cloth, blind\)/);
+});
+
+test('parted curtains shift less than the opening and settle before the hem moves less than a pixel', () => {
+  const { breeze, drape } = FACADE;
+  assert.ok(breeze.sweep < drape.open[0] / 2);
+  assert.ok(breeze.melts[0] < breeze.melts[1] && breeze.melts[1] <= breeze.sweep);
+  assert.ok(breeze.pace[0] > 0 && breeze.pace[1] < Math.PI);
+});
+
 test('a tower stands on a ground floor at the street while its storeys still rise out of the ground', () => {
   const { below, plinth, glass, storeys } = FACADE.foot, { storey } = STYLES.curtain;
   assert.ok(glass[1] < below && glass[0] > 0, 'the shop window ends under the cornice');

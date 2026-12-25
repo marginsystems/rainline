@@ -15,6 +15,7 @@ import { borrowsLight, givesLight, takesLight, WALL_FACES } from './baked.ts';
 import { FOOTING, planFootings } from './footing.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
 import { mirageAssets } from './assets.ts';
+import { buildPaperLanterns } from './paper-lanterns.ts';
 import { buildParkedCars } from './parked.ts';
 import { boxShape, partField, partMaterial, partMatrix, PARTS, roundShape } from './parts.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
@@ -215,6 +216,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   givesLight(lanterns, { candela: RETAINING.lamp.candela, colour: NIGHT.streetLight });
   show(lanterns);
   for (const mesh of [...shops.meshes, ...streetSigns(retaining, furniture, shared, sheet), buildFlags(plan.street.shops, shared)]) show(mesh);
+  const paper = buildPaperLanterns(track, shared, NIGHT.gantries);
+  show(paper.mesh);
   const cars = buildParkedCars(track, shared), trees = buildStreetTrees(track, mirageAssets().flora, shared);
   group.add(cars.group, trees.group);
   glowing.push(cars.group, trees.group);
@@ -235,6 +238,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
         mesh.visible = lit > 0;
         material.color.copy(full).multiplyScalar(lit);
       }
+      paper.update();
       cars.update(station);
       trees.update(station);
       for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay));

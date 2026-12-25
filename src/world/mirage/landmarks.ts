@@ -13,6 +13,7 @@ import { buildFleet } from './fleet.ts';
 import { buildGulls } from './gulls.ts';
 import { buildHelicopter } from './helicopter.ts';
 import { launchDay } from './launch-site.ts';
+import { buildLeafDrift } from './leaf-drift.ts';
 import { buildNightMarks } from './night-marks.ts';
 import { buildPort } from './port.ts';
 import { buildRiseDust } from './rise-dust.ts';
@@ -69,6 +70,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildBalloons,
   buildGulls,
   buildFestaFireworks,
+  buildLeafDrift,
 ];
 
 export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {

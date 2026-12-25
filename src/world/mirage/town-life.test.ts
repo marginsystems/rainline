@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { HOUSE_ROW } from './dress.ts';
+import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { buildTrack, frameAlong } from '../../../sim/track.ts';
+import { HOUSE_ROW, loadDress } from './dress.ts';
+import { createMirageUniforms } from './finish.ts';
+import { loadKit } from './kit.ts';
 import { DAY } from './sky.ts';
 import { TOWN_BAYS } from './town-bays.ts';
-import { balcony, balconyAt, frontOf, HUNG_LIGHT, LEDGE_LIGHT, roofOf, tank, TOWN_LIFE, washing } from './town-life.ts';
+import { balcony, balconyAt, buildTownLife, frontOf, HUNG_LIGHT, LAUNDRY_WIND, LEDGE_LIGHT, roofOf, tank, TOWN_LIFE, washing } from './town-life.ts';
 import { TOWN_SKIN } from './town-skin.ts';
 import { loneHouses } from './town.ts';
 
@@ -23,6 +28,87 @@ test('washing hangs under its line and stays on it', () => {
   const box = cloths.boundingBox ?? new THREE.Box3();
   assert.ok(box.max.y <= 0.001 && box.min.y < -TOWN_LIFE.laundry.drop[0]);
   assert.ok(box.max.x <= TOWN_LIFE.laundry.wide / 2 + 0.01 && box.min.x >= -TOWN_LIFE.laundry.wide / 2);
+});
+
+test('each garment is pinned along the rope and folds independently below it', () => {
+  const { linen, laundry, seed } = TOWN_LIFE;
+  const stride = linen.columns + 1, size = stride * linen.profile.length;
+  let shirts = 0, towels = 0;
+  for (let kind = 0; kind < laundry.kinds; kind++) {
+    const shape = washing(seed + kind), points = shape.getAttribute('position'), wind = shape.getAttribute('aLinen'), normals = shape.getAttribute('normal');
+    assert.equal(points.count, size * laundry.cloths);
+    const phases = new Set<number>();
+    for (let start = 0; start < points.count; start += size) {
+      const width = (row: number): number => points.getX(start + (row + 1) * stride - 1) - points.getX(start + row * stride);
+      if (width(0) < width(1)) shirts++;
+      else towels++;
+      phases.add(wind.getX(start));
+      const folds: number[] = [];
+      for (let i = start; i < start + size; i++) {
+        assert.equal(wind.getX(i), wind.getX(start));
+        assert.ok(normals.getZ(i) > 0);
+        if (i < start + stride) assert.equal(Math.hypot(points.getY(i), points.getZ(i)), 0);
+        if (i >= start + size - stride) folds.push(points.getZ(i));
+      }
+      assert.ok(Math.max(...folds) - Math.min(...folds) > laundry.loose / 2);
+    }
+    assert.equal(phases.size, laundry.cloths);
+  }
+  assert.ok(shirts > 0 && towels > 0);
+});
+
+test('gusts lift both full and balcony-sized hems clear of the wall without stretching them', () => {
+  const { linen, balconies, seed } = TOWN_LIFE;
+  const shape = washing(seed), points = shape.getAttribute('position'), wind = shape.getAttribute('aLinen'), uv = shape.getAttribute('uv');
+  for (const scale of [1, balconies.cloth[1]]) {
+    let largest = 0;
+    for (let i = 0; i < points.count; i++) {
+      if (uv.getY(i) !== 1) continue;
+      const y = points.getY(i) * scale, z = points.getZ(i), depths: number[] = [];
+      for (let frame = 0; frame < 120; frame++) {
+        const waves = linen.speed.map((rate, j) => Math.sin(frame * rate / 24 - points.getX(i) * (linen.across[j] ?? 0) - (linen.lag[j] ?? 0) + (j ? wind.getX(i) : 0)));
+        const angle = wind.getY(i) * (linen.lean + linen.gust * (waves[0] ?? 0) + linen.ripple * (waves[1] ?? 0));
+        const height = y * Math.cos(angle) + z * Math.sin(angle), depth = z * Math.cos(angle) - y * Math.sin(angle);
+        assert.ok(height < 0 && depth > 0);
+        assert.ok(Math.abs(Math.hypot(height, depth) - Math.hypot(y, z)) < 1e-6);
+        depths.push(depth);
+      }
+      largest = Math.max(largest, Math.max(...depths) - Math.min(...depths));
+    }
+    assert.ok(largest > 0.14);
+  }
+});
+
+test('the harbour street renders the moving fabric on instanced, probe-lit lines', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => new Response(readFileSync(`public/${String(url)}`));
+  try {
+    const [kit, dress] = await Promise.all([loadKit('mirage/houses/houses.bin'), loadDress()]);
+    const shared = createMirageUniforms(), life = buildTownLife({ kit }, dress, shared);
+    const at = frameAlong(buildTrack(MIRAGE_COAST), 1820, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
+    life.update({ x: at.x, z: at.z, yaw: Math.atan2(at.tx, at.tz), detail: 1 });
+    const place = new THREE.Matrix4(), lines: THREE.Vector3[] = [];
+    for (const mesh of life.group.children) {
+      if (!(mesh instanceof THREE.InstancedMesh) || mesh.material.name !== 'town-laundry') continue;
+      const shape: THREE.BufferGeometry = mesh.geometry;
+      assert.equal(shape.getAttribute('aLinen').count, shape.getAttribute('position').count);
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+      Reflect.apply(mesh.material.onBeforeCompile, mesh.material, [shader, null]);
+      assert.equal(shader.uniforms.uTime, shared.uTime);
+      assert.ok(shader.vertexShader.includes(LAUNDRY_WIND.body) && shader.fragmentShader.includes('probeLight('));
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, place);
+        const centre = new THREE.Vector3().setFromMatrixPosition(place);
+        if (Math.hypot(centre.x - at.x, centre.z - at.z) < 50 && shape.getAttribute('position').count === TOWN_LIFE.laundry.cloths * (TOWN_LIFE.linen.columns + 1) * TOWN_LIFE.linen.profile.length && new THREE.Vector3().setFromMatrixScale(place).x > 0.9) lines.push(centre);
+      }
+    }
+    assert.ok(lines.length >= 4);
+    for (const [i, one] of lines.entries()) for (const two of lines.slice(i + 1)) {
+      if (Math.abs(one.y - two.y) < 0.01) assert.ok(one.distanceTo(two) >= TOWN_LIFE.laundry.wide);
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('a balcony has its floor at the foot of its window, not somewhere on the wall below it', () => {
