@@ -9,7 +9,7 @@ export const HELICOPTER_MODEL = {
   lenses: [0.5, 1.4],
   glass: { shine: 2.4, leastAlpha: 0.1 },
   drawnByBlur: ['Blades', 'Fan'],
-  dayAir: { colour: 0.78, haze: 0.2 },
+  dayAir: { colour: 0.92, haze: 0.06 },
 } as const;
 
 export interface HelicopterBody {

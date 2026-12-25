@@ -14,9 +14,10 @@ export interface Tile {
   readonly place: readonly [number, number, number, number];
   readonly side: number;
   readonly seed: number;
+  readonly motion?: TileMotion;
 }
 
-export type TileMotion = 'flip' | 'fold' | 'peel' | 'rise' | 'lift' | 'sink' | 'grow' | 'pulse';
+export type TileMotion = 'flip' | 'fold' | 'peel' | 'rise' | 'raise' | 'lower' | 'lift' | 'sink' | 'grow' | 'pulse';
 
 export const MOTION = {
   flipPop: 0.62,
@@ -47,6 +48,10 @@ export const MOTION = {
   riseSpread: 0.4,
   riseAbove: 0.4,
   riseBelow: 0.7,
+  raiseMetres: 10,
+  raiseGrow: 24,
+  lowerMetres: 12,
+  lowerGrow: 2.5,
   overshoot: 1.25,
   gone: 0.0001,
 } as const;
@@ -54,6 +59,7 @@ export const MOTION = {
 export interface TilePose {
   across: number;
   up: number;
+  lift: number;
   roll: number;
   pitch: number;
   scale: number;
@@ -66,7 +72,7 @@ export function overshoot(share: number): number {
 }
 
 export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'side' | 'seed'>, into: TilePose): TilePose {
-  into.across = into.up = into.roll = into.pitch = 0;
+  into.across = into.up = into.lift = into.roll = into.pitch = 0;
   into.scale = into.width = 1;
   if (motion === 'flip') {
     const turn = smoothstep(0, 1, phase);
@@ -101,6 +107,10 @@ export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'si
     into.roll = far * MOTION.riseTurn * tile.side;
     into.pitch = far * (tile.seed - 0.5) * MOTION.risePitch;
     into.scale = Math.max(MOTION.gone, clamp(phase * MOTION.riseGrow, 0, 1));
+  } else if (motion === 'raise' || motion === 'lower') {
+    const left = 1 - phase, [metres, grow] = motion === 'raise' ? [-MOTION.raiseMetres, MOTION.raiseGrow] : [MOTION.lowerMetres, MOTION.lowerGrow];
+    into.lift = metres * left * left * left;
+    into.scale = Math.max(MOTION.gone, clamp(phase * grow, 0, 1));
   } else if (motion === 'grow') {
     into.scale = Math.max(MOTION.gone, phase);
   } else {
@@ -128,6 +138,11 @@ export interface TileField {
   update(phaseOf: (tile: Tile) => number): void;
 }
 
+export function together(parts: readonly Tile[]): Tile[] {
+  const [first] = parts;
+  return first ? parts.map((part) => ({ ...part, station: first.station, delay: first.delay, seed: first.seed })) : [];
+}
+
 const UP = new THREE.Vector3(0, 1, 0), ALONG = new THREE.Vector3(0, 0, 1), ACROSS = new THREE.Vector3(1, 0, 0);
 
 export function createTileField(tiles: readonly Tile[], material: THREE.Material | THREE.Material[], motion: TileMotion, geometry: THREE.BufferGeometry = plateGeometry()): TileField {
@@ -143,7 +158,7 @@ export function createTileField(tiles: readonly Tile[], material: THREE.Material
   mesh.frustumCulled = false;
   const bases = tiles.map((tile) => new THREE.Quaternion().setFromAxisAngle(UP, tile.yaw).multiply(new THREE.Quaternion().setFromAxisAngle(ACROSS, tile.pitch)).multiply(new THREE.Quaternion().setFromAxisAngle(ALONG, tile.lean)));
   const shown = new Float64Array(tiles.length).fill(-1);
-  const pose: TilePose = { across: 0, up: 0, roll: 0, pitch: 0, scale: 1, width: 1 };
+  const pose: TilePose = { across: 0, up: 0, lift: 0, roll: 0, pitch: 0, scale: 1, width: 1 };
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), rotation = new THREE.Quaternion(), turn = new THREE.Quaternion(), scale = new THREE.Vector3();
 
   return {
@@ -157,11 +172,11 @@ export function createTileField(tiles: readonly Tile[], material: THREE.Material
         if (phase === shown[i]) continue;
         shown[i] = phase;
         changed = true;
-        poseTile(motion, phase, tile, pose);
+        poseTile(tile.motion ?? motion, phase, tile, pose);
         rotation.copy(base).multiply(turn.setFromAxisAngle(ALONG, pose.roll)).multiply(turn.setFromAxisAngle(ACROSS, pose.pitch));
         position.set(pose.across, pose.up, 0).applyQuaternion(base);
         position.x += tile.x;
-        position.y += tile.y;
+        position.y += tile.y + pose.lift;
         position.z += tile.z;
         scale.set(tile.size[0] * pose.scale * pose.width, tile.size[1] * pose.scale, tile.size[2] * pose.scale);
         mesh.setMatrixAt(i, matrix.compose(position, rotation, scale));

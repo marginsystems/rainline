@@ -28,7 +28,7 @@ import { buildWater } from './water.ts';
 export const MIRAGE = {
   rainColour: [0.62, 0.65, 0.7],
   rainAmount: 0.5,
-  rainDensity: 0.4,
+  rainDensity: 1,
   dryWetness: 0,
   wetWetness: 1,
   detail: [0.3, 1],

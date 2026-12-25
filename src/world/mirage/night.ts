@@ -28,7 +28,7 @@ import { jumpBoardMaterial } from './jump-board.ts';
 import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { vergeHeight } from './ground-plan.ts';
-import { createTileField, type Tile, type TileField } from './tiles.ts';
+import { createTileField, together, type Tile, type TileField, type TileMotion } from './tiles.ts';
 import { CAST_LIT, CAST_VERTEX, castWear } from './weathering.ts';
 
 export const NIGHT = {
@@ -98,8 +98,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     return material;
   };
   const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
-  const field = (tiles: readonly Tile[], material: THREE.Material, geometry: THREE.BufferGeometry = box(), shines = false): TileField => {
-    const made = createTileField(tiles, material, 'rise', geometry);
+  const field = (tiles: readonly Tile[], material: THREE.Material, geometry: THREE.BufferGeometry = box(), shines = false, motion: TileMotion = 'rise'): TileField => {
+    const made = createTileField(tiles, material, motion, geometry);
     made.mesh.receiveShadow = !shines;
     group.add(made.mesh);
     if (shines) glowing.push(made.mesh);
@@ -137,21 +137,30 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   for (let station: number = LAMPS.streetFrom; station < STATION.rampFrom; station += LAMPS.streetSpacing) for (const side of station > NIGHT.plazaTo ? [1, -1] : [1]) {
     if (station < NIGHT.from) continue;
     const lateral = lamp.lateral * side, reach = lamp.reach * side;
-    poles.push(spot(station, lateral, lamp.height / 2, [0.15, lamp.height, 0.15]), spot(station, lateral, 0.55, [0.3, 1.1, 0.3]), spot(station, lateral - reach / 2, lamp.height, [lamp.reach, 0.1, 0.12]), spot(station, lateral - reach, lamp.height + 0.02, [0.9, 0.12, 0.34]));
-    heads.push(spot(station, lateral - reach, lamp.height - 0.06, [0.76, 0.04, 0.24]));
+    const [head, ...pole] = together([
+      spot(station, lateral - reach, lamp.height - 0.06, [0.76, 0.04, 0.24]),
+      spot(station, lateral, lamp.height / 2, [0.15, lamp.height, 0.15]), spot(station, lateral, 0.55, [0.3, 1.1, 0.3]), spot(station, lateral - reach / 2, lamp.height, [lamp.reach, 0.1, 0.12]), spot(station, lateral - reach, lamp.height + 0.02, [0.9, 0.12, 0.34]),
+    ]);
+    poles.push(...pole);
+    if (head) heads.push(head);
   }
-  field(poles, steel);
-  givesLight(field(heads, wakesAtDusk(lamp.colour), box(), true).mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
+  field(poles, steel, box(), false, 'raise');
+  givesLight(field(heads, wakesAtDusk(lamp.colour), box(), true, 'raise').mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
 
   const frames: Tile[] = [];
   NIGHT.gantries.forEach((station, i) => {
-    frames.push(spot(station + 0.5, 0, 8.7, [31, 0.3, 0.3]), spot(station + 0.5, 0, 6.5, [31, 0.2, 0.2]), spot(station + 0.5, 15.4, 4.4, [0.36, 9.2, 0.36]), spot(station + 0.5, -15.2, 4.4, [0.36, 9.2, 0.36]));
-    for (let k = -7; k <= 7; k++) frames.push(spot(station + 0.5, k * 2.05, 7.6, [0.1, 2.4, 0.1], 0, k % 2 === 0 ? 0.7 : -0.7));
-    const sign = ROAD_SIGNS[i], tells = station === NIGHT.gantries.at(-1);
-    if (tells) field([spot(station + 0.2, 0, 7.5, [8.4, 2.8, 0.16])], jumpBoardMaterial(UNITS), box(), true);
-    else if (sign) field([spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1])], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { family: 'signs', fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }));
+    const sign = ROAD_SIGNS[i], tells = station === NIGHT.gantries.at(-1), leg = (lateral: number): Tile => ({ ...spot(station + 0.5, lateral, 4.4, [0.36, 9.2, 0.36]), motion: 'raise' });
+    const [board, ...frame] = together([
+      tells ? spot(station + 0.2, 0, 7.5, [8.4, 2.8, 0.16]) : spot(station + 0.2, -3.4 + i * 1.2, 7.5, [8.4, 2.8, 0.1]),
+      spot(station + 0.5, 0, 8.7, [31, 0.3, 0.3]), spot(station + 0.5, 0, 6.5, [31, 0.2, 0.2]), leg(15.4), leg(-15.2),
+      ...Array.from({ length: 15 }, (_, k) => spot(station + 0.5, (k - 7) * 2.05, 7.6, [0.1, 2.4, 0.1], 0, k % 2 === 0 ? -0.7 : 0.7)),
+    ]);
+    if (!board) return;
+    frames.push(...frame);
+    if (tells) field([board], jumpBoardMaterial(UNITS), box(), true, 'lower');
+    else if (sign) field([board], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { family: 'signs', fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }), box(), false, 'lower');
   });
-  field(frames, steel);
+  field(frames, steel, box(), false, 'lower');
 
   const night = { world: 'night' } as const;
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material, key: string, belowRoad = false): void => {

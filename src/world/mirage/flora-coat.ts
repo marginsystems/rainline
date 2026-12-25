@@ -24,7 +24,7 @@ export const COAT = {
     umbrella: { keep: 0.48, kinds: 0.3, foot: [-2, -1] },
     cypress: { keep: 0.5, kinds: 0.4, foot: [0, 1.6] },
     olive: { keep: 0.52, kinds: 0.45, foot: [1.1, 2.3] },
-    vine: { keep: 0.72, kinds: 0.25, foot: [0.42, 1.05] },
+    vine: { keep: 0.62, kinds: 0.4, foot: [0.42, 1.05] },
     bougain: { keep: 0.74, kinds: 0.1, foot: [-0.6, 0.3] },
     agave: { keep: 0.56, kinds: 0.35, foot: [0, 0.35] },
     grass: { keep: 0.62, kinds: 0.6, foot: [0, 0.3] },

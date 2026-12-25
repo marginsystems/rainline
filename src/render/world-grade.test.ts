@@ -66,7 +66,7 @@ test('yellow light turns to cream while leaves, orange paint and greys keep thei
 
 test('leaves in warm sunlight are spared from the cream, walls and sky are not', () => {
   const [, redder] = /redder = (.+);/.exec(WORLD_GRADE_GLSL) ?? [], [, sunlit] = /float sunlitLeaf = (.+);/.exec(WORLD_GRADE_GLSL) ?? [];
-  assert.ok(redder && sunlit && WORLD_GRADE_GLSL.includes('golden *= 1.0 - uLookLeaves * sunlitLeaf;'));
+  assert.ok(redder && sunlit && WORLD_GRADE_GLSL.includes('golden *= 1.0 - uLookLeaves * max(sunlitLeaf, vivid);'));
   const spared = new Function('r', 'g', 'b', `const { min, max } = Math, smoothstep = (from, to, value) => { const t = min(max((value - from) / (to - from), 0), 1); return t * t * (3 - 2 * t); }, toned = { r, g, b }, strongest = max(r, g, b), redder = ${redder}; return ${sunlit};`) as (r: number, g: number, b: number) => number;
   assert.ok(spared(0.27, 0.24, 0.04) > 0.99, 'a vine in the sun');
   assert.ok(spared(0.12, 0.085, 0.022) > 0.5, 'a bush in the sun');
@@ -75,4 +75,20 @@ test('leaves in warm sunlight are spared from the cream, walls and sky are not',
 
 test('a changed output shader fails loudly', () => {
   assert.throws(() => gradeWorldOutput(new THREE.ShaderMaterial({ fragmentShader: 'void main(){}' })), /anchor/);
+});
+
+test('between a leaf and the earth or rock behind it no pixel turns to cream, so plants get no pale rim', () => {
+  const found = (name: string): string => new RegExp(`(?:float |, )${name} = (.+?)(?:, \\w+ = .+)?;`).exec(WORLD_GRADE_GLSL)?.[1] ?? '', read = (text: string): string => text.replaceAll(/max\(toned\.r, max\(toned\.g, toned\.b\)\)/g, 'strongest');
+  const cream = new Function('r', 'g', 'b', `const { min, max } = Math, smoothstep = (from, to, value) => { const t = min(max((value - from) / (to - from), 0), 1); return t * t * (3 - 2 * t); }, uLookYellow = 1, toned = { r, g, b }, strongest = max(r, g, b), level = r * 0.2126 + g * 0.7152 + b * 0.0722, redder = (r - g) / strongest, noBlue = (min(r, g) - b) / strongest;
+    return ${read(found('golden'))} * (1 - max(${found('sunlitLeaf')}, ${read(found('vivid'))}));`) as (r: number, g: number, b: number) => number;
+  type Tone = readonly [number, number, number];
+  const leaves: readonly Tone[] = [[0.27, 0.24, 0.04], [0.12, 0.085, 0.022]], grounds: readonly Tone[] = [[0.42, 0.2, 0.09], [0.27, 0.184, 0.104]];
+  for (const leaf of leaves) for (const ground of grounds) {
+    const most = Math.max(cream(...leaf), cream(...ground));
+    for (let share = 0; share <= 1; share += 0.05) {
+      const [r = 0, g = 0, b = 0] = leaf.map((part, i) => part + ((ground[i] ?? 0) - part) * share);
+      assert.ok(cream(r, g, b) <= most + 0.25, `${leaf.join()} to ${ground.join()} at ${share.toFixed(2)}: ${cream(r, g, b).toFixed(2)} over ${most.toFixed(2)}`);
+    }
+  }
+  assert.ok(cream(0.68, 0.46, 0.26) > 0.5 && cream(0.9, 0.8, 0.5) > 0.6, 'sunlit rock and the sky beside the sun still turn to cream');
 });

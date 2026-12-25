@@ -19,8 +19,8 @@ export const WILD = {
     hole: { cell: 0.3, gone: [0.52, 0.24], soft: 0.14, far: [70, 170], thin: 0.88 },
     post: { from: 0.64, to: 0.766, tall: 1.6, every: 3.6, share: 0.34, metres: [1.5, 1.85], low: 0.6, radius: 0.05, pixels: 1.3, far: [110, 190] },
     side: { middle: 0.75, reach: 0.55, light: [0.6, 1.08] },
-    tone: { dark: [0.78, 0.76, 0.66], light: [1.24, 1.16, 1], own: 0.45, leaf: 0.5 },
-    dry: { share: 0.12, most: 0.5, colour: [1.12, 1.06, 0.36] },
+    tone: { dark: [0.5, 0.54, 0.5], light: [1.16, 1.1, 1], own: 0.5, leaf: 0.5 },
+    dry: { share: 0.2, most: 0.5, colour: [1.12, 1.06, 0.36] },
   },
   flowers: {
     missing: 0.2,

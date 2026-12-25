@@ -24,7 +24,7 @@ export const WORLD_GRADE = {
   pale: { luma: [0.04, 0.3], colourful: [0.3, 0.6], bright: [0.3, 0.75], calm: 0.6 },
   calm: { perGain: 0.85, colourful: [0.45, 0.9], luma: [0.12, 0.5] },
   yellow: { share: [0.1, 0.45], warm: [0.05, 0.2], bright: [0.4, 0.72], paint: [0.42, 0.66], leaf: [0.02, 0.08], cream: [1.04, 1, 0.93] },
-  leaves: { share: [0.42, 0.6], red: [0.28, 0.42] },
+  leaves: { share: [0.42, 0.6], red: [0.28, 0.42], vivid: [0.62, 0.82] },
 } as const;
 
 export const PLAIN_LOOK: GradeLook = { shadows: [1, 1, 1], lights: [1, 1, 1], contrast: 1, saturation: 1, vibrance: 0, bright: [1, 0, 1], pale: 0, yellow: 0, leaves: 0 };
@@ -82,7 +82,8 @@ vec3 worldGrade(vec3 scene){
   float strongest = max(max(toned.r, max(toned.g, toned.b)), 0.00001), redder = (toned.r - toned.g) / strongest, noBlue = (min(toned.r, toned.g) - toned.b) / strongest;
   float golden = ${UNIFORMS.yellow} * smoothstep(${list(WORLD_GRADE.yellow.share)}, noBlue) * max(smoothstep(${list(WORLD_GRADE.yellow.warm)}, redder), smoothstep(${list(WORLD_GRADE.yellow.bright)}, level)) * (1.0 - smoothstep(${list(WORLD_GRADE.yellow.paint)}, redder)) * (1.0 - smoothstep(${list(WORLD_GRADE.yellow.leaf)}, -redder));
   float sunlitLeaf = smoothstep(${list(WORLD_GRADE.leaves.share)}, noBlue) * (1.0 - smoothstep(${list(WORLD_GRADE.leaves.red)}, redder));
-  golden *= 1.0 - ${UNIFORMS.leaves} * sunlitLeaf;
+  float vivid = smoothstep(${list(WORLD_GRADE.leaves.vivid)}, 1.0 - min(toned.r, min(toned.g, toned.b)) / strongest);
+  golden *= 1.0 - ${UNIFORMS.leaves} * max(sunlitLeaf, vivid);
   const vec3 cream = vec3(${list(WORLD_GRADE.yellow.cream)});
   toned = mix(toned, cream * (level / dot(cream, weights)), golden);
   float most = max(toned.r, max(toned.g, toned.b)), least = min(toned.r, min(toned.g, toned.b));
