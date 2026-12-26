@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createCar } from '../sim/car.ts';
 import { createCircuitDrive } from '../sim/coastline/race.ts';
 import { buildTrack, driftEntries, MIDNIGHT_LOOP } from '../sim/track.ts';
-import { askedLaps, CAPTURE, captureEndMetres, captureInput, captureLead, captureModeOf, captureStartKmh, createDriftLap, raceLaps, roadCast, stagedHit, startAlong, startsOnGrid, startWhereAsked } from './capture-mode.ts';
+import { askedLaps, CAPTURE, captureCounts, captureEndMetres, captureInput, captureLead, captureModeOf, captureStartKmh, createDriftLap, raceLaps, roadCast, stagedHit, startAlong, startsOnGrid, startWhereAsked } from './capture-mode.ts';
 
 const REPLAY = { limitSeconds: 110, restSpeed: 0.5 } as const;
 
@@ -87,6 +87,7 @@ test('a capture can start at speed and stop after a set distance', () => {
   assert.equal(captureStartKmh('?kmh=180'), 180);
   assert.equal(captureStartKmh('?kmh=9000'), CAPTURE.maxStartKmh);
   assert.equal(captureStartKmh('?kmh=fast'), 0);
+  assert.deepEqual(['?capture=lap&count=1', '?capture=lap', '?count=1', '?capture=lap&count=0'].map(captureCounts), [true, false, false, false]);
   assert.equal(captureEndMetres('?for=120'), 120);
   assert.equal(captureEndMetres(''), null);
   assert.equal(captureEndMetres('?for=-4'), null);

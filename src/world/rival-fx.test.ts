@@ -105,6 +105,20 @@ test('a rival that spins smokes, paints black marks with its own wheels and sque
   assert.equal(voices.skids[0]?.loud, 0);
 });
 
+test('a rival that spins on road that will not stay leaves no marks behind', () => {
+  const { field, marked, lifted, skids, fx } = stage(), [rival] = field.rivals, rider = { distance: 260, lateral: 4, speed: 45 }, { relief } = track;
+  assert.ok(rival && relief);
+  const passing = { ...track, relief: { ...relief, passing: () => true } };
+  field.letLoose(rival, 1.4, true);
+  rival.body.turn += 2.6;
+  for (let i = 0; i < 60; i++) {
+    field.step(rider, null, FRAME / 2);
+    field.step(rider, null, FRAME / 2);
+    fx.update(field.rivals, { track: passing, skids, dt: FRAME });
+  }
+  assert.ok(marked.size === 0 && lifted.size > 0);
+});
+
 test('a rival that spins throws the thick smoke of the player from the foot of its own wheels', () => {
   const { field, smoke, skids, fx } = stage(), [rival] = field.rivals, rider = { distance: 260, lateral: 4, speed: 45 }, puffs: TyrePuff[] = [], followed = new Set<number>(), bodies = field.rivals.map(() => ({ matrix: new THREE.Matrix4() }));
   assert.ok(rival);

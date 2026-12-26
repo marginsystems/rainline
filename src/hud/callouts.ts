@@ -42,6 +42,10 @@ export function createCallouts(touch: boolean, ...below: readonly HTMLElement[])
     toast.set(text);
     shade();
   };
+  const count = (text: string): void => {
+    countdown.set(text);
+    countdown.element.classList.toggle('on', text !== '');
+  };
   const call = (drifting: boolean, wrong: boolean): void => {
     called = drifting || wrong;
     drift.classList.toggle('on', drifting && !wrong);
@@ -68,9 +72,9 @@ export function createCallouts(touch: boolean, ...below: readonly HTMLElement[])
       toastTimer = window.setTimeout(() => say(''), CALLOUTS.toastSeconds * 1000);
     },
     countdown(text, seconds = CALLOUTS.countdownSeconds) {
-      countdown.set(text);
+      count(text);
       window.clearTimeout(countdownTimer);
-      countdownTimer = window.setTimeout(() => countdown.set(''), seconds * 1000);
+      countdownTimer = window.setTimeout(() => count(''), seconds * 1000);
     },
     announce(text) {
       announced.set(text);
@@ -82,7 +86,7 @@ export function createCallouts(touch: boolean, ...below: readonly HTMLElement[])
       window.clearTimeout(countdownTimer);
       window.clearTimeout(announceTimer);
       say('');
-      countdown.set('');
+      count('');
       announced.set('');
       call(false, false);
     },

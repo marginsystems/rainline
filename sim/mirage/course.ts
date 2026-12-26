@@ -46,7 +46,7 @@ export function roadLift(station: number): number {
 
 export const roadGrade = (station: number): number => (roadLift(station + 1) - roadLift(station - 1)) / 2;
 
-function crestHeight(station: number): number {
+export function crestHeight(station: number): number {
   let height = 0;
   for (const crest of STATION.crests) {
     const along = (station - crest) / CREST.metres;

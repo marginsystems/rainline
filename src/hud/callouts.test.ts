@@ -71,7 +71,9 @@ test('the call of the last lap has its own words beside the countdown and goes w
     assert.equal(said.children.at(-1)?.textContent, 'Final lap');
     assert.equal(counted.textContent, '');
     callouts.countdown('2nd', 6);
+    assert.ok(counted.classes.has('on'));
     callouts.clear();
     assert.deepEqual([said, counted].map((element) => element.children.at(-1)?.textContent), ['', '']);
+    assert.ok(!counted.classes.has('on'));
   });
 });

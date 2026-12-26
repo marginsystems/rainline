@@ -7,7 +7,7 @@ import { PlanarReflection } from '../../render/reflection.ts';
 import { ROAD } from '../road-material.ts';
 import { createMirageUniforms, roadGain } from './finish.ts';
 import { glslVector } from './glsl.ts';
-import { buildGround, DASH_END, GROUND, LINE_VERTEX, PLATE_SHADE } from './ground.ts';
+import { buildGround, DASH_END, GROUND, layStripe, LINE_VERTEX, PLATE_SHADE } from './ground.ts';
 import { planRoadLine } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), ground = buildGround(track, new PlanarReflection(), createMirageUniforms());
@@ -91,4 +91,12 @@ test('the painted lines are as wet as the road they lie on', () => {
   assert.equal(shader.uniforms.uWetness, ground.road.wetness);
   assert.equal(shader.uniforms.uMirrorGain?.value, GROUND.mirrorGain);
   for (const name of ['uniform float uWetness;', 'uniform float uMirror;', 'varying vec3 vRoadWorld;', 'varying vec4 vReflectionCoord;']) assert.equal(shader.fragmentShader.split(name).length, 2, name);
+});
+
+test('a painted dash is round where it ends and square where a joint cuts it', () => {
+  const stripe = { start: 60, end: 66, lateral: GROUND.laneLateral, step: 2, back: 0, dash: true }, never = (): readonly [number, number] => [0, 0];
+  const ends = (cut?: readonly [boolean, boolean]): readonly number[] => { const uv = layStripe(track, cut ? { ...stripe, cut } : stripe, never).getAttribute('uv'); return [uv.getY(0), uv.getY(uv.count - 1)]; };
+  assert.deepEqual([ends(), ends([true, false]), ends([false, true])], [[DASH_END.start, DASH_END.end], [DASH_END.middle, DASH_END.end], [DASH_END.start, DASH_END.middle]]);
+  const line = layStripe(track, { ...stripe, dash: false }, never).getAttribute('uv');
+  assert.ok(Array.from({ length: line.count }, (_, i) => line.getY(i)).every((end) => end === DASH_END.edge));
 });

@@ -4,6 +4,7 @@ import type { CircuitDrive } from '../../sim/coastline/race.ts';
 import { clamp } from '../../sim/math.ts';
 import type { CourseDrive } from '../../sim/mirage/course-drive.ts';
 import { isAloft } from '../../sim/mirage/craft.ts';
+import { followHump, HUMP } from '../../sim/mirage/hump.ts';
 import { RACE } from '../../sim/mirage/race-end.ts';
 import { createRoadCalls, placeText } from '../../sim/mirage/road-calls.ts';
 import { RoadContacts } from '../../sim/mirage/road-contacts.ts';
@@ -61,6 +62,7 @@ export interface RoadRaceOptions {
 
 export interface RoadFrame {
   readonly racing: boolean;
+  readonly counting: boolean;
   readonly alpha: number;
   readonly seconds: number;
   readonly dt: number;
@@ -70,6 +72,8 @@ export interface RoadFrame {
   readonly exhaust?: OfferExhaust | undefined;
   readonly tyres?: FxFrame['tyres'];
 }
+
+export const firstTraffic = (distance: number, staged: boolean): number => Math.max(staged ? ROAD_TRAFFIC.stagedSpawn : ROAD_TRAFFIC.firstSpawn, HUMP.to - distance);
 
 export const firstRun = (venue: string, capture: boolean): Run | null => (venue === ROAD_RACE.venue && !capture ? runOf(readStorage(ROAD_RACE.storageKey)) : null);
 
@@ -131,7 +135,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     fx?.clear();
     craftFx.clear();
     staged = wantedHit && createStagedHits(wantedHit);
-    traffic = road && wanted.traffic ? road.fill(car.distance, capture ? ROAD_TRAFFIC.stagedSpawn : ROAD_TRAFFIC.firstSpawn) : null;
+    traffic = road && wanted.traffic ? road.fill(car.distance, firstTraffic(car.distance, capture)) : null;
     racing = here && wanted.rivals ? field : null;
     racing?.reset(car.distance - captureLead(search), car.speed, drive().way.name);
     calls.reset(car.distance, racing?.rivals ?? []);
@@ -209,13 +213,14 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       if (points > 0) bank(points);
       if (call) hud.toast(call.text, call.tone);
     },
-    frame(car: CarState, { racing: running, alpha, seconds, dt, daylight, wet, glint, exhaust, tyres }: RoadFrame): void {
+    frame(car: CarState, { racing: running, counting, alpha, seconds, dt, daylight, wet, glint, exhaust, tyres }: RoadFrame): void {
       if (cars) cars.group.visible = traffic !== null;
       if (rivals) rivals.group.visible = racing !== null;
       if (!here) {
         stage.setMovers([]);
         return;
       }
+      followHump(car.distance, running ? 'races' : counting ? 'counts' : 'waits', dt, (racing?.rivals ?? []).reduce((last, { distance }) => Math.min(last, distance), car.distance));
       if (running && tyres?.ready) haze.emit(car, drive().circuit, { dt, daylight, wet, grounded: last?.ride.grounded ?? true }, tyres);
       if (traffic && road && !running && dt > 0) road.step(traffic, car.distance, car.lateral, Math.min(dt, ROAD_RACE.idleStep));
       if (traffic && cars) {

@@ -53,6 +53,8 @@ export function captureLead(search: string): number {
   return captureModeOf(search) !== null && Number.isFinite(metres) && metres > 0 ? metres : 0;
 }
 
+export const captureCounts = (search: string): boolean => captureModeOf(search) !== null && new URLSearchParams(search).get('count') === '1';
+
 export function askedLaps(search: string): number | null {
   const laps = Math.floor(Number(new URLSearchParams(search).get('laps')));
   return laps > 0 && Number.isFinite(laps) ? laps : null;

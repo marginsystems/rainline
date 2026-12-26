@@ -113,13 +113,14 @@ export class Steelwork {
     }
   }
 
-  geometry(place: THREE.Matrix4): THREE.BufferGeometry {
+  geometry(place: THREE.Matrix4, weld = true): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute('aPlate', new THREE.Float32BufferAttribute(this.plates, 3));
     geometry.setAttribute('aMember', new THREE.Float32BufferAttribute(this.members, 2));
-    return mergeVertices(geometry.applyMatrix4(place));
+    geometry.applyMatrix4(place);
+    return weld ? mergeVertices(geometry) : geometry;
   }
 }

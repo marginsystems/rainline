@@ -14,6 +14,7 @@ import { DAY_FILL_GLSL } from './day-fill.ts';
 import { buildFlora } from './flora.ts';
 import { glslVector } from './glsl.ts';
 import { withFlowerBanks } from './flower-banks.ts';
+import { clearHill } from './clearings.ts';
 import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS, groundLaid, horizonOf } from './land.ts';
 import { mouthBanks, withMouthDress } from './mouth-slope.ts';
@@ -111,7 +112,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
   };
   const dress = withMouthDress(track, assets.land.geometry, assets.dress);
   const mouth = { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }, horizon = horizonOf(track, assets.land.geometry, mouth);
-  const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withFlowerBanks(track, withEdgePlants(track, dress)))), shared, horizon), town = buildTown(assets.town, assets.dress, shared, track), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets), scree = buildScree(track, assets.land, shared);
+  const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, clearHill(track, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withFlowerBanks(track, withEdgePlants(track, dress))))), shared, horizon), town = buildTown(assets.town, assets.dress, shared, track), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets), scree = buildScree(track, assets.land, shared);
   group.add(land, scree, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   unshaded.push(land, scree, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');

@@ -14,7 +14,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
+import { CAPTURE, captureCounts, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { createComingAlive } from './coming-alive.ts';
 import { createCoolDown } from './cool-down.ts';
@@ -323,6 +323,7 @@ async function boot(): Promise<void> {
       if (restart) startCountdown();
       if (ended) portal.raceEnded();
       camera.snapAfterRespawn(car);
+      if (restart) camera.open(window);
     },
   };
   const pause = createRunPause(hud, controls, { mode: () => (finish.over ? 'finished' : mode), restoreCountdown: countdown.restore, ...leaving });
@@ -389,7 +390,8 @@ async function boot(): Promise<void> {
     const startKmh = captureStartKmh(window.location.search);
     if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { startAlong(car, active.track, startMetres, window.location.search); drive.enter(car, wayAsked(window.location.search)); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; road.reset(car, drive.ride); }
     ridePose.reset(drive.ride);
-    camera.setMode('chase', car);
+    if (captureCounts(window.location.search)) { camera.update(stage.camera, car, car.x, car.z, car.yaw, 0, active.carVisual.root.position.y); startCountdown(); }
+    else camera.setMode('chase', car);
   }
   const endMetres = capture === 'cruise' ? captureEndMetres(window.location.search) : null, captureFrom = car.distance;
   const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(() => drive.circuit, capturePace(window.location.search), () => controls.read(), () => road.others, captureHunts(window.location.search), wayAsked(window.location.search), drive.ways?.sky.track) : null;
@@ -517,7 +519,7 @@ async function boot(): Promise<void> {
     active.carVisual.wheels.forEach((wheel, i) => {
       active.carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
       if (mode === 'racing' && ROAD.dryVenues.includes(active.info.id) && active.venue.rainAmount > 0 && wheel.rear && car.onRoad) active.venue.road.wake.contact(point.x, point.z, car.speed);
-      const { relief } = drive.circuit, marking = car.onRoad && (!relief || (drive.ride.grounded && ridePose.height < relief.base(car.progress) + FX.skidMaxHeight)) && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
+      const { relief } = drive.circuit, marking = car.onRoad && (!relief || (!relief.passing?.(car.progress) && drive.ride.grounded && ridePose.height < relief.base(car.progress) + FX.skidMaxHeight)) && car.speed > 3 && (sliding > 0.15 || (wheel.rear && (input.handbrake || spinning > 0)));
       if (marking && mode === 'racing') active.skids.mark(i, point.x, point.z, wheel.rear ? Math.max(sliding, 0.5) : sliding * 0.8, relief ? wheelSurface(drive.circuit, car.trackIndex, point.x, point.z) : 0);
       else active.skids.lift(i);
     });
@@ -695,7 +697,7 @@ async function boot(): Promise<void> {
     nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, trafficExhaustMetres(effectsTier));
     const exhaust = trafficExhaustMetres(effectsTier) > 0 ? nearbyExhaust.offer : undefined;
     active.roam?.frame(car, x, z, yaw, dt, seconds, stage.camera, driving, exhaust);
-    road.frame(car, { racing: mode === 'racing', alpha, seconds, dt, daylight, wet: exposedRain, glint: active.sky.glintCeiling ?? null, exhaust, tyres: tyreSmoke });
+    road.frame(car, { racing: mode === 'racing', counting: mode === 'countdown', alpha, seconds, dt, daylight, wet: exposedRain, glint: active.sky.glintCeiling ?? null, exhaust, tyres: tyreSmoke });
     const openWorld = active.openWorld;
     if (openWorld) {
       const detail = treeDetailMetres(effectsTier);

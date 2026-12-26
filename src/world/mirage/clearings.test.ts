@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
-import { buildTrack } from '../../../sim/track.ts';
+import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { AQUEDUCT, ruinPlace } from './aqueduct.ts';
-import { beforeLetters, clearPlants, throughStone } from './clearings.ts';
+import { beforeLetters, clearHill, clearPlants, throughHill, throughStone } from './clearings.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { LAUNCH_DAY } from './festa-plan.ts';
 import { tileAt } from './place.ts';
@@ -48,4 +48,16 @@ test('the plants that stay keep their rows and their order', () => {
   const plants = Float32Array.from([...row(0, 60, on(60, 30), 0.25), ...row(0, AQUEDUCT.station, new THREE.Vector3(-15, 0, 0).applyMatrix4(ruinPlace(track)), 0.5), ...row(0, guests, on(guests, -15), 0.5), ...row(1, 2100, on(2100, 40), 0.75)]), cleared = clearPlants(track, planted(plants));
   assert.deepEqual([...cleared.plants], [...plants.slice(0, wide), ...plants.slice(wide * 3)]);
   assert.equal(clearPlants(track, cleared), cleared);
+});
+
+test('a bush that hangs from the terrace leaves the spot where the raised road would cut through it, and only there', () => {
+  assert.ok(throughHill('bougain-b', 13.2, 4.28, 5.3));
+  assert.ok(!throughHill('bougain-b', 13.2, 4.28, 2.2) && !throughHill('bougain-b', 13.2, 4.28, 8.7) && !throughHill('bougain-b', 17, 4.28, 5.3) && !throughHill('rooibos-a', 13.2, 4.28, 5.3));
+  const hung = (station: number, seed: number): number[] => {
+    const { x, z, nx, nz } = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
+    return row(2, station, { x: x + nx * 13.2, y: (track.relief?.height(station, 0, 0) ?? 0) + 4.28, z: z + nz * 13.2 }, seed);
+  };
+  const { note, ...rest } = planted(Float32Array.from([...hung(110, 0.1), ...hung(137.9, 0.2), ...hung(157.6, 0.3), ...hung(300, 0.4)])), bushes = { ...rest, note: { ...note, plants: [...note.plants, 'bougain-b'] } }, { plants } = clearHill(track, bushes);
+  assert.deepEqual([...plants].filter((_, i) => i % wide === PLANT_ROW.seed).map((seed) => Math.round(seed * 10)), [1, 3, 4]);
+  assert.equal(clearHill(track, planted(Float32Array.from(row(0, 60, new THREE.Vector3(), 0.1)))).plants.length, wide);
 });

@@ -11,6 +11,7 @@ export interface PatchCorner {
   readonly lateral: number;
   readonly at: Triple;
   readonly light: number;
+  readonly beside?: number;
 }
 
 export interface EdgeCorner {
@@ -18,7 +19,7 @@ export interface EdgeCorner {
   readonly station: number;
 }
 
-const roads = new WeakMap<Track, THREE.Mesh>();
+const roads = new WeakMap<Track, THREE.Mesh>(), paints = new WeakMap<Track, THREE.Mesh>();
 
 export function lendRoad<T extends THREE.Mesh>(track: Track, mesh: T): T {
   roads.set(track, mesh);
@@ -26,6 +27,13 @@ export function lendRoad<T extends THREE.Mesh>(track: Track, mesh: T): T {
 }
 
 export const roadOf = (track: Track): THREE.Mesh | undefined => roads.get(track);
+
+export function lendPaint<T extends THREE.Mesh>(track: Track, mesh: T): T {
+  paints.set(track, mesh);
+  return mesh;
+}
+
+export const paintOf = (track: Track): THREE.Mesh | undefined => paints.get(track);
 
 export function edgeCorners(track: Track, road: THREE.Mesh, from: number, until: number): EdgeCorner[] {
   const uv = road.geometry.getAttribute('uv'), found: EdgeCorner[] = [];
@@ -46,7 +54,7 @@ function nearest(edge: readonly EdgeCorner[], station: number): number {
 }
 
 export function roadPatch(track: Track, road: THREE.Mesh, rows: readonly (readonly PatchCorner[])[], edge: readonly EdgeCorner[]): THREE.Mesh {
-  const corners = rows.flat(), wide = rows[0]?.length ?? 0, from = corners.map(({ station }) => nearest(edge, station)), raced = road.geometry.getAttribute('aRaceLine'), index: number[] = [], geometry = new THREE.BufferGeometry();
+  const corners = rows.flat(), wide = rows[0]?.length ?? 0, edges = corners.map(({ station }) => nearest(edge, station)), from = corners.map(({ beside = 0 }, i) => (edges[i] ?? 0) + beside), raced = road.geometry.getAttribute('aRaceLine'), index: number[] = [], geometry = new THREE.BufferGeometry();
   const each = (size: number, values: (corner: PatchCorner, i: number) => readonly number[]): THREE.BufferAttribute => new THREE.Float32BufferAttribute(corners.flatMap(values), size);
   for (let row = 0; row < rows.length - 1; row++) for (let k = 0; k < wide - 1; k++) {
     const at = row * wide + k;
@@ -55,7 +63,7 @@ export function roadPatch(track: Track, road: THREE.Mesh, rows: readonly (readon
   geometry.setAttribute('position', each(3, ({ at }) => at));
   geometry.setAttribute('normal', each(3, () => [0, 1, 0]));
   geometry.setAttribute('uv', each(2, ({ station, lateral }) => [lateral / ROAD.tileMetres, (station + track.length) / ROAD.tileMetres]));
-  geometry.setAttribute('aRaceLine', each(2, ({ lateral }, i) => [raced.getX(from[i] ?? 0) + lateral - ROAD_PATCH.edge, raced.getY(from[i] ?? 0)]));
+  geometry.setAttribute('aRaceLine', each(2, ({ lateral }, i) => [raced.getX(edges[i] ?? 0) + lateral - ROAD_PATCH.edge, raced.getY(edges[i] ?? 0)]));
   geometry.setAttribute('aStation', each(2, ({ station }) => [station, station]));
   geometry.setIndex(index);
   const patch = borrowsLight(new THREE.Mesh(geometry, road.material), { of: road, from, share: corners.map(({ light }) => light) });

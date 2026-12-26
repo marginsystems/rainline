@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { clamp, damp, lerp, mod, smoothstep } from '../../sim/math.ts';
 
 export const OPENING = {
-  seconds: 2.95,
-  wide: { at: 0.3, radius: 13.5, height: 4.6, fov: 47 },
-  close: { at: 0.72, radius: 3.5, height: 0.92, fov: 52 },
-  tail: { radius: 4.6, height: 1.72 },
+  seconds: 3.3,
+  crane: { up: 0.46, down: 0.66, radius: [11, 10.4], height: [4.7, 4.4], fov: [41, 40] },
+  tail: { radius: 4.6, height: 1.72, fov: 52 },
+  behindBy: 0.56,
+  far: 30,
+  road: { ahead: 30, high: 2.6, from: 0.14, to: 0.5 },
   roadHalf: 9.2,
   roadEdge: 6,
   watch: 0.72,
-  settleFrom: 0.66,
-  aimFrom: 0.7,
+  settleFrom: 0.64,
+  aimFrom: 0.64,
   boardFrom: 0.72,
   skipRate: 3.6,
   skipEase: 9,
@@ -28,7 +30,7 @@ export const quintic = (share: number): number => { const t = clamp(share, 0, 1)
 
 export function sweepTurn(from: number): number {
   const away = mod(Math.PI - from, TURN);
-  return away >= Math.PI ? away : away - TURN;
+  return away > Math.PI ? away - TURN : away;
 }
 
 export function throughKeys(share: number, keys: readonly (readonly [number, number])[]): number {
@@ -53,6 +55,7 @@ export class OpeningShot {
   private progress = 1;
   private rate = 1;
   private skipped = false;
+  private fresh = false;
   private readonly start: ShotPose = { position: new THREE.Vector3(), target: new THREE.Vector3(), fov: 0 };
   private readonly pads = new Set<number>();
   private forget: (() => void) | null = null;
@@ -72,6 +75,16 @@ export class OpeningShot {
     this.progress = 0;
     this.rate = 1;
     this.skipped = false;
+    this.fresh = true;
+  }
+
+  private nearCar(x: number, z: number, yaw: number): void {
+    const { crane, road, far, watch } = OPENING, { position, target } = this.start, back = crane.radius[0];
+    this.fresh = false;
+    if (Math.hypot(position.x - x, position.z - z) < far) return;
+    position.set(x - Math.sin(yaw) * back, crane.height[0], z - Math.cos(yaw) * back);
+    target.set(x, watch, z);
+    this.start.fov = crane.fov[0];
   }
 
   skipOn(target: Window): void {
@@ -113,14 +126,15 @@ export class OpeningShot {
     if (this.forget && typeof navigator !== 'undefined' && this.readPads(navigator)) this.skip();
     this.rate = damp(this.rate, this.skipped ? OPENING.skipRate : 1, OPENING.skipEase, dt);
     this.progress = Math.min(1, this.progress + dt * this.rate / OPENING.seconds);
-    const { wide, close, tail } = OPENING, share = this.progress, { position: from } = this.start;
-    const first = Math.atan2(from.x - x, from.z - z) - yaw, turned = first + sweepTurn(first) * quintic(share), reach = Math.hypot(from.x - x, from.z - z);
-    const free = throughKeys(share, [[0, reach], [wide.at, wide.radius], [close.at, close.radius], [1, tail.radius]]), radius = lerp(free, withinRoad(free, turned), smoothstep(0, OPENING.roadFrom, share));
-    const height = throughKeys(share, [[0, from.y], [wide.at, wide.height], [close.at, close.height], [1, tail.height]]);
-    const settle = quintic((share - OPENING.settleFrom) / (1 - OPENING.settleFrom)), aim = quintic((share - OPENING.aimFrom) / (1 - OPENING.aimFrom)), leave = smoothstep(0, wide.at, share);
+    if (this.fresh) this.nearCar(x, z, yaw);
+    const { crane, tail, road } = OPENING, share = this.progress, { position: from } = this.start;
+    const first = Math.atan2(from.x - x, from.z - z) - yaw, turned = first + sweepTurn(first) * quintic(share / OPENING.behindBy), reach = Math.hypot(from.x - x, from.z - z);
+    const along = (start: number, [up, down]: readonly [number, number], end: number): number => throughKeys(share, [[0, start], [crane.up, up], [crane.down, down], [1, end]]);
+    const free = along(reach, crane.radius, tail.radius), radius = lerp(free, withinRoad(free, turned), smoothstep(0, OPENING.roadFrom, share)), height = along(from.y, crane.height, tail.height);
+    const settle = quintic((share - OPENING.settleFrom) / (1 - OPENING.settleFrom)), aim = quintic((share - OPENING.aimFrom) / (1 - OPENING.aimFrom)), leave = smoothstep(0, road.from, share), looks = smoothstep(road.from, road.to, share);
     out.position.set(x + Math.sin(yaw + turned) * radius, height, z + Math.cos(yaw + turned) * radius).lerp(chase.position, settle);
-    out.target.set(lerp(this.start.target.x, x, leave), lerp(this.start.target.y, OPENING.watch, leave), lerp(this.start.target.z, z, leave)).lerp(chase.target, aim);
-    out.fov = lerp(throughKeys(share, [[0, this.start.fov], [wide.at, wide.fov], [close.at, close.fov], [1, close.fov]]), chase.fov, settle);
+    out.target.set(lerp(this.start.target.x, x, leave) + Math.sin(yaw) * road.ahead * looks, lerp(lerp(this.start.target.y, OPENING.watch, leave), road.high, looks), lerp(this.start.target.z, z, leave) + Math.cos(yaw) * road.ahead * looks).lerp(chase.target, aim);
+    out.fov = lerp(along(this.start.fov, crane.fov, tail.fov), chase.fov, settle);
     if (!this.active) this.forget?.();
   }
 }

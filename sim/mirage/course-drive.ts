@@ -6,6 +6,7 @@ import { createCircuitDrive } from '../coastline/race.ts';
 import { damp, lerp, mod, wrapAngle } from '../math.ts';
 import { frameAlong, locate, sampleAt, type Track } from '../track.ts';
 import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
+import { settleHump } from './hump.ts';
 import { flightHeight, GORE, overFork, SEA_LEVEL, SKY, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
 
 export const HAND_OVER = { leastSpeed: 34, yawRate: 5, leadRate: 7, steerRate: 11, crabRate: 3.5, tangled: 0.3, slack: 3 } as const;
@@ -143,6 +144,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
   }
 
   function reset(car: CarState): void {
+    settleHump(car.distance);
     inner.reset(car, way.track);
     afloat = false;
     Object.assign(craft, createCraft(), { parts: craft.parts });

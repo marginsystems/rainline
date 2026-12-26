@@ -14,6 +14,7 @@ import { buildFleet } from './fleet.ts';
 import { buildFork } from './fork.ts';
 import { buildGulls } from './gulls.ts';
 import { buildHelicopter } from './helicopter.ts';
+import { buildHump } from './hump.ts';
 import { launchDay } from './launch-site.ts';
 import { buildLeafDrift } from './leaf-drift.ts';
 import { buildNightMarks } from './night-marks.ts';
@@ -67,6 +68,7 @@ export interface Landmarks {
 export const LANDMARKS: readonly LandmarkMaker[] = [
   buildCountdown,
   buildAqueduct,
+  buildHump,
   buildLaunchSigns,
   buildGate,
   launchDay,

@@ -2,6 +2,7 @@ import { clamp, lerp, smoothstep } from '../math.ts';
 import type { Rail, Relief } from '../relief.ts';
 import { buildTrack, type Track, type TrackLayout } from '../track.ts';
 import { COURSE_METRES, MIRAGE_COAST, WIDTH } from './course.ts';
+import { humped } from './hump.ts';
 import { LEAD, tilePhase, type Wave } from './world.ts';
 
 export const SWELL = {
@@ -48,4 +49,4 @@ export function swollen(track: Track): Track {
   return { ...track, relief: banked };
 }
 
-export const drivenTrack = (layout: TrackLayout): Track => (layout === MIRAGE_COAST ? swollen(buildTrack(layout)) : buildTrack(layout));
+export const drivenTrack = (layout: TrackLayout): Track => (layout === MIRAGE_COAST ? humped(swollen(buildTrack(layout))) : buildTrack(layout));

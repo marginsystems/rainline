@@ -13,9 +13,9 @@ import { forkClock } from './deck-skin.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { finish, lampLit, roadGain, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
-import { LEAVING_LINE, leavingLines } from './old-lines.ts';
+import { LEAVING_LINE, leavingLines, type Leaving } from './old-lines.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
-import { lendRoad } from './road-patch.ts';
+import { lendPaint, lendRoad } from './road-patch.ts';
 import { FIRE_ON_ROAD, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, PLATE_SHINE, plateWearPars, ROAD_HUE, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
 import { createTileField, type Tile } from './tiles.ts';
 
@@ -48,6 +48,8 @@ export const GROUND = {
   lampGain: { road: [1.4, 1.34, 1.32], paint: [1.25, 1.18, 1.12] },
 } as const;
 
+export const ROAD_SPREAD = [-GROUND.edge, -11, -WIDTH.road, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, WIDTH.road, 11, GROUND.edge] as const;
+
 const laid = new THREE.Color(ROAD.tint), litAs = new THREE.Color(GROUND.plateBaked);
 const { lineWidth, lineBolderByDay, dash, farLine } = GROUND;
 export const DASH_END = { edge: 0, start: -1, end: 1, middle: 2 } as const;
@@ -73,6 +75,31 @@ export interface GroundView {
 
 const riding = (laterals: readonly number[], lift: number) => (station: number): ProfilePoint[] =>
   laterals.map((lateral) => ({ lateral, y: courseHeight(mod(station, COURSE_METRES), lateral, 0) - roadLift(mod(station, COURSE_METRES)) + lift }));
+
+export interface Stripe {
+  readonly start: number;
+  readonly end: number;
+  readonly lateral: number;
+  readonly step: number;
+  readonly back: number;
+  readonly dash: boolean;
+  readonly cut?: readonly [boolean, boolean];
+}
+
+export function layStripe(track: Track, { start, end, lateral, step, back, dash: broken, cut = [false, false] }: Stripe, leaving: (station: number, lateral: number) => Leaving): THREE.BufferGeometry {
+  const made = extrude(track, start, end, step, riding([lateral - GROUND.lineWidth / 2, lateral + GROUND.lineWidth / 2], GROUND.lineLift));
+  markStations(made, 1, back);
+  const place = made.getAttribute('uv'), edge = made.getAttribute('position'), rows = place.count / 2, bolder: number[] = [];
+  made.setAttribute('aLeaves', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, i) => leaving(place.getY(i) - back, lateral)).flat(), 2));
+  for (let i = 0; i < place.count; i++) {
+    const side = i % 2, left = i - side, grown = (side - 0.5) * GROUND.lineBolderByDay / GROUND.lineWidth;
+    const ahead = left + 2 < place.count ? left + 2 : left, behind = left > 1 ? left - 2 : left, run = Math.hypot(edge.getX(ahead) - edge.getX(behind), edge.getZ(ahead) - edge.getZ(behind));
+    place.setXY(i, side, !broken ? DASH_END.edge : i < 2 && !cut[0] ? DASH_END.start : i < (rows - 1) * 2 || cut[1] ? DASH_END.middle : DASH_END.end);
+    bolder.push((edge.getX(left + 1) - edge.getX(left)) * grown, (edge.getY(ahead) - edge.getY(behind)) / run, (edge.getZ(left + 1) - edge.getZ(left)) * grown);
+  }
+  made.setAttribute('aBolder', new THREE.Float32BufferAttribute(bolder, 3));
+  return made;
+}
 
 function markStations(geometry: THREE.BufferGeometry, scale: number, back: number): void {
   const uv = geometry.getAttribute('uv');
@@ -119,7 +146,6 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   const from = STATION.shoreFrom, to = STATION.rampFrom + track.length;
   const road = createRoadSurface(reflection, WIDTH.road / 2, WIDTH.road, GROUND.mirrorGain, false, true), line = planRoadLine(track);
   road.tarSeal.value = 0;
-  const spread = [-GROUND.edge, -11, -WIDTH.road, -7, -4.6, -2.3, 0, 2.3, 4.6, 7, WIDTH.road, 11, GROUND.edge];
   const { bridge } = GROUND, decks = [[STATION.rampFrom, STATION.rampTo - bridge.short], [STATION.spanFrom, STATION.shoreFrom]] as const;
   const strip = (start: number, end: number, laterals: readonly number[], back: number): THREE.BufferGeometry => {
     const made = extrude(track, start, end, GROUND.step, riding(laterals, 0)), uv = made.getAttribute('uv'), raced: number[] = [];
@@ -134,7 +160,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
     markStations(made, ROAD.tileMetres, back);
     return made;
   };
-  const surface = mergeGeometries([strip(from, to, spread, track.length), ...decks.map(([start, end]) => strip(start, end - bridge.short, bridge.spread, 0))]);
+  const surface = mergeGeometries([strip(from, to, ROAD_SPREAD, track.length), ...decks.map(([start, end]) => strip(start, end - bridge.short, bridge.spread, 0))]);
   const tunnel = [STATION.tunnelFrom, STATION.tunnelTo] as const;
   const tarmac = lendRoad(track, takesLight(new THREE.Mesh(surface, keepHue(lampLit(road.material, shared, 'road', tunnel, GROUND.dayGain.road, '', { pars: ROAD_WEAR_PARS, body: `${ROAD_WEAR_BODY}\n${ROAD_WET_BODY}\n${FIRE_ON_ROAD}`, vertex: ROAD_WEAR_VERTEX }, GROUND.lampGain.road))), { key: 'road' }));
   tarmac.receiveShadow = true;
@@ -143,12 +169,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
 
   const stripes: THREE.BufferGeometry[] = [], leaving = leavingLines(track);
   const paint = (start: number, end: number, lateral: number, step: number, back: number): void => {
-    const made = extrude(track, start, end, step, riding([lateral - GROUND.lineWidth / 2, lateral + GROUND.lineWidth / 2], GROUND.lineLift));
-    markStations(made, 1, back);
-    const place = made.getAttribute('uv'), rows = place.count / 2;
-    made.setAttribute('aLeaves', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, i) => leaving(place.getY(i) - back, lateral)).flat(), 2));
-    for (let i = 0; i < place.count; i++) place.setY(i, Math.abs(lateral) === GROUND.lineLateral ? DASH_END.edge : i < 2 ? DASH_END.start : i < (rows - 1) * 2 ? DASH_END.middle : DASH_END.end);
-    stripes.push(made);
+    stripes.push(layStripe(track, { start, end, lateral, step, back, dash: Math.abs(lateral) !== GROUND.lineLateral }, leaving));
   };
   for (const side of [-1, 1]) {
     paint(from, to, side * GROUND.lineLateral, GROUND.step, track.length);
@@ -158,17 +179,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
       for (let station = start + 1; station < end - GROUND.dash[0]; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], side * GROUND.laneLateral, GROUND.dash[0] / 2, 0);
     }
   }
-  for (const stripe of stripes) {
-    const place = stripe.getAttribute('uv'), edge = stripe.getAttribute('position'), bolder: number[] = [];
-    for (let i = 0; i < place.count; i++) {
-      const side = i % 2, left = i - side, grown = (side - 0.5) * GROUND.lineBolderByDay / GROUND.lineWidth;
-      const ahead = left + 2 < place.count ? left + 2 : left, behind = left > 1 ? left - 2 : left, run = Math.hypot(edge.getX(ahead) - edge.getX(behind), edge.getZ(ahead) - edge.getZ(behind));
-      place.setX(i, side);
-      bolder.push((edge.getX(left + 1) - edge.getX(left)) * grown, (edge.getY(ahead) - edge.getY(behind)) / run, (edge.getZ(left + 1) - edge.getZ(left)) * grown);
-    }
-    stripe.setAttribute('aBolder', new THREE.Float32BufferAttribute(bolder, 3));
-  }
-  const lines = takesLight(new THREE.Mesh(mergeGeometries(stripes), fadesWithFork(lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain, rush: road.rush }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: `varying float vPaintKept;\n${LEAVING_LINE.declare}\n${PAINT_WEAR_PARS}`, body: `${PAINT_WEAR_BODY}\ndiffuseColor.a *= vPaintKept;\n${LEAVING_LINE.body}\n${FIRE_ON_ROAD}`, vertex: { declare: `${LINE_VERTEX.declare}\n${LEAVING_LINE.vertex.declare}`, body: `${LINE_VERTEX.body}\n${LEAVING_LINE.vertex.body}` } }, GROUND.lampGain.paint), shared)), { key: 'paint' });
+  const lines = lendPaint(track, takesLight(new THREE.Mesh(mergeGeometries(stripes), fadesWithFork(lampLit(roadPaint(GROUND.paintColour, GROUND.paintRoughness, { reflection, wetness: road.wetness, gain: GROUND.mirrorGain, rush: road.rush }), shared, 'paint', tunnel, GROUND.dayGain.paint, '', { pars: `varying float vPaintKept;\n${LEAVING_LINE.declare}\n${PAINT_WEAR_PARS}`, body: `${PAINT_WEAR_BODY}\ndiffuseColor.a *= vPaintKept;\n${LEAVING_LINE.body}\n${FIRE_ON_ROAD}`, vertex: { declare: `${LINE_VERTEX.declare}\n${LEAVING_LINE.vertex.declare}`, body: `${LINE_VERTEX.body}\n${LEAVING_LINE.vertex.body}` } }, GROUND.lampGain.paint), shared)), { key: 'paint' }));
   lines.receiveShadow = true;
   lines.renderOrder = DRAW_ORDER.roadPaint;
   lines.layers.set(UNREFLECTED_LAYER);

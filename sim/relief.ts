@@ -50,6 +50,7 @@ export interface Relief {
   base(station: number): number;
   bank?(station: number, lateral: number): number;
   paved?(station: number, lateral: number): boolean;
+  passing?(station: number): boolean;
 }
 
 export interface Guided {

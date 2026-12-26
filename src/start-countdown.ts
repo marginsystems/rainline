@@ -1,4 +1,4 @@
-const COUNTDOWN = { seconds: 3, leadSeconds: 0.35 } as const;
+export const COUNTDOWN = { seconds: 3, leadSeconds: 0.35 } as const;
 
 export interface StartCountdown {
   reset(): void;

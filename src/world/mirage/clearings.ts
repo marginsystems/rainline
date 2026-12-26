@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Track } from '../../../sim/track.ts';
+import { HUMP, humpHeight } from '../../../sim/mirage/hump.ts';
+import { locate, type Track } from '../../../sim/track.ts';
 import { ruinPlace } from './aqueduct.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { beforeBoard, onLookout } from './festa-plan.ts';
@@ -11,6 +12,7 @@ export const CLEARINGS = {
   tops: { umbrella: 11.7, cypress: 9.6, olive: 4.8 },
   shrubs: ['burchell', 'lucida', 'bougain', 'olive'],
   ruin: { half: 2.95, from: -77, to: 36, stone: [[-73.4, -57.6], [-53.8, -52.2], [-50.8, -28.2], [-21.4, -12.4], [12.4, 19.9], [30.6, 35.4]] },
+  hill: { kind: 'bougain', near: 14.5, top: 3.2 },
   board: { trees: { across: 8.6, ahead: [-6, 62] }, shrubs: { across: 8.2, ahead: [-1.2, 21] } },
 } as const;
 
@@ -26,6 +28,22 @@ export function throughStone(x: number, z: number, crown: number): boolean {
 export function beforeLetters(name: string, across: number, ahead: number): boolean {
   const { trees, shrubs } = CLEARINGS.board, within = (room: { readonly across: number; readonly ahead: readonly [number, number] }): boolean => Math.abs(across) < room.across && ahead > room.ahead[0] && ahead < room.ahead[1];
   return crownOf(name) > 0 && within(trees) || CLEARINGS.shrubs.some((kind) => name.startsWith(kind)) && within(shrubs);
+}
+
+export function throughHill(name: string, lateral: number, foot: number, hill: number): boolean {
+  const { kind, near, top } = CLEARINGS.hill;
+  return name.startsWith(kind) && Math.abs(lateral) < near && hill > foot && hill < foot + top;
+}
+
+export function clearHill(track: Track, dress: Dress): Dress {
+  const { plants, note } = dress, wide = Object.keys(PLANT_ROW).length, gone = new Set<number>();
+  for (let row = 0; row < plants.length; row += wide) {
+    const near = plants[row + PLANT_ROW.station] ?? 0, name = note.plants[plants[row + PLANT_ROW.piece] ?? 0] ?? '';
+    if (near < HUMP.from || near > HUMP.to || !name.startsWith(CLEARINGS.hill.kind)) continue;
+    const { lateral, progress } = locate(track, plants[row + PLANT_ROW.x] ?? 0, plants[row + PLANT_ROW.z] ?? 0, null);
+    if (throughHill(name, lateral, (plants[row + PLANT_ROW.y] ?? 0) - (track.relief?.height(progress, 0, 0) ?? 0), humpHeight(progress))) gone.add(row);
+  }
+  return gone.size === 0 ? dress : { ...dress, plants: plants.filter((_, i) => !gone.has(i - i % wide)) };
 }
 
 export function clearPlants(track: Track, dress: Dress): Dress {

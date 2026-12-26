@@ -16,7 +16,8 @@
 .readout { display: grid; gap: 3px; }
 .readout-value { font: var(--large); line-height: 0.92; transform-origin: right center; }
 .lap { grid-template-columns: auto 1fr; }
-.lap > :not(.place) { grid-column: 2; }
+.lap > :not(.place) { grid-column: 2; transition: opacity var(--fade); }
+.hud:is([data-mode='countdown'], [data-mode='racing']:has(.countdown.on)) .lap > :not(.place) { opacity: 0; }
 .place { grid-area: 1 / 1 / span 3; align-self: start; display: flex; align-items: baseline; max-width: 0; margin-right: 0; opacity: 0; transition: opacity var(--fade), max-width var(--move), margin-right var(--move); }
 .place.on { max-width: 7em; margin-right: 14px; opacity: 1; }
 .place-now { font: 800 calc(var(--dial) * 0.36)/0.8 var(--face); }
@@ -96,14 +97,14 @@
 
 .countdown {
   position: absolute;
-  top: 38%;
+  top: 23%;
   left: 50%;
   translate: -50% -50%;
   justify-items: center;
-  font: 800 clamp(120px, 30vmin, 280px)/0.8 var(--face);
-  text-shadow: var(--legible);
+  font: 800 clamp(96px, 24vmin, 230px)/0.8 var(--face);
+  text-shadow: var(--legible), 0 0 0.16em rgba(14, 10, 8, 0.55), 0 0.03em 0.42em rgba(14, 10, 8, 0.45);
 }
-.countdown.words { font-size: clamp(36px, 14vmin, 130px); }
+.countdown.words { top: 38%; font-size: clamp(36px, 14vmin, 130px); }
 
 .name-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .name-tag {

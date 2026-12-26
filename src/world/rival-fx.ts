@@ -119,7 +119,7 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
     let hardest = 0;
     RIVAL_FX.wheels.forEach((_, i) => {
       const wheel = wheels[i], mark = SKID_WHEELS.player + seat * RIVAL_FX.wheels.length + i;
-      if (!wheel || rival.airborne || wheel.slide < marks.from) {
+      if (!wheel || rival.airborne || wheel.slide < marks.from || road.relief?.passing?.(metres)) {
         skids.lift(mark);
         return;
       }
