@@ -12,27 +12,28 @@
 
 An open source racing game where the world rebuilds itself around you while you drive. It runs in a browser tab, with nothing to install.
 
-<p align="center"><img src="docs/mirage.webp" alt="Mirage Coast: a city rises around the car while the sun goes down, the car jumps the missing stretch of a suspension bridge, a rocket lifts off across the bay, and the night turns into a harbour town in the sun"></p>
+<p align="center"><img src="docs/mirage.webp" alt="Mirage Coast: slabs of the road rise into a hill while the countdown runs, a drawbridge falls in front of the car at night, wings fold out of it over the harbour, it dives into the bay as a speedboat and drives up a ramp as a car again"></p>
 
 ## Mirage Coast
 
-The course is 1.6 miles that change around the car. A vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun, its fishing fleet at anchor in the bay. A race is three laps against three rivals, through traffic in both directions, and close passes pay in points. It ends at the chequered line under the Arrivo gate: the clock stops, the car drives on by itself and the results show the order and the gaps. Pick Time trial for an empty road and as many laps as you like. Press V for the cockpit, with working dials, mirrors and wipers.
+The course is 1.6 miles that change around the car. While the countdown runs, the road ahead of the grid rises into a hill, slab by slab. From its top a vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun, its fishing fleet at anchor in the bay. A race is three laps against three rivals, through traffic in both directions, and close passes pay in points. It ends at the chequered line under the Arrivo gate: the clock stops, the car drives on by itself and the results show the order and the gaps. Pick Time trial for an empty road and as many laps as you like. Press V for the cockpit, with working dials, mirrors and wipers.
 
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 
 - **Three supercars to beat.** The green Ostro, the silver Ponente and the red Libeccio are fictional cars made for this game. Match their colours to the dots on the map. The gap shows how far you are from the car ahead, or how close the next car is behind you when you lead. [Credits](ASSETS.md) name the free models that two of them started from.
 - **Contact is exact.** Cars meet at the outline of their bodies, measured from the models. Hit a rival on the rear corner and it spins out; dents, dead lamps and smoke stay until you restart.
-- **Two ways across the bay.** After the city the road splits in front of the leading car. Keep left and a ramp swings up out of the bay like a drawbridge: wings and a jet fold out of the car, it flies between the bridge towers, dives, runs across the bay as a speedboat and climbs back to the coast road up a ramp that lifts out of the sea. Keep right for the jump over the bridge. Both ways take about the same time, and the rivals use both.
+- **Two ways across the bay.** After the city the road splits in front of the leading car. Keep left and a ramp lifts out of the bay, with a drawbridge at its end that stood upright and falls into place just before you reach it. You leave its tip in the air: wings and a jet fold out of the car, it flies between the bridge towers, dives, runs across the bay as a speedboat and climbs back to the coast road up a ramp that lifts out of the sea. Keep right for the jump over the bridge. Both ways take about the same time, and the rivals use both.
 - **The jump needs speed.** On the way over the bridge, watch the cue beside the speedometer. Aim for at least 110 mph at takeoff. A check mark means you have reached the target speed. If you fall short, you get another run at the ramp. A clean landing fills your nitro.
-- **The road moves.** The last bend curls up into a banked wall as the first car reaches it.
+- **The road moves.** The hill behind the start line is there on the first lap only. The last bend curls up into a banked wall as the first car reaches it.
 
 | | |
 |---|---|
-| ![The coast road, with a truck coming the other way and the helicopter overhead](docs/mirage-coast.jpg) | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) |
-| ![The city rising around the car as night falls](docs/mirage-night.jpg) | ![In the air over the missing stretch of the bridge, a rival right behind](docs/mirage-jump.jpg) |
+| ![Slabs of the road rising into a hill ahead of the grid while the countdown stands at one](docs/mirage-start.jpg) | ![The coast road in the evening sun, the tracking station and the helicopter ahead](docs/mirage-coast.jpg) |
+| ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) | ![The city rising around the car as night falls](docs/mirage-night.jpg) |
+| ![The road splitting ahead of the car: a drawbridge falling into place on the left, the suspension bridge on the right](docs/mirage-fork.jpg) | ![In the air over the missing stretch of the bridge, a rival right behind](docs/mirage-jump.jpg) |
+| ![The car as a plane over the port at night, its wings out, the rocket on its pad across the bay](docs/mirage-plane.jpg) | ![The car as a speedboat, crossing the bay below the old town](docs/mirage-boat.jpg) |
+| ![The car driving out of the sea up a ramp, its wheels back out while the jet still burns](docs/mirage-ramp.jpg) | ![The last bend, curled up into a banked wall, with the Arrivo gate at its end](docs/mirage-bend.jpg) |
 | ![A rival spinning out after a hit on its rear corner](docs/mirage-spin.jpg) | ![The cockpit in the rain at night, with working dials, mirrors and wipers](docs/mirage-cockpit.jpg) |
-| ![The road splitting ahead of the car: the ramp to the air and sea way rises out of the bay on the left, the bridge stays on the right](docs/mirage-fork.jpg) | ![The car as a plane over the port at night, its wings out, the rocket lifting off behind it](docs/mirage-plane.jpg) |
-| ![The car as a speedboat, crossing the bay below the old town](docs/mirage-boat.jpg) | ![The last bend curling up into a banked wall](docs/mirage-bend.jpg) |
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
