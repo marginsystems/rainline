@@ -25,15 +25,17 @@ export const hazeShare = (speed: number, daylight: number, wet: number): number 
 
 export const vergeShare = (lateral: number): number => smoothstep(...ROAD_HAZE.verge.from, Math.abs(lateral));
 
+const looseUnder = (track: Track, station: number, lateral: number): number => (track.relief?.paved?.(station, lateral) ? 0 : vergeShare(lateral));
+
 export function createRoadHaze() {
   const debts = ROAD_HAZE.wheels.map(() => 0);
   return {
     emit(car: Pick<CarState, 'x' | 'z' | 'yaw' | 'vx' | 'vz' | 'speed' | 'lateral' | 'trackIndex' | 'onRoad'>, track: Track, { dt, daylight, wet, grounded }: HazeFrame, tyres: Pick<TyreSmoke, 'puff'>): void {
       const share = grounded && car.onRoad ? hazeShare(car.speed, daylight, wet) : 0;
       if (share <= 0) return;
-      const { rate, thick, lift, verge } = ROAD_HAZE, sin = Math.sin(car.yaw), cos = Math.cos(car.yaw), { nx, nz } = sampleAt(track, car.trackIndex);
+      const { rate, thick, lift, verge } = ROAD_HAZE, sin = Math.sin(car.yaw), cos = Math.cos(car.yaw), { s, nx, nz } = sampleAt(track, car.trackIndex);
       ROAD_HAZE.wheels.forEach(([side, ahead], i) => {
-        const x = side * cos + ahead * sin, z = ahead * cos - side * sin, loose = vergeShare(car.lateral + x * nx + z * nz);
+        const x = side * cos + ahead * sin, z = ahead * cos - side * sin, loose = looseUnder(track, s, car.lateral + x * nx + z * nz);
         let debt = (debts[i] ?? 0) + rate * share * lerp(1, verge.more, loose) * dt;
         for (; debt >= 1; debt--) {
           const late = Math.random() * dt, ground = wheelSurface(track, car.trackIndex, car.x + x, car.z + z);

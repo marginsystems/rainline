@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { JET } from '../fx/jet-flame.ts';
 import { ExhaustHeat, EXHAUST_HEAT } from './exhaust-heat.ts';
 import { createLensShader } from './lens-pass.ts';
 import { QUALITY_TIERS } from './quality.ts';
@@ -59,4 +60,20 @@ test('throttle warms the exhaust wake while rain attenuates its refraction', () 
   heat.update(view, car, pipes, 1080, 1, 20, 1, 1, 1);
   assert.ok(hot > idle && hot * 1080 < EXHAUST_HEAT.maxPixels);
   assert.ok(heat.strength < hot);
+});
+
+test('the shimmer moves from the tailpipes to the jet as the nozzle comes out, and gets longer and wider', () => {
+  assert.ok(Math.hypot(...EXHAUST_HEAT.jet.nozzle.map((at, i) => at - (JET.nozzle[i] ?? 0))) < 0.1, 'it starts where the flame does');
+  const spans = [0, 0.25, 0.5, 0.75, 1].map((jetting) => {
+    const heat = new ExhaustHeat();
+    heat.update(cameraFrom(-9), car, pipes, 1080, 1, 60, 1, 0, 1 / 60, jetting);
+    const [left, right] = heat.segments, [shape] = heat.shapes;
+    assert.ok(left && right && shape && heat.count === EXHAUST_HEAT.plumes);
+    return { apart: Math.abs(left.x - right.x), long: Math.hypot(left.z - left.x, left.w - left.y), wide: shape.y, strength: heat.strength };
+  });
+  for (const [i, span] of spans.entries()) {
+    const before = spans[i - 1];
+    if (before) assert.ok(span.apart < before.apart && span.long > before.long && span.wide > before.wide && span.strength > before.strength, String(i));
+  }
+  assert.ok((spans.at(-1)?.apart ?? 1) < 1e-9);
 });

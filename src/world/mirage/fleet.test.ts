@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
-import { buildTrack } from '../../../sim/track.ts';
+import { SKY } from '../../../sim/mirage/sky-way.ts';
+import { buildTrack, type Track } from '../../../sim/track.ts';
 import { readModel } from '../../render/models.ts';
 import { boatMatrix, FLEET, fitOut, floats, FRAGMENT, FRAGMENT_PARS, HULL_MAP, hullAway, hullMap, litMasts, masthead, planFleet, RIG, sheerAt, VERTEX } from './fleet.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
@@ -13,6 +14,7 @@ import type { LandNote } from './land.ts';
 import { shapeOf } from './landmark-skin.ts';
 import { openPack } from './pack.ts';
 import { portMatrix } from './port.ts';
+import { lineAway, seaLine } from './sea-line.ts';
 import { depthAt } from './water.ts';
 
 await MeshoptDecoder.ready;
@@ -24,9 +26,21 @@ const shore = new Uint8Array(openPack<LandNote>(bytes('public/mirage/coast/land.
 const { scene } = await readModel(bytes('public/mirage/landmarks/fishing-boat.glb'), ''), shape = shapeOf({ root: scene, pictures: {} }, FLEET.part);
 const track = buildTrack(MIRAGE_COAST), fleet = planFleet(track, shore), locate = coarseLocator(track);
 
+function lineSide({ samples }: Track, x: number, z: number): number {
+  let least = Infinity, side = 0;
+  for (const sample of samples) {
+    const away = Math.hypot(sample.x - x, sample.z - z);
+    if (sample.s < 1700 || sample.s > SKY.closes || away >= least) continue;
+    least = away;
+    side = (x - sample.x) * sample.nx + (z - sample.z) * sample.nz;
+  }
+  return side;
+}
+
 test('every planned boat finds open water, clear of the road, the port and the others', () => {
   const port = portMatrix().invert(), place = new THREE.Vector3(), anchored = fleet.filter(({ moored }) => !moored);
-  assert.equal(anchored.length, FLEET.waters.reduce((sum, { boats }) => sum + boats, 0));
+  const planned = FLEET.waters.reduce((sum, { boats }) => sum + boats, 0);
+  assert.ok(anchored.length > planned && anchored.length <= planned + FLEET.beside.boats, `${anchored.length} of ${planned}`);
   anchored.forEach(({ x, z }, i) => {
     assert.ok(floats(shore, x, z), `boat ${i} is aground`);
     assert.ok(Math.abs(locate(x, z).lateral) >= FLEET.road, `boat ${i} is on the road`);
@@ -34,6 +48,16 @@ test('every planned boat finds open water, clear of the road, the port and the o
     place.set(x, 0, z).applyMatrix4(port);
     assert.ok(place.x < QUAY.from || place.x > QUAY.to || place.z > QUAY.sea, `boat ${i} lies at the quay of the port`);
   });
+});
+
+test('the way of the plane and the speedboat stays free, with a few boats close beside it to show the speed', () => {
+  const line = seaLine(track), away = fleet.map(({ x, z }) => lineAway(line, x, z, 1700, SKY.closes)), sides = new Set<number>();
+  away.forEach((metres, i) => assert.ok(metres >= 34, `boat ${i} lies ${metres} m from the middle of the way`));
+  fleet.forEach((boat, i) => assert.ok(lineAway(line, boat.x, boat.z, SKY.nose, SKY.leaps + 40) >= 24, `boat ${i} lies under the ramp`));
+  const guides = fleet.filter((_, i) => (away[i] ?? 0) < 45.5);
+  assert.ok(guides.length >= FLEET.beside.boats, String(guides.length));
+  for (const { x, z } of guides) sides.add(Math.sign(lineSide(line, x, z)));
+  assert.equal(sides.size, 2);
 });
 
 test('the boats at the harbour wall lie with their stern to it, side by side', () => {

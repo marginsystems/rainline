@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Track } from '../../../sim/track.ts';
 import type { FarVoice } from '../../audio/far-voices.ts';
 import type { Stage } from '../../render/stage.ts';
+import type { Route } from '../../road-route.ts';
 import { buildAqueduct } from './aqueduct.ts';
 import { buildGate } from './arrivo.ts';
 import { buildBalloons } from './balloons.ts';
@@ -10,6 +11,7 @@ import { buildFestaFireworks } from './festa-fireworks.ts';
 import { buildLaunchSigns } from './festa-signs.ts';
 import type { MirageUniforms } from './finish.ts';
 import { buildFleet } from './fleet.ts';
+import { buildFork } from './fork.ts';
 import { buildGulls } from './gulls.ts';
 import { buildHelicopter } from './helicopter.ts';
 import { launchDay } from './launch-site.ts';
@@ -18,6 +20,10 @@ import { buildNightMarks } from './night-marks.ts';
 import { buildPort } from './port.ts';
 import { buildRiseDust } from './rise-dust.ts';
 import { buildRumble } from './rumble.ts';
+import { buildSeaMarks } from './sea-marks.ts';
+import { buildSkyRamp } from './sky-ramp.ts';
+import { buildSlipway } from './slipway.ts';
+import { buildSwell } from './swell.ts';
 import { buildTrackingStation } from './tracking-station.ts';
 
 export interface LandmarkView {
@@ -30,6 +36,8 @@ export interface LandmarkView {
   readonly shelter: number;
   readonly eye: THREE.Vector3;
   readonly car: THREE.Vector3;
+  readonly yaw: number;
+  readonly route?: Route | undefined;
 }
 
 export interface Landmark {
@@ -65,8 +73,13 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildNightMarks,
   buildPort,
   buildFleet,
+  buildSeaMarks,
   buildRumble,
   buildRiseDust,
+  buildFork,
+  buildSkyRamp,
+  buildSlipway,
+  buildSwell,
   buildBalloons,
   buildGulls,
   buildFestaFireworks,

@@ -27,14 +27,14 @@ export interface Callouts {
   clear(): void;
 }
 
-export function createCallouts(touch: boolean): Callouts {
+export function createCallouts(touch: boolean, ...below: readonly HTMLElement[]): Callouts {
   const element = make('div', 'callouts');
   const drift = make('div', 'drift'), points = make('span', 'drift-points', '0'), times = createSwapText('drift-times', '×1');
   drift.append(points, times.element);
   const wrongWay = make('div', 'wrong-way', touch ? 'Wrong way. Tap reset.' : 'Wrong way. Press R to reset.');
   const toast = createSwapText('toast'), countdown = createSwapText('countdown'), announced = createSwapText('countdown words');
   toast.element.setAttribute('role', 'status');
-  element.append(drift, wrongWay, toast.element);
+  element.append(drift, wrongWay, toast.element, ...below);
   let shown = '0', toastTimer = 0, countdownTimer = 0, announceTimer = 0, toasting = false, called = false;
   const shade = (): void => { element.classList.toggle('on', toasting || called); };
   const say = (text: string): void => {

@@ -132,6 +132,18 @@ test('the cool light of the sky stays outside the tunnel and comes back without 
   }
 });
 
+test('the lamps of the road pass by the windows on the ground and are left behind in the air', () => {
+  const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel), side = (station: number | null, grounded?: number): number => {
+    light.follow(holder, car, station, grounded);
+    return light.uniforms.uCabinSky.value[1]?.x ?? 0;
+  };
+  car.add(holder);
+  light.setNight(1);
+  const still = side(null), stations = Array.from({ length: 40 }, (_, i) => 1400 + i);
+  assert.ok(stations.some((station) => Math.abs(side(station) - still) > still * 0.2));
+  assert.ok(stations.every((station) => Math.abs(side(station, 0) - still) < 1e-9 && Math.abs(side(station, 0.5) - still) <= Math.abs(side(station) - still)));
+});
+
 test('shade is warm by day and cool by night, and so is what the trim mirrors', () => {
   const light = new CabinLight(panes, wheel), { uCabinCalm, uCabinChrome } = light.uniforms, { calm, chrome } = CABIN_LIGHT;
   light.setNight(0);

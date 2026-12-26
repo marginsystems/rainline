@@ -11,7 +11,7 @@ import { BLAZE_SKY, type MirageUniforms } from './finish.ts';
 import { LOOKS, lookAt } from './looks.ts';
 import { NIGHT_HILLS_GLSL, townCloud, townSky } from './night-hills.ts';
 import { sunsetSkyGlsl } from './sunset-sky.ts';
-import { TURN_GLSL } from './turning.ts';
+import { nightAt, TURN_GLSL } from './turning.ts';
 
 interface ActLight {
   readonly sun: readonly [number, number, number];
@@ -42,6 +42,8 @@ export const MIRAGE_SKY = {
   bay: { dim: 0.2, from: [1236, 1330], until: [1560, 1650] },
   street: { lift: 0.3, fill: [1.9, 1.57, 1.39], from: [1742, 1806], until: [1850, 1940] },
   fogTurn: [0.06, 0.8],
+  ridge: 0.2,
+  fogThickens: 2.5,
   shelteredFog: [0.03, 0.022, 0.016],
   switchPace: 3.2,
   nightTurn: 0.5,
@@ -82,6 +84,10 @@ const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint), PROBE_DAY = ne
 
 export const bayDark = (station: number): number => smoothstep(...MIRAGE_SKY.bay.from, station) * (1 - smoothstep(...MIRAGE_SKY.bay.until, station));
 export const streetShade = (station: number): number => smoothstep(...MIRAGE_SKY.street.from, station) * (1 - smoothstep(...MIRAGE_SKY.street.until, station));
+
+export const fogDensityAt = (night: number, dusk: number): number => lerp(lerp(DAY.fogDensity, DUSK.fogDensity, dusk), NIGHT.fogDensity, night ** MIRAGE_SKY.fogThickens);
+
+export const fogTurnAt = (night: number, dusk: number): number => lerp(Math.max(night, 1 - (1 - nightAt(night, MIRAGE_SKY.ridge)) ** 2), smoothstep(...MIRAGE_SKY.fogTurn, night), dusk);
 
 export const handOver = (night: number): number => 1 - smoothstep(0, 1, Math.max(0, 1 - Math.abs(night - MIRAGE_SKY.nightTurn) * MIRAGE_SKY.switchPace));
 
@@ -304,9 +310,9 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     sun.direction.normalize();
     glintWay.copy(seenSun).lerp(duskWay, dusk).normalize();
     if (night > MIRAGE_SKY.nightTurn) glintWay.copy(nightWay);
-    fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, lerp(night, smoothstep(...MIRAGE_SKY.fogTurn, night), dusk)).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
+    fog.color.copy(dayFog).lerp(duskFog, dusk).lerp(nightFog, fogTurnAt(night, dusk)).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
     shared.uSunWay.value.copy(sun.direction);
-    fog.density = blend((act) => act.fogDensity);
+    fog.density = fogDensityAt(night, dusk);
     if (!active) return;
     const { from, to, share } = skiesAt(night, dusk);
     mixed.show(environments[from], environments[to], share);

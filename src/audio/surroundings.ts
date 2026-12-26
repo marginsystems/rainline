@@ -1,7 +1,9 @@
 import { clamp, lerp, mod, smoothstep } from '../../sim/math.ts';
 import { COURSE_METRES } from '../../sim/mirage/course.ts';
+import type { Craft } from '../../sim/mirage/craft.ts';
+import { SKY } from '../../sim/mirage/sky-way.ts';
 import type { AirTime } from '../camera/air-time.ts';
-import { COURSE_FEEL, courseFeel, JOINTS, metresTo, MOUTHS, PASSES, travelled, type Mark } from '../course-feel.ts';
+import { COURSE_FEEL, courseFeel, JOINTS, metresTo, MOUTHS, PASSES, travelled, type CourseFeel, type Mark } from '../course-feel.ts';
 
 export const SURROUND = {
   topSpeed: 62,
@@ -17,6 +19,7 @@ export const SURROUND = {
   engine: { flare: 0.15, flareSeconds: 0.22, flareFade: [0.35, 0.9], flareKeep: 0.45, quiet: 0.5, quietSeconds: [0.16, 0.8], slowPitch: 0.3, slowQuiet: 0.4 },
   shots: { joint: 0.4, jointSpeed: [6, 46], jointAxle: { front: [0.85, 1.06], rear: [1, 0.96] }, pass: 0.62, passSpeed: [14, 58], passReach: 5.5, passNear: 1.6, passPitch: [1.1, 0.62], landingPitch: [1.25, 0.94], mouth: 0.7, landing: 1.15, horizon: 0.09, passPeak: 0.22, passRate: [0.75, 1.35], passPan: 0.8 },
   gulls: { every: [5, 12], volume: 0.5, rate: [0.9, 1.08], pan: [0.2, 0.75], from: 0.35 },
+  sky: { highest: 30, highSea: 0.55 },
 } as const;
 
 export interface CourseSound {
@@ -25,6 +28,8 @@ export interface CourseSound {
   readonly air: Pick<AirTime, 'flying' | 'seconds' | 'share' | 'landed'>;
   readonly cabin: boolean;
   readonly pace: number;
+  readonly craft?: Craft | null;
+  readonly ahead?: number;
 }
 
 export interface SurroundMix {
@@ -52,9 +57,21 @@ export const NO_SURROUND: SurroundMix = {
   rushLeft: 0, rushRight: 0, rushHz: SURROUND.rush.hz[0], sea: 0, seaPan: SURROUND.sea.pan, roof: 0, outsideHz: CABIN.openHz, engineHz: CABIN.openHz,
 };
 
+export function heardAt({ station, lateral, craft }: Pick<CourseSound, 'station' | 'lateral' | 'craft'>): CourseFeel {
+  const feel = courseFeel(station, lateral);
+  if (!craft) return feel;
+  const { highest, highSea } = SURROUND.sky, own = 1 - clamp(craft.lead, 0, 1), open = smoothstep(SKY.parts, SKY.climbs, station);
+  return {
+    wet: Math.max(feel.wet, smoothstep(SKY.splashes, SKY.wheels, station) * (1 - smoothstep(SKY.wheels, SKY.merges, station))),
+    steel: feel.steel * (1 - open), sheltered: feel.sheltered,
+    sea: Math.max(feel.sea, open * (1 - highSea * clamp(craft.y / highest, 0, 1))),
+    left: feel.left * own, right: feel.right * own,
+  };
+}
+
 export function surroundMix(course: CourseSound, speed: number, rain: number, onRoad: boolean): SurroundMix {
-  const feel = courseFeel(course.station, course.lateral), fast = clamp(speed / SURROUND.topSpeed, 0, 1.15), { dry, wet, hum, gust, rush, sea, roof } = SURROUND;
-  const flying = course.air.flying ? course.air.share : 0, touching = course.air.seconds > 0 ? 0 : 1, rolling = onRoad ? touching : 0, wetness = Math.max(feel.wet, rain);
+  const feel = heardAt(course), own = 1 - clamp(course.craft?.lead ?? 0, 0, 1), fast = clamp(speed / SURROUND.topSpeed, 0, 1.15), { dry, wet, hum, gust, rush, sea, roof } = SURROUND;
+  const flying = course.air.flying ? course.air.share : 0, touching = course.air.seconds > 0 ? 0 : 1, rolling = onRoad ? touching * own : 0, wetness = Math.max(feel.wet, rain);
   const inside = course.cabin ? CABIN.outside : 1, slow = 1 - SURROUND.slowPitch * (1 - course.pace), tarmac = 1 - feel.steel * dry.steelLoss;
   const near = rush.gain * fast ** rush.power * inside;
   return {

@@ -60,29 +60,32 @@ export const ROAD_SIGNS: readonly RoadSign[] = [
   { ground: '#12407c', lines: [['PONTE MOBILE', '↑'], ['LUNGOMARE', '↖']] },
 ];
 
-export const LIGHT_BOARD = { columns: 144, rows: 48, cell: 8, dot: 3.2, ground: '#0b0c0c', off: '#0e0c08', on: '#a96a20', core: '#a98955', font: '700 21px Arial, Helvetica, sans-serif', lines: [13, 36], lit: 118 } as const;
+export const LIGHT_BOARD = { columns: 144, rows: 48, cell: 8, dot: 3.2, ground: '#0b0c0c', off: '#0e0c08', on: '#a96a20', core: '#a98955', lit: 118 } as const;
 
-export function lightDots(lines: readonly string[]): boolean[] {
-  const { columns, rows, font, lines: heights, lit } = LIGHT_BOARD, canvas = document.createElement('canvas');
+export interface LampTone {
+  readonly on: string;
+  readonly core: string;
+}
+
+export function lightDots(draw: (context: CanvasRenderingContext2D) => void): boolean[] {
+  const { columns, rows, lit } = LIGHT_BOARD, canvas = document.createElement('canvas');
   canvas.width = columns;
   canvas.height = rows;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) return [];
-  context.font = font;
-  context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillStyle = '#fff';
-  lines.forEach((line, i) => context.fillText(line, columns / 2, heights[i] ?? rows / 2, columns - 4));
+  context.fillStyle = context.strokeStyle = '#fff';
+  draw(context);
   const { data } = context.getImageData(0, 0, columns, rows);
   return Array.from({ length: columns * rows }, (_, i) => (data[i * 4 + 3] ?? 0) > lit);
 }
 
-export const lightBoard = (lines: readonly string[]): THREE.CanvasTexture => paintedTexture(LIGHT_BOARD.columns * LIGHT_BOARD.cell, LIGHT_BOARD.rows * LIGHT_BOARD.cell, (context) => {
-  const { columns, rows, cell, dot, ground, off, on, core } = LIGHT_BOARD, dots = lightDots(lines);
+export const lightBoard = (draw: (context: CanvasRenderingContext2D) => void, toneOf: (column: number) => LampTone = () => LIGHT_BOARD): THREE.CanvasTexture => paintedTexture(LIGHT_BOARD.columns * LIGHT_BOARD.cell, LIGHT_BOARD.rows * LIGHT_BOARD.cell, (context) => {
+  const { columns, rows, cell, dot, ground, off } = LIGHT_BOARD, dots = lightDots(draw);
   context.fillStyle = ground;
   context.fillRect(0, 0, columns * cell, rows * cell);
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
-    const lit = dots[row * columns + column] ?? false, x = (column + 0.5) * cell, y = (row + 0.5) * cell;
+    const lit = dots[row * columns + column] ?? false, x = (column + 0.5) * cell, y = (row + 0.5) * cell, { on, core } = toneOf(column);
     context.fillStyle = lit ? on : off;
     context.beginPath();
     context.arc(x, y, dot, 0, Math.PI * 2);

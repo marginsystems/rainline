@@ -268,13 +268,13 @@ export class CabinLight {
     uCabinChrome.value.set(lerp(chrome.day[0], chrome.night[0], night), lerp(chrome.day[1], chrome.night[1], night));
   }
 
-  follow(holder: THREE.Object3D, car: THREE.Object3D, station: number | null = null): void {
+  follow(holder: THREE.Object3D, car: THREE.Object3D, station: number | null = null, grounded = 1): void {
     const { uCabinFrom, uCabinTurn, uCabinSky } = this.uniforms, { share, reach, fade, least } = CABIN_LIGHT.lamp, shelter = station === null ? 0 : tunnelShelter(station);
     holder.updateWorldMatrix(true, false);
     uCabinFrom.value.copy(holder.matrixWorld).invert();
     uCabinTurn.value.setFromMatrix4(uCabinFrom.value);
     this.lamps ??= streetLamps(car);
-    uCabinSky.value.forEach((sky, i) => sky.lerpVectors(this.street[i] ?? this.tunnel, this.tunnel, shelter).multiplyScalar(station === null ? 1 : lerp(i === 0 ? 1 : passing(station, i), passing(station, i), shelter)));
+    uCabinSky.value.forEach((sky, i) => sky.lerpVectors(this.street[i] ?? this.tunnel, this.tunnel, shelter).multiplyScalar(station === null ? 1 : lerp(1, lerp(i === 0 ? 1 : passing(station, i), passing(station, i), shelter), grounded)));
     for (const lamp of this.lamps) {
       if (lamp.intensity <= 0) continue;
       const away = this.way.setFromMatrixPosition(lamp.matrixWorld).applyMatrix4(uCabinFrom.value).length();

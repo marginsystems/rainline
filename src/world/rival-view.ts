@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
+import { VOID } from '../../sim/mirage/course.ts';
+import { freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { LOOSE, type Loose } from '../../sim/mirage/rival-loose.ts';
+import { footingOf } from '../../sim/mirage/rival-way.ts';
 import { RIVALS, type Rival } from '../../sim/mirage/rivals.ts';
+import type { WayName, Ways } from '../../sim/mirage/sky-way.ts';
 import { sampleAt, type Track } from '../../sim/track.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
+import { craftTurn } from '../camera/craft-view.ts';
 import type { OfferExhaust } from '../fx/near-exhaust.ts';
 import { SHUTTER, type Mover, type Rolling } from '../render/camera-shutter.ts';
 import { castClose } from '../render/close-shadow.ts';
@@ -22,6 +27,8 @@ import { TAIL_LAMP } from './car-rear.ts';
 import { carSuits } from './car-suit.ts';
 import { DRY, worn as dusty } from './car-wear.ts';
 import { cockpit } from './coupe.ts';
+import { createCraftKit, loadCraftKits, type CraftKit, type CraftModel } from './craft-kit.ts';
+import { foldWheel, type WheelFold } from './craft-pose.ts';
 import { openPack } from './mirage/pack.ts';
 import { racePaint, stradaLacquer } from './race-paint.ts';
 import { createWear, wear, wearKind, type Wear } from './rival-damage.ts';
@@ -33,7 +40,7 @@ import type { WheelPlace } from './rival-fx.ts';
 import { RIVAL_PACK, type RivalFinish, type RivalNote, type RivalShape } from './rival-pack.ts';
 import { footMaterial, footShadow, FOOT_SHADOW, sunShare, type FootMaterial } from './rival-shadow.ts';
 import { headlightBeamTexture, tailGlowTexture } from './textures.ts';
-import { groundPitch, groundUnder } from './traffic-view.ts';
+import { groundBank, groundPitch, groundUnder } from './traffic-view.ts';
 import { createTyreLoads, pressTyre, softTyre, TYRE, tyreShapeOf, tyreSink, type TyreLoads, type TyreSkin } from './tyre-squash.ts';
 import { createWheelSpin, discMesh, FORGED, meltable, partWheel, spokesOf, spunDisc, spunShape, spunSpokes, type PartedWheel, type WheelSpin } from './wheel-spin.ts';
 
@@ -65,12 +72,13 @@ export const RIVAL_LOOK = {
   sunGlint: 1.5,
   shadowOrder: -4,
   lightOrder: -6,
-  deckFloor: -1,
+  deckFloor: VOID / 2,
   accelRange: [-20, 14],
   steerSpeed: 8,
   steerPerSpin: 0.6,
   heaveKick: 1.3,
   longestBeat: 1 / 30,
+  craftTrim: { drift: 14, climb: 0.3, rate: 7 },
 } as const;
 
 const STRADA_SHAPE: RivalShape = { pipe: [0.091, 0.401, -2.024], pilot: [0, 0, 0], half: SHUTTER.carHalfExtents, middle: SHUTTER.carCentreY };
@@ -80,7 +88,9 @@ export const finishesOf = ({ finishes }: Pick<RivalNote, 'finishes'>, style?: Pi
 export const rollingOn = ({ front: [, frontRadius, frontAlong], rear: [, rearRadius, rearAlong] }: RivalNote['hubs']): Rolling => ({ wheels: new THREE.Vector4(frontAlong, frontRadius, rearAlong, rearRadius), rates: new THREE.Vector2() });
 
 interface Pose {
+  way: WayName;
   distance: number;
+  metres: number;
   lateral: number;
   x: number;
   z: number;
@@ -89,10 +99,15 @@ interface Pose {
   pitch: number;
   roll: number;
   bank: number;
+  spun: number;
   returns: number;
 }
 
-const poseOf = ({ distance, lateral, height, pitch, roll, bank, returns, body: { x, z, yaw } }: Rival): Pose => ({ distance, lateral, x, z, height, yaw, pitch, roll, bank, returns });
+const spunBy = (craft: Rival['craft']): number => craftTurn(craft) - craft.roll;
+
+const poseOf = ({ way, along, distance, lateral, height, pitch, roll, bank, returns, craft, body: { x, z, yaw } }: Rival): Pose => (
+  { way, distance, metres: way === 'sky' ? along : distance, lateral, x, z, height, yaw, pitch, roll, bank, spun: spunBy(craft), returns }
+);
 
 interface RivalModel {
   readonly note: RivalNote;
@@ -105,14 +120,17 @@ interface RivalCar {
   readonly root: THREE.Group;
   readonly chassis: THREE.Group;
   readonly ground: THREE.Group;
-  readonly pivots: readonly { readonly pivot: THREE.Group; readonly spin: THREE.Group; readonly skin: TyreSkin | null; readonly side: number; readonly front: boolean; readonly rest: number }[];
+  readonly pivots: readonly { readonly pivot: THREE.Group; readonly spin: THREE.Group; readonly skin: TyreSkin | null; readonly side: number; readonly front: boolean; readonly rest: number; readonly beside: number }[];
   readonly loads: TyreLoads;
+  readonly outfit: (models: ReadonlyMap<string, CraftModel>) => CraftKit | null;
+  readonly trim: { steer: number; climb: number };
   readonly air: RivalAir;
   readonly lit: ReadonlyMap<string, THREE.MeshStandardMaterial>;
   readonly shop: PaintShop;
   readonly coats: CoatUniforms;
   readonly worn: Wear;
   readonly treads: THREE.Vector4;
+  readonly parts: CraftParts;
   readonly rolling: Rolling;
   readonly spins: { readonly front: WheelSpin; readonly rear: WheelSpin };
   readonly lamp: number;
@@ -126,6 +144,7 @@ interface RivalCar {
   brake: number;
   droop: number;
   aloft: number;
+  craft: CraftKit | null;
   heave: number;
   heaveRate: number;
   falling: number;
@@ -138,6 +157,7 @@ export interface RivalFrame {
   readonly daylight: number;
   readonly wet: number;
   readonly glint: number | null;
+  readonly ways?: Ways | null | undefined;
   readonly exhaust?: OfferExhaust | undefined;
 }
 
@@ -147,6 +167,7 @@ export interface RivalView {
   readonly movers: readonly Mover[];
   readonly wheels: readonly (readonly WheelPlace[])[];
   spray(playerPaint: string): void;
+  fitCraft(settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void>;
   settle(rivals: readonly Rival[]): void;
   update(rivals: readonly Rival[], track: Track, frame: RivalFrame): void;
 }
@@ -211,13 +232,13 @@ function pool(material: THREE.MeshBasicMaterial, size: readonly [number, number]
 export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> {
   const seats = RIVALS.grid.map((_, seat) => fleetCar(seat)), files = [...new Set(seats.map(({ file }) => file))];
   const [marks, ...loaded] = await Promise.all([loadMarks(START_NUMBER), ...files.map((file) => loadShapes(file, seats.find((seat) => seat.file === file)?.fins))]);
-  const originals = materialsOf(source), group = new THREE.Group(), overlays: THREE.Object3D[] = [], pilot = new THREE.Group();
+  const originals = materialsOf(source), fold: WheelFold = { turn: 0, inward: 0, up: 0 }, group = new THREE.Group(), overlays: THREE.Object3D[] = [], pilot = new THREE.Group();
   const tracked: { readonly from: THREE.MeshStandardMaterial; readonly to: THREE.MeshStandardMaterial; readonly kept: boolean }[] = [], paint = originals.get('Paint');
   const beamMap = headlightBeamTexture(), splashMap = tailGlowTexture(RIVAL_LOOK.splash.spill);
   cockpit(pilot);
   softenGlints([...standardMaterials(pilot)]);
 
-  const build = ({ note, shapes }: RivalModel, { id, tail }: FleetCar, seat: number): RivalCar => {
+  const build = ({ note, shapes }: RivalModel, { id, tail, craft: fit }: FleetCar, seat: number): RivalCar => {
     const { shape: outline = STRADA_SHAPE, hubs } = note, style = styleOf(id), finishes = finishesOf(note, style), driver = pilot.clone(), skins = new Map<THREE.Object3D, TyreSkin>(), hull = carHull(id), worn = createWear(hull, hubs);
     const root = new THREE.Group(), chassis = new THREE.Group(), ground = new THREE.Group(), coats = createCoatUniforms(tail, style.gloss), coatOf = coatsFor(coats, style), shop = createPaintShop(marks), dressing = dressingsFor(style, shop.dressing), suits = carSuits(shop.dressing, racePaint(shop.dressing, stradaLacquer(shop.dressing, DRY, CAR_LOOK), dressing('Paint'), true), dusty(BARE, DRY, CAR_LOOK.dusty.blacks)), lit = new Map<string, THREE.MeshStandardMaterial>();
     root.rotation.order = ground.rotation.order = 'YXZ';
@@ -241,7 +262,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       lit.set(slot, material);
       return material;
     };
-    const fit = (place: string, parent: THREE.Object3D): void => {
+    const put = (place: string, parent: THREE.Object3D): void => {
       for (const { name, part, material } of note.pieces) {
         const shape = shapes.get(name);
         if (part !== place || !shape || style.drawn.includes(material)) continue;
@@ -269,15 +290,26 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       pivot.add(disc);
       overlays.push(disc);
     };
-    fit('body', chassis);
+    put('body', chassis);
+    const outfit: RivalCar['outfit'] = (models) => {
+      const model = models.get(id);
+      if (!model) return null;
+      const kit = createCraftKit(model, (name) => {
+        const from = originals.get(name) ?? new THREE.MeshPhysicalMaterial(RIVAL_LOOK.plain), bare = from.clone(), kept = lacquer(bare, style), plain = name === 'Paint' ? suits.paint : dressing(name);
+        tracked.push({ from, to: bare, kept });
+        return { bare, fitted: suits.suit(bare)?.cut(plain) ?? plain, harm: worn.uniforms };
+      }, coatOf, { root, view: seat + 1, ...(fit ? { fit } : {}) });
+      chassis.add(kit.group);
+      return kit;
+    };
     const pivots = RIVAL_PACK.wheels.flatMap((place) => [-1, 1].map((side) => {
       const [x, y, z] = hubs[place], pivot = new THREE.Group(), spin = new THREE.Group();
       pivot.position.set(Math.abs(x) * side, y, z);
       pivot.add(spin);
-      fit(place, spin);
+      put(place, spin);
       blur(place, pivot, spin);
       root.add(pivot);
-      return { pivot, spin, skin: skins.get(spin) ?? null, side, front: place === 'front', rest: y };
+      return { pivot, spin, skin: skins.get(spin) ?? null, side, front: place === 'front', rest: y, beside: Math.abs(x) * side };
     }));
     const { overlayHeight, shadowHeight, shadowOpacity } = CAR_LOOK, foot = footMaterial(footShadow(hull, hubs), shadowOpacity, 1, RIVAL_LOOK.shadowOrder);
     const shadow = pool(foot.material, FOOT_SHADOW.size, 0, shadowHeight), beam = pool(poolLight(beamMap, RIVAL_LOOK.lightOrder, CAR_LOOK.beamColour), CAR_LOOK.beamSize, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2, overlayHeight), splash = pool(poolLight(splashMap, RIVAL_LOOK.lightOrder, CAR_LOOK.tailColour), RIVAL_LOOK.splash.size, RIVAL_LOOK.splash.back, overlayHeight);
@@ -285,15 +317,16 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
     overlays.push(shadow, beam, splash);
     group.add(root, ground);
     return {
-      shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), air: createRivalAir(seat), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), rolling: rollingOn(hubs), spins, lamp: style.lamp, foot, before: { distance: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, returns: -1 },
+      shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), outfit, trim: { steer: 0, climb: 0 }, air: createRivalAir(seat), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), parts: freshParts(), rolling: rollingOn(hubs), spins, lamp: style.lamp, foot, before: { way: 'bridge', distance: 0, metres: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, spun: 0, returns: -1 },
       pools: [{ material: shadow.material, kind: 'shadow' }, { material: beam.material, kind: 'beam' }, { material: splash.material, kind: 'splash' }],
-      returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, aloft: 0, heave: 0, heaveRate: 0, falling: 0, airborne: false,
+      returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, aloft: 0, craft: null, heave: 0, heaveRate: 0, falling: 0, airborne: false,
     };
   };
   const cars = seats.flatMap((seat, at) => {
     const model = loaded[files.indexOf(seat.file)];
     return model ? [build(model, seat, at)] : [];
   }), setGlint = softenGlints(cars.flatMap(({ lit }) => [...lit.values()]));
+  let setCraftGlint: ReturnType<typeof softenGlints> | null = null, craftFitting: Promise<void> | null = null;
 
   const glow = (car: RivalCar, daylight: number): void => {
     const gain = lerp(TAIL_LAMP.night, TAIL_LAMP.day, daylight) * car.lamp, levels: Readonly<Record<string, number>> = {
@@ -308,11 +341,25 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   return {
     group,
     overlays,
-    movers: cars.map((car) => ({ key: car, matrix: car.root.matrixWorld, half: car.shape.half, centreY: car.shape.middle, treads: car.treads, rolling: car.rolling })),
+    movers: cars.map((car) => ({ key: car, matrix: car.root.matrixWorld, half: car.shape.half, centreY: car.shape.middle, treads: car.treads, rolling: car.rolling, craft: car.parts })),
     wheels: cars.map(({ pivots }) => pivots.map(({ pivot }): WheelPlace => [pivot.position.x, pivot.position.z])),
     spray(playerPaint) {
       const free = RIVAL_LOOK.paints.filter((id) => id !== playerPaint);
       cars.forEach((car, seat) => car.shop.spray(seats[seat]?.paint ?? paintById(free[seat] ?? null)));
+    },
+    fitCraft(settleIn) {
+      craftFitting ??= loadCraftKits('light', seats.map(({ id }) => id)).then(async (models) => {
+        const fitted = cars.flatMap((car) => {
+          const kit = car.outfit(models);
+          return kit ? [{ car, kit }] : [];
+        });
+        setCraftGlint = softenGlints(fitted.flatMap(({ kit }) => [...kit.made.values()]));
+        await Promise.all(fitted.map(async ({ car, kit }) => {
+          await settleIn(kit.group);
+          car.craft = kit;
+        }));
+      });
+      return craftFitting;
     },
     settle(rivals) {
       rivals.forEach((rival, seat) => {
@@ -320,9 +367,11 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         if (car) car.before = poseOf(rival);
       });
     },
-    update(rivals, track, { alpha, dt, daylight, wet, glint, exhaust }) {
+    update(rivals, track, { alpha, dt, daylight, wet, glint, ways, exhaust }) {
       const sun = sunShare(group);
-      setGlint(glint === null ? null : glint * RIVAL_LOOK.glint, lerp(1, RIVAL_LOOK.sunGlint, clamp(daylight, 0, 1)));
+      const glare = glint === null ? null : glint * RIVAL_LOOK.glint, lacquered = lerp(1, RIVAL_LOOK.sunGlint, clamp(daylight, 0, 1));
+      setGlint(glare, lacquered);
+      setCraftGlint?.(glare, lacquered);
       for (const { from, to, kept } of tracked) {
         to.envMap = from.envMap;
         to.envMapIntensity = from.envMapIntensity;
@@ -333,21 +382,22 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
       for (const [seat, rival] of rivals.entries()) {
         const car = cars[seat];
         if (!car) continue;
-        const { root, chassis, ground, before, worn } = car, look = RIVAL_LOOK, { body, loose } = rival, share = before.returns === rival.returns ? alpha : 1;
-        const distance = lerp(before.distance, rival.distance, share), lateral = lerp(before.lateral, rival.lateral, share), height = lerp(before.height, rival.height, share);
-        const yaw = before.yaw + wrapAngle(body.yaw - before.yaw) * share, surface = groundUnder(track, distance, lateral), slope = groundPitch(track, distance, lateral, 1);
+        const { root, chassis, ground, before, worn } = car, look = RIVAL_LOOK, { body, loose, craft } = rival, share = before.returns === rival.returns ? alpha : 1, driving = craft.kind === 'car';
+        const { track: road, metres } = footingOf(rival, track, ways), kept = before.way === rival.way ? share : 1, along = lerp(before.metres, metres, kept);
+        const distance = lerp(before.distance, rival.distance, share), lateral = lerp(before.lateral, rival.lateral, kept), height = lerp(before.height, rival.height, share);
+        const yaw = before.yaw + wrapAngle(body.yaw - before.yaw) * share, surface = groundUnder(road, along, lateral), slope = groundPitch(road, along, lateral, 1), bank = groundBank(road, along, lateral, 1);
         const pace = body.vx * Math.sin(body.yaw) + body.vz * Math.cos(body.yaw), clear = rival.airborne ? Math.max(0, height - surface) : 0, pitch = lerp(before.pitch, rival.pitch, share);
         if (car.returns !== rival.returns) car.air.reset();
-        if (dt > 0) car.air.step({ airborne: rival.airborne && !loose, climb: rival.climb, speed: rival.speed, pitch, height, ground: surface, slope }, dt);
+        if (dt > 0) car.air.step({ airborne: rival.airborne && !loose && driving, climb: rival.climb, speed: rival.speed, pitch, height, ground: surface, slope }, dt);
         root.position.set(lerp(before.x, body.x, share), height, lerp(before.z, body.z, share));
-        root.rotation.set(pitch + car.air.pitch, yaw, lerp(before.bank, rival.bank, share) + car.air.roll);
+        root.rotation.set(pitch + car.air.pitch, yaw, lerp(before.bank, rival.bank, share) + before.spun + wrapAngle(spunBy(craft) - before.spun) * share + car.air.roll);
         ground.visible = surface > look.deckFloor;
         ground.position.set(root.position.x, surface, root.position.z);
-        ground.rotation.set(slope * Math.cos(rival.yaw), yaw, slope * Math.sin(rival.yaw));
+        ground.rotation.set(slope * Math.cos(rival.yaw) - bank * Math.sin(rival.yaw), yaw, slope * Math.sin(rival.yaw) + bank * Math.cos(rival.yaw));
         worn.follow(rival.harm, pace, dt, car.returns !== rival.returns);
         car.returns = rival.returns;
         if (dt > 0) {
-          const accel = clamp((pace - car.speed) / dt, ...look.accelRange), curvature = sampleAt(track, Math.round(distance / track.spacing)).curvature;
+          const accel = clamp((pace - car.speed) / dt, ...look.accelRange), curvature = sampleAt(road, Math.round(along / road.spacing)).curvature;
           car.loads.step({ longAccel: accel, latAccel: curvature * pace * pace, sideways: 0, push: 0, grounded: !rival.airborne, height, landing: 0 }, dt);
           car.squat = damp(car.squat, clamp(-accel * look.squatPerAccel, -look.squatMax, look.squatMax), look.squatRate, dt);
           const wanted = loose ? loose.steer : curvature * car.wheelbase + rival.latVel / Math.max(rival.speed, look.steerSpeed) * look.steerPerSwerve - rival.spin * look.steerPerSpin;
@@ -366,16 +416,23 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         chassis.position.y = car.heave;
         chassis.rotation.set(car.squat, 0, -lerp(before.roll, rival.roll, share));
         leanAboutTheDoors(chassis);
-        const hang = Math.min(car.droop, clear);
+        const { kind, parts, thrust, pitch: nose } = rival.craft, wheelsOut = 1 - parts.wheels, { craftTrim } = look;
+        car.trim.steer = damp(car.trim.steer, kind === 'car' ? 0 : clamp(rival.latVel / craftTrim.drift, -1, 1), craftTrim.rate, dt);
+        car.trim.climb = damp(car.trim.climb, kind === 'car' ? 0 : clamp(-nose / craftTrim.climb, -1, 1), craftTrim.rate, dt);
+        car.craft?.pose(parts, thrust, car.trim, distance);
+        if (car.craft) Object.assign(car.parts, parts);
+        const hang = Math.min(car.droop, clear) * wheelsOut;
         car.treads.setScalar(-hang);
         car.rolling.rates.set(wheelPace(pace, true, loose) / car.rolling.wheels.y, wheelPace(pace, false, loose) / car.rolling.wheels.w);
         car.spins.front.turn(car.rolling.rates.x, dt);
         car.spins.rear.turn(car.rolling.rates.y, dt);
-        for (const { pivot, spin, skin, side, front, rest } of car.pivots) {
-          const sink = skin ? Math.max(0, tyreSink(skin.shape, car.loads.share(front, side), 0) - clear) : 0;
-          pivot.position.y = rest - hang - sink;
-          pivot.rotation.y = (front ? car.steer : 0) + (side > 0 ? Math.PI : 0);
-          spin.rotation.x = (spin.rotation.x - side * wheelPace(pace, front, loose) * dt / rest) % (Math.PI * 2);
+        for (const { pivot, spin, skin, side, front, rest, beside } of car.pivots) {
+          const sink = skin ? Math.max(0, tyreSink(skin.shape, car.loads.share(front, side), 0) - clear) * wheelsOut : 0, { turn, inward, up } = foldWheel(parts.wheels, side > 0 ? 1 : -1, fold);
+          pivot.position.x = beside - side * inward;
+          pivot.position.y = rest - hang - sink + up;
+          pivot.rotation.y = (front ? car.steer * wheelsOut : 0) + (side > 0 ? Math.PI : 0);
+          pivot.rotation.z = side > 0 ? -turn : turn;
+          spin.rotation.x = (spin.rotation.x - side * wheelPace(pace, front, loose) * wheelsOut * dt / rest) % (Math.PI * 2);
           if (skin) pressTyre(skin, pivot, spin, sink, car.loads.drag);
         }
         const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
@@ -391,6 +448,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         car.coats.uCarTravel.value = distance % COAT.street.spacing;
         glow(car, daylight);
         root.updateMatrixWorld();
+        if (!driving) continue;
         exhaust?.(rival, { x: root.position.x, y: root.position.y, z: root.position.z, yaw, pitch: root.rotation.x, speed: Math.max(0, pace) }, car.shape.pipe);
       }
     },

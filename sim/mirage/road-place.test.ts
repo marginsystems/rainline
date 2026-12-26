@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { railOffset } from '../relief.ts';
 import { buildTrack, frameAlong } from '../track.ts';
 import { COURSE_RELIEF, MIRAGE_COAST } from './course.ts';
 import { blankFrame, corridorAt, headingAt, nearTurn, spotOf } from './road-place.ts';
+import { createWays, SKY } from './sky-way.ts';
 
 const track = buildTrack(MIRAGE_COAST);
 
@@ -33,4 +35,17 @@ test('the corridor follows the rail, which stands closer on the bridge', () => {
   const open = corridorAt(track, COURSE_RELIEF, 300 + track.length, frame, 0.02, true);
   assert.ok(bridge.room > 8 && bridge.room < open.room - 2, `${bridge.room} ${open.room}`);
   assert.equal(corridorAt(track, COURSE_RELIEF, 300, frame, 0, false).bend, 0);
+});
+
+test('on the sky way the corridor stands on the nearer rail, also where the two sides differ', () => {
+  const { sky } = createWays(track), { relief } = sky.track, frame = blankFrame();
+  assert.ok(relief);
+  for (let along = SKY.nose + 6; along < SKY.leaps - 6; along += 7) {
+    frameAlong(sky.track, along, frame);
+    for (const side of [-1, 1] as const) {
+      const rail = railOffset(sky.track, relief, along, side), { x, z, tx, tz, room } = corridorAt(sky.track, relief, along, frame, 0.02, true, side * (rail - 3));
+      const reach = ((frame.x + frame.nx * rail * side - x) * tz - (frame.z + frame.nz * rail * side - z) * tx) * side;
+      assert.ok(Math.abs(reach - room) < 0.1, `${along}, side ${side}: the rail is ${reach} away and the room is ${room}`);
+    }
+  }
 });

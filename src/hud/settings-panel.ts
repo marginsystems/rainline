@@ -1,7 +1,7 @@
 import type { ChaseView } from '../camera/chase-camera.ts';
 import { UNIT_CHOICES, UNITS, speedUnit, type Units } from '../units.ts';
 import { createAudioControl, type AudioControl } from './audio-control.ts';
-import { controlLines, drawControls } from './controls-list.ts';
+import { controlLines, drawControls, type CourseMoves } from './controls-list.ts';
 import { make, makeButton } from './dom.ts';
 import { FRAME_RATE_STORAGE_KEY, frameRateWanted } from './frame-rate.ts';
 import { createQualityControl, defaultQuality, type QualityControl } from './quality-control.ts';
@@ -18,7 +18,7 @@ export interface SettingsOptions {
   readonly storage: Storage | null;
   readonly tiers: readonly string[];
   readonly touch: boolean;
-  readonly kicks: boolean;
+  readonly moves: CourseMoves;
 }
 
 export interface SettingsPanel {
@@ -26,7 +26,7 @@ export interface SettingsPanel {
   readonly audio: AudioControl;
   readonly quality: QualityControl;
   readonly frameRate: boolean;
-  setKicks(kicks: boolean): void;
+  setMoves(moves: CourseMoves): void;
   setSong(station: string, track: string, hasNext: boolean): void;
   showCamera(view: ChaseView): void;
   showWeather(wet: boolean | null): void;
@@ -61,7 +61,7 @@ function row(label: string, control: HTMLElement): HTMLElement {
   return element;
 }
 
-export function createSettingsPanel({ storage, tiers, touch, kicks }: SettingsOptions): SettingsPanel {
+export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOptions): SettingsPanel {
   const element = make('section', 'menu settings');
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', 'Settings');
@@ -95,7 +95,7 @@ export function createSettingsPanel({ storage, tiers, touch, kicks }: SettingsOp
     row('Radio', station), row('Song', song), row('Graphics', quality.element), row('Frame rate', frames.element),
   );
   const controls = make('div', 'settings-page');
-  let list = drawControls('controls-list', controlLines(kicks));
+  let list = drawControls('controls-list', controlLines(moves));
   controls.append(list);
   const pages = make('div', 'settings-pages');
   pages.append(game, controls);
@@ -112,7 +112,7 @@ export function createSettingsPanel({ storage, tiers, touch, kicks }: SettingsOp
   return {
     element, audio, quality,
     get frameRate() { return frameRate; },
-    setKicks(next) {
+    setMoves(next) {
       const fresh = drawControls('controls-list', controlLines(next));
       list.remove();
       list = fresh;

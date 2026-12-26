@@ -15,6 +15,10 @@ export const HULL = {
   ],
 } as const satisfies { readonly low: number; readonly waist: number; readonly sections: readonly Section[] };
 
+export const LINING = { from: -1.3, to: 1.02, low: 0.3, sides: 0.6, front: 0.72, roof: { half: 1, high: 1.45, from: -0.7, to: 0.62 }, colour: 0x050505, order: -19 } as const;
+
+export const COWL = { at: 1.7, half: 0.7, low: 0.2, top: 0.735 } as const;
+
 const RING = 6;
 
 export function hullShape(): { readonly points: Float32Array; readonly faces: readonly number[] } {
@@ -53,6 +57,33 @@ export function createHull(): THREE.Mesh {
   hull.frustumCulled = false;
   hull.layers.set(MIRROR_LAYER);
   return hull;
+}
+
+export function createLining(): THREE.Mesh {
+  const { from, to, low, sides, front, roof, colour, order } = LINING, rows = HULL.sections.filter(([z]) => z >= from && z <= to), points: number[] = [], faces: number[] = [];
+  const row = (z: number, wide: number, top: number): number => points.push(-wide, top, z, -wide, low, z, wide, low, z, wide, top, z) / 3 - 4;
+  rows.forEach(([z, wide], i) => {
+    const a = row(z, wide, sides);
+    if (i > 0) for (let k = a; k < a + 3; k++) faces.push(k - 4, k, k - 3, k - 3, k, k + 1);
+  });
+  const [z = to, wide = 0] = rows.at(-1) ?? [], wall = row(z, wide, front), geometry = new THREE.BufferGeometry();
+  const above = points.push(-roof.half, roof.high, roof.from, roof.half, roof.high, roof.from, roof.half, roof.high, roof.to, -roof.half, roof.high, roof.to) / 3 - 4;
+  faces.push(wall, wall + 2, wall + 1, wall, wall + 3, wall + 2, above, above + 1, above + 2, above, above + 2, above + 3);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setIndex(faces);
+  const lining = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ name: 'CabinLining', color: colour, fog: false }));
+  lining.name = 'CabinLining';
+  lining.renderOrder = order;
+  lining.frustumCulled = false;
+  lining.layers.set(MIRROR_LAYER);
+  return lining;
+}
+
+export function createCowl(): THREE.Mesh {
+  const { at, half, low, top } = COWL, plate = new THREE.PlaneGeometry(2 * half, top - low).rotateY(Math.PI).translate(0, (top + low) / 2, at);
+  const cowl = new THREE.Mesh(plate, new THREE.MeshBasicMaterial({ name: 'Cowl', color: LINING.colour, fog: false }));
+  cowl.name = 'Cowl';
+  return cowl;
 }
 
 export class Bodywork {

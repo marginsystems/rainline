@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RENDER } from '../../render/stage.ts';
 import { speedIn } from '../../units.ts';
-import { engineSpeed, GAUGES, GLASS, SCREEN, shiftLamp, speedDigits } from './gauges.ts';
+import { COURSE_SCREEN } from './course-screen.ts';
+import { GLYPHS } from './dial-face.ts';
+import { engineSpeed, gearGlyph, GAUGES, GLASS, NO_GEAR, SCREEN, shiftLamp, speedDigits } from './gauges.ts';
 
 test('the speed is written with as many figures as it has', () => {
   assert.deepEqual(speedDigits(0), [0, 0, 0, 1]);
@@ -10,6 +12,14 @@ test('the speed is written with as many figures as it has', () => {
   assert.deepEqual(speedDigits(86), [8, 6, 0, 2]);
   assert.deepEqual(speedDigits(speedIn('mph', 257.5)), [1, 6, 0, 3]);
   assert.deepEqual(speedDigits(-3), [0, 0, 0, 1]);
+});
+
+test('in the air and on the sea the plane or the boat stands where the gear was', () => {
+  assert.deepEqual([0, 3, 5].map((gear) => gearGlyph(gear, 'car')), [1, 4, 6]);
+  assert.deepEqual([gearGlyph(5, 'plane'), gearGlyph(2, 'boat')], [10, 11]);
+  const { gear: { at, tall }, label, size: [wide, high] } = COURSE_SCREEN, sign = tall * GLYPHS.sign.grows * GLYPHS.sign.wide * GLYPHS.cell[0] / GLYPHS.cell[1] / 2;
+  assert.ok(at[1] - sign > label.gear && at[1] + sign < label.mode - 0.05 && at[0] - sign * high / wide > COURSE_SCREEN.line.across && at[0] + sign * high / wide < 1, String(sign));
+  assert.ok(NO_GEAR.includes('step(9.5, uGear.x)') && !/NaN|undefined/.test(NO_GEAR));
 });
 
 test('the engine idles above zero and never passes its most', () => {

@@ -6,6 +6,7 @@ import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
 import { SIDE_FACES, takesLight } from './baked.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { mayOpen } from './openings.ts';
 import { chevronTexture } from './murals.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { createTileField, type Tile } from './tiles.ts';
@@ -61,7 +62,7 @@ export function buildBarrier(track: Track, shared: MirageUniforms): THREE.Group 
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.layers.set(UNREFLECTED_LAYER);
     mesh.layers.enable(WATER_LAYER);
-    group.add(mesh);
+    group.add(mayOpen(track, mesh, 'coast'));
   };
   const day = { world: 'day', baked: true } as const;
   const { wall, pier, joint, rail, chevron } = BARRIER;

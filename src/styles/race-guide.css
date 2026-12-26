@@ -99,4 +99,5 @@
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 359px) {
   .hud .bottom-left { left: calc(var(--side) + var(--dial) + 12px); column-gap: 0; }
   .hud .course-map { display: none; }
+  .hud:has(.jump-guide.on)[data-mode='racing'] .rival-gap.on { opacity: 0; visibility: hidden; }
 }

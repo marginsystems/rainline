@@ -11,7 +11,7 @@ import type { LandmarkSite, LandmarkView } from './landmarks.ts';
 const track = buildTrack(MIRAGE_COAST);
 const site = { track, stage: { drawnSize: () => ({ width: 1920, height: 1080 }) } } as LandmarkSite;
 const view = (station: number, night = 1, lap = 1): LandmarkView => ({
-  station, lap, dt: 1 / 60, night, dusk: 1, speed: 50, shelter: 0, eye: new THREE.Vector3(), car: new THREE.Vector3(),
+  station, lap, dt: 1 / 60, night, dusk: 1, speed: 50, shelter: 0, yaw: 0, eye: new THREE.Vector3(), car: new THREE.Vector3(),
 });
 
 function display() {

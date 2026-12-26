@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createCar } from '../../sim/car.ts';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { createCraft } from '../../sim/mirage/craft.ts';
+import { createWays, SKY } from '../../sim/mirage/sky-way.ts';
 import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../../sim/track.ts';
+import type { Route } from '../road-route.ts';
 import { CHASE, ChaseCamera } from './chase-camera.ts';
 
 const track = buildTrack(MIDNIGHT_LOOP);
@@ -226,12 +229,13 @@ function onCoast(station: number, speed = 40): ReturnType<typeof createCar> {
   });
 }
 
-function anticipation(car: ReturnType<typeof createCar>, aspect = 16 / 9, view: 'chase' | 'far' | 'hood' = 'chase', grounded = true): number {
+function anticipation(car: ReturnType<typeof createCar>, aspect = 16 / 9, view: 'chase' | 'far' | 'hood' = 'chase', grounded = true, course = coast, route: Route | null = null): number {
   const plain = settledCamera(car), guided = settledCamera(car);
-  guided.rig.course = coast;
+  guided.rig.course = course;
   const aim = ({ rig, camera }: typeof guided): THREE.Vector3 => {
     rig.chooseView(view);
     rig.ride = { grounded };
+    rig.route = route;
     camera.aspect = aspect;
     for (let frame = 0; frame < 120; frame++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
     return camera.getWorldDirection(new THREE.Vector3());
@@ -260,6 +264,15 @@ test('a slide, reverse, wrong direction, flight and hood view leave the player i
   assert.equal(anticipation({ ...car, drifting: true, slip: 0.7 }), 0);
   assert.equal(anticipation({ ...car, forwardSpeed: -40 }), 0);
   assert.equal(anticipation({ ...car, yaw: car.yaw + Math.PI, vx: -car.vx, vz: -car.vz }), 0);
+});
+
+test('the way over the sea shows its own bends, and with wings or a hull out the aim stays with the pilot', () => {
+  const { sky } = createWays(coast), along = SKY.parts + 6, point = sampleAt(sky.track, Math.round(along / sky.track.spacing)), craft = createCraft();
+  const car = Object.assign(createCar(sky.track), { x: point.x, z: point.z, yaw: Math.atan2(point.tx, point.tz), progress: point.s, speed: 40, forwardSpeed: 40, vx: point.tx * 40, vz: point.tz * 40 });
+  const route: Route = { way: 'sky', along, station: along, index: Math.round(along / sky.track.spacing), lateral: 0, height: 0, craft, ahead: 0, split: 0 };
+  assert.ok(anticipation(car, 16 / 9, 'chase', true, sky.track, route) > 0.017);
+  craft.lead = 1;
+  assert.equal(anticipation(car, 16 / 9, 'chase', true, sky.track, route), 0);
 });
 
 test('looking aside or behind overrides the bend, and steering keeps the existing combined limit', () => {
@@ -363,6 +376,41 @@ test('only the cockpit view boards the car, the hood view stays outside', () => 
   assert.equal(rig.cycleView(), 'cockpit');
   rig.update(camera, car, car.x, car.z, car.yaw, DT);
   assert.equal(rig.boarding, true);
+});
+
+test('a blow builds up over a few frames instead of moving the camera at once', () => {
+  const car = createCar(track), pair = [settledCamera(car), settledCamera(car)] as const, [shaken, still] = pair;
+  shaken.rig.shake(1);
+  const apart = Array.from({ length: 20 }, () => {
+    for (const { rig, camera } of pair) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    return shaken.camera.position.distanceTo(still.camera.position);
+  }), most = Math.max(...apart);
+  assert.ok(most > 0.1 && (apart[0] ?? 1) < most / 3, `${apart.map((metres) => metres.toFixed(3))}`);
+});
+
+test('a hard landing on the water swings the eyes of the driver and never throws them in one frame', () => {
+  const { sky } = createWays(coast), along = SKY.splashes + 6, index = Math.round(along / sky.track.spacing), point = sampleAt(sky.track, index);
+  const car = Object.assign(createCar(sky.track), { x: point.x, z: point.z, yaw: Math.atan2(point.tx, point.tz), progress: point.s, speed: 50, forwardSpeed: 50, vx: point.tx * 50, vz: point.tz * 50 });
+  for (const lands of [90, 93, 97]) {
+    const craft = Object.assign(createCraft(), { kind: 'boat', lead: 1, afloat: 1 }), rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), cabin = new THREE.Object3D(), last = new THREE.Vector3(), eye = new THREE.Vector3(), steps: number[] = [];
+    cabin.position.set(car.x, 0, car.z);
+    cabin.rotation.y = car.yaw;
+    cabin.updateMatrixWorld();
+    rig.cabin = cabin;
+    rig.ride = { grounded: false };
+    rig.route = { way: 'sky', along, station: along, index, lateral: 0, height: 0, craft, ahead: 0, split: 0 };
+    rig.film('view=cockpit');
+    rig.setMode('chase', car);
+    for (let i = 0; i < lands + 40; i++) {
+      if (i === lands) craft.splash = 10;
+      rig.update(camera, car, car.x, car.z, car.yaw, DT);
+      cabin.worldToLocal(eye.copy(camera.position));
+      if (i >= lands) steps.push(eye.distanceTo(last));
+      last.copy(eye);
+    }
+    const most = Math.max(...steps);
+    assert.ok(most > 0.008 && most < 0.02 && (steps[0] ?? 1) < 0.014, `${steps.slice(0, 12).map((metres) => (metres * 1000).toFixed(1))} mm`);
+  }
 });
 
 test('shakes come back with the camera as it leaves the finish view, not in one frame', () => {

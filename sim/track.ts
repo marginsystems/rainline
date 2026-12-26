@@ -20,6 +20,7 @@ export interface Track {
   readonly kerbWidth: number;
   readonly wallOffset: number;
   readonly relief?: Relief;
+  readonly carried?: readonly [number, number];
 }
 
 export interface TrackLocation {

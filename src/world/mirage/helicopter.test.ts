@@ -34,7 +34,7 @@ function scene(): Scene {
       const { x, z, tx, tz } = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), { night, dusk, shelter } = worldAt(station), y = roadLift(station);
       car.set(x, y, z);
       eye.set(x - tx * EYE.behind, y + EYE.up, z - tz * EYE.behind);
-      helicopter.update({ dt, lap: 0, station, speed, night, dusk, shelter, eye, car });
+      helicopter.update({ dt, lap: 0, station, speed, night, dusk, shelter, yaw: 0, eye, car });
     },
   };
 }

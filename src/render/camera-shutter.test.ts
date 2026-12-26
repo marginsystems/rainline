@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
+import { freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { CABIN } from '../camera/cabin-view.ts';
 import { CABIN_LIGHT } from '../world/cabin/light.ts';
 import { CameraShutter, FOCUS, NEAR_FOCUS_GLSL, nearBlur, SHUTTER, type Mover, type Rolling } from './camera-shutter.ts';
@@ -210,7 +211,7 @@ test('a car behind the camera takes no slot, and the ones in view keep their own
 });
 
 test('the tail of the player car blurs while it swings round under the camera, its nose stays sharp, and so does the car on a straight, in a bend and in the seat', () => {
-  const swung = (turn: number, back: number, follow = 0, orbit = 0): { readonly share: number; readonly tail: number; readonly nose: number; readonly inside: boolean } => {
+  const swung = (turn: number, back: number, follow = 0, orbit = 0, parts = freshParts()): { readonly share: number; readonly tail: number; readonly nose: number; readonly inside: boolean } => {
     const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), vehicle = new THREE.Matrix4(), dt = 1 / 60;
     for (let frame = 0; frame < 40; frame++) {
       const along = -frame * 50 * dt, look = frame * dt * (turn * follow + orbit);
@@ -218,7 +219,7 @@ test('the tail of the player car blurs while it swings round under the camera, i
       camera.rotation.set(0, look, 0);
       camera.updateMatrixWorld();
       vehicle.makeRotationY(Math.PI + frame * dt * turn).setPosition(0, 0, along);
-      shutter.update(camera, vehicle, dt, 50, true);
+      shutter.update(camera, vehicle, dt, 50, true, undefined, parts);
     }
     const trail = (z: number): number => {
       const clip = new THREE.Vector3(0, 0.7, z).applyMatrix4(vehicle).project(camera);
@@ -231,7 +232,8 @@ test('the tail of the player car blurs while it swings round under the camera, i
   assert.ok(slide.share > 0.9 && slide.inside, `${slide.share}`);
   assert.ok(slide.tail > slide.nose * 20 && slide.tail > 0.002, `the tail travels ${slide.tail}, the nose ${slide.nose}`);
   assert.deepEqual([swung(0, 5.5), swung(0.1, 5.5), swung(0.8, 5.5, 1), swung(0, 5.5, 0, 1.2), swung(1.4, 0.4)].map(({ share }) => Number(share.toFixed(3))), [0, 0, 0, 0, 0]);
-  const { turning, most, nearest } = SHUTTER.swing;
+  const { turning, most, nearest, craft } = SHUTTER.swing;
+  assert.ok(Math.abs(swung(1.4, 5.5, 0, 0, { ...freshParts(), tail: 1 }).share - slide.share * craft) < 0.01 && craft < 0.3);
   assert.ok(turning[0] > 0.1 && turning[1] < 1.2 && most < 0.06 && nearest > 2);
 });
 
@@ -341,4 +343,68 @@ test('the near focus asks for depth and light only where something near can reac
   const order = ['if(scale <= 0.0) return colour;', 'float own = nearBlur(spot)', `if(reach <= ${FOCUS.least.toFixed(6)}) return colour;`, `i < ${FOCUS.taps}`, 'if(!even) blur = nearBlur(at) * scale;'].map((part) => NEAR_FOCUS_GLSL.indexOf(part));
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)), `${order}`);
   assert.equal(NEAR_FOCUS_GLSL.split('lensTap(').length, 2);
+});
+
+const TIP = [4.45, 0.6, -0.6] as const, BEYOND = [5.49, 0.6, -0.6] as const, FLYING: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, BANKED = 0.7;
+
+function flown(parts: CraftParts | undefined, roll: number): { readonly own: (place: readonly [number, number, number]) => boolean; readonly rival: (place: readonly [number, number, number]) => boolean; readonly shutter: CameraShutter } {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), craft = new THREE.Matrix4(), other = new THREE.Matrix4(), key = {};
+  for (let frame = 0; frame < 3; frame++) {
+    craft.makeRotationFromEuler(new THREE.Euler(0.1, Math.PI, roll, 'YXZ')).setPosition(0, 28, -11 - frame);
+    other.makeRotationFromEuler(new THREE.Euler(0.1, Math.PI, -roll, 'YXZ')).setPosition(7, 29, -16 - frame);
+    camera.position.set(0, 31, -frame);
+    camera.updateMatrixWorld();
+    shutter.update(camera, craft, 1 / 60, 60, true, undefined, parts);
+    assert.equal(shutter.follow(camera, [{ key, matrix: other, half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY, craft: parts }]), 1);
+  }
+  const seen = (place: readonly [number, number, number], matrix: THREE.Matrix4): THREE.Vector3 => new THREE.Vector3(...place).applyMatrix4(matrix).project(camera), [wide, tall, long] = SHUTTER.carHalfExtents;
+  return {
+    shutter,
+    own: (place) => {
+      const { x, y, z } = seen(place, craft).applyMatrix4(shutter.vehicleFromClip), { low, high, sea } = shutter.craft;
+      return Math.abs(x) < wide && Math.abs(y - SHUTTER.carCentreY) < tall && Math.abs(z) < long
+        || shutter.craft.state.x > 0 && sea.x * x + sea.y * y + sea.z * z + sea.w >= 0 && low.some((from, i) => Math.abs(x) > from.x && y > from.y && z > from.z && Math.abs(x) < (high[i]?.x ?? 0) && y < (high[i]?.y ?? 0) && z < (high[i]?.z ?? 0));
+    },
+    rival: (place) => {
+      const clip = seen(place, other), u = clip.x * 0.5 + 0.5, v = clip.y * 0.5 + 0.5, [bounds] = shutter.moverBounds, [sizes] = shutter.moverSizes, [fromClip] = shutter.moverFromClip;
+      assert.ok(bounds && sizes && fromClip);
+      const { x, y, z } = clip.applyMatrix4(fromClip);
+      return u > bounds.x && v > bounds.y && u < bounds.z && v < bounds.w && Math.abs(x) < sizes.x && Math.abs(y - sizes.w) < sizes.y && Math.abs(z) < sizes.z;
+    },
+  };
+}
+
+test('the tip of a wing belongs to its craft at any bank, the air a metre beyond it does not, for the player and for a rival', () => {
+  for (const roll of [0, BANKED, -BANKED, Math.PI]) for (const side of [-1, 1]) {
+    const { own, rival } = flown(FLYING, roll), tip = [TIP[0] * side, TIP[1], TIP[2]] as const, beyond = [BEYOND[0] * side, BEYOND[1], BEYOND[2]] as const;
+    assert.deepEqual([own(tip), own(beyond), rival(tip), rival(beyond)], [true, false, true, false], `${roll} ${side}`);
+  }
+});
+
+test('with everything folded the shutter gives the same numbers as for a car that never flies', () => {
+  const plain = flown(undefined, 0).shutter, folded = flown(freshParts(), 0).shutter, unfolded = flown(FLYING, 0);
+  for (const name of ['moverSizes', 'moverBounds', 'moverTreads', 'moverPreviousClip', 'moverFromClip'] as const) assert.deepEqual(folded[name], plain[name], name);
+  assert.deepEqual([folded.craft.state, folded.craft.least, folded.craft.most, folded.swingBounds], [plain.craft.state, plain.craft.least, plain.craft.most, plain.swingBounds]);
+  assert.deepEqual([folded.craft.state.toArray(), folded.moverSizes[0]?.toArray()], [[0, -SHUTTER.carHalfExtents[2], 0, 1], [...SHUTTER.carHalfExtents, SHUTTER.carCentreY]]);
+  assert.deepEqual([flown(freshParts(), 0).own(TIP), unfolded.own(TIP)], [false, true]);
+});
+
+test('the short blur of a turn reaches from wing tip to wing tip, so no edge runs through a wing in a barrel roll', () => {
+  const { shutter } = flown(FLYING, BANKED), folded = flown(freshParts(), BANKED).shutter, wide = ({ x, z }: THREE.Vector4): number => z - x;
+  assert.ok(wide(shutter.swingBounds) > wide(folded.swingBounds) * 1.8, `${wide(shutter.swingBounds)} ${wide(folded.swingBounds)}`);
+});
+
+test('the wheels of a flying rival are folded away, so nothing on its flanks spins', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), rolling: Rolling = { wheels: new THREE.Vector4(1.3, 0.34, -1.3, 0.34), rates: new THREE.Vector2(180, 180) }, key = {};
+  const spun = (craft: CraftParts): number => {
+    for (let frame = 0; frame < 3; frame++) {
+      camera.position.z = -frame;
+      camera.updateMatrixWorld();
+      shutter.update(camera, new THREE.Matrix4(), 1 / 60, 60, true);
+      shutter.follow(camera, [{ key, matrix: new THREE.Matrix4().makeTranslation(2, 0, -12 - frame), half: SHUTTER.carHalfExtents, centreY: SHUTTER.carCentreY, rolling, craft }]);
+    }
+    return shutter.moverCalm[0]?.y ?? 0;
+  };
+  assert.ok(spun(freshParts()) > 0.05);
+  assert.equal(spun(FLYING), 0);
 });

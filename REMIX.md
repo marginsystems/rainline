@@ -53,6 +53,7 @@ There is no single config file. Each value lives in a named constant at the top 
 | `STRADA.tune.gripScale`, `STRADA.tune.slideGripScale` | `sim/coastline/garage.ts` | Grip in a bend and in a slide; lower is more slippery | 0.8 to 1.6, 0.5 to 1.2 |
 | `CAR.boostDrain`, `CAR.boostRechargeBase`, `CAR.boostDriftGain` | `sim/coastline/drive.ts` | How fast nitro runs out, refills, and fills in a drift | 0.1 to 0.6, 0.05 to 0.4, 0.1 to 0.8 |
 | `RIVALS.form.range`, `RIVALS.form.start` | `sim/mirage/rivals.ts` | How hard the race is. The rivals follow your pace; `range` is how slow and how fast they may get, as a share of a clean lap, `start` is where they begin | `[0.5, 0.7]` and 0.6 easy, `[0.9, 1.35]` and 1 hard |
+| `FLY.speed`, `FLY.boost`, `FLOAT.speed`, `FLOAT.boost` | `sim/mirage/craft.ts` | How fast the plane and the speedboat go, without and with nitro. Today both ways across the bay take about the same time | 45 to 90, 60 to 110, 35 to 70, 45 to 90 |
 | `RACE.laps` | `sim/mirage/race-end.ts` | Laps in a race. The time trial has no last lap | 1 to 10 |
 | `RIVALS.grid` | `sim/mirage/rivals.ts` | One line for each rival: metres ahead at the start, lane, and in `wish` the lead over you it tries to hold, so higher is harder. Keep three | `wish` -60 to 60 |
 | `RIVALS.accel`, `RIVALS.mass`, `RIVALS.hitCap` | `sim/mirage/rivals.ts` | Their start, how heavy they feel, the hardest shove | 8 to 12, 700 to 4000, 6 to 20 |
@@ -79,6 +80,7 @@ One unit is a metre, y is up, vehicles face +z, and y = 0 is the ground between 
 | Rival cars | `loadRivalView` in `src/world/rival-view.ts`, listed in `FLEET` in `src/world/rival-fleet.ts` | a group in `root`, which carries place and direction; see the example | `engine` in `FLEET`; `spunText` and the calls in `sim/mirage/road-calls.ts` |
 | Your car | `loadCar` in `src/world/car-model.ts` | children of `chassis` lean with it; the wheels hang in `root`. The cockpit (key V) is `loadCockpit` in `src/world/cockpit.ts` | `ENGINE_LAYERS` in `src/audio/sounds.ts` |
 | Traffic | `TRAFFIC_LOOK` in `src/world/traffic-view.ts` names the files in `public/models/traffic/` and the paints | the same material and node names as the old file; its size goes in `VEHICLE_MODELS` in `sim/traffic-shapes.ts` | `PASSBYS` in `src/audio/sounds.ts` |
+| Wings, jet and hull of the cars | `createCraftKit` in `src/world/craft-kit.ts`, from `public/models/craft-kit.glb` | the names of its joints; when each part moves is in `src/world/craft-pose.ts` | `CRAFT_SOUND` in `src/audio/craft-mix.ts`; the calls in `sim/mirage/craft-calls.ts` |
 | Helicopter, rocket, port, boats, signs | one maker each in `LANDMARKS` in `src/world/mirage/landmarks.ts` | returns `group` and `update(view)`; take a line out to remove the thing | `voices` of the maker |
 
 - **Your car as something else**: hide the old parts, do not delete them (damage and lamps look for them by name). Just before the `return {` that starts with `root,` at the end of `loadCar`, add these lines, with your object in place of the cat of the example:
@@ -257,11 +259,11 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 ## Change the look, the sound and the levels
 
 - **Light and sky**: `DAY`, `DUSK` and `NIGHT` in `src/world/mirage/sky.ts` (sun, fog, exposure). **Colour mood** of each part of the lap: `LOOKS` in `src/world/mirage/looks.ts`, tint, contrast and saturation, the quickest way to a new mood.
-- **When the world turns**: `WAVES` and `TURN` in `sim/mirage/world.ts`, in metres from the start line.
+- **When the world turns**: `WAVES`, `TURN` and, for the ramps of the second way, `SKY_WAVES` in `sim/mirage/world.ts`, in metres from the start line.
 - **Menu**: title in `src/hud/lobby.ts`, the line under it is `tagline` in `VENUES` in `src/world/venue.ts`, colours (`--accent`, set again for this course at the end of the first block) in `src/styles/tokens.css`. Short calls: `sim/mirage/road-calls.ts` and `src/main.ts`.
 - **Writing in the world**: shops in `SHOPS` in `src/world/mirage/shop-list.ts`, posters in `src/world/mirage/festa-art.ts`, the board before the jump in `src/world/mirage/jump-board.ts`, words on the car in `MARK_CELLS` in `src/world/car-marks.ts`.
 - **Sounds**: replace a file in `public/audio/` under the same name, or make one in code like the meow. **Radio**: `RADIO_STATIONS` in `src/audio/radio.ts`.
-- **The course**: `SECTIONS`, `STATION`, `RAMP` and `JUMP` in `sim/mirage/course.ts`. Hard to change: the hills, houses and light around it are baked files (`public/mirage/coast/`, `public/mirage/light.bin`) that fit this road only, and making new ones needs Blender. If you move something that is lit, `test/mirage-light.test.ts` fails and the game falls back to plainer light. Adding things beside the road is safe: write a maker for `LANDMARKS`.
+- **The course**: `SECTIONS`, `STATION`, `RAMP` and `JUMP` in `sim/mirage/course.ts`, and the way through the air and over the water in `SKY` and `FLIGHT_PATH` in `sim/mirage/sky-way.ts`. Hard to change: the hills, houses and light around it are baked files (`public/mirage/coast/`, `public/mirage/light.bin`) that fit this road only, and making new ones needs Blender. If you move something that is lit, `test/mirage-light.test.ts` fails and the game falls back to plainer light. Adding things beside the road is safe: write a maker for `LANDMARKS`.
 - **Shaders** (paint, water, facades) sit in the file of the thing they draw, as text. Colours of the wraps: `LIVERIES` in `src/world/car-livery.ts`.
 
 ## How the code is laid out

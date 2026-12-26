@@ -8,6 +8,7 @@ import { CLOUD_SHADE, CLOUD_SHADE_GLSL, cloudSunAt } from '../world/mirage/cloud
 import { glslNumber } from '../world/mirage/glsl.ts';
 import { FIRE } from '../world/exhaust-backfire.ts';
 import { EMBERS } from '../world/exhaust-embers.ts';
+import { seededRandom } from '../world/random.ts';
 import { FULL_OUTLINE, outlineCorners, PUFF_OUTLINES } from './puff-outlines.ts';
 import { createPuffSheets } from './puff-sheets.ts';
 import { smokeBillows } from './smoke-billows.ts';
@@ -264,7 +265,8 @@ test('a cloud by day is torn and lit through, never one solid white wall: dim wh
   assert.ok(dry.wisps >= 0.3 && dry.stretch[0] > 1.2 && thick.dark < thick.day);
 });
 
-test('the billows belong to the trail and not to one puff: neighbours share them wherever they drift, and each billow is bright towards the sun, dark on the other side and never glows', () => {
+test('the billows belong to the trail and not to one puff: neighbours share them wherever they drift, and each billow is bright towards the sun, dark on the other side and never glows', ({ mock }) => {
+  mock.method(Math, 'random', seededRandom(5));
   const { billow: { across, along, calms, crease, held, least, relief, round, sky, skyward, small, smooth, tear, thin, under, up, warp }, side: { sunlit }, day: { key } } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material;
   assert.equal(uniform(smoke, 'tLumps'), smokeBillows());
   assert.ok(relief > 1 && round > 0.2 && least > 0 && least < 0.3 && crease[0] * 2 < crease[1] && sky[0] * 2 < sky[1] && tear > 0.2 && warp > 0 && thin.born - TYRE_SMOKE.worn * thin.opens < thin.born * 0.5 && thin.most > thin.least * 3 && along < Math.min(across, up));

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fake, withFakeDom } from '../../test/fake-dom.ts';
 import { createCallouts } from './callouts.ts';
@@ -27,6 +28,21 @@ test('a toast carries its tone', () => {
     callouts.toast('Best lap', 'best');
     assert.equal(fake(callouts.element).byClass('toast')[0]?.dataset['tone'], 'best');
   });
+});
+
+test('a hint handed in is a row of its own under the calls', () => {
+  withFakeDom(() => {
+    const hint = document.createElement('div'), rows = fake(createCallouts(false, hint).element).children;
+    assert.equal(rows.at(-1), fake(hint));
+    assert.equal(rows.at(-2)?.classes.has('toast'), true);
+  });
+});
+
+test('where the calls hang on the right edge a new call stands there at once and does not shift when the old one leaves', () => {
+  const small = (file: string): string => /\(orientation: landscape\) and \(max-width: 600px\) \{([\s\S]*?)\n\}/.exec(readFileSync(file, 'utf8'))?.[1] ?? '';
+  assert.match(small('src/styles/touch.css'), /\.callouts \{[^}]*right: var\(--side\);[^}]*justify-items: end/);
+  assert.match(small('src/styles/ways.css'), /\.callouts > \.toast \{ justify-items: end; \}/);
+  assert.match(small('src/styles/ways.css'), /\.way-hints \{[^}]*right: 0;[^}]*justify-items: end/);
 });
 
 test('pausing clears whatever was still on screen', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { smoothstep } from '../../../sim/math.ts';
+import { lerp, smoothstep } from '../../../sim/math.ts';
 import type { CabinFeel } from '../../camera/cabin-view.ts';
 
 export const RIDE = {
@@ -7,7 +7,7 @@ export const RIDE = {
   dive: 0.0085,
   sink: 0.007,
   jolt: 0.16,
-  buzz: { metres: 0.00042, turn: 0.0004, fromKmh: 90, toKmh: 280, rates: [97, 131] },
+  buzz: { metres: 0.00042, turn: 0.0004, fromKmh: 90, toKmh: 280, rates: [97, 131], aloft: 0.35 },
 } as const;
 
 export interface RidePose {
@@ -16,8 +16,8 @@ export interface RidePose {
   readonly rise: number;
 }
 
-export function ridePose({ surge, sway, sink, jolt }: CabinFeel, seconds: number, kmh: number): RidePose {
-  const { fromKmh, toKmh, rates, metres, turn } = RIDE.buzz, share = smoothstep(fromKmh, toKmh, kmh), fast = Math.sin(seconds * rates[0]) * share, slow = Math.sin(seconds * rates[1] + 1.1) * share;
+export function ridePose({ surge, sway, sink, jolt, road }: CabinFeel, seconds: number, kmh: number): RidePose {
+  const { fromKmh, toKmh, rates, metres, turn, aloft } = RIDE.buzz, share = smoothstep(fromKmh, toKmh, kmh) * lerp(aloft, 1, road), fast = Math.sin(seconds * rates[0]) * share, slow = Math.sin(seconds * rates[1] + 1.1) * share;
   return { dive: surge * RIDE.dive + slow * turn, roll: sway * RIDE.roll, rise: sink * RIDE.sink - jolt * RIDE.jolt + fast * metres };
 }
 

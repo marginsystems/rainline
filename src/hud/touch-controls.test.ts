@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createCraft, stepPlane } from '../../sim/mirage/craft.ts';
+import { SKY } from '../../sim/mirage/sky-way.ts';
 import { FakeElement, withFakeDom } from '../../test/fake-dom.ts';
 import { createControls } from '../input.ts';
 import { createTouchControls, touchLayout } from './touch-controls.ts';
@@ -53,6 +55,23 @@ function touchRig() {
   const down = () => [...buttons.keys()].filter((element) => element.classes.has('down')).map((element) => element.getAttribute('aria-label'));
   return { controls, down, fire };
 }
+
+test('two thumbs on Drift and an arrow turn the plane over, each arrow to its own side', () => withFakeDom(() => {
+  for (const [arrow, side] of [['Steer left', 1], ['Steer right', -1]] as const) {
+    const { controls, fire } = touchRig(), craft = createCraft(), place = { along: SKY.leaps + 100, lateral: 0, speed: 60, drift: 0 };
+    craft.kind = 'plane';
+    craft.lead = craft.parts.wings = 1;
+    fire('Drift', 'pointerdown', 1);
+    stepPlane(craft, place, 0, controls.read(), false, 1 / 60);
+    assert.equal(craft.spin, 0, 'Drift alone does nothing in the air');
+    fire(arrow, 'pointerdown', 2);
+    stepPlane(craft, place, 0, controls.read(), false, 1 / 60);
+    assert.equal(Math.sign(craft.spin), side, arrow);
+    fire(arrow, 'pointerup', 2);
+    fire('Drift', 'pointerup', 1);
+    assert.deepEqual([controls.read().steer, controls.read().handbrake], [0, false], 'both thumbs lift again');
+  }
+}));
 
 test('sliding across the steering buttons changes direction while gas stays held', () => {
   withFakeDom(() => {

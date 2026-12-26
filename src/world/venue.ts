@@ -5,6 +5,7 @@ import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import type { Track, TrackLayout } from '../../sim/track.ts';
 import type { Sky } from '../render/sky.ts';
 import type { FarVoice } from '../audio/far-voices.ts';
+import type { Route } from '../road-route.ts';
 import type { RoadSurface } from './road-material.ts';
 
 export type VenueId = 'world' | 'coast' | 'city' | 'beaver' | 'mirage';
@@ -44,6 +45,7 @@ export interface VenueView {
   readonly dt?: number;
   readonly lap?: number;
   readonly speed?: number;
+  readonly route?: Route | undefined;
   readonly brakeLevel?: number;
 }
 

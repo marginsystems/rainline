@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
+import { createCleanCube } from './clean-cube.ts';
 import { cubeEnvironment } from './sky-environment.ts';
 
 export const DETAIL = 'detail';
@@ -78,8 +79,10 @@ export class VehicleProbe {
   private readonly target = new THREE.WebGLCubeRenderTarget(PROBE.size, {
     type: THREE.HalfFloatType,
     generateMipmaps: false,
-    minFilter: THREE.LinearFilter,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
   });
+  private readonly clean = createCleanCube(PROBE.size);
   private readonly camera = new THREE.CubeCamera(PROBE.near, PROBE.far, this.target);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -99,7 +102,7 @@ export class VehicleProbe {
     scene: THREE.Scene,
     venue: THREE.Group,
     dome: THREE.Mesh,
-    prefilter: Prefilter = (cube, into) => cubeEnvironment(renderer, cube, into),
+    prefilter: Prefilter = (cube, into) => cubeEnvironment(renderer, this.clean.wash(renderer, cube), into),
   ) {
     this.renderer = renderer;
     this.prefilter = prefilter;
@@ -208,5 +211,6 @@ export class VehicleProbe {
   dispose(): void {
     for (const look of this.looks) look?.dispose();
     this.target.dispose();
+    this.clean.dispose();
   }
 }

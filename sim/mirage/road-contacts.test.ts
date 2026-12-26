@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAR, createCar, followTrack, moveAlongTrack, type CarState } from '../car.ts';
+import { CAR, createCar, followTrack, moveAlongTrack, type CarInput, type CarState } from '../car.ts';
 import { createKeyboardDriver } from '../circuit-driver.ts';
 import { createCircuitDrive } from '../coastline/race.ts';
-import { mod } from '../math.ts';
-import { buildTrack, sampleAt } from '../track.ts';
+import { clamp, mod, wrapAngle } from '../math.ts';
+import { buildTrack, frameAlong, sampleAt, type Track } from '../track.ts';
 import { pastWall } from '../world/car-contact.ts';
 import { carHull, overlapOf, type CarHull, type Pose } from '../world/car-hull.ts';
 import { LANDING } from '../world/car-landing.ts';
 import { COURSE_RELIEF, MIRAGE_COAST } from './course.ts';
+import { createCourseDrive } from './course-drive.ts';
+import { craftKindAt, craftParts, createCraft, stepBoat, stepPlane } from './craft.ts';
+import { craftHull } from './rival-way.ts';
 import { createRivals, RIVALS, type Rivals } from './rivals.ts';
 import { createRoadCalls } from './road-calls.ts';
 import { RoadContacts } from './road-contacts.ts';
+import { blankFrame, spotOf } from './road-place.ts';
 import { createRoadTraffic, isClosed } from './road-traffic.ts';
+import { createWays, flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
 
 const track = buildTrack(MIRAGE_COAST), STEP = 1 / 120, LIMIT = 110, DEEPEST = 0.0005, ON_ROAD = 0.01, RIGHT_ANGLE = 90;
 
@@ -273,4 +278,117 @@ test('a keyboard driver finishes a lap among three rivals and two-way traffic', 
   assert.ok(near > seconds * 0.5, `a rival was close for ${near} of ${seconds} s`);
   assert.ok(farthest < 260, `a rival got ${farthest} m away`);
   assert.ok(sampleAt(track, car.trackIndex).s >= 0);
+});
+
+interface Meeting {
+  readonly name: string;
+  readonly from: number;
+  readonly to: number;
+  readonly gap: number;
+  readonly side: number;
+  readonly pushes: number;
+  readonly speed: number;
+  readonly faster: number;
+}
+
+function flyInto({ from, to, gap, side, pushes, speed, faster }: Meeting) {
+  const ways = createWays(track), sky = ways.sky.track, field = createRivals(track, track.relief, ['ostro', 'libeccio', 'ponente'], () => ways), [, rival] = field.rivals, frame = blankFrame();
+  if (!rival) throw new Error('No rival');
+  const craft = createCraft(), car = createCar(track), place = { along: from, lateral: side > 0 ? -2 : 2, speed, drift: 0 }, input = { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: false };
+  const contacts = new RoadContacts(() => ({ track, circuit: sky, traffic: null, rivals: field, bodyY: craft.y, craft, way: 'sky', advance: ({ distance, lateral, speed: pace }, dt) => field.step({ distance, lateral, speed: pace, way: 'sky' }, null, dt) }));
+  field.reset(ways.sky.toMain(from), speed, 'sky');
+  for (const other of field.rivals) if (other !== rival) Object.assign(other, { distance: ways.sky.toMain(from) - 260 - other.seat * 40, way: 'bridge', bound: null });
+  Object.assign(rival, { distance: ways.sky.toMain(from + gap), along: from + gap, lateral: place.lateral + side, aim: place.lateral + side, speed: speed - faster, way: 'sky' });
+  Object.assign(craft, { kind: craftKindAt(from), y: from < SKY.splashes ? flightHeight(from) : SEA_LEVEL });
+  frameAlong(sky, from, frame);
+  Object.assign(car, { x: frame.x + frame.nx * place.lateral, z: frame.z + frame.nz * place.lateral, yaw: Math.atan2(frame.tx, frame.tz) });
+  let deepest = 0, jump = 0, turned = 0, hits = 0, steps = 0;
+  while (place.along < to) {
+    const before = { x: car.x, z: car.z }, was = { x: rival.body.x, z: rival.body.z, yaw: rival.body.yaw }, { curvature } = sampleAt(sky, Math.round(place.along));
+    craft.kind = craftKindAt(place.along);
+    craftParts(place.along, craft.parts);
+    input.steer = Math.sign(rival.lateral - place.lateral) * pushes;
+    if (craft.kind === 'plane') stepPlane(craft, place, curvature, input, faster > 5, STEP);
+    else stepBoat(craft, place, curvature, Number.NEGATIVE_INFINITY, input, faster > 5, STEP);
+    place.along += place.speed / Math.max(0.3, 1 - place.lateral * curvature) * STEP;
+    place.lateral += place.drift * STEP;
+    frameAlong(sky, place.along, frame);
+    const x = frame.x + frame.nx * place.lateral, z = frame.z + frame.nz * place.lateral, turn = wrapAngle(Math.atan2(frame.tx, frame.tz) - car.yaw);
+    Object.assign(car, { vx: (x - car.x) / STEP, vz: (z - car.z) / STEP, x, z, yaw: car.yaw + turn, yawRate: turn / STEP, speed: place.speed, trackIndex: Math.round(place.along), progress: place.along, lateral: place.lateral, distance: ways.sky.toMain(place.along) });
+    const pace = Math.hypot(car.vx, car.vz);
+    if (contacts.step(car, STEP)) {
+      const spot = spotOf(sky, car.x, car.z, place.along);
+      frameAlong(sky, spot.distance, frame);
+      Object.assign(place, { along: spot.distance, lateral: spot.lateral, speed: Math.max(place.speed * 0.7, car.vx * frame.tx + car.vz * frame.tz), drift: car.vx * frame.nx + car.vz * frame.nz });
+    }
+    hits += contacts.take().hits.length;
+    if (++steps < 4) continue;
+    jump = Math.max(jump, Math.hypot(car.x - before.x, car.z - before.z) - pace * STEP, Math.hypot(rival.body.x - was.x, rival.body.z - was.z) - Math.max(rival.speed, 40) * STEP);
+    turned = Math.max(turned, Math.abs(rival.body.yaw - was.yaw));
+    deepest = Math.max(deepest, overlapOf(craftHull('player', craft.parts), car, rival.body.hull, rival.body)?.depth ?? 0);
+  }
+  return { deepest, jump, turned, hits, harm: car.damage, loose: rival.loose };
+}
+
+test('planes and boats the player pushes into are touched and never entered, without a jump, a spin or a dent', () => {
+  for (const meeting of [
+    { name: 'planes side by side', from: SKY.leaps + 85, to: SKY.dives - 30, gap: 0, side: 12, pushes: 1, speed: 71, faster: 0 },
+    { name: 'a plane from behind', from: SKY.leaps + 65, to: SKY.dives, gap: 22, side: 0.4, pushes: 0.3, speed: 80, faster: 22 },
+    { name: 'wings that unfold beside another car', from: SKY.leaps + 3, to: SKY.leaps + 145, gap: 0, side: 3, pushes: 1, speed: 60, faster: 0 },
+    { name: 'over the splash', from: SKY.splashes - 50, to: SKY.splashes + 90, gap: 0, side: 8, pushes: 0.8, speed: 71, faster: 0 },
+    { name: 'boats side by side', from: SKY.splashes + 20, to: SKY.slipFrom - 36, gap: 0, side: 6, pushes: 1, speed: 52, faster: 0 },
+    { name: 'boats on the other side', from: SKY.splashes + 20, to: SKY.slipFrom - 36, gap: 2, side: -6, pushes: 1, speed: 52, faster: 0 },
+    { name: 'a boat from behind', from: SKY.splashes + 10, to: SKY.slipFrom - 6, gap: 18, side: 0.2, pushes: 0.2, speed: 60, faster: 18 },
+  ] satisfies readonly Meeting[]) {
+    const { deepest, jump, turned, hits, harm, loose } = flyInto(meeting);
+    assert.ok(hits > 0, `${meeting.name}: no touch`);
+    assert.ok(deepest < 0.005, `${meeting.name}: ${deepest} deep`);
+    assert.ok(jump < 0.1 && turned < 0.03, `${meeting.name}: jumps ${jump}, turns ${turned}`);
+    assert.deepEqual([harm, loose], [0, null], meeting.name);
+  }
+});
+
+test('a plane high above a boat or a car does not touch it', () => {
+  const ways = createWays(track), field = createRivals(track, track.relief, [], () => ways), [, rival] = field.rivals, craft = createCraft(), car = createCar(track), along = SKY.leaps + 150, contacts = new RoadContacts(() => ({ track, circuit: ways.sky.track, traffic: null, rivals: field, bodyY: craft.y, craft, way: 'sky' }));
+  assert.ok(rival);
+  field.reset(ways.sky.toMain(along), 60, 'sky');
+  field.step({ distance: ways.sky.toMain(along), lateral: 0, speed: 60, way: 'sky' }, null, STEP);
+  Object.assign(craft, { kind: 'plane', y: rival.height + 6 });
+  craftParts(along, craft.parts);
+  Object.assign(car, { x: rival.body.x, z: rival.body.z, yaw: rival.body.yaw, vx: rival.body.vx, vz: rival.body.vz, trackIndex: Math.round(rival.along), progress: rival.along, lateral: rival.lateral });
+  assert.equal(contacts.step(car, STEP), false);
+  craft.y = rival.height + 0.5;
+  assert.equal(contacts.step(car, STEP), true);
+});
+
+test('a keyboard driver flies and boats in the company of the rivals, never inside one, and meets them all at the join', async () => {
+  const drive = await createCourseDrive(track, true), car = createCar(track), field = createRivals(track, track.relief, ['ostro', 'libeccio', 'ponente'], () => drive.ways), pilots = new Map<Track, (car: CarState, dt: number) => CarInput>(), speed = 52, lane = 2.5;
+  const contacts = new RoadContacts(() => ({
+    track, circuit: drive.circuit, traffic: null, rivals: field, bodyY: drive.ride.bodyY, craft: drive.ride.craft, way: drive.way.name,
+    advance: ({ distance, lateral, speed: pace }, dt) => field.step({ distance, lateral, speed: pace, way: drive.way.name }, null, dt),
+  }));
+  moveAlongTrack(car, track, 1000);
+  drive.enter(car, 'bridge');
+  Object.assign(car, { vx: Math.sin(car.yaw) * speed, vz: Math.cos(car.yaw) * speed, speed, forwardSpeed: speed });
+  drive.reset(car);
+  field.reset(car.distance, speed, 'bridge');
+  let seconds = 0, flown = 0, near = 0, deepest = 0;
+  while (mod(car.distance, track.length) < 2136 && seconds < 40) {
+    const station = mod(car.distance, track.length), read = pilots.get(drive.circuit) ?? createKeyboardDriver(drive.circuit, { reactionSeconds: 0.15, pace: 0.95, drifts: false, tapSeconds: 0.1, tapPastMetres: 0, random: () => 0.5 }), input = read(car, STEP), turning = station > 1165 && drive.way.name === 'bridge';
+    pilots.set(drive.circuit, read);
+    drive.step(car, turning ? { ...input, steer: clamp((lane - car.lateral) * 0.35 + input.steer * 0.3, -1, 1) } : input, track, STEP, 0, contacts);
+    contacts.take();
+    seconds += STEP;
+    const { craft, bodyY } = drive.ride, sails = craft !== null && craft !== undefined && craft.kind !== 'car', hull = sails ? craftHull('player', craft.parts) : carHull('player');
+    for (const { body, height } of field.rivals) if (Math.abs(height - bodyY) < 1.2) deepest = Math.max(deepest, overlapOf(hull, car, body.hull, body)?.depth ?? 0);
+    if (!sails) continue;
+    flown++;
+    if (field.rivals.some(({ way, distance }) => way === 'sky' && Math.abs(distance - car.distance) < 60)) near++;
+  }
+  const gaps = field.rivals.map(({ distance }) => distance - car.distance), way = drive.way.name;
+  drive.dispose();
+  assert.ok(way === 'sky' && flown * STEP > 8, `${way}: ${flown * STEP} s flown, ${seconds} s in all`);
+  assert.ok(near > flown * 0.8, `company for ${near} of ${flown} steps`);
+  assert.ok(deepest < DEEPEST, `${deepest} deep`);
+  assert.ok(gaps.every((gap) => Math.abs(gap) < 60), `at the join: ${gaps.map((gap) => gap.toFixed(0)).join(' ')}`);
 });

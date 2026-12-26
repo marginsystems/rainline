@@ -27,15 +27,15 @@ test('reflected points shrink only during a reduced resolution pass', () => {
   assert.deepEqual([...scales, POINT_SCALE.value], [0.5, 1, 1]);
 });
 
-test('Ultra draws both mirrors at the actual buffer size and resets the mip bias after a tier change', () => {
-  for (const scale of [reflectionScale, waterScale]) {
+test('Ultra draws the road mirror at the actual buffer size, the sea at half of it, and resets the mip bias after a tier change', () => {
+  for (const [scale, width, height, bias] of [[reflectionScale, 3456, 1724, 0], [waterScale, 1728, 862, -1]] as const) {
     const mirror = new PlanarReflection();
     const reduced = scale(tierAt(1));
     mirror.setSize(2880, 1720, reduced);
     assert.deepEqual([mirror.target.width, mirror.target.height], [Math.floor(2880 * reduced), Math.floor(1720 * reduced)]);
     assert.equal(mirror.level.value, Math.log2(reduced));
     mirror.setSize(3456, 1724, scale(tierAt(0)));
-    assert.deepEqual([mirror.target.width, mirror.target.height, mirror.level.value], [3456, 1724, 0]);
+    assert.deepEqual([mirror.target.width, mirror.target.height, mirror.level.value], [width, height, bias]);
     assert.equal(mirror.target.samples, 4);
   }
 });

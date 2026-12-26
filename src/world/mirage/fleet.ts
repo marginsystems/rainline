@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../../../sim/math.ts';
+import { SKY } from '../../../sim/mirage/sky-way.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom, type Random } from '../random.ts';
@@ -11,6 +12,8 @@ import { HARBOUR, harbourPlace } from './harbour.ts';
 import { buildLampPoints, type LampSpot } from './lamp-points.ts';
 import { shapeOf } from './landmark-skin.ts';
 import type { LandmarkMaker } from './landmarks.ts';
+import { portMatrix } from './port.ts';
+import { besideLine, clearOfLine, seaLine } from './sea-line.ts';
 import { depthAt } from './water.ts';
 
 type Span = readonly [number, number];
@@ -57,12 +60,15 @@ export const FLEET = {
   name: 'fishing-boat',
   part: 'Boat',
   seed: 8123,
+  again: 4177,
   waters: WATERS,
   scale: SCALE,
   moored: { lateral: [31, 226], every: 6.4, share: 0.7, gap: 1.2, stern: 5.4, swing: 0.07 },
+  beside: { boats: 8, along: [SKY.splashes + 14, SKY.slipFrom - 24], aside: [36.5, 45], stray: 13 },
   floats: { metres: 3, around: 9, checks: 8 },
   apart: 18,
   road: 24,
+  port: { from: -250, to: 190, sea: 80 },
   tries: 60,
   wind: { yaw: 0.75, swing: 0.5 },
   paints: PAINTS,
@@ -108,16 +114,44 @@ function moorings(track: Track, random: Random): FleetBoat[] {
   }).filter(() => random() < share);
 }
 
+function atPort(): (x: number, z: number) => boolean {
+  const inPort = portMatrix().invert(), place = new THREE.Vector3(), { from, to, sea } = FLEET.port;
+  return (x, z) => {
+    place.set(x, 0, z).applyMatrix4(inPort);
+    return place.x >= from && place.x <= to && place.z <= sea;
+  };
+}
+
 export function planFleet(track: Track, shore: Uint8Array): FleetBoat[] {
-  const random = seededRandom(FLEET.seed), locate = coarseLocator(track), fleet = moorings(track, random), at = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }, { yaw, swing } = FLEET.wind;
+  const random = seededRandom(FLEET.seed), again = seededRandom(FLEET.again), locate = coarseLocator(track), line = seaLine(track), berth = atPort(), at = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }, { yaw, swing } = FLEET.wind;
+  let fleet = moorings(track, random);
   const free = (x: number, z: number): boolean => floats(shore, x, z) && Math.abs(locate(x, z).lateral) >= FLEET.road && fleet.every((other) => Math.hypot(other.x - x, other.z - z) >= FLEET.apart);
-  for (const { boats, station, lateral } of FLEET.waters) for (let left = boats, tries = boats * FLEET.tries; left > 0 && tries > 0; tries--) {
-    frameAlong(track, between(random, ...station), at);
-    const aside = between(random, ...lateral), x = at.x + at.nx * aside, z = at.z + at.nz * aside;
-    if (!free(x, z)) continue;
-    fleet.push({ ...outfit(random), x, z, yaw: yaw + between(random, -swing, swing), moored: false });
-    left--;
+  const clear = (x: number, z: number): boolean => free(x, z) && !berth(x, z) && clearOfLine(line, x, z);
+  const anchor = (dice: Random, x: number, z: number): FleetBoat => ({ ...outfit(dice), x, z, yaw: yaw + between(dice, -swing, swing), moored: false });
+  const spread = (dice: Random, { station, lateral, boats }: Water, wanted: number, open: (x: number, z: number) => boolean): FleetBoat[] => {
+    const laid: FleetBoat[] = [];
+    for (let left = wanted, tries = boats * FLEET.tries; left > 0 && tries > 0; tries--) {
+      frameAlong(track, between(dice, ...station), at);
+      const aside = between(dice, ...lateral), x = at.x + at.nx * aside, z = at.z + at.nz * aside;
+      if (!open(x, z)) continue;
+      const boat = anchor(dice, x, z);
+      laid.push(boat);
+      fleet.push(boat);
+      left--;
+    }
+    return laid;
+  };
+  const planned = FLEET.waters.map((water) => spread(random, water, water.boats, free).filter(({ x, z }) => !clearOfLine(line, x, z)));
+  const moved = new Set(planned.flat());
+  fleet = fleet.filter((boat) => !moved.has(boat));
+  const { boats: guides, along, aside: [near, far], stray } = FLEET.beside;
+  for (let i = 0; i < guides; i++) for (let tries = FLEET.tries; tries > 0; tries--) {
+    const { x, z } = besideLine(line, lerp(...along, (i + 0.5) / guides) + between(again, -stray, stray), (i % 2 === 0 ? 1 : -1) * between(again, near, far));
+    if (!clear(x, z)) continue;
+    fleet.push(anchor(again, x, z));
+    break;
   }
+  FLEET.waters.forEach((water, i) => { spread(again, water, planned[i]?.length ?? 0, clear); });
   return fleet;
 }
 

@@ -16,6 +16,14 @@ const BARE = [SKIN.plain, SKIN.plain, SKIN.plain] as const;
 
 const pair = (value: number | readonly [number, number]): readonly [number, number] => (typeof value === 'number' ? [value, value] : value);
 
+const SPECK = 1e-6;
+
+function facingOf([first, ...others]: readonly THREE.Vector3[]): THREE.Vector3 | null {
+  if (!first) return null;
+  const turns = others.slice(1).map((point, k) => (others[k] ?? point).clone().sub(first).cross(point.clone().sub(first)));
+  return turns.find((turn) => turn.length() > SPECK)?.normalize() ?? null;
+}
+
 export class Steelwork {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
@@ -58,9 +66,9 @@ export class Steelwork {
   }
 
   plate(outline: readonly Triple[], thick: Triple): void {
-    const rim = outline.map((point) => new THREE.Vector3(...point)), push = new THREE.Vector3(...thick), [first, second, third] = rim;
-    if (!first || !second || !third) return;
-    const facing = second.clone().sub(first).cross(third.clone().sub(first)).normalize(), side = Math.sign(facing.dot(push)) || 1;
+    const rim = outline.map((point) => new THREE.Vector3(...point)), push = new THREE.Vector3(...thick), facing = facingOf(rim);
+    if (!facing) return;
+    const side = Math.sign(facing.dot(push)) || 1;
     for (const [offset, way] of [[1, side], [-1, -side]] as const) {
       const normal = facing.clone().multiplyScalar(way), placed = rim.map((point) => point.clone().addScaledVector(push, offset / 2));
       for (let k = 1; k < placed.length - 1; k++) {
@@ -76,7 +84,9 @@ export class Steelwork {
       }
     }
     rim.forEach((point, k) => {
-      const next = rim[(k + 1) % rim.length] ?? point, edge = next.clone().sub(point), normal = edge.clone().cross(push).normalize().multiplyScalar(side), half = push.clone().multiplyScalar(0.5);
+      const next = rim[(k + 1) % rim.length] ?? point, edge = next.clone().sub(point);
+      if (edge.length() < SPECK) return;
+      const normal = edge.clone().cross(push).normalize().multiplyScalar(side), half = push.clone().multiplyScalar(0.5);
       const corners = side > 0 ? [point.clone().sub(half), next.clone().sub(half), next.clone().add(half), point.clone().add(half)] : [point.clone().add(half), next.clone().add(half), next.clone().sub(half), point.clone().sub(half)];
       const [a, b, c, d] = corners;
       if (a && b && c && d) this.quad(side > 0 ? [a, b, c, d] : [d, c, b, a], [normal, normal, normal, normal], [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]);

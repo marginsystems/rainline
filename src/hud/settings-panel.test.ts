@@ -4,7 +4,7 @@ import { fake, withFakeDom, type FakeElement } from '../../test/fake-dom.ts';
 import { UNITS } from '../units.ts';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel.ts';
 
-const open = (): SettingsPanel => createSettingsPanel({ storage: null, tiers: ['Ultra', 'High', 'Medium', 'Low', 'Minimum'], touch: false, kicks: false });
+const open = (): SettingsPanel => createSettingsPanel({ storage: null, tiers: ['Ultra', 'High', 'Medium', 'Low', 'Minimum'], touch: false, moves: { kicks: false, flies: false } });
 const setting = (panel: SettingsPanel, label: string): FakeElement | undefined => fake(panel.element).byClass('setting').find((row) => row.byClass('setting-label')[0]?.textContent === label);
 const press = (panel: SettingsPanel, label: string, choice: string): void => {
   setting(panel, label)?.byClass('segment').find((segment) => segment.textContent === choice)?.fire('click');

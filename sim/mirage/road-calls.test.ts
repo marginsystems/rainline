@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DRAFT } from '../drafting.ts';
 import { buildTrack } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { letGo } from './rival-loose.ts';
 import { createRivals } from './rivals.ts';
-import { createRoadCalls, missText, placeText, ROAD_CALLS, spunText } from './road-calls.ts';
+import { createRoadCalls, missText, placeText, ROAD_CALLS, spunText, type CallView } from './road-calls.ts';
 import { createRoadTraffic } from './road-traffic.ts';
 
 const track = buildTrack(MIRAGE_COAST), field = createRivals(track), STEP = 1 / 120, QUIET = { ram: null, bump: null, spun: [], hits: [] };
@@ -119,4 +120,48 @@ test('a push that only shakes a rival is still called a contact', () => {
   const push = calls.step({ distance: 500, lateral: 0, speed: 45, sunk: false, traffic: null, rivals: field.rivals, contacts: { ...QUIET, bump: { rival, closing: ROAD_CALLS.hitFrom + 3 } } }, STEP);
   rival.loose = null;
   assert.deepEqual(push.call, { text: 'Contact', tone: 'bad' });
+});
+
+test('places that change while the ways are apart count at once and are told together after the join', () => {
+  const calls = createRoadCalls(), said: string[] = [], view = { distance: 500, lateral: 0, speed: 60, sunk: false, traffic: null, rivals: field.rivals, contacts: QUIET, way: 'sky', aloft: true } as const;
+  const drive = (seconds: number, seen: CallView = view): void => {
+    for (let i = 0; i < seconds / STEP; i++) {
+      const { call } = calls.step(seen, STEP);
+      if (call) said.push(call.text);
+    }
+  };
+  for (const rival of field.rivals) rival.shift = null;
+  apart(40, 20, 6);
+  calls.reset(500, field.rivals);
+  drive(0.5);
+  apart(-9, -9, -9);
+  drive(2);
+  assert.deepEqual([calls.place, said], [1, []]);
+  apart(40, -9, -9);
+  drive(2);
+  assert.deepEqual([calls.place, said], [2, []]);
+  for (const rival of field.rivals) rival.shift = 0;
+  drive(ROAD_CALLS.meets - 0.2, { ...view, way: 'bridge', aloft: false });
+  assert.deepEqual(said, []);
+  drive(1, { ...view, way: 'bridge', aloft: false });
+  assert.deepEqual(said, ['Overtake  up to 2nd']);
+  apart(40, 9, -9);
+  drive(0.1, { ...view, way: 'bridge', aloft: false });
+  assert.deepEqual(said.at(-1), 'Passed  down to 3rd');
+});
+
+test('a rival on the other way gives no slipstream, and neither does one in the air', () => {
+  const calls = createRoadCalls(), view = { distance: 500, lateral: 6, speed: 60, sunk: false, traffic: null, rivals: field.rivals, contacts: QUIET };
+  const best = (aloft: boolean, shift: number | null): number => {
+    for (const rival of field.rivals) Object.assign(rival, { shift, airborne: false });
+    apart(DRAFT.peakGap, 200, 300);
+    calls.reset(500, field.rivals);
+    let most = 0;
+    for (let i = 0; i < 2 / STEP; i++) { calls.step({ ...view, aloft }, STEP); most = Math.max(most, calls.draft); }
+    return most;
+  };
+  assert.ok(best(false, 0) > ROAD_CALLS.draftFrom);
+  assert.equal(best(true, 0), 0);
+  assert.equal(best(false, null), 0);
+  for (const rival of field.rivals) rival.shift = 0;
 });

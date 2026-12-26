@@ -5,6 +5,8 @@ import { buildTrack } from '../track.ts';
 import { createVehicle, type Vehicle } from '../traffic.ts';
 import { COURSE_METRES, MIRAGE_COAST } from './course.ts';
 import { createRoadTraffic, isClosed, ROAD_TRAFFIC, skipClosed } from './road-traffic.ts';
+import { SKY } from './sky-way.ts';
+import { SWELL } from './swell.ts';
 
 const track = buildTrack(MIRAGE_COAST), STEP = 1 / 60;
 
@@ -16,9 +18,9 @@ function seeded(seed: number): () => number {
   };
 }
 
-test('the closed stretch covers the broken deck and the landing', () => {
-  for (const station of [1300, 1408, 1462, 1530, 1560, 1770]) assert.ok(isClosed(station + COURSE_METRES * 2), `${station}`);
-  for (const station of [0, 700, 1180, 1860, 2500]) assert.ok(!isClosed(station), `${station}`);
+test('the closed stretch covers the broken deck, the landing, the way out of the sea and the banked bend', () => {
+  for (const station of [1300, 1408, 1462, 1530, 1560, 1770, SKY.merges, SWELL.from, SWELL.to]) assert.ok(isClosed(station + COURSE_METRES * 2), `${station}`);
+  for (const station of [0, 700, 1180, 2594]) assert.ok(!isClosed(station), `${station}`);
   assert.equal(skipClosed(600, 9), 600);
   assert.equal(skipClosed(1500, 9), ROAD_TRAFFIC.closedTo + ROAD_TRAFFIC.pullOverMetres + 9);
 });
@@ -50,6 +52,14 @@ test('two laps always hold something to pass, keep the bridge empty and never po
     }
     assert.ok(longest < 420, `nothing to pass for ${longest} m`);
     assert.ok(oncoming >= 5);
+  }
+});
+
+test('no oncoming car queues on the grid while the player is on the closed stretch', () => {
+  const road = createRoadTraffic(track, seeded(7)), traffic = road.fill(1100);
+  for (let distance = 1100; distance < ROAD_TRAFFIC.closedTo; distance += 60 * STEP) {
+    road.step(traffic, distance, -1, STEP);
+    for (const vehicle of traffic.vehicles) if (!vehicle.hidden && vehicle.direction < 0) assert.ok(vehicle.distance < ROAD_TRAFFIC.closedTo - 1, `${vehicle.distance} from ${distance}`);
   }
 });
 

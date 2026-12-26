@@ -26,7 +26,7 @@ export const ROAD_TRAFFIC = {
   slowRider: 12,
   outOfPlay: 1400,
   closedFrom: 1190,
-  closedTo: 1850,
+  closedTo: 2590,
   pullOverMetres: 150,
   queueBrake: 4.2,
   queueStop: 2.5,
@@ -74,7 +74,7 @@ const placing = (closest: number, closed: () => boolean): TrafficCourse['place']
   const near = riderDistance + (first ? closest : sameWay ? rules.sameWaySpawn : rules.oncomingSpawn);
   const frontier = Math.max(near, ...ahead.map((at) => at + gap)), open = skipClosed(frontier, gap * random());
   const wanted = chasing ? Math.min(riderDistance - rules.chaserSpawn, ...ahead.map((at) => at - gap)) : open;
-  const spare = closed() || (chasing ? riderDistance < 0 || wanted < riderDistance - rules.chaserBehind || isClosed(wanted) : wanted > riderDistance + (open === frontier ? rules.farthest : rules.beyondBridge));
+  const spare = closed() || (!sameWay && isClosed(riderDistance)) || (chasing ? riderDistance < 0 || wanted < riderDistance - rules.chaserBehind || isClosed(wanted) : wanted > riderDistance + (open === frontier ? rules.farthest : rules.beyondBridge));
   vehicle.hidden = spare;
   vehicle.distance = spare ? riderDistance - rules.outOfPlay : wanted;
   vehicle.direction = direction;
@@ -90,9 +90,11 @@ const leaving = (closed: () => boolean): TrafficCourse['gone'] => (traffic, vehi
   return behind > (chasing ? Math.max(rules.chaserBehind, dropBehind) : dropBehind) || -behind > rules.forgetBeyond;
 };
 
+const past = (station: number, mark: number): number => mod(station - mark + COURSE_METRES / 2, COURSE_METRES) - COURSE_METRES / 2;
+
 const order: TrafficCourse['order'] = (traffic, vehicle) => {
   const rules = ROAD_TRAFFIC, { direction } = vehicle, station = stationOf(vehicle.distance);
-  const left = direction > 0 ? rules.closedFrom - station : station - rules.closedTo;
+  const left = direction > 0 ? rules.closedFrom - station : past(station, rules.closedTo);
   let lane = -direction * rules.lane, pace = Number.POSITIVE_INFINITY;
   if (left < rules.pullOverMetres && left > -rules.pullOverMetres) {
     lane = -direction * rules.shoulder;

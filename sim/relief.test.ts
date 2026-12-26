@@ -38,6 +38,22 @@ test('a rail pushes the car back inside and takes away only the outward speed', 
   assert.equal(guideAlongRails(track, relief, index, at.x, at.z, vx, vz, 0.95), null);
 });
 
+test('where a rail fits snugly the corner of a turned car meets it, and a nose that points at it is led along', () => {
+  assert.ok(relief);
+  const snug = { ...relief, snug: [0, 1000] as const }, index = 200, at = sampleAt(track, index), ahead = Math.atan2(at.tx, at.tz), halfWidth = 0.98, halfLength = 2.25;
+  const guide = (lateral: number, turned: number): ReturnType<typeof guideAlongRails> => guideAlongRails(track, snug, index, at.x + at.nx * lateral, at.z + at.nz * lateral, at.tx * 50, at.tz * 50, halfWidth, { yaw: ahead + turned, halfLength });
+  const out = ({ x, z }: { x: number; z: number }): number => (x - at.x) * at.nx + (z - at.z) * at.nz;
+  for (const turned of [0, 0.1, 0.25, -0.25]) {
+    const guided = guide(WIDTH.wall, turned);
+    assert.ok(guided);
+    assert.ok(Math.abs(out(guided) + halfWidth * Math.cos(turned) + halfLength * Math.abs(Math.sin(turned)) - WIDTH.wall) < 1e-6, String(turned));
+    assert.ok(Math.abs(guided.yaw - (turned > 0 ? ahead : ahead + turned)) < 1e-9);
+  }
+  const beside = guide(WIDTH.wall - halfWidth - 0.2, 0.01), apart = guide(WIDTH.wall - halfWidth - 1, 0.01);
+  assert.ok(beside && Math.abs(out(beside) - (WIDTH.wall - halfWidth - 0.2)) < 1e-9 && beside.closing === 0);
+  assert.equal(apart, null);
+});
+
 test('the jump helps a little: less weight than on the road, never a glide', () => {
   assert.ok(relief);
   for (const speed of [30, 45, 55, 65, 78]) {

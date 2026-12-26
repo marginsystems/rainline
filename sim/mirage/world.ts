@@ -17,6 +17,13 @@ export const WAVES = {
 
 export const PLATE_WAVE: Wave = { trigger: STATION.tunnelTo + 12, from: STATION.plateFrom + 16, rate: 2.7, flipMetres: 40, until: STATION.shoreFrom + 40 };
 
+export const SKY_WAVES = {
+  fork: { trigger: 1152, from: 1256, rate: 1, flipMetres: 34, until: STATION.shoreFrom + 40 },
+  slip: { trigger: 1836, from: 1996, rate: 1.25, flipMetres: 40, until: 2580 },
+} as const satisfies Record<string, Wave>;
+
+export const LEAD = { reach: 200, short: 0.001 } as const;
+
 export const TURN = {
   nightFrom: STATION.plateFrom + 14,
   nightTo: STATION.plateTo + 44,
@@ -34,6 +41,14 @@ export function tilePhase(wave: Wave, station: number, tile: number, delay = 0):
   if (station < wave.trigger || station >= wave.until) return 0;
   const front = wave.from + (station - wave.trigger) * wave.rate;
   return clamp((front - tile - delay) / wave.flipMetres, 0, 1);
+}
+
+export function leadAhead(distance: number, racers: readonly { readonly distance: number }[]): number {
+  return clamp(racers.reduce((most, racer) => Math.max(most, racer.distance - distance), 0), 0, LEAD.reach);
+}
+
+export function frontPhase(wave: Wave, station: number, ahead: number, tile: number, delay = 0): number {
+  return station >= wave.until ? 0 : tilePhase(wave, Math.min(station + ahead, wave.until - LEAD.short), tile, delay);
 }
 
 export function nightPhase(station: number, tile: number, delay = 0): number {

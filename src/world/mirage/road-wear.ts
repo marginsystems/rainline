@@ -1,6 +1,7 @@
 import { clamp, mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, JUMP, STATION } from '../../../sim/mirage/course.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
+import { GORE, SKY } from '../../../sim/mirage/sky-way.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { flatFill } from './day-fill.ts';
@@ -51,7 +52,7 @@ export const ROAD_WEAR = {
     cut: 0.05,
     sheen: { curve: 4, calm: 0.85, near: [0.42, 0.5], far: [1.1, 0.9], polish: { fresh: 0.12, rubber: 0.4, oil: 0.3, patch: 0.4 }, gain: [1.6, 1.2], away: 0.45 },
   },
-  film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [3.9, 0.8], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
+  film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [3.9, 0.8], runsOff: [SKY.parts - 18, SKY.parts - 6, GORE.meets - 9, GORE.meets + 1], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
   hue: { warm: [1.6, 2.6], cool: 0.6 },
   slow: [0.3, 1],
   fire: { size: 0.02, least: 0.012, gain: 0.06, soft: 1.1 },
@@ -234,8 +235,8 @@ export const ROAD_WET_BODY = `if (uWetness > 0.0) {
   diffuseColor.rgb *= 1.0 + roadBroken * ${n(sun.streak.tone)};
   diffuseColor.rgb *= 1.0 - smoothstep(${damp.reach.map(n).join(', ')}, vergeAway + broad * 0.3) * ${n(damp.dark)} * uWetness;
   diffuseColor.rgb *= 1.0 - clamp(${n(damp.deck)} + broad * ${n(damp.patchy)}, 0.0, ${n(damp.most)}) * wearDeck * uWetness;
-  float edgeAway = (vergeAway - ${n(film.edgeAt[0])}) / ${n(film.edgeAt[1])};
-  float filmed = (resurfacing - 0.5) * ${n(film.wide)} + (drainage - 0.5) * ${n(film.pool)} + (aggregate - 0.5) * ${n(film.small)} + broad * ${n(film.broad)} + tracked * ${n(film.track)} + rubbered * ${n(film.rubber)} - sealed * ${n(film.sealed)} - patched * ${n(film.patch)} + exp(-edgeAway * edgeAway) * ${n(film.edge)} - ${n(film.crown)};
+  float edgeOpen = step(0.0, wearAt.x) * smoothstep(${n(film.runsOff[0])}, ${n(film.runsOff[1])}, vStation.x) * (1.0 - smoothstep(${n(film.runsOff[2])}, ${n(film.runsOff[3])}, vStation.x)), edgeAway = (vergeAway - ${n(film.edgeAt[0])}) / ${n(film.edgeAt[1])};
+  float filmed = (resurfacing - 0.5) * ${n(film.wide)} + (drainage - 0.5) * ${n(film.pool)} + (aggregate - 0.5) * ${n(film.small)} + broad * ${n(film.broad)} + tracked * ${n(film.track)} + rubbered * ${n(film.rubber)} - sealed * ${n(film.sealed)} - patched * ${n(film.patch)} + exp(-edgeAway * edgeAway) * (1.0 - edgeOpen) * ${n(film.edge)} - ${n(film.crown)};
   float wetBand = smoothstep(${film.from.map(n).join(', ')}, mix(filmed, ${n(far.film)}, wearFar)) * ${n(film.share)} * uWetness;
   puddle = max(puddle, wetBand);
   diffuseColor.rgb *= (1.0 - wetBand * ${n(film.dark)}) * (1.0 - ${n(film.damp)} * uWetness);

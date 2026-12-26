@@ -71,7 +71,7 @@ test('the fire flickers a little and never dies', () => {
 
 test('until its files have arrived the launch shows nothing and lights nothing', () => {
   const shared = createMirageUniforms(), landmark = launchDay({ shared, stage: { settleIn: () => Promise.resolve() } } as unknown as LandmarkSite), eye = new THREE.Vector3(147, 8, 299), drawn: string[] = [];
-  for (let i = 0; i < LAUNCH_SITE.waitFrames - 2; i++) landmark.update({ dt: 1 / 60, lap: 1, station: 1340 + i, speed: 60, night: 1, dusk: 0, shelter: 0, eye, car: eye });
+  for (let i = 0; i < LAUNCH_SITE.waitFrames - 2; i++) landmark.update({ dt: 1 / 60, lap: 1, station: 1340 + i, speed: 60, night: 1, dusk: 0, shelter: 0, yaw: 0, eye, car: eye });
   landmark.group.traverseVisible((object) => { if (object instanceof THREE.Mesh) drawn.push(object.name); });
   assert.deepEqual(drawn, []);
   assert.equal(shared.uBlaze.value.r, 0);

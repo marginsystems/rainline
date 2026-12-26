@@ -36,8 +36,11 @@ test('the scene is wiped once, as it starts drawing, so no full-size pass is spe
   }
 });
 
+const DRY = { enabled: false, height: 0 };
+const shadeOf = (enabled = true) => ({ enabled, blendIntensity: 0.9, pdRenderTarget: new THREE.WebGLRenderTarget(2, 2), depthTexture: new THREE.DepthTexture(2, 2) });
+
 test('the scene is copied once with its shade already on it, and plain on the tiers without shade', () => {
-  const ao = { enabled: true, blendIntensity: 0.9, pdRenderTarget: new THREE.WebGLRenderTarget(2, 2) }, picture = new THREE.Texture(), pass = new ShadedCopyPass(picture, ao), readBuffer = new THREE.WebGLRenderTarget(4, 4), drawn: unknown[] = [];
+  const ao = shadeOf(), picture = new THREE.Texture(), pass = new ShadedCopyPass(picture, ao, new THREE.PerspectiveCamera(), DRY), readBuffer = new THREE.WebGLRenderTarget(4, 4), drawn: unknown[] = [];
   let target: THREE.WebGLRenderTarget | null = null;
   const renderer = {
     setRenderTarget: (next: THREE.WebGLRenderTarget | null) => { target = next; },
@@ -52,11 +55,39 @@ test('the scene is copied once with its shade already on it, and plain on the ti
 });
 
 test('the shade of the road is not laid over the smoke in front of it, and nothing but smoke escapes that shade', () => {
-  const ao = { enabled: true, blendIntensity: 0.9, pdRenderTarget: new THREE.WebGLRenderTarget(2, 2) }, pass = new ShadedCopyPass(new THREE.Texture(), ao), [clear, solid] = RENDER.aoBehindSmoke, target = new THREE.WebGLRenderTarget(4, 4);
+  const pass = new ShadedCopyPass(new THREE.Texture(), shadeOf(), new THREE.PerspectiveCamera(), DRY), [clear, solid] = RENDER.aoBehindSmoke, target = new THREE.WebGLRenderTarget(4, 4);
   let shader = '';
   const renderer = { setRenderTarget: () => undefined, render: ({ material }: { readonly material: THREE.ShaderMaterial }) => { shader = material.fragmentShader; } };
   pass.render(renderer as unknown as THREE.WebGLRenderer, target, target);
   assert.ok(shader.includes(`uShade * smoothstep(${clear.toFixed(2)}, ${solid.toFixed(2)}, gl_FragColor.a)`));
   assert.equal(solid, 0);
   assert.ok(clear < -0.2 && clear > -1);
+});
+
+test('what stands under the sea lays no shade on the water above it', () => {
+  const ao = shadeOf(), sea = { enabled: true, height: -7 }, camera = new THREE.PerspectiveCamera(66, 16 / 9, RENDER.near, RENDER.far), pass = new ShadedCopyPass(new THREE.Texture(), ao, camera, sea), target = new THREE.WebGLRenderTarget(4, 4);
+  const seen = { deep: false, shader: '', sea: 0, high: new THREE.Vector4(), whole: new THREE.Vector4() };
+  const renderer = {
+    setRenderTarget: () => undefined,
+    render: ({ material: { uniforms, fragmentShader } }: { readonly material: THREE.ShaderMaterial }) => {
+      seen.deep = uniforms.tDeep?.value === ao.depthTexture;
+      seen.shader = fragmentShader;
+      seen.sea = uniforms.uSea?.value;
+      seen.high.copy(uniforms.uHigh?.value);
+      seen.whole.copy(uniforms.uWhole?.value);
+    },
+  };
+  const draw = (): void => pass.render(renderer as unknown as THREE.WebGLRenderer, target, target);
+  camera.position.set(-120, -4.5, 190);
+  camera.lookAt(-300, -8, 130);
+  camera.updateMatrixWorld();
+  draw();
+  assert.ok(seen.deep && seen.sea === sea.height && seen.shader.includes(`smoothstep(uSea - ${RENDER.aoUnderSea.toFixed(2)}, uSea, high)`));
+  for (const place of [[-140, -7, 183], [-180, -12, 170], [-320, 6, 120]] as const) {
+    const { x, y, z } = new THREE.Vector3(...place).project(camera), clip = new THREE.Vector4(x, y, z, 1);
+    assert.ok(Math.abs(seen.high.dot(clip) / seen.whole.dot(clip) - place[1]) < 1e-3, `${place}`);
+  }
+  sea.enabled = false;
+  draw();
+  assert.equal(seen.sea, RENDER.noSea);
 });

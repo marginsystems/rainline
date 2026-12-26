@@ -82,6 +82,8 @@ export function groundPitch(track: Track, along: number, lateral: number, direct
   return -Math.atan(gradeOf(groundUnder(track, along - probe, lateral), groundUnder(track, along, lateral), groundUnder(track, along + probe, lateral), probe)) * Math.sign(direction || 1);
 }
 
+export const groundBank = (track: Track, along: number, lateral: number, direction: number): number => Math.atan(track.relief?.bank?.(mod(along, track.length), lateral) ?? 0) * Math.sign(direction || 1);
+
 export const firmFoot = (foot: Foot): Foot => ({ ...foot, gap: foot.gap * TRAFFIC_LOOK.footFirm });
 
 export function shouldUploadInstances(count: number, previousCount: number): boolean {
@@ -240,7 +242,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
   const bodySuspension = new THREE.Quaternion();
   const suspensionEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const scale = new THREE.Vector3(1, 1, 1);
-  const up = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3(1, 0, 0);
+  const up = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3(1, 0, 0), onward = new THREE.Vector3(0, 0, 1);
   const flipY = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
   const pose: Pose = { position: vec(0, 0, 0), rotation: { x: 0, y: 0, z: 0, w: 1 } };
   const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
@@ -317,7 +319,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
           rotation.multiply(tilt.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w));
           if (vehicle.direction < 0) rotation.multiply(flipY);
         } else {
-          groundRotation.setFromAxisAngle(up, facing).multiply(slope.setFromAxisAngle(across, groundPitch(track, base.z, base.x, vehicle.direction)));
+          groundRotation.setFromAxisAngle(up, facing).multiply(slope.setFromAxisAngle(across, groundPitch(track, base.z, base.x, vehicle.direction))).multiply(slope.setFromAxisAngle(onward, groundBank(track, base.z, base.x, vehicle.direction)));
           rotation.copy(groundRotation);
           const pitch = vehicle.braking ? TRAFFIC_LOOK.brakeDivePitch : 0;
           const roll = -vehicle.steerYaw * TRAFFIC_LOOK.steerRollFactor;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { CameraShutter, SHUTTER } from './camera-shutter.ts';
+import { CRAFT_GLSL } from './craft-boxes.ts';
 
 export const HELD = { share: 0.16, from: 0.05, to: 0.8 } as const;
 
@@ -20,6 +21,7 @@ uniform vec2 uSwingPivot;
 uniform float uSwing;
 uniform vec4 uSunward;
 uniform vec3 uMoverSunward[${SHUTTER.movers}];
+${CRAFT_GLSL}
 bool withinCar(vec3 place, vec3 reach, float middle, vec4 treads){
   vec2 axle = place.z > 0.0 ? treads.xy : treads.zw;
   float along = abs(place.z) - ${SHUTTER.tyreAxle}, tread = (place.x < 0.0 ? axle.x : axle.y) + along * along * ${SHUTTER.tyreRound} + ${SHUTTER.tyreClear};
@@ -31,10 +33,12 @@ vec3 vehiclePlace(vec2 uv, float depth){
   return depth >= 1.0 || local.w <= 0.0 ? vec3(uHeatClip.y) : local.xyz / max(local.w, 0.000001);
 }
 bool exhaustFire(vec3 place){
-  return place.z < ${-SHUTTER.carHalfExtents[2]} && all(lessThan(abs(place - vec3(${SHUTTER.fireCentre.join(', ')})), vec3(${SHUTTER.fireHalfExtents.join(', ')})));
+  return place.z < uCraft.y && all(lessThan(abs(place - vec3(${SHUTTER.fireCentre.join(', ')})), vec3(${SHUTTER.fireHalfExtents.join(', ')})));
 }
 bool insideVehicle(vec2 uv, float depth){
   vec3 place = vehiclePlace(uv, depth);
+  if(uCraft.x > 0.0 && dot(uCraftSea, vec4(place, 1.0)) < 0.0) return false;
+  if(uCraft.x > 0.0 && withinCraft(place)) return true;
   return withinCar(place, vec3(${SHUTTER.carHalfExtents.join(', ')}), ${SHUTTER.carCentreY}, uTreads) || exhaustFire(place);
 }
 int moverAt(vec2 uv, float depth){
@@ -139,6 +143,7 @@ export class PixelMotionPass extends Pass {
       uTreads: { value: shutter.treads }, uMoverTreads: { value: shutter.moverTreads }, uMoverWheels: { value: shutter.moverWheels }, uMoverCalm: { value: shutter.moverCalm },
       uSwing: { value: 0 }, uSwingBounds: { value: shutter.swingBounds }, uSwingPivot: { value: shutter.swingPivot }, uSwingPreviousClip: { value: shutter.swingPreviousClip },
       uSunward: { value: shutter.sunward }, uMoverSunward: { value: shutter.moverSunward },
+      uCraft: { value: shutter.craft.state }, uCraftSea: { value: shutter.craft.sea }, uCraftLow: { value: shutter.craft.low }, uCraftHigh: { value: shutter.craft.high },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,

@@ -1,4 +1,6 @@
-export const JUMP_METER = { worthMetres: 6 } as const;
+export const JUMP_METER = { worthMetres: 6, refillsFrom: 45 } as const;
+
+export const fillsBoost = (metres: number | null): boolean => metres !== null && metres >= JUMP_METER.refillsFrom;
 
 export type JumpMeter = (flying: boolean, rescued: boolean, distance: number) => number | null;
 

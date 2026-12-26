@@ -3,7 +3,7 @@ import { LAMPS } from './finish.ts';
 import type { Triple } from './solid.ts';
 
 export const STREET_BULBS = {
-  from: 944, to: 1280,
+  from: 944, to: 1256,
   post: { lateral: 13.27, height: 6.75 },
   wall: { lateral: 20.85, height: 6.5 },
   every: 0.54,

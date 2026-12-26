@@ -1,9 +1,11 @@
 import { softenGlints } from './car-glint.ts';
 import { CHASSIS, wheelAt } from '../../sim/chassis.ts';
 import { articulateBody } from './crash-body.ts';
+import { createCowl } from './cabin/hull.ts';
 import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
 import type { CarInput, CarState } from '../../sim/car.ts';
+import { freshParts } from '../../sim/mirage/craft.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { clamp, damp, lerp, smoothstep } from '../../sim/math.ts';
@@ -13,6 +15,7 @@ import { loadCoastReflectionMap, vehicleReflections } from '../render/coast-refl
 import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
+import { holdsLess, ownDevice } from '../render/small-pictures.ts';
 import { fadeReflections, NO_TWIN } from '../render/vehicle-probe.ts';
 import { chillBay, createBayUniforms, glaze, warmBay } from './car-bay.ts';
 import { COAT, coat, createCoatUniforms, restBody } from './car-coat.ts';
@@ -27,6 +30,8 @@ import { TAIL_LAMP } from './car-rear.ts';
 import { closeGaps } from './car-seams.ts';
 import { carbonSpoilerFinish, CARBON_SPOILER_MATERIAL } from './car-spoiler.ts';
 import { stradaWardrobe } from './car-wardrobe.ts';
+import { CRAFT_KIT, loadCraftKits, ownCraft, pipesBehind, type CraftFinish, type OwnCloth, type OwnCraft } from './craft-kit.ts';
+import { foldWheel } from './craft-pose.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { createExhaustEmbers } from './exhaust-embers.ts';
 import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
@@ -158,6 +163,7 @@ export const CAR_LOOK = {
   tipGlow: { colour: [1, 0.13, 0.012], gain: 0.34 },
   shiftSquatPitch: 0.016,
   shiftSquatRate: 10,
+  craftTrim: { rate: 7, climb: 0.3 },
   underglow: [0.08, 1.1, 1.9],
   underglowSize: [3.6, 6],
   underglowOpacity: 0,
@@ -172,6 +178,7 @@ interface Wheel {
   readonly skin: TyreSkin | null;
   readonly spun: WheelSpin | null;
   readonly front: boolean;
+  readonly restX: number;
   readonly restY: number;
 }
 
@@ -199,6 +206,7 @@ export interface CarVisual {
   setCoastFallback?(enabled: boolean): void;
   setDaylight?(day: number): void;
   setGlintCeiling?(ceiling: number | null): void;
+  fitCraft?(settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void>;
 }
 
 const GLAZED: readonly string[] = ['Glass', 'EngineGlass', 'BayGlass', 'Optic'];
@@ -239,7 +247,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   for (const node of [...gltf.scene.children]) {
     if (node.name.startsWith('Wheel')) {
       const spin = node.children.find((child) => child.name.endsWith('_Spin')) ?? node;
-      wheels.push({ pivot: node, spin, skin: skins.get(node) ?? null, spun: spun.get(node)?.spin ?? null, front: node.position.z > 0, restY: node.position.y });
+      wheels.push({ pivot: node, spin, skin: skins.get(node) ?? null, spun: spun.get(node)?.spin ?? null, front: node.position.z > 0, restX: node.position.x, restY: node.position.y });
       root.add(node);
     } else chassis.add(node);
   }
@@ -299,7 +307,12 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     coat(material, coatUniforms, fitted);
     if (fitted.wears) wear(material, UNHARMED, wearKind(material.name), fitted.wears);
   }
-  const softenSun = softenGlints(materials);
+  const softenSun = softenGlints(materials), stowed = freshParts(), fold = { turn: 0, inward: 0, up: 0 }, trim = { steer: 0, climb: 0 };
+  const craftCloth = (name: CraftFinish): OwnCloth => {
+    const from = named(name).find(({ vertexColors }) => !vertexColors) ?? new THREE.MeshPhysicalMaterial(), plain = dressed(name);
+    return { from, fitted: suit(from)?.cut(plain) ?? plain };
+  };
+  let craft: OwnCraft | null = null, craftFitting: Promise<void> | null = null;
   for (const material of named('Headlight')) {
     material.emissive.setRGB(1, 0.96, 0.88);
     material.emissiveIntensity = CAR_LOOK.headlightEmissive;
@@ -380,7 +393,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, CAR_LOOK.nitroGlowReach, 2);
   nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
-  chassis.add(nitroGlow);
+  chassis.add(nitroGlow, createCowl());
 
   const backfire = createExhaustBackfire(outlets), embers = createExhaustEmbers(outlets), boost = createBoostFeel(), overrun = createOverrun(), loads = createTyreLoads();
 
@@ -475,7 +488,20 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       }
     },
     setGlintCeiling(ceiling) {
-      softenSun(ceiling, lerp(CAR_LOOK.sunGlint, 1, coatUniforms.uCarNight.value));
+      const lacquer = lerp(CAR_LOOK.sunGlint, 1, coatUniforms.uCarNight.value);
+      softenSun(ceiling, lacquer);
+      craft?.soften(ceiling, lacquer);
+    },
+    fitCraft(settleIn) {
+      craftFitting ??= loadCraftKits(holdsLess(ownDevice()) ? 'light' : 'full', [CRAFT_KIT.own]).then(async (models) => {
+        const model = models.get(CRAFT_KIT.own);
+        if (!model) return;
+        const kit = ownCraft(model, craftCloth, coatUniforms, { root, view: OWN_SHADOW });
+        chassis.add(kit.group);
+        await settleIn(kit.group);
+        craft = kit;
+      });
+      return craftFitting;
     },
     setHatchOpen(open) {
       hatch?.setOpen(open);
@@ -528,8 +554,9 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       warmBay(bay, boost.burn, input.throttle, dt);
       const { fireWind } = CAR_LOOK, lateral = car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw), sideways = lateral + car.yawRate * (exhausts[0]?.z ?? 0);
       const wind = { speed: car.speed, aside: -fireWind.share * sideways / Math.max(fireWind.slowest, car.forwardSpeed) };
-      backfire.update(overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt), dt, boost, wind);
-      embers.update(boost, backfire.started, car.forwardSpeed, dt);
+      const pipes = pipesBehind(ride?.craft?.parts.jet ?? 0, boost), pop = overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt);
+      backfire.update(pipes === boost ? pop : null, dt, pipes, wind);
+      embers.update(pipes, backfire.started, car.forwardSpeed, dt);
       lastGear = car.gear;
       shiftSquat = damp(shiftSquat, 0, CAR_LOOK.shiftSquatRate, dt);
       loads.step({ longAccel: car.longAccel, latAccel: car.latAccel, sideways: lateral, push: boost.push, grounded: ride?.grounded ?? true, height: root.position.y + (ride?.bodyY ?? 0), landing: ride?.landingSpeed ?? 0 }, dt);
@@ -556,24 +583,36 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         if (outlet) point.copy(outlet.position).applyMatrix4(chassis.matrix);
       });
       pilot(car.wheelAngle, car.slip, car.latAccel);
+      const { craftTrim } = CAR_LOOK, shape = ride?.craft, parts = shape?.parts ?? stowed, wheelsOut = 1 - parts.wheels;
+      trim.steer = damp(trim.steer, shape ? clamp(input.steer, -1, 1) : 0, craftTrim.rate, dt);
+      trim.climb = damp(trim.climb, shape ? clamp(-shape.pitch / craftTrim.climb, -1, 1) : 0, craftTrim.rate, dt);
+      craft?.follow();
+      craft?.pose(parts, shape?.thrust ?? 0, trim, car.distance);
       for (const [i, wheel] of wheels.entries()) {
         const radius = wheel.restY || CAR_LOOK.fallbackWheelRadius, travel = suspension.travel[i]?.x ?? 0;
+        wheel.pivot.position.x = wheel.restX;
         const fault = car.structure && wheelAt(car.structure, wheel.pivot.position.x, wheel.pivot.position.z);
         const flat = (1 - (fault?.pressure ?? 1)) * CHASSIS.sink, loose = ride?.bodyY === undefined ? 0 : Math.max(0, travel - (ride.offsets[i] ?? 0));
-        const sink = wheel.skin ? Math.max(0, tyreSink(wheel.skin.shape, loads.share(wheel.front, wheel.pivot.position.x), flat) - loose) : flat;
+        const sink = (wheel.skin ? Math.max(0, tyreSink(wheel.skin.shape, loads.share(wheel.front, wheel.pivot.position.x), flat) - loose) : flat) * wheelsOut;
         wheel.pivot.position.y = wheel.restY + travel - sink;
         treads.setComponent(i, travel);
-        wheel.pivot.rotation.y = (wheel.front ? clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle) : 0) + (fault?.toe ?? 0);
+        wheel.pivot.rotation.y = (wheel.front ? clamp(car.wheelAngle, -CAR_LOOK.steerAngle, CAR_LOOK.steerAngle) * wheelsOut : 0) + (fault?.toe ?? 0);
         wheel.pivot.rotation.z = (fault?.toe ?? 0) * 0.74;
         const steer = wheel.pivot.rotation.y;
         const rolling = (car.forwardSpeed - car.yawRate * wheel.pivot.position.x) * Math.cos(steer)
           + (lateral + car.yawRate * wheel.pivot.position.z) * Math.sin(steer);
         const spin = wheel.front ? 0 : car.wheelSpin * CAR_LOOK.wheelspinSpeed;
-        const rate = (rolling + spin) * (!wheel.front && input.handbrake ? SPIN.handbrake : 1) / (radius - sink);
+        const rate = (rolling + spin) * wheelsOut * (!wheel.front && input.handbrake ? SPIN.handbrake : 1) / (radius - sink);
         wheel.spin.rotation.x += rate * dt;
         wheel.spun?.turn(rate, dt);
         const mount = suspension.heave.x - nitroDrop + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
         corners[i]?.(travel - sink - mount);
+        if (parts.wheels > 0) {
+          const side = wheel.restX > 0 ? 1 : -1, { turn, inward, up } = foldWheel(parts.wheels, side, fold);
+          wheel.pivot.position.x -= side * inward;
+          wheel.pivot.position.y += up;
+          wheel.pivot.rotation.z += turn;
+        }
         if (wheel.skin) pressTyre(wheel.skin, wheel.pivot, wheel.spin, sink, loads.drag, ride?.gradient?.[2 * i], ride?.gradient?.[2 * i + 1]);
       }
       const reversing = car.forwardSpeed < -CAR_LOOK.reverseLampSpeed;

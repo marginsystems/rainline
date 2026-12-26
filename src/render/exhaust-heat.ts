@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../sim/math.ts';
+import { CRAFT_PLACES } from '../world/craft-pose.ts';
 
 export const EXHAUST_HEAT = {
   plumes: 2,
@@ -16,6 +17,7 @@ export const EXHAUST_HEAT = {
   endRadius: 0.23,
   maxPixels: 4.2,
   boost: { rate: 9, strength: 0.85, length: 1.5, rise: 0.16, width: 0.45 },
+  jet: { nozzle: CRAFT_PLACES.nozzle, strength: 0.9, starts: 0.5, length: 6.4, rise: 0.12, startRadius: 0.16, endRadius: 0.66 },
   eddies: [1.5, 7.5],
   drift: [0.7, 6.5],
   minPixels: 3,
@@ -42,26 +44,28 @@ export class ExhaustHeat {
 
   update(
     camera: THREE.PerspectiveCamera, model: THREE.Matrix4, pipes: readonly THREE.Vector3[],
-    viewHeight: number, amount: number, speed: number, throttle: number, wetness: number, dt: number,
+    viewHeight: number, amount: number, speed: number, throttle: number, wetness: number, dt: number, jetting = 0,
   ): void {
     this.count = 0;
     const load = clamp(throttle, 0, 1);
     this.temperature = damp(this.temperature, lerp(EXHAUST_HEAT.idle, 1, load), EXHAUST_HEAT.spool, dt);
-    const { boost } = EXHAUST_HEAT;
-    this.strength = amount * this.temperature * (1 + boost.strength * this.surge) * lerp(1, EXHAUST_HEAT.wetStrength, clamp(wetness, 0, 1)) * EXHAUST_HEAT.maxPixels / Math.max(1, viewHeight);
+    const { boost, jet } = EXHAUST_HEAT, [across, up, back] = jet.nozzle;
+    this.strength = amount * this.temperature * (1 + boost.strength * this.surge + jet.strength * jetting) * lerp(1, EXHAUST_HEAT.wetStrength, clamp(wetness, 0, 1)) * EXHAUST_HEAT.maxPixels / Math.max(1, viewHeight);
     if (this.strength <= 0) return;
 
     const speedShare = smoothstep(...EXHAUST_HEAT.speedRange, speed);
-    const length = EXHAUST_HEAT.idleLength + EXHAUST_HEAT.speedLength * speedShare + EXHAUST_HEAT.throttleLength * this.temperature + boost.length * this.surge;
-    const rise = lerp(...EXHAUST_HEAT.rise, speedShare) + boost.rise * this.surge, spread = 1 + boost.width * this.surge;
+    const length = lerp(EXHAUST_HEAT.idleLength + EXHAUST_HEAT.speedLength * speedShare + EXHAUST_HEAT.throttleLength * this.temperature + boost.length * this.surge, jet.length, jetting);
+    const rise = lerp(lerp(...EXHAUST_HEAT.rise, speedShare) + boost.rise * this.surge, jet.rise, jetting), starts = lerp(EXHAUST_HEAT.startOffset, jet.starts, jetting);
+    const narrow = lerp(EXHAUST_HEAT.startRadius, jet.startRadius, jetting), wide = lerp(EXHAUST_HEAT.endRadius * (1 + boost.width * this.surge), jet.endRadius, jetting);
     this.cameraAt.setFromMatrixPosition(camera.matrixWorld);
     const yScale = (camera.projectionMatrix.elements[5] ?? 1) * 0.5;
     const aspect = camera.aspect;
     for (const pipe of pipes) {
       const bounds = this.bounds[this.count], segment = this.segments[this.count], shape = this.shapes[this.count];
       if (!bounds || !segment || !shape) break;
-      const start = this.start.set(pipe.x, pipe.y, pipe.z - EXHAUST_HEAT.startOffset).applyMatrix4(model);
-      const end = this.end.set(pipe.x, pipe.y + rise, pipe.z - length).applyMatrix4(model);
+      const x = lerp(pipe.x, across, jetting), y = lerp(pipe.y, up, jetting), z = lerp(pipe.z, back, jetting);
+      const start = this.start.set(x, y, z - starts).applyMatrix4(model);
+      const end = this.end.set(x, y + rise, z - length).applyMatrix4(model);
       if ((end.x - start.x) * (this.cameraAt.x - start.x) + (end.z - start.z) * (this.cameraAt.z - start.z) < 0) continue;
       start.applyMatrix4(camera.matrixWorldInverse);
       end.applyMatrix4(camera.matrixWorldInverse);
@@ -72,7 +76,7 @@ export class ExhaustHeat {
 
       const sx = (start.x * 0.5 + 0.5) * aspect, sy = start.y * 0.5 + 0.5;
       const ex = (end.x * 0.5 + 0.5) * aspect, ey = end.y * 0.5 + 0.5;
-      const startRadius = EXHAUST_HEAT.startRadius * yScale / startDepth, endRadius = EXHAUST_HEAT.endRadius * spread * yScale / endDepth;
+      const startRadius = narrow * yScale / startDepth, endRadius = wide * yScale / endDepth;
       if (Math.max(endRadius, Math.hypot(ex - sx, ey - sy)) * viewHeight < EXHAUST_HEAT.minPixels) continue;
       const pad = Math.max(startRadius, endRadius) * EXHAUST_HEAT.boundsPadding;
       const left = Math.min(sx, ex) - pad, right = Math.max(sx, ex) + pad;

@@ -7,6 +7,8 @@ import { BRIDGE } from './bridge-plan.ts';
 import { CAR_LAMPS, createCarLamps, lampNear } from './lamps.ts';
 import { tileAt } from './place.ts';
 
+const NO_BLAZE = { uBlaze: { value: { r: 0 } }, uBlazeAt: { value: { x: 0, y: 0, z: 0 } } };
+
 function shine(station: number, back: number, facing: 'up' | 'back'): number {
   return ([0, 1] as const).reduce<number>((sum, which) => {
     const { station: at, lateral, y, power } = lampNear(station, which), behind = station - back - at, up = y - 0.6, far = Math.hypot(behind, up, lateral);
@@ -40,7 +42,7 @@ test('the bridge lamps light the car through the whole jump', () => {
 });
 
 test('every lamp counts its height from what it stands on, and on the bridge the light hangs at the lamp heads', () => {
-  const track = buildTrack(MIRAGE_COAST), lamps = createCarLamps(track), { tunnel, street } = CAR_LAMPS, seen = new Set<string>();
+  const track = buildTrack(MIRAGE_COAST), lamps = createCarLamps(track, NO_BLAZE), { tunnel, street } = CAR_LAMPS, seen = new Set<string>();
   for (let station = 400; station < STATION.shoreFrom; station += 1) {
     lamps.update(station);
     lamps.group.children.forEach((lamp, i) => {

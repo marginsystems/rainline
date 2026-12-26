@@ -45,6 +45,7 @@
 .track-length { position: absolute; left: 12px; bottom: 9px; color: var(--dim); pointer-events: none; }
 .course-outline { position: absolute; right: 12px; bottom: 11px; width: 58px; overflow: visible; pointer-events: none; }
 .course-outline path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; opacity: 0.5; transition: stroke var(--fade), opacity var(--fade); }
+.course-outline .branch { stroke-width: 1.7; stroke-linecap: round; }
 .track-card.active .course-outline path { stroke: var(--accent); opacity: 1; }
 
 .paints { margin-top: 16px; transition: opacity var(--fade); }

@@ -4,6 +4,7 @@ import { ruinPlace } from './aqueduct.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { beforeBoard, onLookout } from './festa-plan.ts';
 import { inStation } from './station-ground.ts';
+import { underDeck } from './way-deck.ts';
 
 export const CLEARINGS = {
   crowns: { umbrella: 4.4, olive: 1.9, cypress: 0.9 },
@@ -32,7 +33,7 @@ export function clearPlants(track: Track, dress: Dress): Dress {
   for (let row = 0; row < plants.length; row += wide) {
     const field = (name: keyof typeof PLANT_ROW): number => plants[row + PLANT_ROW[name]] ?? 0, x = field('x'), y = field('y'), z = field('z'), piece = field('piece'), crown = (crowns[piece] ?? 0) * field('scale');
     at.set(x, y, z).applyMatrix4(ruin);
-    if (throughStone(at.x, at.z, crown) || inStation(x, y, z, crown, (tops[piece] ?? 0) * field('scale')) || beforeLetters(note.plants[piece] ?? '', ...board(x, z)) || onLookout(track, field('station'), x, z)) continue;
+    if (throughStone(at.x, at.z, crown) || inStation(x, y, z, crown, (tops[piece] ?? 0) * field('scale')) || beforeLetters(note.plants[piece] ?? '', ...board(x, z)) || onLookout(track, field('station'), x, z) || underDeck(track, x, y, z, crown)) continue;
     kept.push(row);
   }
   if (kept.length * wide === plants.length) return dress;

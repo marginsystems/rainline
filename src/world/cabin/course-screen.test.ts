@@ -4,12 +4,18 @@ import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { courseShape } from '../../hud/course-map.ts';
 import { COURSE_SCREEN, onScreen, screenMap } from './course-screen.ts';
 
-const { outline } = courseShape(MIRAGE_COAST), map = screenMap(outline);
+const { outline, branch } = courseShape(MIRAGE_COAST), map = screenMap(outline, branch?.outline);
 
 test('the whole course fits in its part of the screen', () => {
   const { left, top, wide, tall } = COURSE_SCREEN.map;
-  for (const { x, y } of map.points) assert.ok(x >= left - 1e-6 && x <= left + wide + 1e-6 && y >= top - 1e-6 && y <= top + tall + 1e-6);
+  for (const { x, y } of [...map.points, ...map.branch]) assert.ok(x >= left - 1e-6 && x <= left + wide + 1e-6 && y >= top - 1e-6 && y <= top + tall + 1e-6);
   assert.ok(Math.max(...map.points.map(({ x }) => x)) - Math.min(...map.points.map(({ x }) => x)) > wide * 0.6);
+});
+
+test('the second way leaves the drawn road at the fork and comes back to it', () => {
+  const ends = [map.branch[0], map.branch.at(-1)], middle = map.branch[Math.floor(map.branch.length / 2)];
+  const off = (at: { readonly x: number; readonly y: number } | undefined): number => Math.min(...map.points.map(({ x, y }) => Math.hypot(x - (at?.x ?? 0), y - (at?.y ?? 0))));
+  assert.ok(ends.every((end) => off(end) < COURSE_SCREEN.road.wide) && off(middle) > COURSE_SCREEN.road.edge, `${ends.map(off).join(' ')} ${off(middle)}`);
 });
 
 test('the dot sits on the line where the car is', () => {

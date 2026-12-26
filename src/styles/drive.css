@@ -31,6 +31,9 @@
 .course-map .under { stroke: rgba(6, 8, 10, 0.42); stroke-width: 8; }
 .course-map .whole { stroke: var(--ink); stroke-width: 3; }
 .course-map :is(.done, .past) { stroke: var(--accent); stroke-width: 4.4; }
+.course-map .under.branch { stroke-width: 6; }
+.course-map .side { stroke: var(--ink); stroke-width: 3; transition: stroke-width var(--move), opacity var(--fade); }
+.course-map .side.thin { stroke-width: 1.5; opacity: 0.72; }
 .course-map .gate rect { fill: #101317; stroke: #101317; stroke-width: 0.5; }
 .course-map .gate path { fill: var(--ink); }
 .course-map .map-stem { stroke: var(--ink); stroke-width: 2; }
@@ -56,11 +59,14 @@
 .speedo:is([data-nitro='refill'], [data-nitro='cooling']) .fill.nitro.lit { opacity: 0.5; }
 .speedo[data-nitro='firing'] .fill.nitro { stroke-width: 13; }
 
-.speedo > :is(.speed, .unit, .gear, .nitro-icon) { position: absolute; left: 50%; translate: -50% 0; }
+.speedo > :is(.speed, .unit, .gear, .craft-icon, .nitro-icon) { position: absolute; left: 50%; translate: -50% 0; }
 .speed { top: calc(33 * var(--part)); font: 800 calc(46 * var(--part))/0.76 var(--face); }
 .unit { top: calc(70 * var(--part)); }
 .unit > span, .gear > span { justify-self: center; }
-.gear { top: calc(14 * var(--part)); font: var(--large); transition: color var(--quick); }
+.gear { top: calc(14 * var(--part)); font: var(--large); transition: color var(--quick), opacity var(--fade), transform var(--move); }
+.craft-icon { top: calc(11 * var(--part)); width: calc(19 * var(--part)); height: calc(19 * var(--part)); opacity: 0; transform: translateY(calc(9 * var(--part))) scale(0.6); transition: opacity var(--fade), transform var(--move); }
+.speedo[data-craft='plane'] .craft-icon.plane, .speedo[data-craft='boat'] .craft-icon.boat { opacity: 1; transform: none; }
+.speedo:is([data-craft='plane'], [data-craft='boat']) .gear { opacity: 0; transform: translateY(calc(-9 * var(--part))) scale(0.6); }
 .redline .gear { color: var(--red); }
 .nitro-icon { bottom: calc(9 * var(--part)); color: var(--accent); transition: opacity var(--fade), transform var(--move); }
 .speedo:is([data-nitro='refill'], [data-nitro='cooling']) .nitro-icon { opacity: 0.4; }

@@ -1,17 +1,39 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { lerp } from '../../../sim/math.ts';
 import { COURSE_METRES, STATION } from '../../../sim/mirage/course.ts';
 import { worldAt } from '../../../sim/mirage/world.ts';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { handOver, MIRAGE_SKY, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial, bayDark, streetShade } from './sky.ts';
+import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial, streetShade } from './sky.ts';
+import { nightAt } from './turning.ts';
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
   assert.equal(handOver(MIRAGE_SKY.nightTurn), 0);
   assert.equal(handOver(0), 1);
   assert.equal(handOver(1), 1);
   for (let night = 0; night < 1; night += 0.008) assert.ok(Math.abs(handOver(night + 0.008) - handOver(night)) < 0.05, String(night));
+});
+
+test('the hills never drown in haze while the night gives way to the day', () => {
+  const HILL = 1500, light = (night: number): number => {
+    const colour = lerp(DAY.fog[1], NIGHT.fog[1], fogTurnAt(night, 0)), exposure = lerp(DAY.exposure, NIGHT.exposure, night);
+    return (1 - Math.exp(-((fogDensityAt(night, 0) * HILL) ** 2))) * colour * exposure;
+  };
+  for (let night = 0; night <= 1; night += 0.02) assert.ok(light(night) < light(0) * 1.25, `${night.toFixed(2)}: ${(light(night) / light(0)).toFixed(2)}`);
+  for (const [night, dusk, act] of [[0, 0, DAY], [0, 1, DUSK], [1, 0, NIGHT], [1, 1, NIGHT]] as const) assert.ok(Math.abs(fogDensityAt(night, dusk) - act.fogDensity) < 1e-12, `${night} ${dusk}`);
+  for (let night = 0; night < 1; night += 0.01) assert.ok(fogDensityAt(night + 0.01, 0) >= fogDensityAt(night, 0));
+});
+
+test('at dawn the haze on the far hills brightens with the sky behind their ridge, never ahead of it', () => {
+  const { ridge } = MIRAGE_SKY, open = [0.52, 0.085] as const, step = 0.01;
+  for (let night = 0; night <= 1; night += step) {
+    const dark = nightAt(night, ridge), sky = open[0] * (1 - dark) ** 2 + open[1] * dark, haze = lerp(DAY.fog[1], NIGHT.fog[1], fogTurnAt(night, 0));
+    assert.ok(haze < sky * 1.05, `${night.toFixed(2)}: ${(haze / sky).toFixed(2)}`);
+    assert.ok(Math.abs(fogTurnAt(night + step, 0) - fogTurnAt(night, 0)) < step * 3.5 && fogTurnAt(night + step, 0) >= fogTurnAt(night, 0));
+  }
+  for (const dusk of [0, 1]) assert.deepEqual([fogTurnAt(0, dusk), fogTurnAt(1, dusk)], [0, 1]);
 });
 
 test('the shaded harbour street gets warm light back from its sunny side, and both that and the eye come and go without a step', () => {

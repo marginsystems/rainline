@@ -3,10 +3,13 @@ import { test } from 'node:test';
 import { CAR } from '../../sim/car.ts';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import { RIVALS } from '../../sim/mirage/rivals.ts';
+import { createWays, SKY } from '../../sim/mirage/sky-way.ts';
 import { buildTrack, MIDNIGHT_LOOP } from '../../sim/track.ts';
 import { fake, withFakeDom, type FakeElement } from '../../test/fake-dom.ts';
 import { rivalLabel } from '../world/rival-fleet.ts';
-import { COURSE_MAP, courseOutline, coursePath, courseShape, createCourseMap, fitCourse, pointOnCourse } from './course-map.ts';
+import { COURSE_MAP, courseOutline, coursePath, courseShape, createCourseMap, doneDashes, fitCourse, pointOnCourse, pointOnLine, type MapPoint } from './course-map.ts';
+
+const TRACK = buildTrack(MIRAGE_COAST), WAYS = createWays(TRACK), MIRAGE = courseShape(MIRAGE_COAST);
 
 test('the course fills its frame edge to edge and keeps its shape, so it can sit on the screen margin', () => {
   const course = fitCourse([{ x: -100, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 50 }, { x: -100, z: 50 }], 118, 9);
@@ -75,6 +78,77 @@ test('nothing counts as driven before the start line, and a finished lap fades o
     assert.ok(past() > 0.8 && past() <= 1);
     for (let i = 0; i < 120; i++) map.update(0.01, 1 / 60, true);
     assert.equal(past(), 0);
+  });
+});
+
+function toLine(points: readonly MapPoint[], at: MapPoint): number {
+  let least = Infinity;
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length] ?? a, dx = b.x - a.x, dy = b.y - a.y, share = Math.min(1, Math.max(0, ((at.x - a.x) * dx + (at.y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+    least = Math.min(least, Math.hypot(at.x - a.x - dx * share, at.y - a.y - dy * share));
+  });
+  return least;
+}
+
+test('the second way leaves the first and ends on it', () => {
+  const { points, branch } = fitCourse(MIRAGE.outline, COURSE_MAP.size, COURSE_MAP.inset, MIRAGE.branch?.outline);
+  assert.ok(branch.length > 40);
+  for (const share of [0, 1]) assert.ok(toLine(points, pointOnLine(branch, share)) < 0.4, String(share));
+  assert.ok(toLine(points, pointOnLine(branch, 0.3)) > 6);
+  for (const { x, y } of [...points, ...branch]) assert.ok(x >= 0 && y >= 0 && x <= COURSE_MAP.size && y <= COURSE_MAP.size);
+  assert.equal(courseShape(MIDNIGHT_LOOP).branch, undefined);
+});
+
+test('what is driven skips the part of the course the other way went around', () => {
+  const taken = { parts: 0.4, joins: 0.8 };
+  assert.equal(doneDashes(0.3, taken), '0.3000 1');
+  assert.equal(doneDashes(0.6, taken), '0.4000 1');
+  assert.equal(doneDashes(0.9, taken), '0.4000 0.4000 0.1000 1');
+  assert.equal(doneDashes(0.6, null), '0.6000 1');
+});
+
+test('the mark follows the way the car is on, over both ends of it, without a jump', () => {
+  withFakeDom(() => {
+    const map = createCourseMap(), element = fake(map.element), { points, branch } = fitCourse(MIRAGE.outline, COURSE_MAP.size, COURSE_MAP.inset, MIRAGE.branch?.outline);
+    map.setCourse(MIRAGE);
+    const mark = element.byClass('mark')[0], at = (): MapPoint => ({ x: Number(mark?.getAttribute('cx')), y: Number(mark?.getAttribute('cy')) });
+    const [bridge, sky] = element.byClass('side');
+    let last: MapPoint | null = null, far = 0;
+    const landed = SKY.merges - WAYS.sky.toMain(SKY.merges);
+    for (let along = 1100; along < 2500; along += 1.2) {
+      const flying = along >= SKY.parts && along < SKY.merges, station = flying ? WAYS.sky.toMain(along) : along < SKY.parts ? along : along - landed;
+      map.update(station / TRACK.length, 1 / 60, true, [], { way: flying ? 'sky' : 'bridge', along: flying ? along : station });
+      const now = at();
+      if (last && along > 1130) assert.ok(Math.hypot(now.x - last.x, now.y - last.y) < 0.9, `${along}: ${Math.hypot(now.x - last.x, now.y - last.y)}`);
+      if (flying) far = Math.max(far, toLine(points, now));
+      if (along > SKY.leaps && along < SKY.wheels) {
+        assert.ok(toLine(branch, now) < 0.6, `${along} is off the second way`);
+        assert.deepEqual([bridge?.classes.has('thin'), sky?.classes.has('thin')], [true, false]);
+      }
+      last = now;
+    }
+    assert.ok(far > 6);
+    assert.ok(toLine(points, at()) < 0.4);
+    assert.match(element.byClass('done')[0]?.getAttribute('stroke-dasharray') ?? '', /^0\.4\d+ 0\.4\d+ 0\.0\d+ 1$/);
+  });
+});
+
+test('a rival in the air or on the sea is drawn on the second way, and gets there and back without a jump', () => {
+  withFakeDom(() => {
+    const map = createCourseMap(), element = fake(map.element), { points, branch } = fitCourse(MIRAGE.outline, COURSE_MAP.size, COURSE_MAP.inset, MIRAGE.branch?.outline), { sky } = WAYS;
+    map.setCourse(MIRAGE);
+    const landed = SKY.merges - sky.toMain(SKY.merges);
+    let last: MapPoint | null = null, far = 0;
+    for (let metres = 1100; metres < 2500; metres += 1.1) {
+      const flying = metres >= SKY.parts && metres < SKY.merges, distance = TRACK.length + (flying ? sky.toMain(metres) : metres < SKY.parts ? metres : metres - landed);
+      map.update(0.05, 1 / 60, true, [{ seat: 1, distance, way: flying ? 'sky' : 'bridge', along: flying ? metres : distance - TRACK.length }]);
+      const dot = element.byClass('map-rival')[0], now = { x: Number(dot?.getAttribute('cx')), y: Number(dot?.getAttribute('cy')) };
+      if (last && metres > 1130) assert.ok(Math.hypot(now.x - last.x, now.y - last.y) < 0.9, `${metres}: ${Math.hypot(now.x - last.x, now.y - last.y)}`);
+      if (metres > SKY.leaps && metres < SKY.wheels) assert.ok(toLine(branch, now) < 0.6, `${metres} is off the second way`);
+      if (flying) far = Math.max(far, toLine(points, now));
+      last = now;
+    }
+    assert.ok(far > 6 && last && toLine(points, last) < 0.4);
   });
 });
 

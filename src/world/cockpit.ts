@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { worldAt } from '../../sim/mirage/world.ts';
 import { CABIN, CABIN_FEEL, cabinShows } from '../camera/cabin-view.ts';
+import { craftShown, shownRevs } from '../hud/speed-cluster.ts';
+import type { Route } from '../road-route.ts';
 import type { Rest } from '../render/gpu-rest.ts';
 import type { InsideView } from '../render/inside-view.ts';
 import { loadModel } from '../render/models.ts';
@@ -9,8 +11,9 @@ import { mirrorCoordinates, type RearView } from '../render/rear-view.ts';
 import { MIRROR_LAYER } from '../render/reflection.ts';
 import { Bonnet } from './cabin/bonnet.ts';
 import { Driver } from './cabin/driver.ts';
+import { keepDry } from './cabin/dry.ts';
 import { Gauges } from './cabin/gauges.ts';
-import { Bodywork, createHull } from './cabin/hull.ts';
+import { Bodywork, createHull, createLining } from './cabin/hull.ts';
 import { CabinLight } from './cabin/light.ts';
 import { panesOf } from './cabin/openings.ts';
 import { lengthenPillars } from './cabin/pillar-foot.ts';
@@ -36,6 +39,7 @@ export interface CockpitState {
   readonly rpm: number;
   readonly speedKmh: number;
   readonly boost: number;
+  readonly route?: Pick<Route, 'station' | 'craft'> | undefined;
 }
 
 export interface CabinStage {
@@ -118,14 +122,14 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
   holder.rotation.y = Math.PI;
   holder.add(scene);
   root.name = 'Cockpit view';
-  root.add(holder, hull);
+  root.add(holder, hull, createLining());
   root.visible = false;
   const needles = [['NeedleMain', 'main'], ['NeedleLeft', 'boost'], ['NeedleRight', 'heat']] as const, turning = needles.map(([name, angle]) => {
     const needle = part(scene, name);
     return { needle, angle, rest: needle.quaternion.clone() };
   });
   const out = new THREE.Vector3(0, 0, 1), turn = new THREE.Quaternion(), { inside } = stage;
-  let speedKmh = 0, seconds = 0, passed = 0, night = 0;
+  let speedKmh = 0, seconds = 0, passed = 0, night = 0, route: CockpitState['route'];
 
   return {
     root,
@@ -139,9 +143,10 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
     },
     update(state, dt) {
       speedKmh = state.speedKmh;
+      route = state.route;
       passed = dt;
       seconds = (seconds + dt) % COCKPIT.loopSeconds;
-      gauges.update(state, dt);
+      gauges.update({ rpm: shownRevs(state), speedKmh, boost: state.boost, kind: craftShown(state) }, dt);
       driver.update({ steer: state.steer, speedKmh, gear: gauges.gear, jolt: CABIN_FEEL.jolt }, dt);
       for (const { needle, angle, rest } of turning) needle.quaternion.copy(rest).multiply(turn.setFromAxisAngle(out, -gauges.angles[angle]));
     },
@@ -161,11 +166,15 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
       hull.visible = !shows.body;
       inside.share = shows.cabin ? 1 - smoothstep(...COCKPIT.near, away) : 0;
       inside.shade = veilShade(away, boarding);
-      if (!shows.cabin) return;
+      if (!shows.cabin) {
+        keepDry(null);
+        return;
+      }
       for (const print of prints) print.visible = inside.blurs;
-      const station = gauges.follow(car.matrixWorld.elements[12] ?? 0, car.matrixWorld.elements[14] ?? 0, passed);
+      const station = gauges.follow(car.matrixWorld.elements[12] ?? 0, car.matrixWorld.elements[14] ?? 0, passed, route?.station);
       rideWith(root, eye, ridePose(CABIN_FEEL, seconds, speedKmh));
-      light.follow(holder, car, station);
+      keepDry(car, root);
+      light.follow(holder, car, station, 1 - (route?.craft?.lead ?? 0));
       const { dusk, shelter } = station === null ? { dusk: 0, shelter: 0 } : worldAt(station);
       glass.update({ rain: inside.rain, night, dusk, shelter, speedKmh }, passed);
       passed = 0;

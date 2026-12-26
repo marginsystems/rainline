@@ -119,7 +119,9 @@ vMirage = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`,
 
 export function tank(): THREE.BufferGeometry {
   const { wide, tall, foot, sides, rim, shoulder, lid: [lidWide, lidTall], knob } = TOWN_LIFE.tanks, outline = [[0, 0], [wide / 2 - rim[0], 0], [wide / 2, rim[1]], [wide / 2, tall * shoulder], [wide * lidWide, tall * lidTall], [knob, tall], [0, tall]].map(([across = 0, up = 0]) => new THREE.Vector2(across, up + foot));
-  return new THREE.LatheGeometry(outline, sides);
+  const made = new THREE.LatheGeometry(outline, sides), normal = made.getAttribute('normal');
+  for (let i = 0; i < normal.count; i++) if (Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) < 0.5) normal.setXYZ(i, 0, 1, 0);
+  return made;
 }
 
 export const balconyAt = ({ low, high, storey, sill }: Pick<Bay, 'low' | 'high' | 'storey' | 'sill'>): readonly [number, number] => [(low + high) / 2, storey * TOWN_BAYS.storey + sill];

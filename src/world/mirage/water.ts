@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
+import { drawnOutside } from '../cabin/dry.ts';
 import { seededRandom } from '../random.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { hazeAt, type MirageUniforms } from './finish.ts';
@@ -307,6 +308,7 @@ export function buildWater(track: Track, mirror: PlanarReflection, shared: Mirag
     tHulls: { value: hulls.texture }, uHullsAt: { value: hulls.at }, uHullInset: { value: HULL_MAP.inset }, uHullReach: { value: HULL_MAP.reach }, uQuayAt: { value: new THREE.Vector4(...block.at) }, uQuayWay: { value: new THREE.Vector2(...block.way) },
   };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true });
+  drawnOutside(material);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WATER.size, WATER.size, 24, 24).rotateX(-Math.PI / 2), material);
   mesh.name = 'Mirage bay';
   mesh.renderOrder = DRAW_ORDER.sea;

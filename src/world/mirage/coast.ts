@@ -18,6 +18,7 @@ import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS, groundLaid, horizonOf } from './land.ts';
 import { mouthBanks, withMouthDress } from './mouth-slope.ts';
 import { muralTexture, MURALS } from './murals.ts';
+import { mayOpen } from './openings.ts';
 import { extrude, type ProfilePoint } from './place.ts';
 import { buildRoadside } from './roadside.ts';
 import { withEdgePlants } from './roadside-plants.ts';
@@ -150,11 +151,12 @@ ${DAY_FILL_GLSL}`,
     for (let i = 0; i < across.length; i++) across[i] = Math.abs(profile[i % profile.length]?.lateral ?? 0);
     return made.setAttribute('aAcross', new THREE.BufferAttribute(across, 1));
   };
-  add(new THREE.Mesh(mergeGeometries(spans.flatMap(([from, to]) => [verged(from, to, slope), verged(from, to, seaward)])), finish(new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', {
+  const shoulder = add(new THREE.Mesh(mergeGeometries(spans.flatMap(([from, to]) => [verged(from, to, slope), verged(from, to, seaward)])), finish(new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', {
     family: 'grounds', world: 'both', probes: true, uniforms: assets.land.ground, vertex: { declare: 'attribute float aAcross;\nvarying float vAcross;', body: 'vAcross = aAcross;' }, declare: `varying float vAcross;\n${GROUND_PARS}`,
     normal: groundLaid({ found: 'groundMask = vec3(0.0, 0.62, 0.26);', dressed: `float edgeGrain = groundLuma(texture2D(tGrass, vMirage.xz / 2.1).rgb) * 2.2 + groundLuma(texture2D(tSoil, vMirage.xz / 9.0).rgb) * 1.6;
 if (vAcross < ${float(verge.from)} + edgeGrain * ${float(verge.ragged)}) discard;` }),
   })), 'verge', false);
+  mayOpen(track, shoulder, 'coast');
 
   const front = buildTunnelFront(track, shared, assets.land);
   add(front.stone, 'headwall');

@@ -15,7 +15,7 @@ import { alongTrack, createHerds, createSpots, measure, patchesOf, type HerdPart
 import { standBeside } from './retaining.ts';
 
 export const PARKED = {
-  from: 940, to: 1280, every: 6.1, filled: 0.76,
+  from: 940, to: 1246, every: 6.1, filled: 0.76,
   lateral: 14.42, sway: 0.09, yaw: 0.022, y: 0.01,
   reach: 165,
   step: 5,

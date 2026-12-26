@@ -26,6 +26,7 @@ import { buildFlags } from './street-flags.ts';
 import { streetSeats } from './street-seats.ts';
 import { buildStreetTrees } from './street-trees.ts';
 import { jumpBoardMaterial } from './jump-board.ts';
+import { inBarrierGap, mayOpen, OPENINGS, stands } from './openings.ts';
 import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
 import type { Triple } from './solid.ts';
 import { vergeHeight } from './ground-plan.ts';
@@ -83,7 +84,7 @@ function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: T
   for (let station: number = NIGHT.from; station < STATION.rampFrom - 4; station += NIGHT.barrierMetres) for (const side of [-1, 1]) {
     const at = station + NIGHT.barrierMetres / 2, lateral = railLateral(track, at, side), seed = random(), delay = random() * NIGHT.jitter;
     const turn = Math.atan2(railLateral(track, at + 1, side) - railLateral(track, at - 1, side), 2), long = NIGHT.barrierMetres * (1.004 + Math.abs(sampleAt(track, Math.round(at)).curvature * lateral));
-    const tile = (across: number, y: number, size: Triple): Tile => tileAt(track, { station: at, lateral: lateral + side * across, y, size, seed, delay, side, turn });
+    const sinks: { readonly motion?: TileMotion } = inBarrierGap(at, side) ? { motion: 'raise' } : {}, tile = (across: number, y: number, size: Triple): Tile => ({ ...tileAt(track, { station: at, lateral: lateral + side * across, y, size, seed, delay, side, turn }), ...sinks });
     walls.push(tile(0, barrier.height / 2, [barrier.thickness, barrier.height, long]), tile(-0.08, 0.13, [barrier.thickness + 0.16, 0.26, long]));
     rails.push(tile(0.05, barrier.rail, [0.13, 0.09, long]), tile(0.05, barrier.height + 0.12, [0.07, 0.34, 0.09]));
     strips.push(tile(NIGHT.strip.across, NIGHT.strip.height, [NIGHT.strip.wide, NIGHT.strip.tall, long]));
@@ -166,6 +167,8 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   const night = { world: 'night' } as const;
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material, key: string, belowRoad = false): void => {
     const mesh = takesLight(new THREE.Mesh(geometry, material), { key });
+    if (OPENINGS.ground.some((name) => name === key)) mayOpen(track, mesh, 'fork');
+    if (key === OPENINGS.lane.key) mayOpen(track, mesh, 'lane');
     mesh.receiveShadow = true;
     if (belowRoad) mesh.layers.set(UNREFLECTED_LAYER);
     mesh.layers.enable(WATER_LAYER);
@@ -200,9 +203,9 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   show(partField([...plan.metal, ...shops.metal], ironwork, boxShape(), 'part-metal', seats.part), false);
   show(partField(plan.round, ironwork, roundShape(), 'part-metal', seats.part), false);
   const nearStone = partMaterial(shared, 'near-stone', { ...maps, color: paint, roughness: 0.9 }), nearMetal = partMaterial(shared, 'near-metal', { roughness: PARTS.metalRough, metalness: PARTS.metalness }, { family: 'fittings' });
-  show(partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim', seats.part));
-  show(partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal', seats.part), false);
-  show(partField(furniture.round, nearMetal, roundShape(), 'part-metal', seats.part), false);
+  show(mayOpen(track, partField([...retaining.parts, ...furniture.stone], nearStone, boxShape(), 'trim', seats.part), 'fork'));
+  show(mayOpen(track, partField([...retaining.iron, ...furniture.metal], nearMetal, boxShape(), 'part-metal', seats.part), 'fork'), false);
+  show(mayOpen(track, partField(furniture.round, nearMetal, roundShape(), 'part-metal', seats.part), 'fork'), false);
   show(partField(furniture.cones, wetCloth(partMaterial(shared, 'near-canvas', { roughness: 0.95, side: THREE.DoubleSide, flatShading: true })), coneShape(), 'plaster'));
   show(takesLight(new THREE.Mesh(retaining.stone.geometry(), retainingMaterial(shared)), { key: 'bank' }));
   const late: { readonly mesh: THREE.InstancedMesh; readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [];
@@ -241,7 +244,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
       paper.update();
       cars.update(station);
       trees.update(station);
-      for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay));
+      for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay) * stands(track, tile.station, tile.side));
     },
   };
 }

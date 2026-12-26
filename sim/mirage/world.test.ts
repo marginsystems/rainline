@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { STATION } from './course.ts';
-import { duskShare, lateLamps, nightPhase, nightShare, tilePhase, tunnelShelter, worldAt, PLATE_WAVE, TURN, WAVES } from './world.ts';
+import { duskShare, frontPhase, lateLamps, LEAD, leadAhead, nightPhase, nightShare, SKY_WAVES, tilePhase, tunnelShelter, worldAt, PLATE_WAVE, TURN, WAVES } from './world.ts';
 
 test('the lap starts and ends in the same daylight', () => {
   assert.deepEqual(worldAt(0), { station: 0, night: 0, dusk: 0, shelter: 0 });
@@ -69,4 +69,19 @@ test('the wall lanterns and tower beacons warm up at full night and cool down be
     assert.ok(Math.abs(lateLamps(station + 1) - lateLamps(station)) < 0.05, String(station));
     if (lateLamps(station) > 0) assert.ok(nightShare(station) > 0.5, String(station));
   }
+});
+
+test('the road opens in front of the leading car and stays open until the player has passed', () => {
+  const { fork } = SKY_WAVES, ramp = 1400;
+  assert.equal(leadAhead(1000, []), 0);
+  assert.equal(leadAhead(1000, [{ distance: 960 }, { distance: 1090 }, { distance: 1040 }]), 90);
+  assert.equal(leadAhead(1000, [{ distance: 1900 }]), LEAD.reach);
+  for (const ahead of [0, 60, 150]) {
+    for (let station = fork.trigger - 200; station + ahead < ramp - 30; station += 1) {
+      assert.ok(frontPhase(fork, station, ahead, station + ahead + 30) === 1 || station + ahead + 30 < fork.from || station + ahead < fork.trigger, `${station} with ${ahead} ahead`);
+    }
+    assert.equal(frontPhase(fork, fork.until - 1, ahead, ramp), 1);
+    assert.equal(frontPhase(fork, fork.until, ahead, ramp), 0);
+  }
+  assert.equal(frontPhase(fork, 1000, 0, ramp), 0);
 });

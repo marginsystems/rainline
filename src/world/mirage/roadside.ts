@@ -9,6 +9,7 @@ import { fadedDepth } from './crossfade.ts';
 import type { Facing } from './facing.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
 import { createHerds, createSpots, measure, patchesOf, shellOf } from './herd.ts';
+import { mayOpen } from './openings.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
 import { crestLift, footing, planLoose, planPosts, planStones, ROADSIDE, type RoadsideSpot } from './roadside-plan.ts';
 import { signCell, signSheet } from './roadside-signs.ts';
@@ -86,20 +87,20 @@ export function buildRoadside(track: Track, shared: MirageUniforms, assets: Mira
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.frustumCulled = false;
-    return add(mesh, shadow);
+    return add(mayOpen(track, mesh, 'coast'), shadow);
   };
   const placed = (spot: RoadsideSpot): THREE.Matrix4 => matrixOf(tileAt(track, { station: spot.station, lateral: spot.lateral, y: spot.y, size: [1, 1, 1], turn: spot.turn, lean: spot.lean, pitch: spot.lean * 0.6 }), spot.size, new THREE.Matrix4());
 
   const { wall, gutter, stone, reflector, loose } = ROADSIDE_LOOK;
   const facing = mergeGeometries(BARRIER.walls.slice(0, 2).map(([from, to]) => extrude(track, Math.max(from, ROADSIDE.span[0]), to, wall.step, wall.rises.map((y): ProfilePoint => ({ lateral: wall.lateral, y }))))), faced = facing.getAttribute('uv');
   for (let i = 0; i < faced.count; i++) faced.setXY(i, faced.getY(i) / wall.metres, (wall.rises[i % wall.rises.length] ?? 0) / wall.metres);
-  add(new THREE.Mesh(facing, finish(new THREE.MeshStandardMaterial({ map: tiledTexture(wall.colour, true, 1, 1), normalMap: tiledTexture(wall.normal, false, 1, 1), normalScale: new THREE.Vector2(wall.relief, wall.relief), color: shade(wall.tint), roughness: 0.96, side: THREE.DoubleSide }), shared, 'roadside-wall', {
+  add(mayOpen(track, new THREE.Mesh(facing, finish(new THREE.MeshStandardMaterial({ map: tiledTexture(wall.colour, true, 1, 1), normalMap: tiledTexture(wall.normal, false, 1, 1), normalScale: new THREE.Vector2(wall.relief, wall.relief), color: shade(wall.tint), roughness: 0.96, side: THREE.DoubleSide }), shared, 'roadside-wall', {
     family: 'painted', ...day, vertex: { declare: 'varying float vRise;', body: `vRise = uv.y * ${glsl(wall.metres)};` }, declare: 'varying float vRise;',
     fragment: `float facingCloud = texture2D(map, vMapUv * 0.13 + 0.4).g, facingFine = texture2D(map, vMapUv * 0.41).r;
 diffuseColor.rgb *= 0.62 + 1.5 * facingCloud;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.155, 0.1) * (0.6 + facingFine), (1.0 - smoothstep(0.0, 0.3, vRise + (facingFine - 0.3) * 0.5)) * 0.8);
 diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.16, ${glsl(wall.rises[3])} - vRise));`,
-  })), false);
+  })), 'coast'), false);
 
   const masonry = finish(new THREE.MeshStandardMaterial({ map: tiledTexture(wall.colour, true, 1, 1), normalMap: tiledTexture(wall.normal, false, 1, 1), normalScale: new THREE.Vector2(wall.relief, wall.relief), color: shade(wall.tint), roughness: 0.96 }), shared, 'roadside-wing', { ...day, fragment: 'diffuseColor.rgb *= 0.62 + 1.4 * texture2D(map, vMapUv * 0.13 + 0.4).g;' });
   add(new THREE.Mesh(terraceWalls(track, wall.metres), masonry), true);

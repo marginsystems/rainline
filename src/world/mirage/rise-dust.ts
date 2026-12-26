@@ -16,13 +16,13 @@ export const RISE_DUST = {
 
 type Row = readonly number[];
 
-export function createDustClock(): (night: number, dt: number) => number | null {
+export function createDustClock(takes: number = TAKES): (night: number, dt: number) => number | null {
   const watch = createQuakeWatch(), { begins, leap } = RUMBLE;
   let clock: number | null = null, last = Number.NaN;
   return (night, dt) => {
-    if (watch(night) === 'rise' || !(Math.abs(night - last) < leap)) clock = night > begins && night < 1 ? night * TAKES : null;
+    if (watch(night) === 'rise' || !(Math.abs(night - last) < leap)) clock = night > begins && night < 1 ? night * takes : null;
     else if (night <= begins) clock = null;
-    else if (clock !== null) clock += night < 1 ? Math.max((night - last) * TAKES, dt * RISE_DUST.idle) : dt;
+    else if (clock !== null) clock += night < 1 ? Math.max((night - last) * takes, dt * RISE_DUST.idle) : dt;
     last = night;
     return clock;
   };
@@ -103,8 +103,13 @@ export function dustSpans({ puffs, curtains, clods, slabs }: RisePlan): Readonly
   };
 }
 
-export function buildRiseDust({ track, shared }: Pick<LandmarkSite, 'track' | 'shared'>): Landmark {
-  const group = new THREE.Group(), plan = planRise(track), shapes = dustShapes(plan), spans = dustSpans(plan), { softLight } = puffSheets(), clock = createDustClock(), uClock = { value: 0 }, { order } = RISE_DUST;
+export interface DustShow {
+  readonly group: THREE.Group;
+  update(now: number | null, night: number): void;
+}
+
+export function showDust(title: string, plan: RisePlan, shared: LandmarkSite['shared']): DustShow {
+  const group = new THREE.Group(), shapes = dustShapes(plan), spans = dustSpans(plan), { softLight } = puffSheets(), uClock = { value: 0 }, { order } = RISE_DUST;
   const glow = { uKey: { value: new THREE.Vector3() }, uAir: { value: new THREE.Vector3() }, uLamp: { value: new THREE.Vector3() } };
   const cloud = { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
   const add = (name: string, geometry: THREE.BufferGeometry, [from, until]: Span, look: THREE.ShaderMaterialParameters, renderOrder = 0) => {
@@ -116,23 +121,30 @@ export function buildRiseDust({ track, shared }: Pick<LandmarkSite, 'track' | 's
     group.add(mesh);
     return (now: number | null): void => { mesh.visible = now !== null && now > from && now < until; };
   };
-  const show = [
-    add('rise slabs', shapes.slabs, spans.slabs, { vertexShader: SLAB_VERTEX, fragmentShader: ROCK_FRAGMENT }),
-    add('rise clods', shapes.clods, spans.clods, { vertexShader: CLOD_VERTEX, fragmentShader: ROCK_FRAGMENT }),
-    add('rise curtains', shapes.curtains, spans.curtains, { vertexShader: CLOTH_VERTEX, fragmentShader: CLOTH_FRAGMENT, ...cloud }, order.curtains),
-    add('rise dust', shapes.puffs, spans.puffs, { vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, ...cloud }, order.puffs),
-  ];
-  group.name = 'rise dust';
+  const show: ((now: number | null) => void)[] = [];
+  if (plan.slabs.length > 0) show.push(add(`${title} slabs`, shapes.slabs, spans.slabs, { vertexShader: SLAB_VERTEX, fragmentShader: ROCK_FRAGMENT }));
+  if (plan.clods.length > 0) show.push(add(`${title} clods`, shapes.clods, spans.clods, { vertexShader: CLOD_VERTEX, fragmentShader: ROCK_FRAGMENT }));
+  if (plan.curtains.length > 0) show.push(add(`${title} curtains`, shapes.curtains, spans.curtains, { vertexShader: CLOTH_VERTEX, fragmentShader: CLOTH_FRAGMENT, ...cloud }, order.curtains));
+  if (plan.puffs.length > 0) show.push(add(`${title} dust`, shapes.puffs, spans.puffs, { vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, ...cloud }, order.puffs));
+  group.name = `${title} dust`;
   return {
     group,
-    overlays: [group],
-    update({ night, dt }: LandmarkView) {
-      const now = clock(night, dt), { key, air, lamp } = dustLightAt(night);
+    update(now, night) {
+      const { key, air, lamp } = dustLightAt(night);
       uClock.value = now ?? 0;
       glow.uKey.value.set(...key);
       glow.uAir.value.set(...air);
       glow.uLamp.value.set(...lamp);
       for (const put of show) put(now);
     },
+  };
+}
+
+export function buildRiseDust({ track, shared }: Pick<LandmarkSite, 'track' | 'shared'>): Landmark {
+  const dust = showDust('rise', planRise(track), shared), clock = createDustClock();
+  return {
+    group: dust.group,
+    overlays: [dust.group],
+    update({ night, dt }: LandmarkView) { dust.update(clock(night, dt), night); },
   };
 }

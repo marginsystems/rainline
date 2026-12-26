@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { mod, smoothstep } from '../../../sim/math.ts';
+import { lerp, mod, smoothstep } from '../../../sim/math.ts';
 import { deckHeight, roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { nightShare, tilePhase, tunnelShelter, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { LAMPS } from './finish.ts';
+import { FLIGHT_LAMPS, flightLamp, inFlightLight, type Blaze, type Place } from './flight-lamps.ts';
 
 export const CAR_LAMPS = {
   range: 34,
@@ -18,7 +19,11 @@ const SURFACE = { road: roadLift, deck: deckHeight } as const;
 
 export interface CarLamps {
   readonly group: THREE.Group;
-  update(station: number): void;
+  update(station: number, flight?: Flight | null): void;
+}
+
+export interface Flight extends Place {
+  readonly along: number;
 }
 
 export interface LampSpot {
@@ -49,18 +54,26 @@ export function lampNear(station: number, which: 0 | 1): LampSpot {
   return { station: at, lateral: 0, stands: 'deck', y: BRIDGE.lamps.height, power: bridge.power * share * dark * smoothstep(bridge.from, bridge.full, station) * (1 - smoothstep(...bridge.dark, station)), colour: bridge.colour };
 }
 
-export function createCarLamps(track: Track): CarLamps {
+export function createCarLamps(track: Track, blaze: Blaze): CarLamps {
   const group = new THREE.Group(), lamps = [0, 1].map(() => new THREE.PointLight(0xffffff, 0, CAR_LAMPS.range, CAR_LAMPS.decay)), spot = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
+  const sky = new THREE.Vector3(), tint = new THREE.Color();
   group.add(...lamps);
   return {
     group,
-    update(station) {
+    update(station, flight = null) {
+      const taken = flight ? inFlightLight(flight.along) : 0;
       lamps.forEach((lamp, i) => {
-        const near = lampNear(station, i === 0 ? 0 : 1), at = mod(near.station, track.length);
+        const which = i === 0 ? 0 : 1, near = lampNear(station, which), at = mod(near.station, track.length);
         frameAlong(track, at, spot);
         lamp.position.set(spot.x + spot.nx * near.lateral, near.y + SURFACE[near.stands](at), spot.z + spot.nz * near.lateral);
         lamp.intensity = near.power;
         lamp.color.setRGB(...near.colour);
+        lamp.distance = lerp(CAR_LAMPS.range, FLIGHT_LAMPS.range, taken);
+        if (!flight || taken === 0) return;
+        const aloft = flightLamp(which, station, flight, blaze);
+        lamp.position.lerp(sky.set(...aloft.at), taken);
+        lamp.color.lerp(tint.setRGB(...aloft.colour), taken);
+        lamp.intensity = lerp(near.power, aloft.power, taken);
       });
     },
   };

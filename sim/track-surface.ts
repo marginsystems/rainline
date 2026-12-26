@@ -11,7 +11,7 @@ export function surfaceHeight(track: Track, lateral: number): number {
   return KERB.rise * (1 - clamp((edge - track.kerbWidth) / width, 0, 1));
 }
 
-export function wheelSurface(track: Track, index: number, x: number, z: number): number {
+function nearestTo(track: Track, index: number, x: number, z: number): ReturnType<typeof sampleAt> {
   let nearest = sampleAt(track, index);
   let best = Infinity;
   for (let j = -KERB.reach; j <= KERB.reach; j++) {
@@ -19,6 +19,18 @@ export function wheelSurface(track: Track, index: number, x: number, z: number):
     const distance = (x - s.x) ** 2 + (z - s.z) ** 2;
     if (distance < best) { best = distance; nearest = s; }
   }
+  return nearest;
+}
+
+export function surfaceBank(track: Track, index: number, x: number, z: number, yaw: number): number {
+  const bank = track.relief?.bank;
+  if (!bank) return 0;
+  const { s, x: atX, z: atZ, tx, tz, nx, nz } = nearestTo(track, index, x, z), dx = x - atX, dz = z - atZ;
+  return Math.atan(bank(mod(s + dx * tx + dz * tz, track.length), dx * nx + dz * nz)) * (Math.sin(yaw) * tx + Math.cos(yaw) * tz);
+}
+
+export function wheelSurface(track: Track, index: number, x: number, z: number): number {
+  const nearest = nearestTo(track, index, x, z);
   const dx = x - nearest.x, dz = z - nearest.z;
   const lateral = dx * nearest.nx + dz * nearest.nz;
   const flat = surfaceHeight(track, lateral);

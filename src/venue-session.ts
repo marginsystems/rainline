@@ -124,6 +124,11 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     loadedCockpit = cockpit;
   };
 
+  const fitCraft = async (car: CarVisual): Promise<void> => {
+    await stage.firstPicture;
+    await car.fitCraft?.((part) => stage.settleIn(part));
+  };
+
   const ensureCar = async (): Promise<CarVisual> => {
     if (!carCache) {
       carCache = loadCar(getPaint()).then((car) => {
@@ -131,6 +136,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         car.root.visible = false;
         stage.scene.add(car.root);
         void seatCabin(car).catch((error: unknown) => console.error(error));
+        void fitCraft(car).catch((error: unknown) => console.error(error));
         return car;
       });
       void carCache.catch(() => {

@@ -1,0 +1,26 @@
+.callouts > .toast { min-height: 1em; }
+.way-hints { display: grid; justify-items: center; margin-top: calc(var(--large-size) / 2); font: 600 calc(var(--small-size) * 1.36)/1 var(--face); }
+.way-hint { grid-area: 1 / 1; display: flex; align-items: center; gap: 14px; opacity: 0; visibility: hidden; transform: translateY(-10px) scale(0.94); transition: opacity var(--fade), transform var(--move), visibility var(--fade); }
+.way-hint.on { opacity: 1; visibility: visible; transform: none; }
+.fork { display: grid; grid-template-columns: 1fr auto 1fr; }
+.fork-side { opacity: 0.6; transition: opacity var(--fade); white-space: nowrap; }
+.fork-side.left { text-align: right; }
+.fork[data-side='left'] .fork-side.left, .fork[data-side='right'] .fork-side.right { opacity: 1; }
+.fork-sign { width: 34px; height: 34px; overflow: visible; }
+.fork-sign path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
+.fork-sign .arm { opacity: 0.45; transition: opacity var(--fade), stroke var(--fade); }
+.fork[data-side='left'] .arm.left, .fork[data-side='right'] .arm.right { opacity: 1; stroke: var(--accent); }
+.tip-keys { color: var(--accent); }
+
+@media (pointer: coarse) {
+  .way-hints { font-size: 19px; }
+  .way-hint { gap: 10px; }
+  .fork-sign { width: 28px; height: 28px; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 600px) {
+  .callouts > .toast { justify-items: end; }
+  .way-hints { position: absolute; right: 0; bottom: calc(100% + 22px); width: max-content; margin: 0; font-size: 16px; justify-items: end; }
+  .way-hint { gap: 7px; }
+  .fork-sign { width: 22px; height: 22px; }
+}

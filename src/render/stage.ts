@@ -7,6 +7,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
+import type { CraftParts } from '../../sim/mirage/craft.ts';
 import { CameraShutter, type Mover } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
@@ -58,6 +59,8 @@ export const RENDER = {
   aoSamples: 8,
   aoDenoiseSamples: 8,
   aoBehindSmoke: [-0.5, 0],
+  aoUnderSea: 0.3,
+  noSea: -100000,
   vignetteBase: 0.32,
   vignetteSpeedBoost: 0.10,
   nitroVignette: 0.03,
@@ -135,21 +138,33 @@ export class MultisampledScenePass extends Pass {
 
 export class ShadedCopyPass extends Pass {
   private readonly shade: THREE.IUniform<number> = { value: 0 };
-  private readonly ao: Pick<GTAOPass, 'enabled' | 'blendIntensity' | 'pdRenderTarget'>;
+  private readonly surface: THREE.IUniform<number> = { value: RENDER.noSea };
+  private readonly high: THREE.IUniform<THREE.Vector4> = { value: new THREE.Vector4() };
+  private readonly whole: THREE.IUniform<THREE.Vector4> = { value: new THREE.Vector4() };
+  private readonly fromClip = new THREE.Matrix4();
+  private readonly ao: Pick<GTAOPass, 'enabled' | 'blendIntensity' | 'pdRenderTarget' | 'depthTexture'>;
+  private readonly camera: THREE.Camera;
+  private readonly sea: Pick<PlanarReflection, 'enabled' | 'height'>;
   private readonly material: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
 
-  constructor(picture: THREE.Texture, ao: Pick<GTAOPass, 'enabled' | 'blendIntensity' | 'pdRenderTarget'>) {
+  constructor(picture: THREE.Texture, ao: Pick<GTAOPass, 'enabled' | 'blendIntensity' | 'pdRenderTarget' | 'depthTexture'>, camera: THREE.Camera, sea: Pick<PlanarReflection, 'enabled' | 'height'>) {
     super();
     this.needsSwap = false;
     this.ao = ao;
+    this.camera = camera;
+    this.sea = sea;
     this.material = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: picture }, tShade: { value: ao.pdRenderTarget.texture }, uShade: this.shade },
+      uniforms: { tDiffuse: { value: picture }, tShade: { value: ao.pdRenderTarget.texture }, tDeep: { value: ao.depthTexture }, uShade: this.shade, uSea: this.surface, uHigh: this.high, uWhole: this.whole },
       vertexShader: CopyShader.vertexShader,
-      fragmentShader: `uniform sampler2D tDiffuse, tShade; uniform float uShade; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse, tShade, tDeep; uniform float uShade, uSea; uniform vec4 uHigh, uWhole; varying vec2 vUv;
 void main(){
   gl_FragColor = texture2D(tDiffuse, vUv);
-  if(uShade > 0.0) gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rgb, uShade * smoothstep(${RENDER.aoBehindSmoke.map((alpha) => alpha.toFixed(2)).join(', ')}, gl_FragColor.a));
+  if(uShade > 0.0){
+    vec4 clip = vec4(vec3(vUv, texture2D(tDeep, vUv).x) * 2.0 - 1.0, 1.0);
+    float high = dot(uHigh, clip) / max(dot(uWhole, clip), 0.000001);
+    gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rgb, uShade * smoothstep(${RENDER.aoBehindSmoke.map((alpha) => alpha.toFixed(2)).join(', ')}, gl_FragColor.a) * smoothstep(uSea - ${RENDER.aoUnderSea.toFixed(2)}, uSea, high));
+  }
 }`,
       depthTest: false,
       depthWrite: false,
@@ -159,6 +174,10 @@ void main(){
 
   override render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
     this.shade.value = this.ao.enabled ? this.ao.blendIntensity : 0;
+    this.surface.value = this.sea.enabled ? this.sea.height : RENDER.noSea;
+    const { elements } = this.fromClip.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse);
+    this.high.value.set(elements[1], elements[5], elements[9], elements[13]);
+    this.whole.value.set(elements[3], elements[7], elements[11], elements[15]);
     renderer.setRenderTarget(readBuffer);
     this.quad.render(renderer);
   }
@@ -181,11 +200,11 @@ export interface Stage {
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
-  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4, streaks?: number): void;
+  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4, streaks?: number, parts?: CraftParts): void;
   setMovers(movers: readonly Mover[]): void;
   accompany(mover: Mover): void;
   setLensDrops(amount: number, speed: number): void;
-  setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number): void;
+  setExhaustHeat(model: THREE.Matrix4, pipes: readonly THREE.Vector3[], viewHeight: number, speed: number, throttle: number, wetness: number, dt: number, jetting?: number): void;
   setCoastalSun(sun: CoastalSun | undefined): void;
   setExposure(exposure: number, bloomFollowsExposure: boolean): void;
   setBloomCeiling(ceiling: number | null): void;
@@ -253,7 +272,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: RENDER.aoDenoiseSamples });
   clearsNearby(ao.gtaoMaterial, inside);
   composer.addPass(ao);
-  composer.addPass(new ShadedCopyPass(scenePass.target.texture, ao));
+  composer.addPass(new ShadedCopyPass(scenePass.target.texture, ao, camera, waterReflection));
   const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), RENDER.bloomStrength, RENDER.bloomRadius, RENDER.bloomThreshold);
   bloom.materialHighPassFilter.fragmentShader = guardedHighPass(bloom.materialHighPassFilter.fragmentShader);
   bloom.materialHighPassFilter.uniforms[BLOOM_CEILING] = { value: HDR_CEILING };
@@ -407,10 +426,10 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
     resetShutter() { shutter.reset(); },
-    setLens(hurry, boosting, speed, vehicle, seconds, treads, streaks = 1) {
+    setLens(hurry, boosting, speed, vehicle, seconds, treads, streaks = 1, parts?) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
       shutter.shine(coastalSun?.direction, coastalSun?.strength ?? 0);
-      const shutterScale = shutter.update(camera, vehicle, seconds, speed, tierShutter(tier), treads), rush = hurry * streaks, forwardSpeed = speed * streaks, surge = heat.boost(boosting, seconds) * streaks;
+      const shutterScale = shutter.update(camera, vehicle, seconds, speed, tierShutter(tier), treads, parts), rush = hurry * streaks, forwardSpeed = speed * streaks, surge = heat.boost(boosting, seconds) * streaks;
       setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
       setLensUniform('uSwing', shutter.swinging);
       setLensUniform(LENS_NEAR_FOCUS, inside.focus);
@@ -424,8 +443,8 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     },
     accompany(mover) { if (!companions.includes(mover)) companions.push(mover); },
     setLensDrops(amount, speed) { setLensUniform(LENS_DROPS, inside.drops(amount) * dropsLeft(speed)); },
-    setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt) {
-      heat.update(camera, model, pipes, viewHeight, ambientOcclusion(tier) ? exhaustHeat(tier) : 0, speed, throttle, wetness, dt);
+    setExhaustHeat(model, pipes, viewHeight, speed, throttle, wetness, dt, jetting) {
+      heat.update(camera, model, pipes, viewHeight, ambientOcclusion(tier) ? exhaustHeat(tier) : 0, speed, throttle, wetness, dt, jetting);
       setLensUniform(LENS_HEAT_COUNT, heat.count);
       setLensUniform(LENS_HEAT_STRENGTH, heat.strength);
     },

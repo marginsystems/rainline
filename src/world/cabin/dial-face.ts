@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../../../sim/math.ts';
+import { paintHudIcon } from '../../hud/icons.ts';
 import { paintedTexture } from '../textures.ts';
 
 export const DIAL_FACE = {
@@ -15,7 +16,10 @@ export const DIAL_FACE = {
   hub: '#14110e',
 } as const;
 
-export const GLYPHS = { cell: [128, 208], digits: 10, labelTall: 80, labels: ['MPH', 'KM/H'], digit: { tall: 1.12, foot: 0.89, wide: 0.92 }, label: { tall: 0.86, foot: 0.8 } } as const;
+export const GLYPHS = {
+  cell: [128, 208], digits: 10, signs: ['plane', 'boat'], labelTall: 80, labelWide: 640, labels: ['MPH', 'KM/H'],
+  digit: { tall: 1.12, foot: 0.89, wide: 0.92 }, sign: { box: 24, wide: 0.92, grows: 1.5 }, label: { tall: 0.86, foot: 0.8 },
+} as const;
 
 export interface DialFace {
   readonly pixels: number;
@@ -108,22 +112,29 @@ export function paintDial(context: CanvasRenderingContext2D, face: DialFace): vo
   arc(0, Math.PI * 2, well, TICK.minor[1] * 2, DIAL_FACE.ring);
 }
 
-export const glyphSheet = (): { readonly width: number; readonly height: number; readonly digitShare: number } => {
-  const [wide, tall] = GLYPHS.cell, height = tall + GLYPHS.labelTall;
-  return { width: wide * GLYPHS.digits, height, digitShare: tall / height };
+export const glyphSheet = (): { readonly width: number; readonly height: number; readonly digitShare: number; readonly cellShare: number; readonly labelShare: number } => {
+  const [wide, tall] = GLYPHS.cell, cells = GLYPHS.digits + GLYPHS.signs.length, height = tall + GLYPHS.labelTall;
+  return { width: wide * cells, height, digitShare: tall / height, cellShare: 1 / cells, labelShare: GLYPHS.labelWide / (wide * cells) };
 };
 
 export function glyphTexture(): THREE.CanvasTexture {
-  const { width, height } = glyphSheet(), [wide, tall] = GLYPHS.cell, labelWide = width / GLYPHS.labels.length;
+  const { width, height } = glyphSheet(), [wide, tall] = GLYPHS.cell, { sign, labelWide } = GLYPHS, room = wide * sign.wide;
   const texture = paintedTexture(width, height, (context) => {
     context.fillStyle = '#000';
     context.fillRect(0, 0, width, height);
-    context.fillStyle = '#fff';
+    context.fillStyle = context.strokeStyle = '#fff';
     context.textAlign = 'center';
     context.textBaseline = 'alphabetic';
     context.font = `600 ${Math.round(tall * GLYPHS.digit.tall)}px ${DIAL_FACE.font}`;
     for (let digit = 0; digit < GLYPHS.digits; digit++) context.fillText(String(digit), wide * (digit + 0.5), tall * GLYPHS.digit.foot, wide * GLYPHS.digit.wide);
     context.font = `600 ${Math.round(GLYPHS.labelTall * GLYPHS.label.tall)}px ${DIAL_FACE.font}`;
+    GLYPHS.signs.forEach((name, i) => {
+      context.save();
+      context.translate(wide * (GLYPHS.digits + i + 0.5) - room / 2, (tall - room) / 2);
+      context.scale(room / sign.box, room / sign.box);
+      paintHudIcon(name, context);
+      context.restore();
+    });
     GLYPHS.labels.forEach((label, i) => context.fillText(label, labelWide * (i + 0.5), tall + GLYPHS.labelTall * GLYPHS.label.foot));
   });
   texture.colorSpace = THREE.NoColorSpace;

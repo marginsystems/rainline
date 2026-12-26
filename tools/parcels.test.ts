@@ -43,7 +43,7 @@ function pictureOf({ head, body }: Model, index: number): { readonly kind: strin
 }
 
 test('packing a model keeps every corner, every triangle and every picture', async () => {
-  assert.ok(shipped.includes('models/strada.glb') && shipped.length > 10);
+  assert.ok(['models/strada.glb', 'models/craft-kit.glb', 'models/craft-kit-light.glb'].every((name) => shipped.includes(name)) && shipped.length > 10);
   for (const name of shipped) {
     const file = readFileSync(`public/${name}`), before = openModel(file), after = openModel(await packModel(file));
     assert.equal(after.head.accessors.length, before.head.accessors.length, name);
@@ -72,7 +72,7 @@ test('packing a model keeps every corner, every triangle and every picture', asy
 });
 
 test('the build packs the models and data of the coast and leaves every other file alone', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'rainline-parcels-')), packed = ['circuit/axle.glb', 'models/rival.bin', 'mirage/flora/grass.bin'], left = ['models/scenery/delineator.glb', 'mirage/first/wide.webp'];
+  const folder = mkdtempSync(join(tmpdir(), 'rainline-parcels-')), packed = ['circuit/axle.glb', 'models/rival.bin', 'models/craft-lids.bin', 'mirage/flora/grass.bin'], left = ['models/scenery/delineator.glb', 'mirage/first/wide.webp'];
   for (const name of [...packed, ...left]) {
     mkdirSync(dirname(join(folder, name)), { recursive: true });
     copyFileSync(`public/${name}`, join(folder, name));

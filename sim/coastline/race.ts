@@ -5,7 +5,8 @@ import type { Fixtures } from './fixtures.ts';
 import { groundedDownforceImpulse, quatFromEulerYXZ, quatToEulerYXZ, rotateVecByQuat, VEHICLE_PHYS, vehicleBodySpec, wheelCompressionSpeed } from './spec.ts';
 import { CAR, followTrack, moveAlongTrack, repairCar, type CarState, type CarInput } from '../car.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../math.ts';
-import { deckStruck, guideAlongRails, launch, overGap, rescueAt, type Flight } from '../relief.ts';
+import type { Craft } from '../mirage/craft.ts';
+import { deckStruck, guideAlongRails, guidedGently, launch, onTarmac, overGap, rescueAt, type Flight } from '../relief.ts';
 import { locate, sampleAt, type Track } from '../track.ts';
 import { COASTING, strikeCar, driveCar, finishCarStep } from './drive.ts';
 import { STRADA, type Garage } from './garage.ts';
@@ -60,31 +61,32 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
     .setMassProperties(spec.mass, { x: 0, y: spec.comY, z: 0 }, spec.inertia, { x: 0, y: 0, z: 0, w: 1 })
     .setFriction(VEHICLE_PHYS.hullFriction).setRestitution(VEHICLE_PHYS.hullRestitution), body);
   body.recomputeMassPropertiesFromColliders();
-  const ride = { bodyY: 0, grounded: true, landingSpeed: 0, sunk: 0, rescued: false, guided: 0, flight: null as Flight | null, sport: true, gradient: new Float32Array(8), offsets: new Float32Array(4) };
+  const ride = { bodyY: 0, climb: 0, craft: null as Craft | null, grounded: true, landingSpeed: 0, sunk: 0, rescued: false, guided: 0, flight: null as Flight | null, sport: true, gradient: new Float32Array(8), offsets: new Float32Array(4) };
   let flippedSeconds = 0;
   let spinHold = 0;
-  function sampleRide(index: number, x: number, z: number, yaw: number) {
+  function sampleRide(index: number, x: number, z: number, yaw: number, circuit: Track = track) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     for (const [i, w] of spec.wheels.entries()) {
       const offset = Math.sign(w[0]) * (visualTrack[i] ?? Math.abs(w[0]));
       const wx = x + offset * c + w[1] * s, wz = z - offset * s + w[1] * c;
-      const ground = wheelSurface(track, index, wx, wz);
+      const ground = wheelSurface(circuit, index, wx, wz);
       const j = i ^ 1;
       ride.offsets[j] = ground;
-      const slope = (dx: number, dz: number) => (wheelSurface(track,index,wx+dx,wz+dz)-wheelSurface(track,index,wx-dx,wz-dz))/0.24;
+      const slope = (dx: number, dz: number) => (wheelSurface(circuit, index, wx + dx, wz + dz) - wheelSurface(circuit, index, wx - dx, wz - dz)) / 0.24;
       ride.gradient[2*j] = slope(0.12*c,-0.12*s);
       ride.gradient[2*j+1] = slope(0.12*s,0.12*c);
     }
     return ride;
   }
-  function reset(car: CarState): void {
+  function reset(car: CarState, circuit: Track = track): void {
     car.trail = 0;
     car.structure ??= createChassis('supercar');
     flippedSeconds = 0;
     ride.landingSpeed = 0;
     spinHold = 0;
-    ride.bodyY = track.relief ? wheelSurface(track, car.trackIndex, car.x, car.z) : surfaceHeight(track, car.lateral);
-    sampleRide(car.trackIndex, car.x, car.z, car.yaw);
+    ride.bodyY = circuit.relief ? wheelSurface(circuit, car.trackIndex, car.x, car.z) : surfaceHeight(circuit, car.lateral);
+    ride.climb = 0;
+    sampleRide(car.trackIndex, car.x, car.z, car.yaw, circuit);
     ride.grounded = true;
     ride.guided = 0;
     ride.sunk = 0;
@@ -94,6 +96,15 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
     body.setRotation(quatFromEulerYXZ(car.yaw, 0, 0), true);
     body.setLinvel({ x: car.vx, y: 0, z: car.vz }, true);
     body.setAngvel({ x: 0, y: car.yawRate, z: 0 }, true);
+  }
+
+  function carry(car: CarState, circuit: Track, y: number, climb: number, pitch: number, roll: number): void {
+    reset(car, circuit);
+    ride.bodyY = y;
+    ride.climb = climb;
+    body.setTranslation({ x: car.x, y, z: car.z }, true);
+    body.setRotation(quatFromEulerYXZ(car.yaw, pitch, roll), true);
+    body.setLinvel({ x: car.vx, y: climb, z: car.vz }, true);
   }
 
   function step(car: CarState, input: CarInput, circuit: Track, dt: number, wetness: number, fixtures?: Fixtures): void {
@@ -114,7 +125,7 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
     let drive = COASTING;
     const wasAirborne = !ride.grounded;
     let minVy = body.linvel().y;
-    const offRoad = Math.abs(car.lateral) > circuit.halfWidth + circuit.kerbWidth;
+    const offRoad = !onTarmac(circuit, car.progress, car.lateral);
     for (let tick = 0; tick < RIG.substeps; tick++) {
       const pos = body.translation(), rot = body.rotation(), lv = body.linvel(), av = body.angvel();
       const downW = rotateVecByQuat({ x: 0, y: -1, z: 0 }, rot);
@@ -264,7 +275,7 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
         ride.flight = { climb: 0, gravityScale: deck.gravityScale[1] };
         strikeCar(car, closing, -sample.tx, -sample.tz);
       }
-      const guided = guideAlongRails(circuit, circuit.relief, car.trackIndex, at.x, at.z, going.x, going.z, spec.halfWidth);
+      const guided = guideAlongRails(circuit, circuit.relief, car.trackIndex, at.x, at.z, going.x, going.z, spec.halfWidth, { yaw: quatToEulerYXZ(body.rotation()).yaw, halfLength: spec.halfLength });
       if (guided) {
         body.setTranslation({ x: guided.x, y: at.y, z: guided.z }, true);
         body.setLinvel({ x: guided.vx, y: body.linvel().y, z: guided.vz }, true);
@@ -275,6 +286,7 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
     }
     const pose = body.translation(), velocity = body.linvel();
     ride.bodyY = pose.y;
+    ride.climb = velocity.y;
     car.x = pose.x;
     car.z = pose.z;
     car.yaw = quatToEulerYXZ(body.rotation()).yaw;
@@ -306,9 +318,10 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
         if (Math.abs(car.yawRate - turning) > RIG.knockTurn) spinHold = VEHICLE_PHYS.spinHoldSeconds;
       }
     }
-    if ((pose.y < -spec.maxRay && !(circuit.relief && overGap(circuit.relief, car.progress))) || !Number.isFinite(car.yaw)) {
+    const lowest = Math.min(0, circuit.relief?.base(car.progress) ?? 0) - spec.maxRay;
+    if ((pose.y < lowest && !(circuit.relief && overGap(circuit.relief, car.progress))) || !Number.isFinite(car.yaw)) {
       car.yaw = Number.isFinite(car.yaw) ? car.yaw : 0;
-      reset(car);
+      reset(car, circuit);
     }
     followTrack(car, circuit, car.trackIndex);
     if (ride.guided > 0) {
@@ -316,7 +329,7 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
       car.wallContact = true;
       car.wallNx = sample.nx * side;
       car.wallNz = sample.nz * side;
-      if (ride.guided > RIG.railScrape) strikeCar(car, ride.guided * RIG.railImpact, car.wallNx, car.wallNz);
+      if (ride.guided > RIG.railScrape && !(circuit.relief && guidedGently(circuit.relief, car.progress))) strikeCar(car, ride.guided * RIG.railImpact, car.wallNx, car.wallNz);
     }
     ride.rescued = false;
     const rescue = circuit.relief ? rescueAt(circuit.relief, car.progress, pose.y, wheelSurface(circuit, car.trackIndex, car.x, car.z)) : null;
@@ -333,12 +346,12 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
       car.vx = Math.sin(car.yaw) * rescue.speed;
       car.vz = Math.cos(car.yaw) * rescue.speed;
       repairCar(car);
-      reset(car);
+      reset(car, circuit);
       ride.rescued = true;
     }
     if (!ride.grounded) car.drifting = false;
     finishCarStep(car, input, offRoad, drive, dt, ride.grounded, garage.tune);
-    car.onRoad = Math.abs(car.lateral) <= circuit.halfWidth + circuit.kerbWidth;
+    car.onRoad = onTarmac(circuit, car.progress, car.lateral);
   }
-  return { step, reset, ride, sampleRide, dispose: () => world.free() };
+  return { step, reset, carry, ride, sampleRide, dispose: () => world.free() };
 }

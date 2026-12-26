@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { NEAR_FOCUS_GLSL, SHUTTER } from './camera-shutter.ts';
 import { COASTAL_AIR_FRAGMENT, CoastalAir } from './coastal-air.ts';
+import { CRAFT_BOXES, CRAFT_RAY_GLSL } from './craft-boxes.ts';
 import { EXHAUST_HEAT, ExhaustHeat } from './exhaust-heat.ts';
 import { MOTION_GLSL, PixelMotionPass } from './pixel-motion.ts';
 import { RIM_GLSL } from './soft-rim.ts';
@@ -128,6 +129,7 @@ float flameShare(vec3 seen, vec3 behind){
   float brighter = dot(seen, weights) / max(dot(behind, weights), 0.0001) - 1.0;
   return max(smoothstep(${SHUTTER.fireRedder.map((at) => at.toFixed(2)).join(', ')}, redder), smoothstep(${SHUTTER.fireBrighter.map((at) => at.toFixed(2)).join(', ')}, brighter));
 }
+${CRAFT_RAY_GLSL}
 bool vehicleOnRay(vec2 uv){
   vec4 nearClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
   vec4 farClip = uVehicleFromClip * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
@@ -135,6 +137,7 @@ bool vehicleOnRay(vec2 uv){
   vec3 from = nearClip.xyz / nearClip.w - vec3(0.0, ${SHUTTER.carCentreY}, 0.0);
   vec3 ray = farClip.xyz / farClip.w - nearClip.xyz / nearClip.w;
   ray = mix(ray, vec3(0.000001), lessThan(abs(ray), vec3(0.000001)));
+  if(uCraft.x > 0.0 && craftOnRay(from + vec3(0.0, ${SHUTTER.carCentreY}, 0.0), ray)) return true;
   vec3 first = (-halfExtents - from) / ray, second = (halfExtents - from) / ray;
   vec3 enter = min(first, second), leave = max(first, second);
   return min(min(leave.x, leave.y), leave.z) > max(max(max(enter.x, enter.y), enter.z), 0.0);
@@ -213,14 +216,23 @@ bool swingsOpen(vec2 uv, float depth, inout float beyond){
   }
   return false;
 }
+vec2 wingTrail(vec2 uv){
+  vec4 from = uVehicleFromClip * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
+  float room = uVehicleFromClip[2].y - ${CRAFT_BOXES.level} * uVehicleFromClip[2].w, depth = (${CRAFT_BOXES.level} * from.w - from.y) * 0.5 / (abs(room) > 0.000001 ? room : 0.000001);
+  return swingTrail(uv, clamp(depth, uCraft.z, uCraft.w)) * 0.5;
+}
 vec3 swungCar(vec2 uv, float depth, vec3 colour, vec3 behind, bool inside){
   float at = depth;
   if(!inside){
     vec2 way = ((uSwingBounds.xy + uSwingBounds.zw) * 0.5 - uv) * uScreenSize;
     vec2 reach = way / max(length(way), 1.0) * min(length(way), ${(SHUTTER.swing.most * 0.5).toFixed(4)} * uScreenSize.y) / uScreenSize;
+    bool winged = uCraft.x > 0.0;
+    float nearer = winged ? shutterDither(gl_FragCoord.xy) * 0.5 : 0.0;
+    if(winged) reach = wingTrail(uv);
     at = 1.0;
     for(int i = 1; i <= ${SHUTTER.swing.search}; i++){
-      ivec2 probe = texelAt(uv + reach * (float(i) / ${SHUTTER.swing.search.toFixed(1)}));
+      float share = winged ? (i % 2 == 0 ? -1.0 : 1.0) * ((i > 2 ? 0.5 : 1.0) - nearer) : float(i) / ${SHUTTER.swing.search.toFixed(1)};
+      ivec2 probe = texelAt(clamp(uv + reach * share, vec2(0.0), vec2(1.0)));
       at = at >= 1.0 && texelFetch(uMotion, probe, 0).x < 0.0 ? texelFetch(uHeatDepth, probe, 0).x : at;
     }
     if(at >= 1.0) return colour;

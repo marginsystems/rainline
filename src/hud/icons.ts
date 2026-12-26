@@ -1,13 +1,13 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker';
+export type HudIconName = 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker' | 'plane' | 'boat';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
   readonly attrs: Readonly<Record<string, string>>;
 }
 
-const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
+export const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
   nitro: [
     { tag: 'path', attrs: { d: 'M9 3h6M12 3v3' } },
     { tag: 'path', attrs: { d: 'M9.5 6h5a2.5 2.5 0 0 1 2.5 2.5v9.5a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8.5A2.5 2.5 0 0 1 9.5 6z' } },
@@ -61,6 +61,13 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
     { tag: 'path', attrs: { class: 'wave', d: 'M16 9.5a4 4 0 0 1 0 5M18.6 7a7.6 7.6 0 0 1 0 10' } },
     { tag: 'path', attrs: { class: 'slash', d: 'M16.5 9.5l5 5M21.5 9.5l-5 5' } },
   ],
+  plane: [
+    { tag: 'path', attrs: { d: 'M12 2.2c1 0 1.6 1.5 1.6 3.4v3.2l8 5v2.3l-8-2.5v4.2l2.4 1.8v1.8L12 20.3l-4 1.1v-1.8l2.4-1.8v-4.2l-8 2.5v-2.3l8-5V5.6c0-1.9.6-3.4 1.6-3.4z', fill: 'currentColor', stroke: 'none' } },
+  ],
+  boat: [
+    { tag: 'path', attrs: { d: 'M1.8 12.2h20.4c-1.3 2.9-3.2 4.7-5.6 5.6H5.4c-2-1.2-3.2-3.1-3.6-5.6zM8 10.4l2-4h4.6l3.6 4z', fill: 'currentColor', stroke: 'none' } },
+    { tag: 'path', attrs: { d: 'M2.4 21c1.6 0 1.6-.9 3.2-.9s1.6.9 3.2.9 1.6-.9 3.2-.9 1.6.9 3.2.9 1.6-.9 3.2-.9 1.6.9 3.2.9', 'stroke-width': '1.7' } },
+  ],
   pin: [
     { tag: 'path', attrs: { d: 'M12 21s-6-5.6-6-10.5a6 6 0 1 1 12 0C18 15.4 12 21 12 21z' } },
     { tag: 'circle', attrs: { cx: '12', cy: '10.5', r: '2.2' } },
@@ -74,6 +81,16 @@ const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
     { tag: 'path', attrs: { d: 'M12 4v2.2M5.6 7.4l1.6 1.5M18.4 7.4l-1.6 1.5' } },
   ],
 };
+
+export function paintHudIcon(name: HudIconName, context: Pick<CanvasRenderingContext2D, 'lineCap' | 'lineJoin' | 'lineWidth' | 'fill' | 'stroke'>): void {
+  context.lineCap = context.lineJoin = 'round';
+  for (const { attrs } of SHAPES[name]) {
+    const path = new Path2D(attrs['d']);
+    context.lineWidth = Number(attrs['stroke-width'] ?? 2);
+    if (attrs['stroke'] === 'none') context.fill(path);
+    else context.stroke(path);
+  }
+}
 
 export function createHudIcon(name: HudIconName, className = 'hud-icon'): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');

@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { TAIL_LAMP } from '../world/car-rear.ts';
 import { SHUTTER } from './camera-shutter.ts';
+import { CRAFT_BOXES } from './craft-boxes.ts';
 import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_NEAR_FOCUS, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
 import { MOTION_FRAGMENT } from './pixel-motion.ts';
 import { RENDER } from './stage.ts';
 import { gradeWorldOutput } from './world-grade.ts';
+
+const LEAST_UNIFORMS = 224;
 
 test('the bloom high pass drops non-finite pixels and caps bright ones before it blurs them', () => {
   const guarded = guardedHighPass(LuminosityHighPassShader.fragmentShader);
@@ -87,6 +91,30 @@ test('edge blur leaves the player car sharp with and without scene depth', () =>
   const shader = createLensShader().fragmentShader;
   assert.ok(shader.includes('bool inside = uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source);\n  Rim rim = Rim(inside ? 1.0 : 0.0, depth, colour);'));
   assert.ok(shader.includes('edge > 0.0) && (rim.share < 1.0 || open)){'));
+});
+
+test('wings, nozzle and bow count as the car while they are out, and cost nothing while they are folded', () => {
+  const shader = createLensShader().fragmentShader, inside = shader.slice(shader.indexOf('bool insideVehicle('), shader.indexOf('int moverAt('));
+  assert.ok(inside.includes('if(uCraft.x > 0.0 && dot(uCraftSea, vec4(place, 1.0)) < 0.0) return false;\n  if(uCraft.x > 0.0 && withinCraft(place)) return true;\n  return withinCar('), 'the sea first, then the craft, then the car');
+  assert.ok(shader.includes('if(uCraft.x > 0.0 && craftOnRay('));
+  assert.equal(shader.split('withinCraft(').length, 3);
+  assert.equal(shader.split('craftOnRay(').length, 3);
+  assert.ok(shader.includes('return place.z < uCraft.y && all('), 'the fire begins behind the nozzle');
+  let vectors = 0;
+  for (const [, kind = '', list = ''] of shader.matchAll(/uniform\s+(\w+)\s+([^;]+);/g)) for (const name of list.split(',')) vectors += kind.startsWith('sampler') ? 0 : Number(name.match(/\[(\d+)\]/)?.[1] ?? 1) * (kind === 'mat4' ? 4 : 1);
+  assert.ok(vectors > 100 && vectors < LEAST_UNIFORMS - 30, `${vectors} of the ${LEAST_UNIFORMS} every phone has`);
+});
+
+test('beside a turning wing the lens looks along the way that wing itself moves', () => {
+  const shader = createLensShader().fragmentShader, camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), craft = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.1, Math.PI, 0.7, 'YXZ')).setPosition(0, 28, -11), { level } = CRAFT_BOXES;
+  assert.ok(shader.includes(`depth = (${level} * from.w - from.y) * 0.5 / (abs(room) > 0.000001 ? room : 0.000001);`) && shader.includes('return swingTrail(uv, clamp(depth, uCraft.z, uCraft.w)) * 0.5;') && shader.includes('if(winged) reach = wingTrail(uv);'));
+  camera.position.set(0, 31, 0);
+  camera.updateMatrixWorld();
+  const fromClip = new THREE.Matrix4().copy(craft).invert().multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse), { elements } = fromClip;
+  for (const x of [-4.4, -2, 0.5, 3.3]) {
+    const seen = new THREE.Vector3(x, level, -0.5).applyMatrix4(craft).project(camera), from = new THREE.Vector4(seen.x, seen.y, -1, 1).applyMatrix4(fromClip);
+    assert.ok(Math.abs((level * from.w - from.y) * 0.5 / (elements[9] - level * elements[11]) - (seen.z * 0.5 + 0.5)) < 1e-6, `${x}`);
+  }
 });
 
 test('exhaust fire stays as sharp as the car it comes from, and the road behind it keeps its blur', () => {

@@ -12,7 +12,7 @@ import { planRise, TAKES } from './rise-plan.ts';
 import { RUMBLE } from './rumble.ts';
 
 const track = buildTrack(MIRAGE_COAST), plan = planRise(track), FRAME = 1 / 60;
-const view = (night: number, dt = FRAME): LandmarkView => ({ dt, lap: 1, station: 0, speed: 54, night, dusk: 0, shelter: 0, eye: new THREE.Vector3(), car: new THREE.Vector3() });
+const view = (night: number, dt = FRAME): LandmarkView => ({ dt, lap: 1, station: 0, speed: 54, night, dusk: 0, shelter: 0, yaw: 0, eye: new THREE.Vector3(), car: new THREE.Vector3() });
 
 test('the dust keeps up with the towers at any speed and settles in its own time', () => {
   for (const pace of [18, 54, 90]) {

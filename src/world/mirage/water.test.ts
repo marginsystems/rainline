@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
+import { waterScale } from '../../render/quality/water-scale.ts';
+import { tierAt } from '../../render/quality.ts';
 import { DAY_SKY } from './day-sky.ts';
 import { hazeAt } from './finish.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
@@ -37,6 +39,11 @@ test('the night sea follows the real coast on the land side and keeps the planne
 test('the sea never asks for a finer picture than its mirror holds', () => {
   assert.ok(FRAGMENT.includes('uniform float uMirrorLevel;'));
   assert.ok(FRAGMENT.includes(`mip = max(0.0, mix(${WATER.mips.join(', ')}, far) + uMirrorLevel);`));
+});
+
+test('on Ultra the mirror holds the finest step the sea reads, and nothing it could never show', () => {
+  const held = waterScale(tierAt(0)), read = 2 ** -Math.min(...WATER.mips);
+  assert.ok(held >= read && held / 2 < read, String([held, read]));
 });
 
 test('by day the sea mirrors every cloud but not the disc of the sun, whose path is drawn on its own', () => {

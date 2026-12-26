@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { captureHunts, capturePace, chooseLane, HUNT, LAP, preyOf, threatOn, WEAVE, withHands, type Other } from './lap-driver.ts';
+import { createCar, IDLE_INPUT, moveAlongTrack } from '../sim/car.ts';
+import { createCourseDrive } from '../sim/mirage/course-drive.ts';
+import { MIRAGE_COAST } from '../sim/mirage/course.ts';
+import { SKY } from '../sim/mirage/sky-way.ts';
+import { buildTrack } from '../sim/track.ts';
+import { captureHunts, capturePace, chooseLane, createLapDriver, HUNT, LAP, preyOf, threatOn, WEAVE, withHands, type Other } from './lap-driver.ts';
 
 const car = { distance: 100, speed: 50, lateral: WEAVE.home };
 const van: Other = { distance: 160, lateral: WEAVE.home, speed: 20, halfWidth: 1, halfLength: 2.6 };
@@ -40,4 +45,25 @@ test('held keys take over from the lap driver one control at a time', () => {
   assert.deepEqual(withHands(driven, { ...idle, steer: -1, handbrake: true }), { ...driven, steer: -1, handbrake: true });
   assert.deepEqual(withHands(driven, { ...idle, brake: 1 }), { ...driven, throttle: 0, brake: 1 });
   assert.equal(withHands(driven, { ...idle, boost: true }).boost, true);
+});
+
+test('a filmed car takes the way the page asks for and stays clear of the wall between them', async () => {
+  const track = buildTrack(MIRAGE_COAST), step = 1 / 120;
+  for (const wish of ['bridge', 'sky'] as const) for (const lateral of [-3, 3]) {
+    const course = await createCourseDrive(track, true), car = createCar(track);
+    moveAlongTrack(car, track, 1110);
+    course.enter(car, 'bridge');
+    car.x += lateral * Math.cos(car.yaw);
+    car.z -= lateral * Math.sin(car.yaw);
+    car.vx = Math.sin(car.yaw) * 36;
+    car.vz = Math.cos(car.yaw) * 36;
+    course.reset(car);
+    const drive = createLapDriver(() => course.circuit, 1.2, () => IDLE_INPUT, () => [], false, wish, course.ways?.sky.track);
+    for (let time = 0; time < 16 && course.stationOf(car) < SKY.climbs + 40; time += step) {
+      course.step(car, drive(car, step), track, step, 0);
+      if (course.stationOf(car) > SKY.parts - 40) assert.ok(!car.wallContact, `${wish} from ${lateral} at ${course.stationOf(car)}, ${car.lateral} aside`);
+    }
+    assert.equal(course.way.name, wish);
+    course.dispose();
+  }
 });

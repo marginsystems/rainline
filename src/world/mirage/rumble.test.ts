@@ -28,7 +28,7 @@ test('a restart in the middle of the night stays quiet', () => {
 });
 
 test('the rumble comes from above the camera and keeps the pace of the car', () => {
-  const { voices = [], update } = buildRumble(), eye = new THREE.Vector3(4, 2, -9), view = (night: number, speed: number): LandmarkView => ({ dt: 0.016, lap: 1, station: 0, speed, night, dusk: 0, shelter: 0, eye, car: eye });
+  const { voices = [], update } = buildRumble(), eye = new THREE.Vector3(4, 2, -9), view = (night: number, speed: number): LandmarkView => ({ dt: 0.016, lap: 1, station: 0, speed, night, dusk: 0, shelter: 0, yaw: 0, eye, car: eye });
   const [rise, sink] = voices;
   assert.ok(rise && sink);
   update(view(0, 60));

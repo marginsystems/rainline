@@ -3,6 +3,7 @@ import { FLAT_TERRAIN } from '../../../sim/body.ts';
 import { deckHeight, roadLift } from '../../../sim/mirage/course.ts';
 import { WAVES, worldAt } from '../../../sim/mirage/world.ts';
 import { lerp, mod } from '../../../sim/math.ts';
+import { drivenTrack } from '../../../sim/mirage/swell.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import type { Stage } from '../../render/stage.ts';
 import { RIVAL_VOICES } from '../rival-voices.ts';
@@ -45,7 +46,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
   const tunnel = buildTunnel(track, shared);
   const coast = buildCoast(track, shared, mirageAssets());
   const harbour = buildHarbour(track, shared);
-  const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared), lamps = createCarLamps(track);
+  const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared), lamps = createCarLamps(track, shared);
   const water = buildWater(track, stage.waterReflection, shared, mirageAssets().land.shore);
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, mirageAssets().land.geometry, pixels);
   const landmarks = buildLandmarks({ track, shared, stage }), car = new THREE.Vector3();
@@ -56,7 +57,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
   let night = 0;
 
   return {
-    info, track, sky, group,
+    info, track: drivenTrack(info.layout), sky, group,
     road: ground.road,
     overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing, distant, ...landmarks.overlays],
     voices: [...landmarks.voices, ...RIVAL_VOICES.all],
@@ -66,7 +67,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
     terrain: FLAT_TERRAIN,
     update(view) {
       const sample = sampleAt(track, view.trackIndex);
-      const station = mod(sample.s + (view.x - sample.x) * sample.tx + (view.z - sample.z) * sample.tz, track.length);
+      const station = view.route?.station ?? mod(sample.s + (view.x - sample.x) * sample.tx + (view.z - sample.z) * sample.tz, track.length);
       const moment = worldAt(station);
       night = moment.night;
       shared.uTime.value = performance.now() / 1000;
@@ -89,10 +90,10 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
       monorail.update(station);
       settleBridge(station);
       bridge.update(moment.night, shared.uTime.value, pixels());
-      lamps.update(station);
+      lamps.update(station, view.route?.way === 'sky' ? { x: view.x, y: view.route.height, z: view.z, along: view.route.along } : null);
       glimmer.update(night);
       harbour.update(station);
-      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car: car.set(view.x, roadLift(station), view.z) });
+      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car: car.set(view.x, view.route?.height ?? roadLift(station), view.z), yaw: view.yaw, route: view.route });
       return moment.shelter;
     },
     dispose() {

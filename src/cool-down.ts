@@ -2,14 +2,16 @@ import { IDLE_INPUT, type CarInput, type CarState } from '../sim/car.ts';
 import { clamp, damp, mod, wrapAngle } from '../sim/math.ts';
 import { STATION } from '../sim/mirage/course.ts';
 import { PARADE, paradeSpeed } from '../sim/mirage/race-end.ts';
+import { SKY } from '../sim/mirage/sky-way.ts';
 import { sampleAt, type Track } from '../sim/track.ts';
-import { LAP, planSpeeds, steerAlong, type Other } from './lap-driver.ts';
+import { LAP, plansOf, steerOnto, type Other } from './lap-driver.ts';
 
 export const COOL = {
   pace: 0.82,
   braking: 4,
   shed: 3.4,
   jump: { from: PARADE.gather[0], blind: STATION.rampFrom - 40, to: PARADE.settle[1], reach: 0.5 },
+  fork: { from: SKY.parts - 170, to: SKY.nose, before: 4.6, after: 0, reach: 5 },
   home: -4.6,
   reach: 8,
   step: 0.5,
@@ -147,8 +149,9 @@ export function tailing(car: Mover, { lane, haste }: Pick<Course, 'lane' | 'hast
   return { speed, braking };
 }
 
-export function createCoolDown(track: Track, others: () => readonly Other[], stuck: () => void): CoolDown {
-  const plan = planSpeeds(track, COOL.pace, COOL.braking);
+export function createCoolDown(circuit: () => Track, others: () => readonly Other[], stuck: () => void, lap = (): number => circuit().length): CoolDown {
+  const plans = plansOf(COOL.pace, COOL.braking);
+  let track = circuit(), plan = plans(track);
   let lane = Number.NaN, line = 0, drift = 0, haste: Haste = COOL.gentle, behind = FREE, ticks = 0, boosting = false;
   let cap = Number.NaN, gas = Number.NaN, brake = 0, turning = 0, still = 0, last = Number.NaN;
 
@@ -165,25 +168,29 @@ export function createCoolDown(track: Track, others: () => readonly Other[], stu
   }
 
   function near(car: CarState): Other[] {
-    return others().map((other) => ({ ...other, distance: other.distance - Math.round((other.distance - car.distance) / track.length) * track.length }));
+    const metres = lap();
+    return others().map((other) => ({ ...other, distance: other.distance - Math.round((other.distance - car.distance) / metres) * metres }));
   }
 
   function think(car: CarState, wish: number, station: number): void {
-    const jumping = station > COOL.jump.from && station < COOL.jump.to;
+    const jumping = station > COOL.jump.from && station < COOL.jump.to, forking = station > COOL.fork.from && station < COOL.fork.to, course = forking ? { home: track.carried ? COOL.fork.after : COOL.fork.before, reach: COOL.fork.reach } : jumping ? { home: 0, reach: COOL.jump.reach } : COOL;
     if (Number.isNaN(lane)) {
       lane = line = car.lateral;
       drift = 0;
     }
     if (ticks++ % COOL.thinkEvery === 0) {
-      const around = near(car), { distance, lateral, speed } = car, me: Mover = { distance, lateral, speed, wish }, course = chooseCourse(me, clamp(lane, -COOL.reach, COOL.reach), jumping ? 0 : COOL.home, jumping ? COOL.jump.reach : COOL.reach, around);
-      lane = course.lane;
-      haste = course.haste;
-      behind = station > COOL.jump.blind && station < STATION.spanFrom ? FREE : tailing(me, course, around);
+      const around = near(car), { distance, lateral, speed } = car, me: Mover = { distance, lateral, speed, wish }, chosen = chooseCourse(me, clamp(lane, -COOL.reach, COOL.reach), course.home, course.reach, around);
+      lane = chosen.lane;
+      haste = chosen.haste;
+      behind = station > COOL.jump.blind && station < STATION.spanFrom ? FREE : tailing(me, chosen, around);
     }
   }
 
   return (car, dt) => {
-    const station = mod(car.distance, track.length);
+    const station = car.progress;
+    if (track !== circuit()) lane = Number.NaN;
+    track = circuit();
+    plan = plans(track);
     if (Number.isNaN(cap)) cap = car.speed;
     if (Number.isNaN(gas)) gas = clamp(car.speed / PARADE.speed, 0, 1);
     cap = Math.max(paradeSpeed(station), cap - COOL.shed * dt);
@@ -206,7 +213,7 @@ export function createCoolDown(track: Track, others: () => readonly Other[], stu
     const push = clamp((Math.sign(left) * Math.min(fastest, Math.sqrt(2 * accel * Math.abs(left)) * COOL.ease) - drift) / dt, -accel, accel);
     drift += push * dt;
     line += drift * dt;
-    const steer = steerAlong(track, car, { line, drift, push }), calm = wish - car.speed, short = Math.min(wish, behind.speed) - car.speed, { follow } = COOL;
+    const steer = steerOnto(track, car, { line, drift, push }), calm = wish - car.speed, short = Math.min(wish, behind.speed) - car.speed, { follow } = COOL;
     gas = damp(gas, clamp((behind.speed < wish ? 0 : COOL.hold) + short * COOL.gain, 0, 1), COOL.gasRate, dt);
     brake = damp(brake, clamp(Math.max((-calm - COOL.brakeFrom) / COOL.brakeSpan, behind.braking > follow.calm ? behind.braking / follow.stopping : 0), 0, 1), COOL.brakeRate, dt);
     boosting = station > COOL.jump.from && station < STATION.rampTo && short > LAP.boostRoom && Math.abs(steer) < LAP.boostSteer && car.boost > (boosting ? LAP.boostUntil : LAP.boostFrom);

@@ -5,6 +5,7 @@ import type { FarVoice } from '../../audio/far-voices.ts';
 import type { ShotSound } from '../../audio/sounds.ts';
 import { finish, LAMPS } from './finish.ts';
 import type { Landmark, LandmarkSite, LandmarkView } from './landmarks.ts';
+import { inBarrierGap, stands } from './openings.ts';
 import { tileAt } from './place.ts';
 import { createTileField, type Tile } from './tiles.ts';
 
@@ -85,7 +86,7 @@ export function hornStations(): number[] {
 
 export function buildCountdown({ track, shared }: LandmarkSite): Landmark {
   const group = new THREE.Group(), stations = hornStations(), counter = createCounter();
-  const horn = (station: number, way: 1 | -1): Tile => tileAt(track, { station, lateral: HORN.lateral, y: HORN.height, size: HORN.size, turn: way > 0 ? HORN.yaw : Math.PI - HORN.yaw, pitch: HORN.tilt, seed: HORN.seed });
+  const horn = (station: number, way: 1 | -1): Tile => ({ ...tileAt(track, { station, lateral: HORN.lateral, y: HORN.height, size: HORN.size, turn: way > 0 ? HORN.yaw : Math.PI - HORN.yaw, pitch: HORN.tilt, seed: HORN.seed }), ...(inBarrierGap(station, 1) ? { motion: 'raise' } : {}) });
   const horns = stations.flatMap((station) => [horn(station, 1), horn(station, -1)]);
   const shape = new THREE.LatheGeometry(HORN.profile.map(([radius, along]) => new THREE.Vector2(radius, along)), HORN.sides).rotateX(Math.PI / 2);
   const field = createTileField(horns, finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...HORN.colour), roughness: HORN.rough, side: THREE.DoubleSide }), shared, 'speaker-horn', { family: 'horns' }), 'rise', shape);
@@ -98,7 +99,7 @@ export function buildCountdown({ track, shared }: LandmarkSite): Landmark {
     voices: [...voices.values()],
     update(view: LandmarkView) {
       group.visible = view.station > STATION.tunnelFrom && view.station < STATION.shoreFrom;
-      if (group.visible) field.update((tile) => nightPhase(view.station, tile.station, tile.delay));
+      if (group.visible) field.update((tile) => nightPhase(view.station, tile.station, tile.delay) * stands(track, tile.station, tile.side));
       const call = counter.step(view), voice = call === null ? undefined : voices.get(call);
       if (!voice) return;
       const spot = spots.find(({ station }) => station > view.station + COUNT.ahead) ?? spots.at(-1);

@@ -5,8 +5,8 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
 export const PARCELS = {
-  models: /^(small\/)?(models\/(strada|cockpit|helicopter|traffic\/[^/]+)|circuit\/axle|mirage\/landmarks\/[^/]+)\.glb$/,
-  data: /^(models\/rival|mirage\/.+)\.bin$/,
+  models: /^(small\/)?(models\/(strada|cockpit|helicopter|craft-kit(-light)?|traffic\/[^/]+)|circuit\/axle|mirage\/landmarks\/[^/]+)\.glb$/,
+  data: /^(models\/(rival|craft-lids)|mirage\/.+)\.bin$/,
   level: 9,
   bits: { way: 12, other: 16 },
   ways: ['NORMAL', 'TANGENT'],

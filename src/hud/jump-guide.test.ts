@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { COURSE_RELIEF, STATION } from '../../sim/mirage/course.ts';
 import { fake, withFakeDom } from '../../test/fake-dom.ts';
@@ -34,4 +35,9 @@ test('the target and range follow the dial units, and losing speed withdraws cle
     guide.update(null, 200, 'kmh', dt);
     assert.equal(element.classes.has('on'), false);
   });
+});
+
+test('where the cue stands in the place of the gap to the next car, the gap makes room for it', () => {
+  const least = /\(orientation: landscape\) and \(max-height: 359px\) \{([\s\S]*?)\n\}/.exec(readFileSync('src/styles/race-guide.css', 'utf8'))?.[1] ?? '';
+  assert.match(least, /\.hud:has\(\.jump-guide\.on\)[^{]*\.rival-gap\.on \{ opacity: 0; visibility: hidden; \}/);
 });

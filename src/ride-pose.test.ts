@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { JUMP, MIRAGE_COAST, RAMP, roadLift, SPAN, STATION } from '../sim/mirage/course.ts';
+import { createCraft } from '../sim/mirage/craft.ts';
 import { SUSPENSION, type RideSample } from '../sim/suspension.ts';
 import { buildTrack, locate, sampleAt } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
@@ -52,6 +53,22 @@ test('the height is drawn between two physics steps, so it never jumps', () => {
   pose.pose(root, track, index, rideOf(2, false), 60, 0.25, DT);
   assert.equal(root.position.y, 1.25);
   assert.ok(Math.abs(root.rotation.x) <= RIDE_POSE.maxAirPitch);
+});
+
+test('a barrel roll is drawn between two physics steps, and its end is the attitude it started from', () => {
+  const pose = createRidePose(), { root, index } = carAt(60), craft = { ...createCraft(), lead: 1, pitch: 0.1 }, turn = (spin: number): number => -Math.PI * 2 * spin * spin * (3 - 2 * spin);
+  const ride = { ...rideOf(20, false), craft };
+  craft.spin = 0.4;
+  pose.settle(ride);
+  Object.assign(craft, { spin: 0.5, pitch: 0.3 });
+  pose.pose(root, track, index, ride, 60, 0.25, DT);
+  assert.ok(Math.abs(root.rotation.z - (turn(0.4) + (turn(0.5) - turn(0.4)) / 4)) < 1e-9, `${root.rotation.z}`);
+  assert.ok(Math.abs(root.rotation.x - 0.15) < 1e-9, `${root.rotation.x}`);
+  craft.spin = 0.98;
+  pose.settle(ride);
+  craft.spin = 0;
+  pose.pose(root, track, index, ride, 60, 0.5, DT);
+  assert.ok(Math.abs(Math.sin(root.rotation.z)) < 0.01 && Math.cos(root.rotation.z) > 0.99 && root.rotation.z < -6, `${root.rotation.z}`);
 });
 
 test('the nose stays up while the front wheels leave the ramp', () => {

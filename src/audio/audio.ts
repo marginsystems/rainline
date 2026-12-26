@@ -5,9 +5,9 @@ import { syncPlayer, type RadioTrack } from './radio.ts';
 import { buildTunnelRoom, type TunnelRoom } from './tunnel.ts';
 import { createFarVoices, FAR, type FarVoice, type FarVoices } from './far-voices.ts';
 import { buildRoadside, type RoadsideRig } from './roadside-rig.ts';
-import { createRoadEvents, engineInAir, NO_SURROUND, SURROUND, surroundMix, type CourseSound } from './surroundings.ts';
+import { createRoadEvents, engineInAir, heardAt, NO_SURROUND, SURROUND, surroundMix, type CourseSound } from './surroundings.ts';
+import { CRAFT_LOOPS, createCraftEvents, createCraftMix, createWaveFront, MACHINE_LOOPS, mixCraft } from './craft-mix.ts';
 import { between } from '../world/random.ts';
-import { courseFeel } from '../course-feel.ts';
 import { ALL_SOUNDS, engineMix, LOOP_SOUNDS, soundUrls, type LoopSound, type ShotSound, type SoundName } from './sounds.ts';
 
 export const MIX = {
@@ -145,7 +145,7 @@ export function createAudio(): GameAudio {
   let muted = silent;
   let held = false;
   let radioWanted: RadioRequest | null = null;
-  const events = createRoadEvents(), earPlace = new THREE.Vector3(), earRight = new THREE.Vector3();
+  const events = createRoadEvents(), craftEvents = createCraftEvents(), craft = createCraftMix(), frontOf = createWaveFront(), earPlace = new THREE.Vector3(), earRight = new THREE.Vector3();
   let gullAt = 0;
 
   async function decodeUrls(context: AudioContext, urls: readonly string[]): Promise<AudioBuffer | null> {
@@ -203,9 +203,8 @@ export function createAudio(): GameAudio {
     availableLoops.length = 0;
     for (const name of LOOP_SOUNDS) {
       if (name.startsWith(FAR.mark)) continue;
-      const bus = name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop'
-        ? active.ambience
-        : name.startsWith('engine') ? active.engine : active.sfx;
+      const machine = name.startsWith('engine') || MACHINE_LOOPS.has(name), outside = name === 'rain-loop' || name === 'rain-heavy-loop' || name === 'wind-loop' || name.startsWith('craft');
+      const bus = machine ? active.engine : outside ? active.ambience : active.sfx;
       const voice = startLoop(active, name, bus);
       if (voice) {
         loops.set(name, voice);
@@ -238,16 +237,19 @@ export function createAudio(): GameAudio {
     source.start();
   }
 
-  function surround(active: Rig, frame: AudioFrame): void {
+  function surround(active: Rig, frame: AudioFrame, front: number): void {
     const { course } = frame;
     active.roadside.set(course ? surroundMix(course, frame.speed, frame.rain, frame.onRoad) : NO_SURROUND);
     if (!course) {
       events.forget();
+      craftEvents.forget();
       return;
     }
-    events.step(course, frame.speed, (shot) => active.roadside.shoot(shot));
+    if (course.craft) events.forget();
+    else events.step(course, frame.speed, (shot) => active.roadside.shoot(shot));
+    craftEvents.step(course, play, (gain, rate, pan) => active.roadside.shoot({ shot: 'whoosh', wait: 0, gain, rate, pan }), front);
     if (course.air.landed > 0) play('tyre-chirp', MIX.landingChirp * course.air.landed, MIX.landingChirpRate);
-    const now = active.context.currentTime, { every, volume: loud, rate, pan, from } = SURROUND.gulls, near = courseFeel(course.station, course.lateral).sea;
+    const now = active.context.currentTime, { every, volume: loud, rate, pan, from } = SURROUND.gulls, near = heardAt(course).sea;
     if (now < gullAt) return;
     if (gullAt > 0 && near > from) play('coastal-gulls', loud * near, between(Math.random, ...rate), between(Math.random, ...pan));
     gullAt = now + between(Math.random, ...every);
@@ -313,15 +315,18 @@ export function createAudio(): GameAudio {
       const speed01 = clamp01(frame.speed / MIX.speedRef);
       const shelter = clamp01(frame.shelter ?? 0);
       const lifted = engineInAir(frame.course?.air.seconds ?? 0, frame.throttle, frame.course?.pace ?? 1);
+      const front = frontOf(frame.course);
+      mixCraft(frame.racing ? frame.course : undefined, frame.speed, craft, front);
+      for (const name of CRAFT_LOOPS) setLoop(name, craft.voices[name].volume, craft.voices[name].rate);
       const engineVolume = frame.racing
-        ? lifted.loud * MIX.engine * (MIX.engineBaseShare + MIX.engineThrottleShare * frame.throttle + MIX.engineRpmShare * frame.rpm)
+        ? craft.own * lifted.loud * MIX.engine * (MIX.engineBaseShare + MIX.engineThrottleShare * frame.throttle + MIX.engineRpmShare * frame.rpm)
         : MIX.engine * MIX.lobbyEngine;
       const mix = engineMix(frame.racing ? Math.min(1, frame.rpm + lifted.revs) : 0.2, availableLoops);
       for (const layer of ENGINE_LAYERS) {
         const part = mix.find((entry) => entry.name === layer);
         setLoop(layer, part ? part.volume * engineVolume : 0, part ? part.rate * lifted.pitch : 1);
       }
-      const sliding = frame.racing && frame.drifting && frame.onRoad ? clamp01((Math.abs(frame.slip) - 0.1) * 2.2) * clamp01(frame.speed / MIX.skidSpeedRef) : 0;
+      const sliding = frame.racing && frame.drifting && frame.onRoad ? craft.own * clamp01((Math.abs(frame.slip) - 0.1) * 2.2) * clamp01(frame.speed / MIX.skidSpeedRef) : 0;
       const deep = clamp01((Math.abs(frame.slip) - 0.45) * 3) * (loops.has('skid-loop-2') ? 1 : 0);
       setLoop('skid-loop', MIX.skid * sliding * (1 - deep * 0.7), 0.9 + speed01 * 0.3);
       setLoop('skid-loop-2', MIX.skid * sliding * deep, 0.9 + speed01 * 0.25);
@@ -330,15 +335,15 @@ export function createAudio(): GameAudio {
       setLoop('rain-heavy-loop', MIX.rain * MIX.heavyRainShare * heavyRain);
       const windShelter = 1 - shelter * (1 - MIX.tunnelWindKeep);
       setLoop('wind-loop', MIX.wind * speed01 * speed01 * windShelter, 0.8 + speed01 * 0.5);
-      surround(rig, frame);
+      surround(rig, frame, front);
       if (frame.eye) {
         frame.eye.getWorldPosition(earPlace);
         earRight.setFromMatrixColumn(frame.eye.matrixWorld, 0);
       }
       rig.far.frame(frame.eye && frame.voices ? frame.voices : SILENCE, { place: earPlace, right: earRight, cabin: frame.course?.cabin ?? false, shelter });
-      setLoop('road-wet-loop', frame.onRoad && !(frame.course && frame.course.air.seconds > 0) ? MIX.road * speed01 * frame.rain : 0, 0.8 + speed01 * 0.5);
-      setLoop('gravel-loop', !frame.onRoad ? MIX.gravel * clamp01(frame.speed / MIX.gravelSpeedRef) : 0, 0.8 + speed01 * 0.6);
-      setLoop('scrape-loop', frame.wallContact ? MIX.scrape * clamp01(frame.speed / MIX.scrapeSpeedRef) : 0, 0.8 + speed01 * 0.5);
+      setLoop('road-wet-loop', frame.onRoad && !(frame.course && frame.course.air.seconds > 0) ? craft.own * MIX.road * speed01 * frame.rain : 0, 0.8 + speed01 * 0.5);
+      setLoop('gravel-loop', !frame.onRoad ? craft.own * MIX.gravel * clamp01(frame.speed / MIX.gravelSpeedRef) : 0, 0.8 + speed01 * 0.6);
+      setLoop('scrape-loop', frame.wallContact ? craft.own * MIX.scrape * clamp01(frame.speed / MIX.scrapeSpeedRef) : 0, 0.8 + speed01 * 0.5);
       setLoop('nitro-loop', frame.boosting ? MIX.nitro : 0, MIX.nitroBaseRate + speed01 * MIX.nitroSpeedRate);
       const pursuit = clamp01(frame.pursuit ?? 0);
       setLoop('police-siren-loop', pursuit > 0.01 ? MIX.siren * pursuit : 0, 0.94 + pursuit * 0.14);

@@ -1,4 +1,5 @@
 import { clamp } from './math.ts';
+import type { Craft } from './mirage/craft.ts';
 
 export const SUSPENSION = {
   stock: { frequency: 11, damping: 0.67, loadShare: 1, rollShare: 1, rollLimit: 0.097 },
@@ -32,6 +33,7 @@ export interface RideSample {
   readonly landingSpeed: number;
   readonly sport: boolean;
   readonly bodyY?: number;
+  readonly craft?: Craft | null;
   readonly gradient?: Float32Array;
   readonly offsets: Float32Array;
 }

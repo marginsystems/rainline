@@ -1,5 +1,6 @@
 import { CAR } from '../../sim/car.ts';
-import { clamp } from '../../sim/math.ts';
+import { clamp, lerp } from '../../sim/math.ts';
+import { FLOAT, type Craft } from '../../sim/mirage/craft.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { speedIn, speedUnit, UNITS } from '../units.ts';
 import { make } from './dom.ts';
@@ -18,6 +19,9 @@ export const CLUSTER = {
   fillDigits: 3,
   damageFrom: 0.01,
   damageBadFrom: 0.5,
+  carriedFrom: 0.5,
+  plane: { idle: 0.28, thrust: 0.68 },
+  boat: { idle: 0.2, speed: 0.5, thrust: 0.26 },
 } as const;
 
 export type NitroState = 'firing' | 'cooling' | 'refill' | 'ready';
@@ -31,6 +35,7 @@ export interface ClusterView {
   readonly boosting: boolean;
   readonly boostCooldown?: number;
   readonly damage: number;
+  readonly route?: { readonly craft: Craft | null } | undefined;
 }
 
 export interface SpeedCluster {
@@ -45,6 +50,21 @@ export function nitroStateOf(boost: number, boosting: boolean, cooldown: number)
   if (cooldown > 0) return 'cooling';
   return boost < CAR.boostMinToFire ? 'refill' : 'ready';
 }
+
+export function craftRevs(craft: Pick<Craft, 'thrust' | 'afloat'>, speedKmh: number): number {
+  const { plane, boat } = CLUSTER;
+  return lerp(plane.idle + plane.thrust * craft.thrust, boat.idle + boat.speed * clamp(speedKmh / 3.6 / FLOAT.boost, 0, 1) + boat.thrust * craft.thrust, clamp(craft.afloat, 0, 1));
+}
+
+export function shownRevs({ rpm, speedKmh, route }: Pick<ClusterView, 'rpm' | 'speedKmh' | 'route'>): number {
+  const craft = route?.craft;
+  return craft ? lerp(rpm, craftRevs(craft, speedKmh), clamp(craft.lead, 0, 1)) : rpm;
+}
+
+export const craftShown = ({ route }: Pick<ClusterView, 'route'>): Craft['kind'] => {
+  const craft = route?.craft;
+  return craft && craft.lead >= CLUSTER.carriedFrom ? craft.kind : 'car';
+};
 
 export function segmentFill(rpm: number, index: number, segments: number): number {
   return Number.isFinite(rpm) ? clamp(clamp(rpm, 0, 1) * segments - index, 0, 1) : 0;
@@ -82,7 +102,7 @@ export function createSpeedCluster(): SpeedCluster {
   dial.append(shape('circle', { class: 'face', r: CLUSTER.face }), ...[...tach, nitro].flatMap((arc) => [arc.rail, arc.fill]));
 
   const speed = make('span', 'speed', '0'), unit = createSwapText('unit', speedUnit(UNITS.current)), gear = createSwapText('gear', '1');
-  element.append(dial, speed, unit.element, gear.element, createHudIcon('nitro', 'hud-icon nitro-icon'));
+  element.append(dial, speed, unit.element, gear.element, createHudIcon('plane', 'hud-icon craft-icon plane'), createHudIcon('boat', 'hud-icon craft-icon boat'), createHudIcon('nitro', 'hud-icon nitro-icon'));
   const damage = createSwapText('damage drive-block');
   const revs: SpringState = { x: 0, v: 0 }, charge: SpringState = { x: 0, v: 0 };
   let speedText = '0', lastKmh = 0;
@@ -102,7 +122,7 @@ export function createSpeedCluster(): SpeedCluster {
     element,
     damage: damage.element,
     sweep(view, dt) {
-      stepSpring(revs, view.rpm, UI_SPRINGS.snappy, dt);
+      stepSpring(revs, shownRevs(view), UI_SPRINGS.snappy, dt);
       stepSpring(charge, view.boost, UI_SPRINGS.snappy, dt);
       tach.forEach((arc, i) => arc.set(segmentFill(revs.x, i, tach.length)));
       nitro.set(clamp(charge.x, 0, 1));
@@ -110,8 +130,10 @@ export function createSpeedCluster(): SpeedCluster {
     write(view) {
       lastKmh = view.speedKmh;
       writeSpeed();
-      gear.set(view.reversing ? 'R' : String(view.gear + 1));
-      element.classList.toggle('redline', view.rpm >= CLUSTER.redFrom && !view.reversing);
+      const shown = craftShown(view);
+      if (shown === 'car') gear.set(view.reversing ? 'R' : String(view.gear + 1));
+      if (element.dataset['craft'] !== shown) element.dataset['craft'] = shown;
+      element.classList.toggle('redline', shown === 'car' && view.rpm >= CLUSTER.redFrom && !view.reversing);
       element.dataset['nitro'] = nitroStateOf(view.boost, view.boosting, view.boostCooldown ?? 0);
       damage.set(damageText(view.damage));
       damage.element.classList.toggle('bad', view.damage >= CLUSTER.damageBadFrom);
