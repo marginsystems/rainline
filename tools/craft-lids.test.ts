@@ -12,12 +12,13 @@ import { CRAFT_NODES, freshPose, LEVEL, MATRIX, poseCraft } from '../src/world/c
 import { openPack } from '../src/world/mirage/pack.ts';
 import { FLEET } from '../src/world/rival-fleet.ts';
 import { cutSkin, envelope, frameOf, GRAINS, type Sheet } from './craft-cut.ts';
-import { bodyOf, byteOf, cutFrom, cutLids, LID_BAKE, openingsFor } from './craft-lids.ts';
+import { bodyOf, byteOf, cutFrom, cutLids, LID_BAKE, openingsFor, tautFor } from './craft-lids.ts';
 
 const CARS = [CRAFT_KIT.own, ...FLEET.map(({ id }) => id)], SLACK = 0.03, EDGE = 0.04, JUST = Object.fromEntries(Object.keys(freshParts()).map((part) => [part, 0.001])) as unknown as CraftParts;
 
 await Promise.all([MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const pack = openPack<LidNote>(Uint8Array.from(readFileSync(`public/${LID_PACK.file}`)).buffer, MeshoptDecoder), light = await bareModel(`public/${CRAFT_KIT.files.light}`);
+const fenders = tautFor(await bodyOf(CRAFT_KIT.own));
 const fitOf = (car: string): (typeof FLEET)[number]['craft'] => FLEET.find(({ id }) => id === car)?.craft;
 
 test('every car in the game has all its lids', () => {
@@ -35,6 +36,34 @@ test('the baked lids belong to the bodies and the openings of today', async () =
       const now: LidFrame = frameOf(plan, envelope(cutSkin(skins, plan).ground, plan)), baked = pack.note.cars[car]?.frames[name];
       assert.ok(baked, `${car} ${name}`);
       for (const axis of ['at', 'x', 'y', 'z'] as const) assert.ok(now[axis].length === baked[axis].length && now[axis].every((value, k) => Math.abs(value - (baked[axis][k] ?? 9)) < 1e-4), `${car} ${name} ${axis}: bake the lids again`);
+    }
+  }
+});
+
+test('the baked fenders are the ones of today', () => {
+  const seen = (list: ArrayLike<number>, i: number): THREE.Vector3 => new THREE.Vector3(list[i * 4] ?? 0, list[i * 4 + 1] ?? 0, list[i * 4 + 2] ?? 0), from = (list: ArrayLike<number>, i: number): THREE.Vector3 => new THREE.Vector3(list[i * 3] ?? 0, list[i * 3 + 1] ?? 0, list[i * 3 + 2] ?? 0);
+  const read = (part: string): ArrayLike<number> => pack.part(`${CRAFT_KIT.own}-${LID_PACK.taut.name}-${part}`), index = read('index'), place = read('place'), aims = read('way');
+  const box = new THREE.Box3(), now = new THREE.Box3(), aim = new THREE.Vector3(), aimed = new THREE.Vector3();
+  assert.deepEqual(Object.entries(pack.note.cars).filter(([, { taut }]) => taut).map(([car]) => car), [CRAFT_KIT.own]);
+  assert.equal(fenders.length, 2);
+  assert.equal(index.length, fenders.reduce((sum, skin) => sum + skin.index.length, 0), 'bake the lids again');
+  for (let i = 0; i < index.length; i++) {
+    box.expandByPoint(seen(place, index[i] ?? 0).multiplyScalar(LID_PACK.metresPerUnit));
+    aim.add(seen(aims, index[i] ?? 0).divideScalar(LID_PACK.taut.way * index.length));
+  }
+  for (const skin of fenders) for (const corner of skin.index) {
+    now.expandByPoint(from(skin.place, corner));
+    aimed.add(from(skin.way, corner).divideScalar(index.length));
+  }
+  assert.ok(box.min.distanceTo(now.min) < 1e-3 && box.max.distanceTo(now.max) < 1e-3 && aim.distanceTo(aimed) < 1e-3, 'bake the lids again');
+});
+
+test('no face of a fender looks inwards', () => {
+  for (const skin of fenders) {
+    const spot = (list: readonly number[], i: number): THREE.Vector3 => new THREE.Vector3(list[i * 3], list[i * 3 + 1], list[i * 3 + 2]);
+    for (let i = 0; i < skin.index.length; i += 3) {
+      const [a = 0, b = 0, c = 0] = skin.index.slice(i, i + 3), over = spot(skin.place, b).sub(spot(skin.place, a)).cross(spot(skin.place, c).sub(spot(skin.place, a)));
+      assert.ok(over.length() < 1e-6 || over.dot(spot(skin.way, a)) > 0);
     }
   }
 });

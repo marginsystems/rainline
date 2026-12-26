@@ -29,7 +29,7 @@ test('umbrella pines carry needles, and the sun lifts their cushions out of the 
   const { umbrella } = FLORA.species;
   assert.equal(umbrella.needles, true);
   assert.deepEqual(speciesNames().filter((name) => 'needles' in FLORA.species[name]).sort(), Object.keys(NEEDLES.crisp.even).sort(), 'each has the mean of its own picture');
-  assert.ok(LEAF_LIGHT[umbrella.light].cap[1] > LEAF_LIGHT.green.cap[1] * 1.5);
+  assert.ok(LEAF_LIGHT[umbrella.light].cap[1] > LEAF_LIGHT.bush.cap[1] && LEAF_LIGHT.needle.cap[1] < 0.4);
   assert.ok(LEAF_LIGHT[umbrella.light].lift > LEAF_LIGHT.green.lift && LEAF_LIGHT.needle.lift < 1.8, 'the shaded side of a cushion is dark green, not black');
   const [red, green, blue] = umbrella.tint;
   assert.ok(green / red > 1.05 && green / red < 1.2 && blue > green * 0.95, 'a pine is a quiet green, never a lime');

@@ -6,7 +6,7 @@ import { WATER_LAYER } from '../../render/reflection.ts';
 import { buildDeckLamps, type DeckLamp } from './deck-lamps.ts';
 import type { DeckClock } from './deck-skin.ts';
 import { createDrawWatch, DRAWBRIDGE, drawPose, type DrawMoment, type DrawPose } from './draw-plan.ts';
-import { buildSplash, planSplash } from './drawbridge-spray.ts';
+import { buildSplash, planSplash, SPLASH } from './drawbridge-spray.ts';
 import type { MirageUniforms } from './finish.ts';
 import { goneShare, HEAVE, leadStation } from './heave.ts';
 import type { Landmark } from './landmarks.ts';
@@ -50,6 +50,7 @@ export function buildDrawbridge({ shared, clock, pivot, across, centre, rests, d
     solidly(piers);
     standing.add(piers);
   }
+  for (const { points } of lit) points.renderOrder = SPLASH.draws.lamps;
   leaf.add(lit[0].points);
   leaf.matrixAutoUpdate = false;
   standing.add(leaf, lit[1].points);

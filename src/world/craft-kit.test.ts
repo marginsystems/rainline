@@ -8,7 +8,7 @@ import { bareModel } from '../../test/bare-model.ts';
 import { BARE, createCoatUniforms } from './car-coat.ts';
 import { CRAFT_KIND } from './craft-coat.ts';
 import { CRAFT_KIT, craftModel, craftShifts, createCraftKit, ownCraft, pipesBehind, shiftCraft, type CraftModel } from './craft-kit.ts';
-import { HOW_OPEN, KIT_SLOTS, LID_NODES, LID_PACK, LIDS, lidSlot, poseLids, type LidNote } from './craft-lids.ts';
+import { HOW_OPEN, KIT_SLOTS, LID_NODES, LID_PACK, LIDS, lidSlot, poseLids, TAUT_SLOT, type LidNote } from './craft-lids.ts';
 import { CRAFT, CRAFT_NODES, freshPose, LEVEL, MATRIX, poseCraft } from './craft-pose.ts';
 import { openPack } from './mirage/pack.ts';
 import { FLEET } from './rival-fleet.ts';
@@ -20,7 +20,7 @@ const JUST = Object.fromEntries(Object.keys(freshParts()).map((part) => [part, 0
 
 await MeshoptDecoder.ready;
 const lids = openPack<LidNote>(Uint8Array.from(readFileSync(`public/${LID_PACK.file}`)).buffer, MeshoptDecoder), scenes = { full: await bareModel(`public/${CRAFT_KIT.files.full}`), light: await bareModel(`public/${CRAFT_KIT.files.light}`) } as const;
-const own = craftModel(scenes.full, lids, CRAFT_KIT.own), kits: Readonly<Record<string, CraftModel>> = { [CRAFT_KIT.own]: own, ...Object.fromEntries(FLEET.map(({ id }) => [id, craftModel(scenes.light, lids, id)])) }, light = craftModel(scenes.light, lids, CRAFT_KIT.own);
+const own = craftModel(scenes.full, lids, CRAFT_KIT.own, 'full'), kits: Readonly<Record<string, CraftModel>> = { [CRAFT_KIT.own]: own, ...Object.fromEntries(FLEET.map(({ id }) => [id, craftModel(scenes.light, lids, id)])) }, light = craftModel(scenes.light, lids, CRAFT_KIT.own);
 const triangles = ({ shapes }: CraftModel): number => [...shapes.values()].reduce((sum, shape) => sum + (shape.getIndex()?.count ?? 0) / 3, 0);
 
 function poseOf({ frames }: CraftModel, parts: CraftParts): Float32Array {
@@ -61,6 +61,20 @@ test('both kits have every part in three finishes and stay within their size', (
     assert.ok(statSync(`public/${CRAFT_KIT.files[size]}`).size < LIMITS[size].bytes, size);
   }
   assert.ok(statSync(`public/${LID_PACK.file}`).size < LIMITS.lids);
+});
+
+test('only our own car in full size wears the taut fender, and it lies still on the body', () => {
+  const kinds = ({ shapes }: CraftModel): Set<number> => {
+    const found = new Set<number>();
+    for (const shape of shapes.values()) {
+      const note = shape.getAttribute('aCraft'), bone = shape.getAttribute('skinIndex');
+      for (let i = 0; i < note.count; i++) if (bone.getX(i) === TAUT_SLOT) found.add(note.getW(i));
+    }
+    return found;
+  };
+  assert.deepEqual([...kinds(own)], [CRAFT_KIND.taut]);
+  for (const model of [light, ...FLEET.map(({ id }) => kits[id] ?? light)]) assert.equal(kinds(model).size, 0);
+  for (const parts of [PLANE, BOAT]) everyPoint(own, poseOf(own, parts), (at, slot, rest) => { if (slot === TAUT_SLOT) assert.ok(at.distanceTo(rest) < 1e-6 && Math.abs(at.x) > 0.8 && at.z < -0.4); });
 });
 
 test('everything starts and ends inside the body', () => {
@@ -129,12 +143,12 @@ test('only the parts that are lamps, hot metal, lids, hinges or holes are marked
   for (const shape of own.shapes.values()) {
     const bone = shape.getAttribute('skinIndex'), note = shape.getAttribute('aCraft');
     for (let i = 0; i < note.count; i++) {
-      const slot = bone.getX(i), family = slot >= CRAFT_NODES.length ? 'lid' : CRAFT_NODES[slot]?.name.replace(/(\d+|[LR])$/, '') ?? '';
+      const slot = bone.getX(i), family = slot === TAUT_SLOT ? 'fender' : slot >= CRAFT_NODES.length ? 'lid' : CRAFT_NODES[slot]?.name.replace(/(\d+|[LR])$/, '') ?? '';
       kinds.set(family, (kinds.get(family) ?? new Set()).add(note.getW(i)));
     }
   }
-  const of = (family: string): number[] => [...kinds.get(family) ?? []].sort((a, b) => a - b), { part, hole, left, right, tail, plain, hot, hinge, steel, lid } = CRAFT_KIND;
-  assert.deepEqual([of('LampWing'), of('LampTail'), of('WingInner'), of('Keel'), of('lid')], [[left, right], [tail], [part], [], [part, hole, plain, hinge, steel].map((kind) => kind + lid)]);
+  const of = (family: string): number[] => [...kinds.get(family) ?? []].sort((a, b) => a - b), { part, hole, left, right, tail, plain, hot, hinge, steel, taut, lid } = CRAFT_KIND;
+  assert.deepEqual([of('LampWing'), of('LampTail'), of('WingInner'), of('fender'), of('Keel'), of('lid')], [[left, right], [tail], [part], [taut], [], [part, hole, plain, hinge, steel].map((kind) => kind + lid)]);
   for (const name of ['Nozzle', 'Petal', 'Seal']) assert.ok(of(name).includes(hot) && !of(name).includes(left), name);
 });
 

@@ -8,8 +8,8 @@ import { fetchParcel } from '../render/parcel.ts';
 import { fadeReflections } from '../render/vehicle-probe.ts';
 import { coat, type CoatUniforms, type Dressing } from './car-coat.ts';
 import { softenGlints } from './car-glint.ts';
-import { CRAFT_COAT, CRAFT_KIND, craftDressing, createCraftLight, lightCraft, wingMarks, wrapPlace, type CraftLight, type WingMarks } from './craft-coat.ts';
-import { KIT_SLOTS, LID_NODES, LID_PACK, lidSlot, poseLids, type LidFrame, type LidNote } from './craft-lids.ts';
+import { CRAFT_COAT, CRAFT_KIND, craftDressing, createCraftLight, lightCraft, slipped, wingMarks, wrapPlace, type CraftLight, type WingMarks } from './craft-coat.ts';
+import { KIT_SLOTS, LID_NODES, LID_PACK, lidSlot, poseLids, TAUT_SLOT, type LidFrame, type LidNote } from './craft-lids.ts';
 import { CRAFT, CRAFT_NODES, CRAFT_PLACES, craftFolded, MATRIX, poseCraft, type CraftTrim, type Point } from './craft-pose.ts';
 import type { ExhaustBurn } from './exhaust-backfire.ts';
 import { openPack, type Pack } from './mirage/pack.ts';
@@ -28,6 +28,7 @@ export const CRAFT_KIT = {
 export type CraftFinish = (typeof CRAFT_KIT.finishes)[number];
 
 export interface CraftModel {
+  readonly skinned: boolean;
   readonly shapes: ReadonlyMap<CraftFinish, THREE.BufferGeometry>;
   readonly frames: ReadonlyMap<string, LidFrame>;
 }
@@ -123,6 +124,21 @@ function layLids(pack: LidPack, car: string, finish: CraftFinish, into: Slab): v
   for (const corner of pack.part(`${name}-index`)) into.corners.push(corner + first);
 }
 
+function layTaut(pack: LidPack, name: string, slot: number, into: Slab): void {
+  const { metresPerUnit, shade, taut } = LID_PACK, place = pack.part(`${name}-place`), aims = pack.part(`${name}-way`), olds = pack.part(`${name}-was`), first = into.slots.length;
+  for (let i = 0; i < place.length; i += 4) {
+    at.set(place[i] ?? 0, place[i + 1] ?? 0, place[i + 2] ?? 0).multiplyScalar(metresPerUnit);
+    into.points.push(at.x, at.y, at.z);
+    into.rests.push(at.x, at.y, at.z);
+    for (let k = 0; k < 3; k++) into.ways.push((aims[i + k] ?? 0) / taut.way);
+    into.shades.push((place[i + 3] ?? 0) / shade);
+    into.threads.push((aims[i + 3] ?? 0) / taut.way, 0);
+    into.notes.push((olds[i] ?? 0) / taut.was, (olds[i + 1] ?? 0) / taut.was, (olds[i + 2] ?? 0) / taut.was, CRAFT_KIND.taut);
+    into.slots.push(slot);
+  }
+  for (const corner of pack.part(`${name}-index`)) into.corners.push(corner + first);
+}
+
 function shapeOf({ points, rests, ways, shades, threads, notes, slots, corners }: Slab): THREE.BufferGeometry {
   const shape = new THREE.BufferGeometry(), count = slots.length, aim = new Int16Array(count * 4), bone = new Uint8Array(count * 4), weight = new Uint8Array(count * 4);
   for (let i = 0; i < count; i++) {
@@ -143,8 +159,8 @@ function shapeOf({ points, rests, ways, shades, threads, notes, slots, corners }
   return shape;
 }
 
-export function craftModel(scene: THREE.Object3D, lids: LidPack, car: string): CraftModel {
-  const slabs = new Map(CRAFT_KIT.finishes.map((finish) => [finish, slab()])), cut = lids.note.cars[car];
+export function craftModel(scene: THREE.Object3D, lids: LidPack, car: string, size: keyof typeof CRAFT_KIT.files = 'light'): CraftModel {
+  const slabs = new Map(CRAFT_KIT.finishes.map((finish) => [finish, slab()])), cut = lids.note.cars[car], paint = slabs.get('Paint');
   if (!cut) throw new Error(`Nobody cut the lids of ${car}`);
   scene.updateMatrixWorld(true);
   for (const [slot, node] of CRAFT_NODES.entries()) {
@@ -157,18 +173,28 @@ export function craftModel(scene: THREE.Object3D, lids: LidPack, car: string): C
     });
   }
   for (const [finish, into] of slabs) if (cut.finishes.includes(finish)) layLids(lids, car, finish, into);
-  return { shapes: new Map([...slabs].filter(([, { corners }]) => corners.length > 0).map(([finish, held]) => [finish, shapeOf(held)])), frames: new Map(Object.entries(cut.frames)) };
+  if (paint && cut.taut && size === 'full') layTaut(lids, `${car}-${LID_PACK.taut.name}`, TAUT_SLOT, paint);
+  return { skinned: size === 'full', shapes: new Map([...slabs].filter(([, { corners }]) => corners.length > 0).map(([finish, held]) => [finish, shapeOf(held)])), frames: new Map(Object.entries(cut.frames)) };
 }
 
 export async function loadCraftKits(size: keyof typeof CRAFT_KIT.files, cars: readonly string[]): Promise<ReadonlyMap<string, CraftModel>> {
   const [{ scene }, bytes] = await Promise.all([loadModel(CRAFT_KIT.files[size]), fetchParcel(LID_PACK.file), MeshoptDecoder.ready]), lids = openPack<LidNote>(bytes, MeshoptDecoder);
-  return new Map(cars.map((car) => [car, craftModel(scene, lids, car)]));
+  return new Map(cars.map((car) => [car, craftModel(scene, lids, car, size)]));
 }
 
-export function dressCraft<Finish extends THREE.MeshStandardMaterial>(material: Finish, fitted: Dressing, coats: CoatUniforms, light: CraftLight, harm: WearUniforms = UNHARMED): Finish {
-  const { name } = material;
+function slipForward(material: THREE.MeshStandardMaterial): void {
+  const compile = material.onBeforeCompile.bind(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer);
+    shader.vertexShader = slipped(shader.vertexShader);
+  };
+}
+
+export function dressCraft<Finish extends THREE.MeshStandardMaterial>(material: Finish, fitted: Dressing, coats: CoatUniforms, light: CraftLight, harm: WearUniforms = UNHARMED, skinned = false): Finish {
+  const { name } = material, full = skinned && name === 'Paint';
   fadeReflections(material);
-  coat(material, coats, craftDressing(fitted, light));
+  coat(material, coats, craftDressing(fitted, light, full));
+  if (full) slipForward(material);
   if (fitted.wears) wear(material, harm, wearKind(name), fitted.wears);
   material.name = `Craft${name}`;
   return material;
@@ -231,13 +257,13 @@ export interface CraftKit {
   pose(parts: CraftParts, thrust: number, trim: CraftTrim, metres: number): void;
 }
 
-export function createCraftKit({ shapes, frames }: CraftModel, cloth: (name: CraftFinish) => CraftCloth, coats: CoatUniforms | ((name: CraftFinish) => CoatUniforms), { root, view, fit }: CraftSeat): CraftKit {
+export function createCraftKit({ skinned, shapes, frames }: CraftModel, cloth: (name: CraftFinish) => CraftCloth, coats: CoatUniforms | ((name: CraftFinish) => CoatUniforms), { root, view, fit }: CraftSeat): CraftKit {
   const group = new THREE.Group(), frame = new CraftFrame(frames, fit), light = createCraftLight(fit?.jet), made = new Map<CraftFinish, THREE.MeshStandardMaterial>(), { middle, radius } = CRAFT_KIT.around;
   let marks: WingMarks | null = null;
   group.name = 'Craft kit';
   group.visible = false;
   for (const [name, shape] of shapes) {
-    const { bare, fitted, harm } = cloth(name), own = name === 'Paint' ? wingMarks(fitted) : null, material = dressCraft(bare, own ? { ...fitted, uniforms: { ...fitted.uniforms, ...own.uniforms } } : fitted, typeof coats === 'function' ? coats(name) : coats, light, harm), mesh = new THREE.SkinnedMesh(shape, material);
+    const { bare, fitted, harm } = cloth(name), own = name === 'Paint' ? wingMarks(fitted) : null, material = dressCraft(bare, own ? { ...fitted, uniforms: { ...fitted.uniforms, ...own.uniforms } } : fitted, typeof coats === 'function' ? coats(name) : coats, light, harm, skinned), mesh = new THREE.SkinnedMesh(shape, material);
     marks ??= own;
     made.set(name, material);
     mesh.name = `Craft kit ${name}`;

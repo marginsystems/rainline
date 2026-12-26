@@ -3,16 +3,17 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { createBayUniforms } from './car-bay.ts';
-import { coatFragment, coatVertex, type Dressing } from './car-coat.ts';
+import { BARE, coatFragment, coatVertex, type Dressing } from './car-coat.ts';
 import { FACE_CODE } from './car-livery.ts';
 import { CAR_LOOK } from './car-model.ts';
 import { createPaintShop } from './car-paint.ts';
 import { stradaWardrobe } from './car-wardrobe.ts';
-import { CRAFT_COAT, craftDressing, createCraftLight, flashAt, lightCraft, wingMarks, wrapped, wrapPlace } from './craft-coat.ts';
+import { CRAFT_COAT, craftDressing, createCraftLight, flashAt, lightCraft, slipped, wingMarks, wrapped, wrapPlace } from './craft-coat.ts';
 import { CRAFT_PLACES } from './craft-pose.ts';
 
 const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, BOAT: CraftParts = { wheels: 1, tail: 1, wings: 0, jet: 1, hull: 1 }, { flash } = CRAFT_COAT;
 const shop = createPaintShop(new THREE.Texture()), wardrobe = stradaWardrobe(shop.dressing, { value: 0 }, createBayUniforms(), CAR_LOOK), { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+const GLSL_WORDS = 'float bool vec2 vec3 uniform return if else ifdef endif USE_CLEARCOAT abs clamp cross dFdx dFdy dot floor fract length max min mix normalize smoothstep step p cell at far pixel'.split(' ');
 const cutFor = (name: string): Dressing => {
   const plain = wardrobe.dressing(name);
   return wardrobe.suit(new THREE.MeshPhysicalMaterial({ name, clearcoat: 1, map: new THREE.Texture() }))?.cut(plain) ?? plain;
@@ -66,6 +67,50 @@ test('the coat reads the place a part has now and gives the names back afterward
     assert.equal(fragment.split('varying vec4 vCraft;').length, 2, name);
     assert.ok(vertex.indexOf('vCraft = aCraft;') > vertex.indexOf('#include <begin_vertex>'), name);
   }
+});
+
+test('only the paint of a full kit shows panel lines, rivets, soot and water, and the texts stay valid without them', () => {
+  const paint = cutFor('Paint'), plain = craftDressing(paint, createCraftLight()), full = craftDressing(paint, createCraftLight(), true);
+  assert.notEqual(plain.key, full.key);
+  assert.ok(!plain.surface.includes('craftSeam') && !plain.declare.includes('craftNoise'));
+  assert.ok(full.surface.includes('craftSeam') && full.surface.startsWith(plain.surface) && full.declare.startsWith(plain.declare));
+  const text = coatFragment(fragmentShader, full);
+  assert.ok(text.indexOf('craftMoveX = dFdx(vRest)') > 0 && text.indexOf('craftMoveX = dFdx(vRest)') < text.indexOf('craftX = craftMoveX') && text.indexOf('vec3 clearcoatNormal') < text.indexOf('clearcoatNormal = nonPerturbedNormal;\n#endif\n    float craftDim'));
+  for (const [open, close] of [['{', '}'], ['(', ')']] as const) assert.equal(full.surface.split(open).length, full.surface.split(close).length, open);
+});
+
+test('the details of the paint use no name that only some paints bring along', () => {
+  const plain = craftDressing(BARE, createCraftLight()), full = craftDressing(BARE, createCraftLight(), true), added = `${full.declare.slice(plain.declare.length)}\n${full.surface.slice(plain.surface.length)}`;
+  const words = new Set([...added.matchAll(/(?<![.\w])[A-Za-z_]\w*/g)].map(([word]) => word)), foreign = [...words].filter((word) => !word.startsWith('craft') && !GLSL_WORDS.includes(word)).sort();
+  assert.deepEqual(foreign, ['clearcoatNormal', 'coatShade', 'diffuseColor', 'nonPerturbedNormal', 'normal', 'roughnessFactor', 'uCraftJet', 'uCraftWear', 'vRest', 'vViewPosition']);
+});
+
+test('no panel line, rivet or bead is drawn thinner than a pixel', () => {
+  const { surface, declare } = craftDressing(cutFor('Paint'), createCraftLight(), true), { line, rivet, wet } = CRAFT_COAT.skin;
+  assert.ok(declare.includes(`min(${line.width} / max(pixel, 0.0001), 1.0)`));
+  assert.ok(surface.includes(`craftPixel / ${rivet.radius}`) && surface.includes(`craftPixel / ${wet.bead.size}`));
+  assert.ok(rivet.seen[1] * rivet.radius < rivet.radius * 2 && 0.55 * wet.bead.size < wet.bead.size);
+});
+
+test('soot comes with the jet and water with the hull', () => {
+  const worn = (parts: CraftParts): number[] => {
+    const light = createCraftLight();
+    lightCraft(light, parts, 0.5, 0);
+    return light.uCraftWear.value.toArray();
+  };
+  assert.deepEqual(worn(freshParts()), [0, 0]);
+  assert.deepEqual(worn(PLANE), [0, 1]);
+  assert.deepEqual(worn(BOAT), [1, 1]);
+});
+
+test('the taut fender starts as the body looks and only its light is changed', () => {
+  const text = coatVertex(vertexShader, craftDressing(cutFor('Paint'), createCraftLight()).vertex), from = text.indexOf('float craftTaut'), taut = text.slice(from, text.indexOf('} else if', from));
+  assert.ok(from > text.indexOf('#include <begin_vertex>') && from > text.indexOf('#include <defaultnormal_vertex>'));
+  assert.ok(taut.includes('normalize(mix(aCraft.xyz, normal.xyz, craftTaut))') && taut.includes('vNormal = normalize(normalMatrix * vRestNormal);'));
+  assert.ok(taut.includes('craftSlip = craftTaut *') && !taut.includes('transformed'));
+  const moved = slipped(text);
+  assert.ok(moved.indexOf('gl_Position.z = craftSlid.z') > moved.indexOf('#include <project_vertex>') && moved.indexOf('gl_Position.z = craftSlid.z') < moved.indexOf('#include <worldpos_vertex>'));
+  assert.throws(() => slipped('void main() {}'));
 });
 
 test('how open an opening is never reaches the place the eye is measured from', () => {

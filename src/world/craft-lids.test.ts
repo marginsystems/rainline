@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { craftParts, freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
-import { HOW_OPEN, KIT_SLOTS, LID_LIST, LID_NODES, LIDS, lidSlot, moveLid, openingOf, poseLids, type LidFrame } from './craft-lids.ts';
+import { HOW_OPEN, KIT_SLOTS, LID_LIST, LID_NODES, LIDS, lidSlot, moveLid, openingOf, poseLids, TAUT_SLOT, tautAt, type LidFrame } from './craft-lids.ts';
 import { CRAFT_BEATS, CRAFT_NODES, MATRIX, type Point } from './craft-pose.ts';
 
 const FRAME: LidFrame = { at: [0, 0, 0], x: [-1, 0, 0], y: [0, 0, -1], z: [0, -1, 0] }, frames = new Map(LID_LIST.map(({ name }) => [name, FRAME]));
@@ -55,6 +55,19 @@ test('every lid has an opening of its own that comes and goes with it and darken
   }
   const open = posed({ wheels: 1, tail: 0.25, wings: 1, jet: 1, hull: 0 });
   for (const { name } of LID_LIST) assert.ok(howOpen(open, name) > 0.99, name);
+});
+
+test('the taut fender comes and goes with the machine without a jump and is whole while anything stands far out', () => {
+  let before = 0;
+  for (let along = SKY.leaps - 4; along < SKY.merges; along += 0.05) {
+    const parts = craftParts(along, freshParts()), pose = posed(parts), share = pose[TAUT_SLOT * MATRIX + HOW_OPEN] ?? Number.NaN;
+    assert.ok(share >= 0 && share <= 1 && Math.abs(share - before) < 0.06, `${along.toFixed(2)}: ${before} to ${share}`);
+    assert.equal(share > 0, pose[TAUT_SLOT * MATRIX + 15] === 1);
+    if (Object.values(parts).some((part) => part > LIDS.taut.by[1])) assert.equal(share, 1);
+    before = share;
+  }
+  assert.equal(tautAt(freshParts()), 0);
+  assert.equal(before, 0);
 });
 
 test('an opening rises as one piece along the way its lid opens', () => {

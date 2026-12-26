@@ -50,7 +50,7 @@ test('the black edge, the wipers and the drops count as part of the car, the dot
   assert.ok(mesh.children.includes(print) && print.geometry === mesh.geometry);
   assert.ok(material.depthWrite && material.depthTest && !material.colorWrite && material.transparent);
   assert.ok(mesh.material instanceof THREE.ShaderMaterial);
-  for (const name of ['uGlassRain', 'uGlassWind', 'uWiper']) assert.equal(material.uniforms[name], mesh.material.uniforms[name]);
+  for (const name of ['uGlassRain', 'uGlassWind', 'uGlassDry', 'uWiper']) assert.equal(material.uniforms[name], mesh.material.uniforms[name]);
   const dots = `vec2 grid = at / ${GLASS.band.pitch};`;
   for (const side of [false, true]) {
     const text = printFragment(side);
@@ -123,4 +123,30 @@ test('the wipers start in the rain, finish their stroke and stop when it ends', 
     last = glass.wipers.share;
   }
   assert.equal(glass.wipers.share, 0);
+});
+
+test('the glass dries when the sun comes out, over seconds and never within one picture, and is lit for the day', () => {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), glass = new Windscreen(panes, blankUniforms());
+  glass.fit(mesh, false);
+  const read = (name: string): unknown => mesh.material instanceof THREE.ShaderMaterial ? mesh.material.uniforms[name]?.value : null;
+  const dried = (): number => {
+    const value = read('uGlassDry');
+    assert.ok(typeof value === 'number');
+    return value;
+  };
+  glass.update({ ...wet, night: 1 }, 1 / 60);
+  assert.equal(dried(), 0);
+  for (let i = 0, last = 0; i < 60 * DROPS.sunned.seconds * 4; i++, last = dried()) {
+    glass.update({ ...wet, night: 0 }, 1 / 60);
+    assert.ok(dried() >= last && dried() - last < 0.02);
+  }
+  assert.ok(dried() > 0.9);
+  const rain = read('uGlassRain');
+  assert.ok(rain instanceof THREE.Vector4 && rain.w < 0.1);
+});
+
+test('salt on dry glass is fainter than a speck of light: smaller than a millimetre, and only bright towards the sun', () => {
+  const { salt } = GLASS, towards = salt.still + salt.near + salt.core;
+  assert.ok(salt.size[1] <= 0.001 && salt.size[1] * 2 < salt.cell && salt.share <= 0.15);
+  assert.ok(towards < 0.2 && salt.still * 20 < towards && salt.sky < 0.02);
 });

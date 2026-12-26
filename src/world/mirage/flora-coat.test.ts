@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { COAT, COAT_GLSL, coatOf, coatReachOf } from './flora-coat.ts';
 import { FLORA, LEAF_LIGHT, speciesNames } from './flora.ts';
+import { SOFT_GLSL } from './flora-soft.ts';
 import { DAY } from './sky.ts';
 
 type Tone = readonly number[];
@@ -28,7 +29,7 @@ test('no bush turns blue-green in the shade, where the light itself is blue', ()
 });
 
 test('olive and sage bushes keep red below green in the leaf, so warm sun turns them golden and not grey', () => {
-  const { r, g } = new THREE.Color(DAY.sunColour), { sun } = LEAF_LIGHT.green;
+  const { r, g } = new THREE.Color(DAY.sunColour), { sun } = LEAF_LIGHT.bush;
   for (const name of BUSHES) for (const kind of [kinds.olive, kinds.sage]) {
     const [red = 0, green = 0] = wearing(name, kind);
     assert.ok(red < green * 1.04 && red * r * sun[0] < green * g * sun[1] * 1.2, `${name} ${(red / green).toFixed(2)}`);
@@ -61,7 +62,7 @@ test('leaves that look down are darker, those of a tree darkest, and none is bla
   const { from, to, dark, deep } = COAT.under;
   assert.ok(from < 0 && to > 0 && to < 1 && dark.every((part) => part > 0.4 && part < 0.8));
   assert.ok(deep.every((part, i) => part > 0.15 && part < (dark[i] ?? 0) * 0.6));
-  assert.ok(COAT_GLSL.body.includes('dot(nonPerturbedNormal,') && COAT_GLSL.body.includes('uCoatReach.w), vec3(1.0), max('));
+  assert.ok(COAT_GLSL.body.includes('dot(nonPerturbedNormal,') && COAT_GLSL.body.includes(`uCoatReach.w), ${SOFT_GLSL.under}, softOn), vec3(1.0), max(`));
 });
 
 test('trees are a dull olive: more than half of the colour of their picture is gone, and neighbours differ in all four kinds', () => {

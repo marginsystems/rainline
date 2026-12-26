@@ -22,6 +22,7 @@ export const DROPS = {
   wind: { calm: 25, full: 150, glide: 0.35, spread: 1, level: 0.45, lag: 0.12, taper: 0.3, widest: 0.7 },
   uneven: [0.07, 0.05],
   born: 0.1,
+  sunned: { drops: 0.1, runs: 0.2, specks: 0.45, stretch: 0.55, seconds: 3.5 },
   young: 0.55,
   patch: { waves: [29, 17, 31, -13], deep: 0.6 },
   cap: { from: -0.12, to: 0.42, edge: 0.2 },
@@ -37,7 +38,7 @@ export const DROPS = {
   },
 } as const;
 
-const { speck, drop, run, pace, wind, uneven, born, young, patch, cap, rim, cover, lens, shine, street } = DROPS;
+const { speck, drop, run, pace, wind, uneven, born, young, patch, cap, rim, cover, lens, shine, street, sunned } = DROPS;
 
 export const dropReach = (): number => 1 / (1 - (uneven[0] + uneven[1]) * Math.SQRT2);
 
@@ -72,13 +73,15 @@ Water ${name}(vec2 at, vec4 air, vec2 above, float density, float fine){
   float born = smoothstep(0.0, ${glsl(born)}, density * ${glsl(share)} - dice.x), full = mix(${pair(size)}, dice.y * dice.y * dice.y)${flows ? ' * min(air.z, 1.0)' : ''};
   vec2 gap = (fract(grid) - 0.5 - (0.5 - full * ${vector(room)}) * (2.0 * place.xy - 1.0)) * ${vector(cell)};${flows ? `
   gap.x = gap.x * air.z + air.w * gap.y;` : ''}
-  vec2 off = airShape(vec2(dot(gap, vec2(air.y, -air.x)), dot(gap, air.xy)), full * mix(${glsl(young)}, 1.0, born), ${glsl(longer)});
-  return dropOf(off, ${flows ? 'dropBrim(off, place.z)' : 'length(off)'}, air, above, full, ${glsl(longer)}, born, place.z, fine);
+  float longer = ${glsl(longer)} * mix(1.0, ${glsl(sunned.stretch)} * place.y * place.y, uGlassDry);
+  vec2 off = airShape(vec2(dot(gap, vec2(air.y, -air.x)), dot(gap, air.xy)), full * mix(${glsl(young)}, 1.0, born), longer);
+  return dropOf(off, ${flows ? 'dropBrim(off, place.z)' : 'length(off)'}, air, above, full, longer, born, place.z, fine);
 }`;
 };
 
 export const WATER_GLSL = `
 uniform float uGlassWind;
+uniform float uGlassDry;
 struct Water { vec2 at; float up; float brim; float solid; float key; float print; float streak; };
 vec3 glassDice(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * vec3(43758.5453, 22578.1459, 19642.349)); }
 float dropBrim(vec2 away, float key){
@@ -130,9 +133,9 @@ Water wetAt(vec2 at, float spread, vec2 sky, float density, float fine){
   vec4 air = vec4(vec2(lean, 1.0) * inversesqrt(1.0 + lean * lean), widen, lean);
   vec2 stream = vec2(at.x / widen, at.y), above = vec2(dot(sky, vec2(air.y, -air.x)), dot(sky, air.xy));
   density *= 1.0 + ${glsl(patch.deep)} * sin(dot(at, ${vector(patch.waves.slice(0, 2))})) * sin(dot(at, ${vector(patch.waves.slice(2))}));
-  Water water = specks(at, air, above, density, fine), next = drops(stream, air, above, density, fine);
+  Water water = specks(at, air, above, density * mix(1.0, ${glsl(sunned.specks)}, uGlassDry), fine), next = drops(stream, air, above, density * mix(1.0, ${glsl(sunned.drops)}, uGlassDry), fine);
   if (next.solid > water.solid) water = next;
-  next = runs(stream, air, above, density, fine);
+  next = runs(stream, air, above, density * mix(1.0, ${glsl(sunned.runs)}, uGlassDry), fine);
   if (next.solid > water.solid) water = next;
   return water;
 }`;

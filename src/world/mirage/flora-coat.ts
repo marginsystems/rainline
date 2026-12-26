@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SpeciesName } from './flora.ts';
+import { SOFT_GLSL } from './flora-soft.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
 type Pair = readonly [number, number];
@@ -56,8 +57,8 @@ vec3 coatHue = mix(mix(${v(bloom.pink)}, ${v(bloom.coral)}, ${step(bloom.coralsF
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.r * coatHue, coatBloom);
 diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, ${v(COAT.luma)})), diffuseColor.rgb, uCoat.x) * mix(vec3(1.0), coatKind, uCoat.y) * mix(${n(COAT.plant[0])}, ${n(COAT.plant[1])}, coatLot.y);
 float coatLump = ${(['x', 'y', 'z'] as const).map((axis, i) => `sin(vMirage.${axis} * uCoatReach.z * ${n(lump.waves[i] ?? 1)} + coatLot.z * ${n(lump.stir[i] ?? 1)})`).join(' * ')};
-diffuseColor.rgb *= mix(1.0, (mix(${n(inner.base)}, ${n(inner.deep.base)}, uCoatReach.w) + mix(${n(inner.gain)}, ${n(inner.deep.gain)}, uCoatReach.w) * leafSent.y) / (0.4 + 0.6 * leafSent.y), coatNear) * mix(vec3(1.0), mix(${v(lump.sunny)}, ${v(lump.shade)}, ${step([-lump.reach, lump.reach], 'coatLump')}), coatNear);
-diffuseColor.rgb *= mix(mix(${v(under.dark)}, ${v(under.deep)}, uCoatReach.w), vec3(1.0), max(1.0 - uLeafRound, smoothstep(${n(under.from)}, ${n(under.to)}, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));
+diffuseColor.rgb *= mix(1.0, mix(mix(${n(inner.base)}, ${n(inner.deep.base)}, uCoatReach.w) + mix(${n(inner.gain)}, ${n(inner.deep.gain)}, uCoatReach.w) * leafSent.y, ${SOFT_GLSL.inner}, softOn) / (0.4 + 0.6 * leafSent.y), coatNear) * mix(vec3(1.0), mix(${v(lump.sunny)}, ${v(lump.shade)}, ${step([-lump.reach, lump.reach], 'coatLump')}), coatNear * ${SOFT_GLSL.lump});
+diffuseColor.rgb *= mix(mix(mix(${v(under.dark)}, ${v(under.deep)}, uCoatReach.w), ${SOFT_GLSL.under}, softOn), vec3(1.0), max(1.0 - uLeafRound, smoothstep(${n(under.from)}, ${n(under.to)}, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));
 diffuseColor.rgb *= mix(${v(COAT.foot)}, vec3(1.0), smoothstep(uCoat.z, uCoat.w, vCoat.x));`,
   through: `diffuseColor.rgb * ${v(through.colour.map((part) => +(part * through.gain).toFixed(3)))} * ${step([through.from, through.to], 'leafSent.y')}`,
 } as const;

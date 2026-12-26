@@ -1,11 +1,13 @@
 import type * as THREE from 'three';
-import { mod } from '../../../sim/math.ts';
+import { lerp, mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
 import { between, seededRandom, type Random } from '../random.ts';
 import { clearPlants } from './clearings.ts';
 import { HOUSE_ROW, PLANT_ROW, type Dress } from './dress.ts';
 import { coarseLocator, inHeadland } from './ground-plan.ts';
+import { HILLSIDE } from './hillside.ts';
+import { MASS } from './land.ts';
 import { tileAt } from './place.ts';
 
 export interface SlopeGrowth {
@@ -28,6 +30,35 @@ export const SLOPE_PLANTS = {
     { kinds: ['grass'], cell: 3.6, share: 0.55, scale: [1.1, 2], sunk: 0.05 },
   ] as readonly SlopeGrowth[],
 } as const;
+
+export const STANDS = { kinds: ['umbrella', 'cypress', 'olive'], size: [0.6, 1.16], clear: [40, 110] } as const;
+
+const [scatter, spread] = MASS.hash, part = (value: number): number => value - Math.floor(value);
+
+const hashed = (x: number, z: number): number => {
+  const a = part(x * scatter), b = part(z * scatter), both = a * (b + spread) + b * (a + spread) + a * (a + spread);
+  return part((a + b + both * 2) * (a + both));
+};
+
+const rolling = (x: number, z: number): number => {
+  const column = Math.floor(x), row = Math.floor(z), across = smoothstep(0, 1, x - column), along = smoothstep(0, 1, z - row);
+  return lerp(lerp(hashed(column, row), hashed(column + 1, row), across), lerp(hashed(column, row + 1), hashed(column + 1, row + 1), across), along);
+};
+
+export const standAt = (x: number, z: number): number => {
+  const { metres: [wide, near], shares, apart, from } = HILLSIDE.grove, sine = Math.sin(HILLSIDE.wide.turn), cosine = Math.cos(HILLSIDE.wide.turn), across = cosine * x + sine * z, along = cosine * z - sine * x;
+  return smoothstep(from[0], from[1], rolling(across / wide, along / wide) * shares[0] + rolling(across / near + apart[0], along / near + apart[1]) * shares[1]);
+};
+
+export function inStands(track: Track, { note, plants }: Dress): Float32Array {
+  const grown = plants.slice(), locate = coarseLocator(track), trees = note.plants.map((name) => STANDS.kinds.some((kind) => name.startsWith(`${kind}-`)));
+  for (let row = 0; row < grown.length; row += Object.keys(PLANT_ROW).length) {
+    if (!trees[grown[row + PLANT_ROW.piece] ?? -1]) continue;
+    const x = grown[row + PLANT_ROW.x] ?? 0, z = grown[row + PLANT_ROW.z] ?? 0, away = smoothstep(STANDS.clear[0], STANDS.clear[1], Math.abs(locate(x, z).lateral));
+    grown[row + PLANT_ROW.scale] = (grown[row + PLANT_ROW.scale] ?? 1) * lerp(1, lerp(STANDS.size[0], STANDS.size[1], standAt(x, z)), away);
+  }
+  return grown;
+}
 
 export function pickSites(position: { readonly count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number }, allowed: (x: number, y: number, z: number) => boolean, cell: number, share: number, random: Random): number[] {
   const taken = new Set<string>(), sites: number[] = [];
@@ -80,5 +111,5 @@ export function withSlopePlants(track: Track, land: THREE.BufferGeometry, dress:
   const extra = slopePlants(track, land, dress), plants = new Float32Array(dress.plants.length + extra.length);
   plants.set(dress.plants);
   plants.set(extra, dress.plants.length);
-  return clearPlants(track, { ...dress, plants });
+  return clearPlants(track, { ...dress, plants: inStands(track, { ...dress, plants }) });
 }

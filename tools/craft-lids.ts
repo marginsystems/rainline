@@ -16,10 +16,12 @@ import { finishesOf } from '../src/world/rival-view.ts';
 import { bareModel } from '../test/bare-model.ts';
 import { writePack, type PartSource } from './coast/pack.ts';
 import { coverOf, curtainOf, cutSkin, envelope, frameOf, freshSheet, GRAINS, grown, knucklesOf, levelled, panelOf, ribsOf, rimOf, slabOf, throughOf, type Flat, type Grain, type Opening, type Sheet, type Skin } from './craft-cut.ts';
+import { besideDoor, TAUT, tautSkin, thinnedSkin, type TautSkin } from './craft-taut.ts';
 import { openModel } from './parcels.ts';
 
 export const LID_BAKE = {
   strada: 'public/models/strada.glb',
+  flares: /^Coachwork02[67]$/,
   left: /Taillight|LampHousing|TailCore|BrakeLens|ReverseLight|Optic|Headlight|Glass|Badge|TipMetal/,
   pipe: 'TipMetal',
   metal: ['Titanium', 'Chrome'],
@@ -54,6 +56,7 @@ interface Look {
 
 export interface Body {
   readonly skins: readonly Skin[];
+  readonly flares: readonly Skin[];
   readonly looks: ReadonlyMap<string, Look>;
 }
 
@@ -92,7 +95,7 @@ export function openingsFor({ fins: [fx, , fz] = [0, 0, 0], jet: [jx, jy] = [0, 
 }
 
 async function stradaBody(): Promise<Body> {
-  const scene = await bareModel(LID_BAKE.strada), skins: Skin[] = [], spot = new THREE.Vector3(), turned = new THREE.Matrix3();
+  const scene = await bareModel(LID_BAKE.strada), skins: Skin[] = [], flares: Skin[] = [], spot = new THREE.Vector3(), turned = new THREE.Matrix3();
   closeGaps(scene);
   lacquerParts(scene, CAR_LOOK.lacquer.parts);
   scene.updateMatrixWorld(true);
@@ -106,9 +109,11 @@ async function stradaBody(): Promise<Body> {
       spot.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize().toArray(way, i * 3);
       if (dark) shade[i] = dark.getX(i);
     }
-    skins.push({ finish: part.material.name, place, way, shade, index: index.array });
+    const skin = { finish: part.material.name, place, way, shade, index: index.array };
+    skins.push(skin);
+    if (LID_BAKE.flares.test(part.name)) flares.push(skin);
   });
-  return { skins, looks: stradaLooks() };
+  return { skins, flares, looks: stradaLooks() };
 }
 
 function rivalBody({ id, file, fins }: FleetCar): Body {
@@ -126,7 +131,7 @@ function rivalBody({ id, file, fins }: FleetCar): Body {
     if (fins && material === FINS.material) liftFins(place, fins);
     return { finish: material, place, way, shade, index: pack.part(`${name}-index`) };
   });
-  return { skins, looks };
+  return { skins, flares: [], looks };
 }
 
 export async function bodyOf(car: string): Promise<Body> {
@@ -203,6 +208,37 @@ function packed(name: string, pieces: readonly Piece[]): readonly PartSource[] {
   ];
 }
 
+export const tautFor = ({ skins, flares }: Body): readonly TautSkin[] => (flares.length === 0 ? [] : [1, -1].map((hand) => thinnedSkin(tautSkin(flares, { around: skins.filter((skin) => skin.finish === 'Paint' && !flares.includes(skin)), wanted: ([x, , z]) => x * hand > 0 && z < 0, share: besideDoor }), TAUT.thin.faces)));
+
+function packedTaut(name: string, skins: readonly TautSkin[]): readonly PartSource[] {
+  const count = skins.reduce((sum, { shade }) => sum + shade.length, 0), corners: number[] = [], place = new Int16Array(count * 4), way = new Int16Array(count * 4), was = new Int8Array(count * 4), { metresPerUnit, shade: dark, taut } = LID_PACK;
+  let first = 0;
+  for (const skin of skins) {
+    for (const corner of skin.index) corners.push(corner + first);
+    skin.shade.forEach((shade, i) => {
+      const to = (first + i) * 4;
+      for (let k = 0; k < 3; k++) {
+        place[to + k] = Math.round((skin.place[i * 3 + k] ?? 0) / metresPerUnit);
+        way[to + k] = Math.round((skin.way[i * 3 + k] ?? 0) * taut.way);
+        was[to + k] = Math.round((skin.was[i * 3 + k] ?? 0) * taut.was);
+      }
+      place[to + 3] = Math.round(shade * dark);
+      way[to + 3] = Math.round((skin.share[i] ?? 0) * taut.way);
+    });
+    first += skin.shade.length;
+  }
+  const index = Uint32Array.from(corners), [order, unique] = MeshoptEncoder.reorderMesh(index, true, true), sorted = <List extends Int16Array | Int8Array>(from: List, into: List): List => {
+    order.forEach((to, i) => {
+      if (to !== 0xffffffff) into.set(from.subarray(i * 4, i * 4 + 4), to * 4);
+    });
+    return into;
+  };
+  return [
+    { name: `${name}-index`, values: index, squeeze: 'TRIANGLES' }, { name: `${name}-place`, values: sorted(place, new Int16Array(unique * 4)), stride: 8, squeeze: 'ATTRIBUTES' },
+    { name: `${name}-way`, values: sorted(way, new Int16Array(unique * 4)), stride: 8, squeeze: 'ATTRIBUTES' }, { name: `${name}-was`, values: sorted(was, new Int8Array(unique * 4)), stride: 4, squeeze: 'ATTRIBUTES' },
+  ];
+}
+
 const settled = (frame: LidFrame): LidFrame => {
   const round = ([x, y, z]: LidFrame['at']): LidFrame['at'] => [Number(x.toFixed(6)), Number(y.toFixed(6)), Number(z.toFixed(6))];
   return { at: round(frame.at), x: round(frame.x), y: round(frame.y), z: round(frame.z) };
@@ -212,9 +248,10 @@ export async function bakeLids(to: string): Promise<void> {
   await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   const cars: Record<string, LidNote['cars'][string]> = {}, parts: PartSource[] = [];
   for (const car of [CRAFT_KIT.own, ...FLEET.map(({ id }) => id)]) {
-    const { pieces, frames } = cutLids(await bodyOf(car), FLEET.find(({ id }) => id === car)?.craft, car === CRAFT_KIT.own ? GRAINS.own : GRAINS.rival), finishes = [...new Set(pieces.map(({ finish }) => finish))];
-    cars[car] = { frames: Object.fromEntries(Object.entries(frames).map(([name, frame]) => [name, settled(frame)])), finishes };
+    const body = await bodyOf(car), { pieces, frames } = cutLids(body, FLEET.find(({ id }) => id === car)?.craft, car === CRAFT_KIT.own ? GRAINS.own : GRAINS.rival), finishes = [...new Set(pieces.map(({ finish }) => finish))], taut = tautFor(body);
+    cars[car] = { frames: Object.fromEntries(Object.entries(frames).map(([name, frame]) => [name, settled(frame)])), finishes, ...(taut.length > 0 ? { taut: true } : {}) };
     for (const finish of finishes) parts.push(...packed(`${car}-${finish}`, pieces.filter((piece) => piece.finish === finish)));
+    if (taut.length > 0) parts.push(...packedTaut(`${car}-${LID_PACK.taut.name}`, taut));
     const count = (kinds: readonly Piece[]): number => kinds.reduce((sum, { sheet }) => sum + sheet.index.length / 3, 0);
     console.log(car, count(pieces), 'triangles, of which', count(pieces.filter(({ kind }) => kind === CRAFT_KIND.hole)), 'behind the lids');
   }

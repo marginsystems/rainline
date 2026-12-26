@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp } from '../../../sim/math.ts';
+import { clamp, damp, smoothstep } from '../../../sim/math.ts';
 import { dropFlow, DROPS, DROPS_GLSL, dropTravel, soaked, WATER_GLSL, windAt, windGlides } from './drops.ts';
 import { glsl, pair, vector } from './glsl.ts';
 import { SHADOW_ASIDE, type CabinUniforms } from './light.ts';
@@ -17,6 +17,8 @@ export const GLASS = {
   lamp: { near: 0.0005, core: 0.0075, wide: 9, tight: 110 },
   dash: { height: -0.236, near: [0.75, 1.25], far: 1.4, half: 0.86, colour: [0.085, 0.082, 0.084], seam: 0.862, slot: 1.255, gain: 1 },
   solid: 0.3,
+  sun: [0, 0.6],
+  salt: { cell: 0.0065, share: 0.1, size: [0.0003, 0.001], wiped: 0.05, still: 0.003, near: 0.02, core: 0.13, wide: 3, tight: 30, sky: 0.01 },
   calm: { at: [-0.34, 0.72], size: [0.5, 0.32], least: 0.3, from: 0.45, to: 1.35 },
   sky: { day: [0.5, 0.6, 0.74], dusk: [0.5, 0.33, 0.24], night: [0.022, 0.024, 0.034], shelter: 0.88 },
 } as const;
@@ -100,6 +102,17 @@ const pane = (side: boolean): typeof GLASS.side | typeof GLASS.front => side ? G
 
 const { band } = GLASS;
 
+const { salt } = GLASS;
+
+const SALT_GLSL = `
+float saltAt(vec2 at, float fine){
+  vec2 grid = at / ${glsl(salt.cell)}, home = floor(grid);
+  float key = glassHash(home + 11.0), size = mix(${pair(salt.size)}, glassHash(home + 23.0) * glassHash(home + 41.0));
+  float far = length((fract(grid) - 0.5 - 0.6 * (vec2(glassHash(home + 5.0), glassHash(home + 7.0)) - 0.5)) * ${glsl(salt.cell)});
+  float wide = max(size, fine);
+  return step(key, ${glsl(salt.share)}) * (1.0 - smoothstep(wide - fine * 0.7, wide + fine * 0.7, far)) * min(1.0, size / wide);
+}`;
+
 const DOTS = `
   vec2 grid = at / ${glsl(band.pitch)};
   float print = max(fwidth(grid.y), 0.0001), size = ${glsl(band.size)} * (1.0 - smoothstep(${glsl(band.solid)}, ${glsl(band.dots)}, edge));
@@ -171,7 +184,7 @@ varying vec3 vViewPosition;
 uniform mat3 uCabinTurn;
 uniform vec3 uGlassSky;
 ${openingsGlsl(panes, { at: new THREE.Vector3(0, 0, 0), axis: new THREE.Vector3(0, 0, 1) })}
-${surface(side, true)}${DROPS_GLSL}${opening(side)}
+${surface(side, true)}${DROPS_GLSL}${SALT_GLSL}${opening(side)}
   vec3 way = normalize(vPlace - vEye), face = normalize(vFace);
   float high = ${glsl(tall)} - at.y;
   float tint = ${side ? '0.0' : `(1.0 - smoothstep(${glsl(shade.to)}, ${glsl(shade.from)}, high)) * ${glsl(shade.most)}`};
@@ -203,6 +216,11 @@ ${surface(side, true)}${DROPS_GLSL}${opening(side)}
     }
     #pragma unroll_loop_end
   #endif
+  if (uGlassDry > 0.0) {
+    float fine = max(0.5 * (fwidth(at.x) + fwidth(at.y)), 0.00001);
+    float left = 1.0 - wiped * (1.0 - min(since * ${glsl(WIPERS.clears.rate)}, ${glsl(WIPERS.clears.share)}) * ${glsl(salt.wiped)});
+    added += saltAt(at, fine) * left * uGlassDry * (sunlight * (${glsl(salt.still)} + ${glsl(salt.near)} * pow(max(sunward, 0.0), ${glsl(salt.wide)}) + ${glsl(salt.core)} * pow(max(sunward, 0.0), ${glsl(salt.tight)})) + uGlassSky * ${glsl(salt.sky)});
+  }
   vec3 bounce = reflect(way, face);
   float fall = smoothstep(0.02, 0.12, -bounce.y);
   if (fall > 0.0) {
@@ -248,9 +266,11 @@ export class Windscreen {
     uGlassSky: { value: new THREE.Vector3() },
     uGlassRain: { value: new THREE.Vector4() },
     uGlassWind: { value: 0 },
+    uGlassDry: { value: 0 },
     uWiper: { value: new THREE.Vector3() },
   };
   private wind: number | null = null;
+  private dried: number | null = null;
   private readonly panes: readonly Pane[];
   private readonly shared: Pick<CabinUniforms, 'uCabinFrom' | 'uCabinTurn'>;
 
@@ -292,12 +312,16 @@ export class Windscreen {
   }
 
   update(weather: Weather, dt: number): void {
-    const { uGlassSky, uGlassRain, uGlassWind, uWiper } = this.uniforms, rain = clamp(weather.rain, 0, 1);
-    uGlassSky.value.set(...glassSky(weather));
+    const { uGlassSky, uGlassRain, uGlassWind, uGlassDry, uWiper } = this.uniforms, rain = clamp(weather.rain, 0, 1);
+    const sunny = smoothstep(GLASS.sun[0], GLASS.sun[1], 1 - clamp(weather.night, 0, 1));
+    this.dried = this.dried === null ? sunny : damp(this.dried, sunny, 1 / DROPS.sunned.seconds, dt);
+    const night = clamp(weather.night, 0, 1) * (1 - this.dried);
+    uGlassDry.value = this.dried;
+    uGlassSky.value.set(...glassSky({ ...weather, night }));
     uGlassRain.value.x = soaked(rain);
     uGlassRain.value.y = dropFlow(uGlassRain.value.y, weather.speedKmh, dt);
     uGlassRain.value.z = dropTravel(uGlassRain.value.z, weather.speedKmh, dt);
-    uGlassRain.value.w = clamp(weather.night, 0, 1);
+    uGlassRain.value.w = night;
     this.wind = this.wind === null ? windAt(weather.speedKmh) : windGlides(this.wind, weather.speedKmh, dt);
     uGlassWind.value = this.wind;
     this.wipers.step(rain, dt);

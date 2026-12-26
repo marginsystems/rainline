@@ -123,3 +123,9 @@ test('the wind never decides which drops there are, so none appears because the 
   assert.ok(picks.length > 8 && WATER_GLSL.includes('uGlassWind * '));
   for (const line of picks) assert.ok(!line.includes('uGlassWind'), line);
 });
+
+test('in the sun the glass keeps few beads, hardly a large drop, and none is drawn out long', () => {
+  const { sunned } = DROPS;
+  assert.ok(sunned.specks > sunned.drops && sunned.specks < 0.6 && sunned.drops < 0.25 && sunned.runs < 0.5 && sunned.stretch < 1 && sunned.seconds > 1 && sunned.seconds < 8);
+  assert.ok(WATER_GLSL.includes('uniform float uGlassDry;') && WATER_GLSL.includes('place.y * place.y, uGlassDry)'));
+});

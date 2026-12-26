@@ -7,13 +7,21 @@ export const RAIN = {
   box: [70, 34, 70],
   fall: [-3.5, -17, 1.5],
   streakSeconds: 0.028,
-  opacity: 0.36,
+  opacity: 0.4,
   widthMetres: 0.005,
   leastPixels: 1.25,
-  faintest: 0.45,
-  near: [1.6, 6],
-  far: [17, 35],
-  sky: { share: 0.3, from: 0.02, to: 0.4 },
+  near: [0.7, 2.4],
+  far: [20, 35],
+  sky: { share: 0.1, from: -0.01, to: 0.24 },
+  length: [0.3, 1.85],
+  bright: [0.16, 1.7],
+  gust: { own: [3.2, 2.2], swell: [2.4, 1.6], pace: [1.7, 1.1] },
+  defocus: { metres: 0.022, from: 1.2, to: 5 },
+  veil: { metres: 0.05, from: 12, to: 30 },
+  keeps: 0.72,
+  lamps: { apart: 27, dim: 0.6, lit: 1.45, top: [6.5, 11] },
+  headlights: { near: [4, 9], far: [18, 30], wide: [0.16, 0.5], high: [-0.02, 0.14], gain: 1.0, warm: [1.14, 1.0, 0.8] },
+  broken: { turns: [6, 19], deep: 0.9, gone: [0.8, 2.2] },
   shown: [0.06, 0.32],
   velocityStreakShare: 0.45,
   maxCameraSpeed: 65,
@@ -28,7 +36,7 @@ export const rainShown = (strength: number): number => strength * smoothstep(...
 
 export interface Rain {
   readonly object: THREE.Mesh;
-  update(camera: THREE.Camera, seconds: number, strength: number): void;
+  update(camera: THREE.Camera, seconds: number, strength: number, night?: number): void;
   dispose(): void;
 }
 
@@ -57,21 +65,25 @@ export function createRain(colour: readonly [number, number, number], density = 
     uFall: { value: new THREE.Vector3(...RAIN.fall) },
     uStreak: { value: RAIN.streakSeconds },
     uOpacity: { value: RAIN.opacity as number },
+    uNight: { value: 1 },
     uColour: { value: new THREE.Color().setRGB(...colour) },
   };
+  const { gust, defocus, veil, lamps, headlights, broken, sky } = RAIN, pair = (values: readonly number[]): string => values.map(n).join(', ');
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     vertexShader: `attribute vec2 aCorner; attribute float aSeed;
-uniform float uTall; uniform float uTime; uniform vec3 uCamera; uniform vec3 uVelocity; uniform float uVelocityShare; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak;
-varying vec3 vStreak;
+uniform float uTall; uniform float uTime; uniform vec3 uCamera; uniform vec3 uVelocity; uniform float uVelocityShare; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak; uniform float uNight;
+varying vec3 vStreak; varying vec4 vBreak;
 void main(){
+  vec4 own = fract(aSeed * vec4(17.13, 41.71, 89.37, 157.53));
   vec3 fall = uFall * (0.7 + 0.6 * aSeed);
   vec3 drop = position * uBox + fall * uTime;
   drop.x += sin(uTime * 0.41 + position.z * 3.0) * 0.65;
-  vec3 streak = (fall - uVelocity * uVelocityShare) * uStreak * mix(0.55, 1.4, aSeed);
+  vec3 slant = vec3((own.x - 0.5) * ${n(gust.own[0])} + sin(uTime * ${n(gust.pace[0])} + position.z * 19.0) * ${n(gust.swell[0])}, 0.0, (own.y - 0.5) * ${n(gust.own[1])} + cos(uTime * ${n(gust.pace[1])} + position.x * 17.0) * ${n(gust.swell[1])});
+  vec3 streak = (fall + slant - uVelocity * uVelocityShare) * uStreak * mix(${pair(RAIN.length)}, own.z);
   vec3 world = uCamera + mod(drop - uCamera + uBox * 0.5, uBox) - uBox * 0.5 - streak * aCorner.x;
   vec4 view = viewMatrix * vec4(world, 1.0);
   vec3 across = cross(mat3(viewMatrix) * streak, view.xyz);
@@ -79,14 +91,28 @@ void main(){
   float least = ${n(RAIN.leastPixels * 2)} * max(-view.z, 0.1) / max(projectionMatrix[1][1] * uTall, 1.0);
   float wide = max(${n(RAIN.widthMetres)}, least);
   float held = ${n(RAIN.widthMetres)} / wide;
-  view.xyz += across / max(length(across), 0.00001) * aCorner.y * wide;
-  vStreak = vec3(aCorner, held * mix(${n(RAIN.faintest)}, 1.0, aSeed) * mix(1.0, ${n(RAIN.sky.share)}, smoothstep(${n(RAIN.sky.from)}, ${n(RAIN.sky.to)}, over)) * smoothstep(${RAIN.near.map(n).join(', ')}, reach) * (1.0 - smoothstep(${RAIN.far.map(n).join(', ')}, reach)));
+  float drawn = wide + ${n(defocus.metres)} * (1.0 - smoothstep(${n(defocus.from)}, ${n(defocus.to)}, reach)) + ${n(veil.metres)} * smoothstep(${n(veil.from)}, ${n(veil.to)}, reach);
+  view.xyz += across / max(length(across), 0.00001) * aCorner.y * drawn;
+  float spread = pow(max(wide / drawn, 0.0), ${n(RAIN.keeps)});
+  vec2 pool = world.xz * ${n(Math.PI * 2 / lamps.apart)};
+  float lamp = smoothstep(-0.2, 0.75, sin(pool.x + 1.7 * sin(pool.y * 0.37)) * sin(pool.y + 1.3 * sin(pool.x * 0.53)));
+  float lit = mix(1.0, mix(${n(lamps.dim)}, ${n(lamps.lit)}, lamp), uNight * (1.0 - smoothstep(${pair(lamps.top)}, world.y - uCamera.y)));
+  float ahead = max(-view.z, 0.1);
+  float beam = uNight * smoothstep(${pair(headlights.near)}, -view.z) * (1.0 - smoothstep(${pair(headlights.far)}, -view.z)) * (1.0 - smoothstep(${pair(headlights.wide)}, abs(view.x) / ahead)) * (1.0 - smoothstep(${pair(headlights.high)}, view.y / ahead));
+  float against = mix(mix(1.0, ${n(sky.share)}, uNight * smoothstep(${n(sky.from)}, ${n(sky.to)}, over)), 1.0, beam);
+  float bright = mix(${pair(RAIN.bright)}, own.w * own.w);
+  vStreak = vec3(aCorner, min(held * spread * bright * lit * (1.0 + ${n(headlights.gain)} * beam) * against, 2.4) * smoothstep(${pair(RAIN.near)}, reach) * (1.0 - smoothstep(${pair(RAIN.far)}, reach)));
+  vBreak = vec4(mix(${pair(broken.turns)}, own.x), ${n(broken.deep)} * own.y, own.z * 6.2832, beam);
   gl_Position = projectionMatrix * view;
 }`,
-    fragmentShader: `uniform float uOpacity; uniform vec3 uColour; varying vec3 vStreak;
+    fragmentShader: `uniform float uOpacity; uniform vec3 uColour; varying vec3 vStreak; varying vec4 vBreak;
 void main(){
   float soft = (1.0 - vStreak.y * vStreak.y) * 4.0 * vStreak.x * (1.0 - vStreak.x);
-  gl_FragColor = vec4(uColour, uOpacity * vStreak.z * soft);
+  float along = vStreak.x * vBreak.x + vBreak.z;
+  float wobble = vBreak.y * (1.0 - smoothstep(${pair(broken.gone)}, fwidth(along)));
+  float beads = 1.0 - wobble * (0.5 + 0.5 * sin(along) * sin(along * 0.43 + 1.7));
+  vec3 colour = uColour * mix(vec3(1.0), vec3(${pair(headlights.warm)}) * 1.35, vBreak.w);
+  gl_FragColor = vec4(colour, min(uOpacity * vStreak.z * soft * beads, 0.85));
 }`,
   });
   geometry.setDrawRange(0, Math.round(RAIN.drops * Math.max(0, Math.min(1, density))) * 6);
@@ -98,7 +124,7 @@ void main(){
   let lastSeconds = Number.NaN;
   return {
     object,
-    update(camera, seconds, strength) {
+    update(camera, seconds, strength, night = 1) {
       current.setFromMatrixPosition(camera.matrixWorld);
       const dt = seconds - lastSeconds;
       if (Number.isFinite(dt) && dt > RAIN.minDeltaSeconds && dt < RAIN.maxDeltaSeconds) {
@@ -122,6 +148,7 @@ void main(){
       lastSeconds = seconds;
       uniforms.uTime.value = seconds;
       uniforms.uCamera.value.copy(current);
+      uniforms.uNight.value = night;
       const shown = rainShown(strength);
       uniforms.uOpacity.value = RAIN.opacity * shown;
       object.visible = shown > RAIN.visibleThreshold;

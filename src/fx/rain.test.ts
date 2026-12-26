@@ -53,3 +53,27 @@ test('every drop is one small sheet with soft ends and sides, and a thinner rain
   for (const [side, end] of [[-1, 0.5], [1, 0.5], [0, 0], [0, 1]] as const) assert.equal(soft(side, end), 0);
   assert.equal(createRain([1, 1, 1], 0.5).object.geometry.drawRange.count, RAIN.drops * 3);
 });
+
+test('rain shows where light falls through it: nearly nothing on a dark sky, and no two streaks alike', () => {
+  const { object } = createRain([1, 1, 1]), { vertexShader, fragmentShader } = object.material as THREE.ShaderMaterial, { sky, length, bright, lamps, headlights, broken } = RAIN;
+  assert.ok(sky.share <= 0.15 && sky.from < sky.to);
+  for (const [least, most] of [length, bright]) assert.ok(most / least > 5);
+  assert.ok(lamps.dim < 1 && lamps.lit > 1 && headlights.gain > 0);
+  assert.ok(vertexShader.includes('fract(aSeed *') && vertexShader.includes('slant'));
+  assert.ok(broken.deep < 1 && fragmentShader.includes('fwidth(along)'));
+});
+
+test('lamps, headlights and the dark sky shape the rain by night only: by day every drop is lit alike', () => {
+  const rain = createRain([1, 1, 1]), { uniforms, vertexShader } = rain.object.material as THREE.ShaderMaterial, camera = new THREE.PerspectiveCamera();
+  rain.update(camera, 0, 1);
+  assert.equal(uniforms['uNight']?.value, 1);
+  rain.update(camera, 0.02, 1, 0.25);
+  assert.equal(uniforms['uNight']?.value, 0.25);
+  for (const line of ['float lit =', 'float beam =', 'float against =']) assert.match(vertexShader.split('\n').find((text) => text.includes(line)) ?? '', /uNight \*/, line);
+});
+
+test('a drop close to the lens or far off is wider and much fainter than one in focus', () => {
+  const { defocus, veil, keeps, widthMetres } = RAIN;
+  for (const blur of [defocus.metres, veil.metres]) assert.ok((widthMetres / (widthMetres + blur)) ** keeps < 0.35);
+  assert.ok(defocus.from < defocus.to && defocus.to < veil.from && veil.from < veil.to);
+});

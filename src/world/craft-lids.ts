@@ -1,4 +1,4 @@
-import { lerp } from '../../sim/math.ts';
+import { lerp, smoothstep } from '../../sim/math.ts';
 import type { CraftParts } from '../../sim/mirage/craft.ts';
 import { CRAFT_NODES, ease, fresh, MATRIX, ownShare, settled, shift, still, turn, write, type Beat, type Point } from './craft-pose.ts';
 
@@ -15,9 +15,10 @@ export const LIDS = {
   seat: { turn: 1, lift: 0.001 },
   raised: 0.005,
   laid: 0.4,
+  taut: { by: [0, 0.3], least: 0.001 },
 } as const;
 
-export const LID_PACK = { file: 'models/craft-lids.bin', metresPerUnit: 1 / 10000, shade: 32767, tone: 1000, rough: 255 } as const;
+export const LID_PACK = { file: 'models/craft-lids.bin', metresPerUnit: 1 / 10000, shade: 32767, tone: 1000, rough: 255, taut: { name: 'taut', way: 32767, was: 127 } } as const;
 
 export interface LidFrame {
   readonly at: Point;
@@ -27,7 +28,7 @@ export interface LidFrame {
 }
 
 export interface LidNote {
-  readonly cars: Readonly<Record<string, { readonly frames: Readonly<Record<string, LidFrame>>; readonly finishes: readonly string[] }>>;
+  readonly cars: Readonly<Record<string, { readonly frames: Readonly<Record<string, LidFrame>>; readonly finishes: readonly string[]; readonly taut?: boolean }>>;
 }
 
 const KINDS = { Sill: 'wings', LeafIn: 'tail', LeafOut: 'tail', Visor: 'jet', TailDoor: 'jet' } as const satisfies Readonly<Record<string, keyof CraftParts>>;
@@ -50,7 +51,7 @@ export const LID_LIST: readonly Lid[] = [
 
 export const openingOf = (lid: string): string => `${lid}Opening`;
 export const LID_NODES: readonly string[] = [...LID_LIST.map(({ name }) => name), ...LID_LIST.map(({ name }) => openingOf(name))];
-export const KIT_SLOTS = CRAFT_NODES.length + LID_NODES.length;
+export const TAUT_SLOT = CRAFT_NODES.length + LID_NODES.length, KIT_SLOTS = TAUT_SLOT + 1;
 export const lidSlot = (name: string): number => CRAFT_NODES.length + LID_NODES.indexOf(name);
 
 interface Motion {
@@ -105,8 +106,15 @@ export function moveLid(kind: Kind, share: number, lean = 0): Readonly<Motion> {
 export const HOW_OPEN = 3;
 const seated = ({ turn: angle, lift }: Readonly<Motion>): boolean => Math.abs(angle) < LIDS.seat.turn && lift < LIDS.clear + LIDS.seat.lift;
 
+export const tautAt = ({ wheels, tail, wings, jet, hull }: CraftParts): number => smoothstep(...LIDS.taut.by, Math.max(wheels, tail, wings, jet, hull));
+
 export function poseLids(parts: CraftParts, frames: ReadonlyMap<string, LidFrame>, into: Float32Array): void {
+  const taut = tautAt(parts);
   into.fill(0, CRAFT_NODES.length * MATRIX, KIT_SLOTS * MATRIX);
+  if (taut > LIDS.taut.least) {
+    write(into, TAUT_SLOT, still(held), false);
+    into[TAUT_SLOT * MATRIX + HOW_OPEN] = taut;
+  }
   LID_LIST.forEach(({ name, kind, side }, i) => {
     const frame = frames.get(name);
     if (!frame) return;

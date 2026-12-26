@@ -683,7 +683,7 @@ async function boot(): Promise<void> {
     stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt, route.craft?.parts.jet);
     active.sky.update(stage.camera, seconds);
     if (active.vehicleProbe && stage.awake) active.carVisual.setReflectionProbe?.(active.vehicleProbe.update(x, groundHeight(), z, seconds, stage.reflection.strength));
-    active.rain.update(stage.camera, seconds, liveRain * (1 - shelter));
+    active.rain.update(stage.camera, seconds, liveRain * (1 - shelter), 1 - daylight);
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
     stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt, active.carVisual.treads, 1 - camera.aside, route.craft?.parts);
