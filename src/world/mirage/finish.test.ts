@@ -10,7 +10,7 @@ import { BAKE, BLAZE, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMP
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { handOver, NIGHT } from './sky.ts';
+import { DAY, handOver, NIGHT } from './sky.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
 
@@ -103,6 +103,15 @@ test('the night city has its own haze, which is gone before the car jumps from t
   const { fall, thin, low, high } = THIN_AIR.city;
   assert.ok(thin < 0.5 && Math.exp(-120 / fall) < 0.05, 'the tops of the towers stand above it');
   assert.ok(low[0] > low[2] && high[0] < high[2], 'warm over the streets, blue above');
+});
+
+test('by day the air softens what is more than a stone\'s throw away, most of all in the middle distance, and the night keeps its own air', () => {
+  const { day, clearMetres } = THIN_AIR, share = (metres: number): number => 1 - Math.exp(-DAY.fogDensity * Math.max(metres - day.clearMetres, 0) * day.near);
+  assert.ok(share(day.clearMetres) === 0 && share(45) < 0.03, 'the cars around the player stay clear');
+  assert.ok(share(150) > 0.1 && share(150) < 0.18 && share(300) > 0.22 && share(300) < 0.32, `${share(150)} ${share(300)}`);
+  assert.ok(share(1000) < 0.72, 'the mountains across the bay are still there');
+  const { fragment } = sourcesOf({});
+  assert.ok(fragment.includes(`- mix(${clearMetres}.0, ${day.clearMetres}.0, airDay), 0.0)`) && fragment.includes(`airDepth * (1.0 - airDay) + ${day.near} * airDay + `), 'without daylight nothing of it is left');
 });
 
 test('at night the hills across the bay wear the tone of the painted hills behind them and never glow like mist', () => {

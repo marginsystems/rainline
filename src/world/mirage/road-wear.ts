@@ -36,10 +36,10 @@ export const ROAD_WEAR = {
   dusk: { near: [0.62, 0.44], far: [1, 1.3], gain: [0.5, 0.6], grit: 0.6, streak: 0.55 },
   day: [2.0, 1.92, 1.84],
   sun: {
-    grain: -0.55, quiet: -0.75, seen: [0.3, 2.2], strip: 0.1, flat: 0.82, worn: 0.35,
-    marble: { size: [26, 620], least: 0.15, gain: 0.7, most: 0.12 },
+    grain: -0.72, quiet: -0.75, seen: [0.3, 2.2], strip: 0.1, flat: 0.82, worn: 0.35,
+    marble: { size: [26, 620], least: 0.3, gain: 0.7, most: 0.16 },
     stones: { gain: 0.35, rush: 0.6, seen: [0.02, 0.11] },
-    streak: { size: [7.3, 83], least: 0.05, gain: 0.6, most: 0.12, wet: { least: 0.09, gain: 0.8, most: 0.2 }, tone: 0.35 }, patch: 0.08, repaired: 0.6,
+    streak: { size: [7.3, 83], least: 0.34, gain: 0.6, most: 0.07, wet: { least: 0.09, gain: 0.8, most: 0.2 }, tone: 0.35 }, patch: 0.08, repaired: 0.6,
     track: { away: 0.95, wide: 0.46, sway: 0.5, run: 61, least: 0.35 },
     rut: { away: 0.9, core: 0.16, soft: 0.34, sway: 0.24, run: 73, least: 0.72, dark: 0.12, smooth: 0.08 },
     oil: { wide: 0.42, run: 37, dark: 0.13 },

@@ -24,13 +24,13 @@ export const SOFT = {
   through: { colour: [0.76, 1, 1.08], gain: 1.38, share: 0.4, fall: 1.25, against: 0.18, rim: 4, open: [0.2, 0.9], least: 0.35 },
   cover: { at: [16, 80], below: [0.11, 0.4], above: [0.1, 0.09], least: 0.2 },
   species: {
-    umbrella: { share: 1, boughs: 1, lean: 0.75, hold: 0.87 },
-    olive: { share: 0.7, boughs: 1.6, lean: 0.6, hold: 1 },
-    cypress: { share: 0.85, boughs: 1.5, lean: 0.35, hold: 0.9 },
-    scrub: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 1 },
-    lucida: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 1 },
-    burchell: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 1 },
-    didelta: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 1 },
+    umbrella: { share: 1, boughs: 1, lean: 0.75, hold: 0.76 },
+    olive: { share: 0.7, boughs: 1.6, lean: 0.6, hold: 0.87 },
+    cypress: { share: 0.85, boughs: 1.5, lean: 0.35, hold: 0.78 },
+    scrub: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 0.87 },
+    lucida: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 0.87 },
+    burchell: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 0.87 },
+    didelta: { share: 0.85, boughs: 2.4, lean: 0.4, hold: 0.87 },
   },
 } as const;
 

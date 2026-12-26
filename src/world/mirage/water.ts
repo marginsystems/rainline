@@ -41,7 +41,7 @@ export const WATER = {
   weather: { drift: 0.6, wide: [12, 60], mean: 0.55, far: 0.45, stir: 0.3, lee: [0.476, 0.952], swell: 0.6, bend: 1.6 },
   coast: {
     shelf: [6, 62], sand: [3, 20], ragged: [9, 5, 4], weed: { from: [0.1, 0.8], broad: 0.6, bare: 0.6, share: 0.75 }, blend: [-1, 1.2],
-    colours: { sea: [0.006, 0.047, 0.056], blue: [0.0045, 0.036, 0.062], green: [0.012, 0.08, 0.085], sand: [0.048, 0.138, 0.13], weed: [0.008, 0.045, 0.045] },
+    colours: { sea: [0.011, 0.046, 0.056], blue: [0.01, 0.036, 0.06], green: [0.021, 0.078, 0.083], sand: [0.048, 0.138, 0.13], weed: [0.008, 0.045, 0.045] },
   },
   lee: { metres: [3, 80], force: { night: 0.84, day: 0.4 }, swell: 0.2 },
   calm: { coarse: 1.6, unseen: { perMetre: 28.6, share: 0.109 }, smear: [0.02, 0.5], tint: [0.7, 0.73, 0.74], open: 1.8, glare: { from: 0.46, press: 0.9 } },

@@ -24,7 +24,7 @@ test('the look never jumps between two metres', () => {
 
 test('by day and at dusk the sun is warm and the shade is cool, and only the night is cool all through', () => {
   const warmth = (tint: readonly [number, number, number]): number => tint[0] - tint[2];
-  for (const look of [LOOKS.riviera, LOOKS.sunset]) assert.ok(warmth(look.lights) > 0.01 && warmth(look.shadows) < -0.1);
+  for (const look of [LOOKS.riviera, LOOKS.sunset]) assert.ok(warmth(look.lights) > 0.01 && warmth(look.shadows) < -0.1 && warmth(look.shadows) > -0.12, 'shade leans to blue by a tenth, half of what it once did');
   assert.ok(warmth(LOOKS.downtown.lights) < 0 && warmth(LOOKS.downtown.shadows) < 0);
   assert.ok(LOOKS.riviera.pale > LOOKS.sunset.pale && LOOKS.downtown.pale === 0);
 });

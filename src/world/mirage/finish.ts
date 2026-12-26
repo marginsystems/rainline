@@ -33,7 +33,7 @@ export const ROAD_SUN = { day: 0.8 } as const;
 
 export const SOFT_CUT = { least: 0.001, most: 0.2 } as const;
 
-export const THIN_AIR = { toward: [1.18, 1, 0.88], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, near: 1.8, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
+export const THIN_AIR = { toward: [1.18, 1, 0.88], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, day: { clearMetres: 28, near: 2.7 }, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
@@ -171,11 +171,14 @@ vec3 blazeVeil(vec3 dir){
 export const lowAir = (high: string): string => `exp(-max(${high}, 0.0) / ${glsl(THIN_AIR.city.fall)})`;
 export const cityThick = (low: string): string => `${glsl(THIN_AIR.city.near)} * mix(${glsl(THIN_AIR.city.thin)}, 1.0, ${low})`;
 
+export const clearAir = (day: string): string => `mix(${glsl(THIN_AIR.clearMetres)}, ${glsl(THIN_AIR.day.clearMetres)}, ${day})`;
+export const seenThrough = (depth: string, day: string, city: string): string => `exp(-${depth} * (${depth} * (1.0 - ${day}) + ${glsl(THIN_AIR.day.near)} * ${day} + ${city}))`;
+
 export const hazeAt = (place: string): string => `vec3 airWay = ${place} - cameraPosition;
-  float airMetres = max(length(airWay) - ${glsl(THIN_AIR.clearMetres)}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);
-  float airDepth = fogDensity * airMetres, airDay = (1.0 - uTurn) * (1.0 - uShade), airCity = ${cityAir('cameraPosition.xz', 'uTurn')}, airLow = ${lowAir(`${place}.y`)};
+  float airDay = (1.0 - uTurn) * (1.0 - uShade), airMetres = max(length(airWay) - ${clearAir('airDay')}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);
+  float airDepth = fogDensity * airMetres, airCity = ${cityAir('cameraPosition.xz', 'uTurn')}, airLow = ${lowAir(`${place}.y`)};
   vec3 airTint = mix(mix(vec3(1.0), mix(mix(${vec3(THIN_AIR.city.high)}, ${vec3(THIN_AIR.city.across.tint)}, smoothstep(${THIN_AIR.city.across.from.map(glsl).join(', ')}, airMetres)), ${vec3(THIN_AIR.city.low)}, airLow), airCity), mix(${vec3(THIN_AIR.away)}, ${vec3(THIN_AIR.toward)}, pow(max(airToward, 0.0), ${glsl(THIN_AIR.curve)})), airDay);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - exp(-airDepth * (airDepth + ${glsl(THIN_AIR.near)} * airDay + ${cityThick('airLow')} * airCity)));`;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * airTint, 1.0 - ${seenThrough('airDepth', 'airDay', `${cityThick('airLow')} * airCity`)});`;
 
 const HAZE = `#ifdef USE_FOG
   ${hazeAt('vMirage')}

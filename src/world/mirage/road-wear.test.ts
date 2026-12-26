@@ -159,18 +159,18 @@ test('a red lamp on the wet road stays red, also where it lies on the blue of th
   assert.ok(ROAD_HUE.startsWith('if (uWetness > 0.0)'));
 });
 
-test('the streaks bridge the gaps between two looks of the shutter, and by day they are faint, three fingers wide and never like hair', () => {
+test('the streaks bridge the gaps between two looks of the shutter, and by day they are broad, faint bands and never like combed hair', () => {
   const { size: [wide, long], least, gain, most, wet } = ROAD_WEAR.sun.streak, across = wide / SOFT_GRAIN.texels, along = long / SOFT_GRAIN.texels;
   assert.ok(along > 60 * SHUTTER.exposureSeconds / SHUTTER.velocitySamples, `${along}`);
   assert.ok(across < 0.01 && along / across < 15, `${across} ${along}`);
-  assert.ok(least >= 0.04 && least <= 0.15 && most <= 0.12 && gain < 0.7, `${least} ${most} ${gain}`);
+  assert.ok(least >= 0.25 && least <= 0.45 && most <= 0.08 && gain < 0.7, `${least} ${most} ${gain}`);
   assert.ok(ROAD_WEAR_BODY.includes(`, ${(least / across).toFixed(2)}))).g`) && ROAD_WET_BODY.includes(`, ${(wet.least / across).toFixed(2)}))).g`), 'neither a dry nor a wet road draws a line thinner than its own');
 });
 
-test('soft marbling runs along the daylight road, a hand wide and longer than the way a car goes while one picture is taken', () => {
+test('soft marbling runs along the daylight road, wider than a tyre and longer than the way a car goes while one picture is taken', () => {
   const { size: [wide, long], least, gain, most } = ROAD_WEAR.sun.marble, stretch = long / wide;
-  assert.ok(least >= 0.12 && least <= 0.3 && least * stretch > REACH * 2 && stretch < 30, `${least * stretch}`);
-  assert.ok(gain <= 0.8 && most <= 0.12 && ROAD_WEAR_BODY.includes(`textureLod(map, wearAt / vec2(${wide}.0, ${long}.0)`));
+  assert.ok(least >= 0.25 && least <= 0.4 && least * stretch > REACH * 2 && stretch < 30, `${least * stretch}`);
+  assert.ok(gain <= 0.8 && most <= 0.16 && ROAD_WEAR_BODY.includes(`textureLod(map, wearAt / vec2(${wide}.0, ${long}.0)`));
 });
 
 test('a fast dry road loses its stones, a car standing still sees every one of them', () => {

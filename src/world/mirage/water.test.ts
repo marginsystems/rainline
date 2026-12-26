@@ -35,6 +35,7 @@ test('the sea turns from sand over green to a deep blue, and none of it is loud'
   const { sea, blue, green, sand, weed } = WATER.coast.colours, bright = (colour: readonly number[]): number => Math.max(...colour);
   assert.ok(bright(sand) > bright(green) && bright(green) > bright(sea) && bright(weed) < bright(green) && bright(sand) < 0.2);
   assert.ok(blue[2] > blue[1] * 1.5 && sand[1] / sand[0] < 3.2);
+  for (const colour of [sea, blue, green]) assert.ok(bright(colour) / Math.min(...colour) < 6.5, 'a sea under a pale sky holds a little of every colour');
 });
 
 test('the shore map gives the depth of the water in metres at any place', () => {
