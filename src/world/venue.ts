@@ -60,6 +60,7 @@ export interface Venue {
   readonly rainColour: readonly [number, number, number];
   readonly rainAmount: number;
   readonly rainDensity: number;
+  readonly storm: number;
   readonly terrain: Terrain;
   readonly voices?: readonly FarVoice[];
   readonly jolt?: number;

@@ -30,6 +30,7 @@ export const MIRAGE = {
   rainColour: [0.62, 0.65, 0.7],
   rainAmount: 0.5,
   rainDensity: 1,
+  storm: 0,
   dryWetness: 0,
   wetWetness: 1,
   detail: [0.3, 1],
@@ -65,6 +66,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
     rainColour: MIRAGE.rainColour,
     get rainAmount() { return MIRAGE.rainAmount * night; },
     rainDensity: MIRAGE.rainDensity,
+    storm: MIRAGE.storm,
     terrain: FLAT_TERRAIN,
     update(view) {
       const sample = sampleAt(track, view.trackIndex);

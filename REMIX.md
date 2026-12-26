@@ -64,7 +64,7 @@ There is no single config file. Each value lives in a named constant at the top 
 | `DRIFT_SCORE.pointsPerRadianMetre`, `DRIFT_SCORE.maxMultiplier` | `sim/drift-score.ts` | Points for a drift, and its highest multiplier | 3 to 30, 2 to 20 |
 | `CAR_PAINTS` | `src/world/car-model.ts` | The paints in the lobby: name, swatch, colour. Keep the ids | hex colours |
 | `CHASE.distance`, `CHASE.height`, `CHASE.hoodFov` | `src/camera/chase-camera.ts` | The camera behind the car, and the view from the hood | 3 to 9, 1 to 4, 50 to 90 |
-| `MIRAGE.rainAmount`, `STORM.intervalRange` | `src/world/mirage/venue.ts`, `src/fx/storm.ts` | Rain in the night city, seconds between lightning | 0 to 1, 3 to 60 |
+| `MIRAGE.rainAmount`, `MIRAGE.storm` | `src/world/mirage/venue.ts` | Rain in the night city, and the share of a thunderstorm over the whole course: 0 is none, 1 brings lightning every 18 to 46 seconds, by day too | 0 to 1, 0 to 1 |
 | `MIX.music`, `MIX.engine` | `src/audio/audio.ts` | Loudness | 0 to 1 |
 
 **A harder race** that passes the tests: `form.range` `[0.9, 1.35]`, `form.start` 1, and `wish` 45, 28 and 12. With a floor above about 0.9 the rivals run away from slower drivers.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { partUploads } from './part-uploads.ts';
 
 export interface LiftCorners {
   readonly full: ArrayLike<number>;
@@ -36,6 +37,7 @@ export function buildLifting(geometry: THREE.BufferGeometry, counts: readonly nu
   if (corners !== position.count) throw new RangeError('every corner belongs to one block');
   position.setUsage(THREE.DynamicDrawUsage);
   if (along) normal.setUsage(THREE.DynamicDrawUsage);
+  const uploads = partUploads(along ? [position, normal] : [position]);
 
   const place = (block: number, { share, swing, out, tilt, lean }: LiftStep): void => {
     const from = starts[block] ?? 0, count = counts[block] ?? 0;
@@ -46,8 +48,7 @@ export function buildLifting(geometry: THREE.BufferGeometry, counts: readonly nu
       const climb = way.fall + way.climb * share + tilt, long = Math.hypot(climb, lean, 1);
       normal.setXYZ(k, -(climb * way.tx + lean * way.tz) / long, 1 / long, -(climb * way.tz - lean * way.tx) / long);
     }
-    position.addUpdateRange(from * 3, count * 3);
-    if (along) normal.addUpdateRange(from * 3, count * 3);
+    uploads.moved(from, count);
   };
 
   const update: Lifting['update'] = (stepOf) => {
@@ -55,7 +56,6 @@ export function buildLifting(geometry: THREE.BufferGeometry, counts: readonly nu
     shown.forEach((last, block) => {
       stepOf(block, step);
       if (Math.abs(step.share - last.share) < SAME && Math.abs(step.swing - last.swing) < SAME && Math.abs(step.out - last.out) < SAME && Math.abs(step.tilt - last.tilt) < SAME && Math.abs(step.lean - last.lean) < SAME) return;
-      if (!changed) for (const attribute of [position, normal]) attribute.clearUpdateRanges();
       Object.assign(last, step);
       place(block, step);
       changed = true;
@@ -67,6 +67,7 @@ export function buildLifting(geometry: THREE.BufferGeometry, counts: readonly nu
   };
 
   update((_, into) => Object.assign(into, { share: 1, swing: 0, out: 1, tilt: 0, lean: 0 }));
+  for (const attribute of [position, normal]) attribute.clearUpdateRanges();
   geometry.computeBoundingSphere();
   if (geometry.boundingSphere) geometry.boundingSphere.radius += most;
   return { geometry, update };

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../../../sim/math.ts';
+import { partUploads } from './part-uploads.ts';
 
 export const CURL = { arrives: 0.82, over: 0.05 } as const;
 
@@ -85,6 +86,7 @@ export function buildCurling(spec: CurlSpec, sections: readonly CurlSection[], w
   });
   position.setUsage(THREE.DynamicDrawUsage);
   normal.setUsage(THREE.DynamicDrawUsage);
+  const uploads = partUploads([position, normal]);
   whole.computeBoundingSphere();
   const shown = sections.map(() => new Float32Array(spec.strips).fill(1));
 
@@ -102,7 +104,7 @@ export function buildCurling(spec: CurlSpec, sections: readonly CurlSection[], w
         const wayX = restWay[i] ?? 0, wayY = restWay[i + 1] ?? 0, wayZ = restWay[i + 2] ?? 0, across = wayX * nx + wayZ * nz, turnedAcross = across * cosine - wayY * sine - across;
         normal.setXYZ(k, wayX + nx * turnedAcross, across * sine + wayY * cosine, wayZ + nz * turnedAcross);
       }
-      for (const attribute of [position, normal]) attribute.addUpdateRange(from * 3, count * 3);
+      uploads.moved(from, count);
     }
   };
 
@@ -121,7 +123,6 @@ export function buildCurling(spec: CurlSpec, sections: readonly CurlSection[], w
           moved = true;
         }
         if (!moved) return;
-        if (!changed) for (const attribute of [position, normal]) attribute.clearUpdateRanges();
         pose(section);
         changed = true;
       });

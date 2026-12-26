@@ -68,6 +68,7 @@ export function buildCoastVenue(info: VenueInfo, stage: Stage, initiallyActive =
     rainColour: COAST_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
+    storm: 1,
     terrain: coastTerrain(track),
     update(view) {
       const shelter = shelterAt(track, spans, view.trackIndex);

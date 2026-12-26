@@ -37,6 +37,7 @@ export function stepStorm(storm: StormState, rainStrength: number, dt: number, r
   const squallWave = 0.5 + 0.5 * Math.sin(storm.phase);
   const rainScale = lerp(STORM.squallMinShare, STORM.squallMaxShare, squallWave);
 
+  if (rainStrength <= 0) storm.thunderIn = -1;
   if (rainStrength > 0.25) {
     storm.nextFlashIn -= dt * rainStrength;
     if (storm.nextFlashIn <= 0) {

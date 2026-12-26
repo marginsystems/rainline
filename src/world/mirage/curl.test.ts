@@ -44,6 +44,8 @@ test('only the sections that move are written, and a raised one comes back to it
   for (let i = 16; i < 32; i++) assert.ok(Math.abs(place.getY(i) - (positions[i * 3 + 1] ?? 0)) < 1e-6);
   assert.equal(place instanceof THREE.BufferAttribute && place.updateRanges.length, 4);
   assert.equal(update((section) => (section === 0 ? 0 : 1)), false);
+  assert.equal(update((section) => (section === 0 ? 0 : 0.5)), true);
+  assert.equal(place instanceof THREE.BufferAttribute && place.updateRanges.length, 8, 'the first section still waits for the next drawing');
   update(() => 1);
   for (let i = 0; i < 96; i++) assert.ok(Math.abs((place.array[i] ?? 0) - (positions[i] ?? 0)) < 1e-6);
 });

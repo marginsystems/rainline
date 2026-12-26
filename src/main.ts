@@ -647,7 +647,7 @@ async function boot(): Promise<void> {
     active.carVisual.damage.update(dt);
     active.carVisual.root.updateMatrixWorld(true);
     rainStrength = damp(rainStrength, active.openWorld?.weather(malibuWeatherTime, rainTarget) ?? rainTarget ?? 1, 0.6, dt);
-    const weather = stepStorm(storm, rainStrength, dt);
+    const weather = stepStorm(storm, rainStrength * active.venue.storm, dt);
     const liveRain = clamp(rainStrength * weather.rainScale * active.venue.rainAmount, 0, 1.15);
     active.venue.road.updateRain(liveRain, dt);
     if (weather.thunder) audio.play(Math.random() < 0.5 ? 'thunder-1' : 'thunder-2', 0.38 + Math.random() * 0.3);

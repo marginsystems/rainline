@@ -43,6 +43,8 @@ test('only the blocks that moved are sent to the graphics card again', () => {
   assert.ok(update((block, into) => { still(into); if (block === 1) into.share = 0.5; }));
   assert.deepEqual(position.updateRanges, [{ start: 6, count: 6 }]);
   assert.equal(position.version, before + 1);
+  assert.ok(update((block, into) => { still(into); into.share = block === 1 ? 0.5 : 0.75; }));
+  assert.deepEqual(position.updateRanges, [{ start: 6, count: 6 }, { start: 0, count: 6 }], 'a block that settled out of sight still waits for the next drawing');
 });
 
 test('the bounding ball leaves room for the highest swing, and a wrong count is refused', () => {

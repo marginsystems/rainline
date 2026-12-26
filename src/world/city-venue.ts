@@ -16,6 +16,7 @@ export const CITY = {
   rainColour: [0.5, 0.58, 0.75],
   rainAmount: 0.55,
   rainDensity: 0.4,
+  storm: 1,
 } as const;
 
 export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
@@ -50,6 +51,7 @@ export function buildCityVenue(info: VenueInfo, stage: Stage, initiallyActive = 
     rainColour: CITY.rainColour,
     rainAmount: CITY.rainAmount,
     rainDensity: CITY.rainDensity,
+    storm: CITY.storm,
     terrain: FLAT_TERRAIN,
     update(view) {
       life.update(performance.now()/1000);

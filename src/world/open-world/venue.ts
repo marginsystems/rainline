@@ -705,6 +705,7 @@ export function buildOpenWorldVenue(info: VenueInfo, stage: Stage, initiallyActi
     rainColour: OPEN_WORLD_LOOK.rainColour,
     rainAmount: 1,
     rainDensity: 1,
+    storm: 1,
     terrain: FLAT_TERRAIN,
     update(view) {
       updateFixtureViews(world.roadside.broken);
