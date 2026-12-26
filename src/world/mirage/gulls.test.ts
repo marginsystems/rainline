@@ -27,6 +27,12 @@ function fixture() {
   return { group: landmark.group, flock, update, pose };
 }
 
+test('the flock carries its wing shapes from the start, so the warm-up can draw it before the first beat', () => {
+  const { flock } = fixture();
+  assert.ok(flock.morphTexture);
+  assert.equal(flock.morphTexture.image.height, flock.count);
+});
+
 test('the opening shows seven gulls together in one batch with dark outer wings and a pale body', () => {
   const { group, flock, update, pose } = fixture();
   update(0);

@@ -82,6 +82,7 @@ export const buildGulls: LandmarkMaker = ({ track, shared }) => {
   plumageMaterial.forceSinglePass = true;
   const flock = new THREE.InstancedMesh(shape, plumageMaterial, birds.length), bird = new THREE.Mesh(shape, plumageMaterial);
   flock.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  birds.forEach((_, i) => flock.setMorphAt(i, bird));
   const reach = Math.max(...birds.map(([, shift, height]) => Math.hypot(GULLS.radius + shift, Math.abs(height) + GULLS.swell)));
   shape.computeBoundingSphere();
   flock.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach + (shape.boundingSphere?.radius ?? 1));
