@@ -1,3 +1,4 @@
+import { assetUrl } from './asset-url.ts';
 import { fetchAgain, settled, type Load } from './fetch-again.ts';
 import { rightSize } from './small-pictures.ts';
 
@@ -46,7 +47,7 @@ async function receive(answer: Response, expected: number, moved: FileReport): P
   return { answer, packed: new Blob(parts, { type: headers.get('content-type') ?? '' }) };
 }
 
-export function openEarly(files: readonly EarlyFile[], report: FileReport = () => undefined, load: Load = (url, signal) => fetch(url, signal ? { signal } : {}), watch: Watch = clock): void {
+export function openEarly(files: readonly EarlyFile[], report: FileReport = () => undefined, load: Load = (url, signal) => fetch(assetUrl(url), signal ? { signal } : {}), watch: Watch = clock): void {
   const got = files.map(() => 0), silence = new AbortController(), all = files.reduce((sum, [, size]) => sum + size, 0);
   let sum = 0, heard = watch.now(), coming = files.length;
   const moved = (index: number, size: number, share: number): void => {
@@ -80,7 +81,7 @@ export const closeEarly = (): void => {
 
 export const isEarly = (url: string): boolean => arrivals.has(url);
 
-export async function fetchFile(url: string, load: Load = (file) => fetchAgain(file)): Promise<Response> {
+export async function fetchFile(url: string, load: Load = (file) => fetchAgain(assetUrl(file))): Promise<Response> {
   const arrived = await arrivals.get(url)?.catch(() => null);
   if (!arrived || !settled(arrived.answer)) return load(url);
   return arrived.packed ? new Response(arrived.packed) : arrived.answer.clone();

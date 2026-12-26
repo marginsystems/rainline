@@ -47,6 +47,7 @@ export function bloomThresholdFor(exposure: number): number {
 }
 
 export const RENDER = {
+  primeSize: 32,
   exposure: 1.15,
   near: 0.3,
   far: 1600,
@@ -102,8 +103,11 @@ export class MultisampledScenePass extends Pass {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
+  private readonly label: string;
+
+  constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number, label = 'scene') {
     super();
+    this.label = label;
     this.scene = scene;
     this.camera = camera;
     this.needsSwap = false;
@@ -124,11 +128,10 @@ export class MultisampledScenePass extends Pass {
   override render(renderer: THREE.WebGLRenderer): void {
     const autoClear = renderer.autoClear;
     renderer.setRenderTarget(this.target);
-    inspectFramebuffer(renderer, this.target, 'scene');
+    inspectFramebuffer(renderer, this.target, this.label);
     renderer.shadowMap.needsUpdate = true;
     renderer.autoClear = true;
-    renderer.render(this.scene, this.camera);
-    renderer.autoClear = autoClear;
+    try { renderer.render(this.scene, this.camera); } finally { renderer.autoClear = autoClear; }
   }
 
   override dispose(): void {
@@ -214,7 +217,7 @@ export interface Stage {
   readonly rest: Rest;
   compile(object: THREE.Object3D): Promise<void>;
   prepare(root: THREE.Object3D): Promise<void>;
-  settleIn(root: THREE.Object3D): Promise<void>;
+  settleIn(root: THREE.Object3D, priority?: 'background' | 'grid'): Promise<void>;
   preparePasses(report?: Report): Promise<void>;
   alsoPrime(view: (() => void) | null): void;
   wake(): void;
@@ -265,6 +268,8 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   const timing: ((ms: number) => void)[] = [], pictureMs = (): Promise<number> => new Promise((resolve) => { timing.push(resolve); }), firstPicture = pictureMs();
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
   const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(msaaSamples(tier), sampleCounts));
+  const primer = new MultisampledScenePass(scene, camera, scenePass.target.samples, 'warm-up');
+  primer.setSize(RENDER.primeSize, RENDER.primeSize);
   composer.addPass(scenePass);
   const ao = new SceneAoPass(scene, camera, 2, 2);
   ao.blendIntensity = RENDER.aoIntensity;
@@ -325,19 +330,16 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     rearView.update(renderer, scene);
   };
   const prime = (parts: readonly Drawn[]): void => {
-    const water = waterReflection.enabled, mirror = reflection.enabled;
+    const previous = renderer.getRenderTarget();
     links.read();
     freshLights();
-    waterReflection.enabled = reflection.enabled = true;
     try {
       drawAlone(scene, parts, () => {
-        drawViews();
-        scenePass.render(renderer);
+        primer.render(renderer);
         alsoPrimed?.();
       });
     } finally {
-      waterReflection.enabled = water;
-      reflection.enabled = mirror;
+      renderer.setRenderTarget(previous);
     }
   };
   const warmUp = createWarmUp({ compile, prime, rest, settled: picturesSettled, report });
@@ -351,6 +353,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     await links.linked();
     await rest();
     links.read();
+    drawViews();
     for (const [index, pass] of passes.entries()) {
       try {
         for (const each of passes) each.enabled = each === pass;
@@ -396,6 +399,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     tier = next;
     const samples = supportedSamples(msaaSamples(next), sampleCounts);
     scenePass.setSamples(samples);
+    primer.setSamples(samples);
     ao.enabled = ambientOcclusion(next);
     bloom.enabled = tierBloom(next);
     motion.enabled = inside.blurs = tierShutter(next);

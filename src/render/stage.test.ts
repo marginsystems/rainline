@@ -91,3 +91,23 @@ test('what stands under the sea lays no shade on the water above it', () => {
   draw();
   assert.equal(seen.sea, RENDER.noSea);
 });
+
+test('a failed warm-up draw restores the clear setting and leaves the full scene target alone', () => {
+  const scene = new THREE.Scene(), camera = new THREE.Camera();
+  const main = new MultisampledScenePass(scene, camera, 4), primer = new MultisampledScenePass(scene, camera, main.target.samples, 'warm-up');
+  main.setSize(1920, 1080);
+  primer.setSize(RENDER.primeSize, RENDER.primeSize);
+  const renderer = {
+    autoClear: false,
+    shadowMap: { needsUpdate: false },
+    setRenderTarget(target: THREE.WebGLRenderTarget) {
+      assert.equal(target, primer.target);
+      assert.equal(target.samples, main.target.samples);
+      assert.equal(target.texture.type, main.target.texture.type);
+    },
+    render() { throw new Error('lost'); },
+  };
+  assert.throws(() => primer.render(renderer as unknown as THREE.WebGLRenderer), /lost/);
+  assert.equal(renderer.autoClear, false);
+  assert.deepEqual([main.target.width, main.target.height], [1920, 1080]);
+});

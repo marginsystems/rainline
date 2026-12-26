@@ -1,13 +1,66 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { lerp } from '../../../sim/math.ts';
 import { COURSE_METRES, STATION } from '../../../sim/mirage/course.ts';
 import { worldAt } from '../../../sim/mirage/world.ts';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, skyMaterial, streetShade } from './sky.ts';
+import { DAY_SKY } from './day-sky.ts';
+import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, streetShade } from './sky.ts';
 import { nightAt } from './turning.ts';
+
+test('sky photos ready before the scene supply the first capture without another capture', async () => {
+  const photos = loadSkyPhotos(async (file) => Object.assign(new THREE.Texture(), { name: file }));
+  await photos.loaded;
+  const { tDay, tDusk, tView, uPhotos } = photos.uniforms;
+  assert.deepEqual([tDay.value.name, tDusk.value.name, tView.value.name, uPhotos.value], [SKY_SHOT.day.file, SKY_SHOT.dusk.file, DAY_SKY.file, 1]);
+  let captures = 1;
+  photos.refreshIfLate(() => { captures++; });
+  await Promise.resolve();
+  assert.equal(captures, 1);
+  photos.dispose();
+});
+
+test('late sky photos refresh the lighting once and a missing view falls back to the day photo', async () => {
+  const photos = loadSkyPhotos(async (file) => file === DAY_SKY.file ? null : new THREE.Texture());
+  let updates = 0;
+  photos.refreshIfLate(() => { updates++; });
+  assert.equal(photos.uniforms.uPhotos.value, 0);
+  await photos.loaded;
+  assert.equal(updates, 1);
+  assert.equal(photos.uniforms.tView.value, photos.uniforms.tDay.value);
+  photos.dispose();
+});
+
+test('retiring a sky leaves the next one free to use the same photos', async () => {
+  const photos = loadSkyPhotos(async () => new THREE.Texture()), updates: string[] = [];
+  const retire = photos.refreshIfLate(() => { updates.push('old'); });
+  retire();
+  photos.refreshIfLate(() => { updates.push('new'); });
+  await photos.loaded;
+  assert.deepEqual(updates, ['new']);
+  assert.equal(photos.uniforms.uPhotos.value, 1);
+  photos.dispose();
+});
+
+test('an incomplete or abandoned sky keeps the fallback and releases every photo that arrives', async () => {
+  for (const abandoned of [false, true]) {
+    let updates = 0, released = 0;
+    const photos = loadSkyPhotos(async (file) => {
+      if (!abandoned && file === SKY_SHOT.dusk.file) return null;
+      const texture = new THREE.Texture();
+      texture.addEventListener('dispose', () => { released++; });
+      return texture;
+    });
+    photos.refreshIfLate(() => { updates++; });
+    if (abandoned) photos.dispose();
+    await photos.loaded;
+    if (!abandoned) photos.dispose();
+    assert.deepEqual([updates, photos.uniforms.uPhotos.value, released], [0, 0, abandoned ? 4 : 3]);
+  }
+});
 
 test('the sun is out while it hands over to the moon, so no shadow turns in a lit frame', () => {
   assert.equal(handOver(MIRAGE_SKY.nightTurn), 0);

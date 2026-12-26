@@ -51,7 +51,7 @@ export const sprayOn = (on: Device): number => (holdsLess(on) ? ROAD_RACE.spray.
 
 export interface RoadRaceOptions {
   readonly stage: Pick<Stage, 'scene' | 'camera' | 'hideFromAo' | 'settleIn' | 'setMovers' | 'firstPicture'>;
-  readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil'>;
+  readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil' | 'setLoading'>;
   readonly capture: boolean;
   readonly search: string;
   readonly drive: () => CourseDrive;
@@ -100,7 +100,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
 
   const show = async (group: Parameters<Stage['settleIn']>[0]): Promise<void> => {
     stage.scene.add(group);
-    await stage.settleIn(group);
+    await stage.settleIn(group, 'grid');
   };
   const loadCars = (): void => {
     carsLoading ??= loadTrafficView(false, roadModels(ROAD_TRAFFIC.cars)).then(async (loaded) => {
@@ -149,10 +149,32 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     if (racing && here) loadRivals(here);
   }
 
+  const ready = async (): Promise<void> => {
+    await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null]);
+  };
+
+  let changing = false, requested = 0;
   hud.onRun((next) => {
+    const previous = run, change = ++requested;
     run = next;
-    writeStorage(ROAD_RACE.storageKey, next);
-    hud.behindVeil(() => { if (last && here) reset(last.car, last.ride); });
+    changing = true;
+    hud.setLoading(true);
+    hud.behindVeil(() => {
+      if (last && here) reset(last.car, last.ride);
+      void ready().then(async () => {
+        if (change !== requested) return;
+        if ((traffic && !cars) || (racing && !rivals)) {
+          run = previous;
+          hud.setRun(run);
+          if (last && here) reset(last.car, last.ride);
+          hud.toast('Could not load the cars. Reload to try again.', 'bad');
+          await ready();
+          if (change !== requested) return;
+        } else writeStorage(ROAD_RACE.storageKey, run);
+        changing = false;
+        hud.setLoading(false);
+      });
+    });
   });
 
   const within = (metres: number): number => (last ? clamp(metres, 0, LEAD.reach) : 0);
@@ -183,9 +205,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get racers(): readonly Racer[] { return [playerRacer(paint()), ...(racing?.rivals ?? []).map(({ seat }) => rivalRacer(seat))]; },
     get place(): RacePlace | null { return racing ? { now: calls.place, field: racing.rivals.length + 1 } : null; },
     get lapNote(): string { return racing ? `  ·  ${placeText(calls.place)}` : ''; },
-    async ready(): Promise<void> {
-      await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null]);
-    },
+    ready,
+    get changing(): boolean { return changing; },
     mount(active: ActiveVenue): void {
       here = active.info.id === ROAD_RACE.venue ? active : null;
       road = here && createRoadTraffic(active.track, random);

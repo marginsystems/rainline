@@ -21,8 +21,12 @@ export function createStartButton(onPress: () => void): StartButton {
   fill.append(over.element);
   element.append(fill);
   element.disabled = true;
+  let lastShare = '', lastText = '0%';
   const fillTo = (share: number, text: string): void => {
-    element.style.setProperty('--share', share.toFixed(3));
+    const width = share.toFixed(3);
+    if (width !== lastShare) element.style.setProperty('--share', lastShare = width);
+    if (text === lastText) return;
+    lastText = text;
     for (const face of [under, over]) face.share.textContent = text;
   };
   const setShare = (share: number): void => fillTo(share, `${Math.floor(share * 100)}%`);

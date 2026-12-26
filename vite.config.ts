@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { bridgeConfigText, PLAYGAMA_BRIDGE, PORTAL_BUILDS, portalBuildOf, withFirstScript } from './src/portal/builds.ts';
 import { SMALL } from './src/render/small-pictures.ts';
 import { packShipped } from './tools/parcels.ts';
+import { cacheStart } from './tools/start-cache.ts';
 import { shrinkShipped } from './tools/small-pictures.ts';
 
 const PORTAL = {
@@ -43,6 +44,7 @@ function copyPublic(portal: boolean, playgama: boolean, outDir: string): Plugin 
       cpSync('public', outDir, { recursive: true, filter: (source) => shipped(portal, source) });
       if (playgama) writeFileSync(join(outDir, PLAYGAMA_BRIDGE.config), bridgeConfigText());
       const small = await shrinkShipped(outDir), packed = await packShipped(outDir);
+      if (!portal) cacheStart(outDir);
       console.log(`made ${small.files} smaller copies for phones: ${megabytes(small.before)} to ${megabytes(small.after)}`);
       console.log(`packed ${packed.files} model and data files: ${megabytes(packed.before)} to ${megabytes(packed.after)}`);
     },

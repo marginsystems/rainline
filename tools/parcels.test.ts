@@ -106,3 +106,9 @@ test('the car a visitor downloads is under half the size of the one in the repos
   const file = readFileSync('public/models/strada.glb');
   assert.ok((await packModel(file)).length < file.length * 0.5);
 });
+
+test('every car on the grid is shipped packed', () => {
+  const rivals = filesIn('public').filter((file) => file.startsWith('models/rival-') && file.endsWith('.bin'));
+  assert.ok(rivals.length > 0);
+  for (const file of rivals) assert.ok(PARCELS.data.test(file), file);
+});

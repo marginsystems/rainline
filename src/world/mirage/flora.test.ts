@@ -2,10 +2,28 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FLORA, LEAF_BODY, LEAF_LIGHT, LEAF_SHEEN, LEAF_WAY, leafRound, speciesNames } from './flora.ts';
+import { FLORA, LEAF_BODY, LEAF_LIGHT, LEAF_SHEEN, LEAF_WAY, leafRound, loadFlora, speciesNames } from './flora.ts';
+import type { Kit } from './kit.ts';
 import { DUSK } from './sky.ts';
 
 const SOURCE = readFileSync(new URL('./flora.ts', import.meta.url), 'utf8');
+
+test('foliage textures start while the plant shapes are pending and shared sheets load once', async () => {
+  let finish = (_kit: Kit): void => undefined;
+  const pending = new Promise<Kit>((resolve) => { finish = resolve; }), files: string[] = [];
+  const ready = loadFlora(() => pending, async (file) => {
+    files.push(file);
+    return new THREE.Texture();
+  });
+  assert.ok(files.includes('mirage/flora/leaf-colour.webp'));
+  assert.ok(files.includes('mirage/scans/straw-leaf-normal.webp'));
+  assert.equal(files.length, new Set(files).size);
+  finish(new Map());
+  const { kits, sheets } = await ready;
+  assert.equal(kits.size, speciesNames().length);
+  assert.ok(sheets.has('olive-leaf'));
+  assert.equal(sheets.get('olive-leaf'), sheets.get('vine-leaf'));
+});
 
 test('a leaf smaller than a pixel cannot flash, because what its corners send is held between 0 and 1', () => {
   assert.ok(SOURCE.includes('vec3 leafSent = clamp(vLeaf.xyz, 0.0, 1.0);'));

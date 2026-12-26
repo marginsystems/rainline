@@ -14,7 +14,7 @@ import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, captureCounts, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
+import { CAPTURE, roadCast, captureCounts, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
 import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { createComingAlive } from './coming-alive.ts';
 import { createCoolDown } from './cool-down.ts';
@@ -53,7 +53,7 @@ import { createRidePose } from './ride-pose.ts';
 import { confineToRoad, floorUnder, routeOf, wayAsked } from './road-route.ts';
 import { createRaceFinish } from './race-finish.ts';
 import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
-import { START_FILES } from './start-files.ts';
+import { startFiles } from './start-files.ts';
 import { createVenueChange } from './venue-change.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { afterMs, element, nextFrame, readStorage, writeStorage } from './page.ts';
@@ -98,9 +98,10 @@ async function boot(): Promise<void> {
   let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY) ?? initialInfo.paint ?? null).id;
   const capture = captureModeOf(window.location.search);
   const hudRoot = element('#hud', HTMLDivElement);
-  const hud = createHud(hudRoot, { current: initialInfo.id, options: VENUES, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint, run: firstRun(initialInfo.id, capture !== null) });
+  const run = firstRun(initialInfo.id, capture !== null);
+  const hud = createHud(hudRoot, { current: initialInfo.id, options: VENUES, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint, run });
   const loading = createLoading(hud.setShare);
-  if (initialInfo.id === 'mirage') openEarly(START_FILES, (share) => loading('files', share));
+  if (initialInfo.id === 'mirage') openEarly(startFiles(roadCast(window.location.search, run === 'race')), (share) => loading('files', share));
   await menuFirst(hud, nextFrame, afterMs);
   const stage = createStage(element('#game', HTMLCanvasElement), { checksShaders: capture !== null, report: (share) => loading('graphics', share), stuck: () => showStopped(hudRoot, 'graphics') });
   const controls = createControls(window);
@@ -149,8 +150,8 @@ async function boot(): Promise<void> {
     onMounted: (next) => {
       activeVenue = next;
       loading('world', 1);
-      void stage.prepare(next.venue.group).catch((error: unknown) => console.error(error));
       if (!booted) return;
+      void stage.prepare(next.venue.group).catch((error: unknown) => console.error(error));
       settlingMs = SETTLING_MS;
       active = next;
       road.mount(next);
@@ -309,7 +310,7 @@ async function boot(): Promise<void> {
   }
 
   const advance = (): void => {
-    if (venueChange.busy || !opened) return;
+    if (venueChange.busy || road.changing || !opened) return;
     if (mode === 'boot' || mode === 'lobby') { audio.unlock(); audio.play('ui-click', MIX.uiClick); startCountdown(); }
   };
 

@@ -211,12 +211,46 @@ export interface MirageSky extends Sky {
   setView(x: number, z: number): void;
 }
 
-export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, shared: MirageUniforms, initiallyActive: boolean): MirageSky {
+export function loadSkyPhotos(load = loadVisibleSkyPhoto) {
   const blank = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1);
   blank.needsUpdate = true;
+  const uniforms = { tClear: { value: blank as THREE.Texture }, tDay: { value: blank as THREE.Texture }, tDusk: { value: blank as THREE.Texture }, tView: { value: blank as THREE.Texture }, uPhotos: { value: 0 } };
+  let disposed = false;
+  const photos: THREE.Texture[] = [];
+  const loaded = Promise.all([load(SKY_PHOTO.clear), load(SKY_SHOT.day.file), load(SKY_SHOT.dusk.file), load(DAY_SKY.file)]).then(([clear, day, dusk, view]) => {
+    for (const photo of [clear, day, dusk, view]) {
+      if (!photo) continue;
+      if (disposed) photo.dispose();
+      else photos.push(photo);
+    }
+    if (disposed || !clear || !day || !dusk) return;
+    uniforms.tClear.value = clear;
+    uniforms.tDay.value = day;
+    uniforms.tDusk.value = dusk;
+    uniforms.tView.value = view ?? day;
+    uniforms.uPhotos.value = 1;
+  });
+  return {
+    uniforms,
+    loaded,
+    refreshIfLate(refresh: () => void): () => void {
+      let watching = true;
+      if (!uniforms.uPhotos.value) void loaded.then(() => { if (watching && !disposed && uniforms.uPhotos.value) refresh(); });
+      return () => { watching = false; };
+    },
+    dispose() {
+      disposed = true;
+      for (const photo of photos) photo.dispose();
+      blank.dispose();
+    },
+  };
+}
+
+export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, shared: MirageUniforms, initiallyActive: boolean, photos: ReturnType<typeof loadSkyPhotos>): MirageSky {
   const uniforms = {
+    ...photos.uniforms,
     uTurn: shared.uTurn, uBlaze: shared.uBlaze, uBlazeAt: shared.uBlazeAt,
-    tClear: { value: blank as THREE.Texture }, tDay: { value: blank as THREE.Texture }, tDusk: { value: blank as THREE.Texture }, tView: { value: blank as THREE.Texture }, uViewSun: { value: visibleSun(DAY.sun) }, uPhotos: { value: 0 }, uDusk: { value: 0 }, uTime: shared.uTime, uProbe: { value: 0 },
+    uViewSun: { value: visibleSun(DAY.sun) }, uDusk: { value: 0 }, uTime: shared.uTime, uProbe: { value: 0 },
     uDaySun: { value: new THREE.Vector3(...DAY.sun).normalize() }, uDuskSun: { value: new THREE.Vector3(...DUSK.sun).normalize() },
   };
   const material = skyMaterial(uniforms);
@@ -238,24 +272,12 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     probeUniforms.uDusk.value = dusk;
     return skyEnvironment(renderer, skyOnly, MIRAGE_SKY.environmentSigma, 1, 400);
   };
-  let environments = { day: bake(0, 0), dusk: bake(0, 1), night: bake(1, 0) };
+  const capture = () => ({ day: bake(0, 0), dusk: bake(0, 1), night: bake(1, 0) });
+  let environments = capture();
   const mixed = skyMix(renderer, environments.day);
-  let disposed = false;
-  const photos: THREE.Texture[] = [];
-  void Promise.all([loadVisibleSkyPhoto(SKY_PHOTO.clear), loadVisibleSkyPhoto(SKY_SHOT.day.file), loadVisibleSkyPhoto(SKY_SHOT.dusk.file), loadVisibleSkyPhoto(DAY_SKY.file)]).then(([clear, day, dusk, view]) => {
-    for (const photo of [clear, day, dusk, view]) if (photo) photos.push(photo);
-    if (disposed) {
-      for (const photo of photos) photo.dispose();
-      return;
-    }
-    if (!clear || !day || !dusk) return;
-    uniforms.tClear.value = clear;
-    uniforms.tDay.value = day;
-    uniforms.tDusk.value = dusk;
-    uniforms.tView.value = view ?? day;
-    uniforms.uPhotos.value = 1;
+  const stopWatching = photos.refreshIfLate(() => {
     const previous = environments;
-    environments = { day: bake(0, 0), dusk: bake(0, 1), night: bake(1, 0) };
+    environments = capture();
     apply();
     previous.day.dispose();
     previous.dusk.dispose();
@@ -361,14 +383,12 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     },
     setActive,
     dispose() {
-      disposed = true;
       scene.remove(dome, sun.light, sun.light.target);
       environments.day.dispose();
       environments.dusk.dispose();
       environments.night.dispose();
       mixed.dispose();
-      for (const photo of photos) photo.dispose();
-      blank.dispose();
+      stopWatching();
       geometry.dispose();
       material.dispose();
       probeMaterial.dispose();

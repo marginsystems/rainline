@@ -1,3 +1,4 @@
+import { assetUrl } from '../render/asset-url.ts';
 import * as THREE from 'three';
 import { fillLater } from '../render/pictures.ts';
 import { toneOf } from './surface-tones.ts';
@@ -32,7 +33,7 @@ async function transcodeScans(renderer: THREE.WebGLRenderer): Promise<void> {
     (['diff', 'nor_gl', 'rough'] as const).map(kind => surfaceUrl(name, kind)));
   let accepting = true;
   const loads = Promise.allSettled(scans.map(async url => {
-    const texture = await ktx.loadAsync(url.replace(/\.jpg$/, '.ktx2'));
+    const texture = await ktx.loadAsync(assetUrl(url.replace(/\.jpg$/, '.ktx2')));
     if (accepting) compressedScans.set(url, texture);
     else texture.dispose();
   }));

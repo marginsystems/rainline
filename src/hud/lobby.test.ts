@@ -22,6 +22,24 @@ test('the race button waits for the course, and the pickers lock while one loads
   });
 });
 
+test('the start button follows the selected run and waits for the race grid', () => {
+  withFakeDom(() => {
+    const lobby = createLobby({ tracks: [{ id: 'mirage', name: 'Mirage Coast' }], current: 'mirage', tagline: '', courseOf: () => null, run: 'trial' });
+    const root = fake(lobby.element), runs = root.byClass('runs')[0], start = root.byClass('start')[0];
+    lobby.setRun('trial');
+    assert.equal(runs?.inert, true);
+    lobby.setReady(true);
+    assert.equal(start?.getAttribute('aria-label'), 'Drive');
+    runs?.byClass('segment')[0]?.fire('click');
+    lobby.setReady(false);
+    assert.deepEqual([runs?.inert, start?.disabled], [true, true]);
+    lobby.setReady(true);
+    assert.deepEqual([runs?.inert, start?.getAttribute('aria-label')], [false, 'Race']);
+    runs?.byClass('segment')[1]?.fire('click');
+    assert.equal(start?.getAttribute('aria-label'), 'Drive');
+  });
+});
+
 test('the menu has its full height before the course is there', () => {
   withFakeDom(() => {
     const options = { tracks: [{ id: 'mirage', name: 'Mirage Coast' }], current: 'mirage', tagline: '', courseOf: () => null };

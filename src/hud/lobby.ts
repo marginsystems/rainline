@@ -43,17 +43,20 @@ export function createLobby({ tracks, current, tagline, courseOf, run: first = n
   const actions = make('div', 'menu-actions');
   actions.append(start.element, settings);
   element.append(make('h1', 'title', 'RAINLINE'), line.element, picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS), createMakerCredit());
+  const setRun = (next: Run | null): void => {
+    run = next;
+    runs.show(next);
+    runs.element.inert = !ready || run === null;
+    if (ready) start.setReady(startText(run));
+  };
+  runs.onPick(setRun);
   return {
-    element, picker, paints, runs,
-    setRun(next) {
-      run = next;
-      runs.show(next);
-      if (ready) start.setReady(startText(run));
-    },
+    element, picker, paints, runs, setRun,
     setTagline(text) { line.set(text); },
     setBusy(busy) { paints.element.inert = picker.element.inert = busy; },
     setReady(next) {
       ready = next;
+      runs.element.inert = !ready || run === null;
       start.setReady(next ? startText(run) : null);
     },
     setShare: start.setShare,

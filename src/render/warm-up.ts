@@ -71,7 +71,7 @@ export function createWarmUp({ compile, prime, rest, settled = () => Promise.res
   };
   const release = (part: Drawn): void => { if (held.delete(part)) letIn(part); };
   const stepped = ({ quiet }: Batch): void => {
-    if (quiet) return;
+    if (quiet || awake) return;
     taken++;
     report(taken / Math.max(steps, WARM_UP.expectedSteps));
   };
@@ -127,8 +127,8 @@ export function createWarmUp({ compile, prime, rest, settled = () => Promise.res
     }
   };
 
-  const enter = (parts: readonly Drawn[], quiet: boolean): Promise<void> => {
-    const groups = byMaterial(parts), size = quiet ? 1 : WARM_UP.materials, batches: Drawn[][] = [];
+  const enter = (parts: readonly Drawn[], quiet: boolean, size: number = WARM_UP.materials): Promise<void> => {
+    const groups = byMaterial(parts), batches: Drawn[][] = [];
     for (let at = 0; at < groups.length; at += size) batches.push(groups.slice(at, at + size).flat());
     if (batches.length === 0) return Promise.resolve();
     parts.forEach(hold);
@@ -165,8 +165,10 @@ export function createWarmUp({ compile, prime, rest, settled = () => Promise.res
       void enter(shown, false);
       await Promise.all(rounds);
     },
-    settleIn(root: THREE.Object3D): Promise<void> {
-      return enter(meet(partsOf(root, false)), awake);
+    settleIn(root: THREE.Object3D, priority: 'background' | 'grid' = 'background'): Promise<void> {
+      const parts = meet(partsOf(root, false));
+      if (!awake) return enter(parts, false);
+      return priority === 'grid' ? enter(parts, false, WARM_UP.materials * WARM_UP.atOnce) : enter(parts, true, 1);
     },
     open(): void {
       if (opened) return;

@@ -116,6 +116,22 @@ test('what loads during the race comes before the hidden parts, one material at 
   assert.deepEqual([whole, pauses.length], [true, 4]);
 });
 
+test('a newly selected race grid goes ahead of scenery without reopening boot progress', async () => {
+  const { warmUp, compiled, pauses, shares } = watch(), coast = new THREE.Group(), grid = new THREE.Group();
+  coast.add(part('pier'), part('boat'));
+  const cars = Array.from({ length: WARM_UP.materials * WARM_UP.atOnce }, (_, index) => part(`car panel ${index}`));
+  grid.add(...cars);
+  warmUp.open();
+  warmUp.wake();
+  const scenery = warmUp.settleIn(coast);
+  await warmUp.settleIn(grid, 'grid');
+  assert.ok(grid.children.every(({ layers }) => layers.mask === 1));
+  await scenery;
+  await settle();
+  assert.deepEqual(compiled, [['pier'], cars.map(({ name }) => name), ['boat']]);
+  assert.deepEqual([pauses.length, shares.length], [2, 0]);
+});
+
 test('a hidden part that comes on screen meanwhile is not left for later', async () => {
   const { root, night, lens } = world(), { warmUp, compiled } = watch(), tower = part('tower');
   night.add(tower);

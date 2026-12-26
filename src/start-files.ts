@@ -1,8 +1,13 @@
+import type { RoadCast } from './capture-mode.ts';
 import type { EarlyFile } from './render/early-files.ts';
 
 export const START_FILES: readonly EarlyFile[] = [
   ['circuit/axle.glb', 2222],
   ['models/strada.glb', 21757],
+  ['hdr/malibu-clear-sky.webp', 2041],
+  ['mirage/sky/breaking.webp', 382],
+  ['mirage/sky/sunset.webp', 453],
+  ['mirage/sky/evening.webp', 519],
   ['mirage/coast/land.bin', 1108],
   ['mirage/rocks/rocks.bin', 2263],
   ['mirage/coast/dress.bin', 1862],
@@ -75,10 +80,6 @@ export const START_FILES: readonly EarlyFile[] = [
   ['models/traffic/van.glb', 1075],
   ['mirage/coast/probes.bin', 864],
   ['mirage/light.bin', 2430],
-  ['hdr/malibu-clear-sky.webp', 2041],
-  ['mirage/sky/breaking.webp', 382],
-  ['mirage/sky/sunset.webp', 453],
-  ['mirage/sky/evening.webp', 519],
   ['textures/guardrail_diff.jpg', 569],
   ['textures/stucco_diff.jpg', 36],
   ['textures/stucco_nor_gl.jpg', 13],
@@ -104,4 +105,15 @@ export const START_FILES: readonly EarlyFile[] = [
   ['models/rival-libeccio.bin', 987],
   ['models/rival-ostro.bin', 1017],
   ['models/rival-ponente.bin', 1175],
+  ['mirage/landmarks/drawbridge-spray.webp', 132],
+  ['textures/sea-foam.webp', 771],
+  ['textures/sea-spray.webp', 537],
 ];
+
+export function startFiles({ traffic, rivals }: RoadCast): readonly EarlyFile[] {
+  return START_FILES.filter(([url]) => {
+    if (url === 'models/traffic/bus.glb' || url === 'models/traffic/truck.glb') return traffic;
+    if (url.startsWith('models/rival-')) return rivals;
+    return true;
+  });
+}

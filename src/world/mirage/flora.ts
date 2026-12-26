@@ -102,22 +102,23 @@ export interface FloraAssets {
   readonly sheets: ReadonlyMap<string, Sheet>;
 }
 
-export async function loadFlora(): Promise<FloraAssets> {
+export async function loadFlora(readKit = loadKit, readTexture = plainTexture): Promise<FloraAssets> {
   const names = speciesNames(), source = (name: SpeciesName): string => {
     const growth: Growth = FLORA.species[name];
     return `mirage/${growth.folder}/${growth.kit ?? name}`;
   };
   const grown = (name: SpeciesName, kit: Kit): Kit => (name === 'vine' ? looseVines(shapeLevels(name, kit)) : shapeLevels(name, kit));
-  const kits = await Promise.all(names.map(async (name) => [name, grown(name, name === 'pot' ? potKit() : await loadKit(`${source(name)}.bin`))] as const));
+  const shapes = names.map(async (name) => [name, grown(name, name === 'pot' ? potKit() : await readKit(`${source(name)}.bin`))] as const);
   const opened = new Map<string, Promise<Sheet>>(), open = (at: string): Promise<Sheet> => {
-    const made = opened.get(at) ?? Promise.all([plainTexture(`${at}-colour.webp`, true, true), plainTexture(`${at}-normal.webp`, false, true)]).then(([map, normalMap]) => ({ map, normalMap }));
+    const made = opened.get(at) ?? Promise.all([readTexture(`${at}-colour.webp`, true, true), readTexture(`${at}-normal.webp`, false, true)]).then(([map, normalMap]) => ({ map, normalMap }));
     opened.set(at, made);
     return made;
   };
-  const sheets = await Promise.all(names.flatMap((name) => {
+  const pictures = names.flatMap((name) => {
     const growth: Growth = FLORA.species[name];
     return growth.sheets.map(async (sheet) => [`${name}-${sheet}`, await open(growth.shared ? `mirage/${growth.shared}/${sheet}` : `${source(name)}-${sheet}`)] as const);
-  }));
+  });
+  const [kits, sheets] = await Promise.all([Promise.all(shapes), Promise.all(pictures)]);
   return { kits: new Map(kits), sheets: new Map(sheets) };
 }
 
