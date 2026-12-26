@@ -28,6 +28,7 @@ import { buildStreetTrees } from './street-trees.ts';
 import { jumpBoardMaterial } from './jump-board.ts';
 import { inBarrierGap, mayOpen, OPENINGS, stands } from './openings.ts';
 import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
+import { slotLamps, slotPool } from './slot-lamps.ts';
 import type { Triple } from './solid.ts';
 import { vergeHeight } from './ground-plan.ts';
 import { createTileField, together, type Tile, type TileField, type TileMotion } from './tiles.ts';
@@ -110,13 +111,13 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   };
   const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
     tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
-  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { family: 'cast', boxed: true, baked: true, vertex: CAST_VERTEX, declare: CAST_VERTEX.declare, fragment: CAST_WEAR, lit: CAST_LIT });
+  const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { family: 'cast', boxed: true, baked: true, vertex: CAST_VERTEX, declare: CAST_VERTEX.declare, fragment: `${CAST_WEAR}\n${slotPool(NIGHT.strip.height)}`, lit: CAST_LIT });
   const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { family: 'metal', slim: true, fragment: streetGlow(0.3, 0.12) });
 
   const barrier = barrierTiles(track);
   takesLight(field(barrier.walls, concrete).mesh, { key: 'barrier', faces: WALL_FACES });
   field(barrier.rails, steel);
-  field(barrier.strips, wakesAtDusk(NIGHT.strip.colour), box(), true);
+  field(barrier.strips, slotLamps(wakesAtDusk(NIGHT.strip.colour), NIGHT.barrierMetres), box(), true);
 
   const { beam, bulb } = NIGHT, beams: Tile[] = [], bulbs: Tile[] = [], holders: Tile[] = [], posts: Tile[] = [];
   for (let station: number = NIGHT.from + beam.from; station < STATION.rampFrom - 40; station += beam.metres) {

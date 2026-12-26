@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LAMPS } from './finish.ts';
+import { FLORA } from './flora.ts';
 import { lampBeside, STREET_TREES, treeStations } from './street-trees.ts';
 
 test('every street tree is lit by the lamp that stands nearest to it', () => {
@@ -17,6 +18,21 @@ test('at night a crown gets little light from the sky and warm light from the st
   assert.ok(dark.sky < 0.35);
   assert.ok(red > green && green > blue);
   assert.ok(lamp.gain > 1);
+});
+
+test('under a street lamp the leaves are a dim grey-green and never white, however pale the leaf in the picture', () => {
+  const { lamp, leaf, pale } = STREET_TREES, { tint } = FLORA.species.olive, [red = 0, green = 0, blue = 0] = lamp.colour.map((part, i) => part * (leaf[i] ?? 0) * (tint[i] ?? 0));
+  assert.ok(lamp.most < 0.15);
+  assert.ok(green > red && blue > green * 0.25 && blue < green * 0.6);
+  const seen = (luma: number): number => luma / (1 + luma / pale);
+  assert.ok(seen(0.6) / seen(0.1) < 2.6 && seen(0.6) < pale);
+});
+
+test('the crowns of the street are ragged and speckled like the pines of the coast', () => {
+  const { tuft, calm } = STREET_TREES;
+  assert.ok(tuft.metres > 0.2 && tuft.metres < 0.5 && tuft.fine[0] < tuft.fine[1] && tuft.fine[1] < 1);
+  assert.equal((tuft.tone[0] + tuft.tone[1]) / 2, 1);
+  assert.ok(calm[0] < calm[1] && calm[1] < STREET_TREES.levels[2].until);
 });
 
 test('a crown darkens together with the evening around it, not in the moment the tree comes out of the ground', () => {

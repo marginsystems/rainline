@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SKY } from '../../../sim/mirage/sky-way.ts';
 import { BAKE_WORLD } from '../../../tools/mirage-plan.ts';
 import { deckClock } from './deck-skin.ts';
+import { GLINT } from './finish.ts';
 import { lampGrows, RAMP_SKIN, rampSkin } from './ramp-skin.ts';
 
 const { shared } = BAKE_WORLD, clock = deckClock(), skin = rampSkin(shared, clock, { from: 1254.8, long: 9.4, step: { along: 1284.9, until: 6.4 } });
@@ -27,6 +28,7 @@ test('the lamps glint on the wet deck no harder than on the wet asphalt beside i
   const { fragmentShader } = shaderOf(skin), limit = fragmentShader.indexOf('reflectedLight.directSpecular *= mix(1.0, mix(');
   assert.ok(limit > fragmentShader.indexOf('#include <lights_fragment_maps>') || !fragmentShader.includes('#include <lights_fragment_maps>'));
   assert.ok(limit > 0 && fragmentShader.includes('radiance *= mix(1.0,'));
+  assert.ok(fragmentShader.includes(GLINT.hue('0.8')) && fragmentShader.indexOf(GLINT.hue('0.8')) < limit, 'a warm lamp leaves a warm glint, without a pale spot in it');
 });
 
 test('without a mirror the deck asks for none, and the wave drives it through one clock', () => {

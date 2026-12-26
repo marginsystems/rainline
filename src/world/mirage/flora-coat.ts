@@ -21,22 +21,22 @@ export const COAT = {
   plant: [0.72, 1.22],
   inner: { base: 0.3, gain: 0.86, near: [22, 76], deep: { base: 0.08, gain: 1.28 } },
   lump: { waves: [3.7, 4.3, 3.3], stir: [40, 27, 33], reach: 0.36, shade: [0.78, 0.83, 0.85], sunny: [1.18, 1.13, 0.9] },
-  under: { from: -0.85, to: 0.4, dark: [0.58, 0.6, 0.6] },
+  under: { from: -0.6, to: 0.45, dark: [0.5, 0.52, 0.5], deep: [0.24, 0.25, 0.24] },
   foot: [0.46, 0.4, 0.34],
   through: { colour: [0.92, 1.12, 0.55], from: 0.42, to: 0.95, gain: 1.7 },
   species: {
-    umbrella: { keep: 0.52, kinds: 0.55, foot: [-2, -1], reach: [110, 340], broad: 0.3, deep: 1 },
-    cypress: { keep: 0.52, kinds: 0.5, foot: [0, 1.6], reach: [90, 280], broad: 0.7, deep: 0.8 },
-    olive: { keep: 0.44, kinds: 0.7, foot: [1.1, 2.3], reach: [70, 240], broad: 0.7, deep: 1 },
+    umbrella: { keep: 0.36, kinds: 0.8, foot: [-2, -1], reach: [110, 340], broad: 0.3, deep: 1 },
+    cypress: { keep: 0.34, kinds: 0.6, foot: [0, 1.6], reach: [90, 280], broad: 0.7, deep: 0.8 },
+    olive: { keep: 0.36, kinds: 0.8, foot: [1.1, 2.3], reach: [70, 240], broad: 0.7, deep: 1 },
     vine: { keep: 0.55, kinds: 0.4, foot: [0.2, 0.8] },
     bougain: { keep: 0.74, kinds: 0.1, foot: [-0.6, 0.3] },
     agave: { keep: 0.56, kinds: 0.35, foot: [0, 0.35] },
     grass: { keep: 0.5, kinds: 0.6, foot: [0, 0.3] },
-    scrub: { keep: 0.54, kinds: 1, foot: [0, 0.95] },
-    lucida: { keep: 0.5, kinds: 1, foot: [0.1, 1.2] },
-    burchell: { keep: 0.52, kinds: 1, foot: [0, 0.95] },
+    scrub: { keep: 0.42, kinds: 1, foot: [0, 0.95] },
+    lucida: { keep: 0.42, kinds: 1, foot: [0.1, 1.2] },
+    burchell: { keep: 0.44, kinds: 1, foot: [0, 0.95] },
     rooibos: { keep: 0.6, kinds: 0.45, foot: [0, 0.45] },
-    didelta: { keep: 0.46, kinds: 1, foot: [0, 0.5] },
+    didelta: { keep: 0.4, kinds: 1, foot: [0, 0.5] },
     straw: { keep: 0.5, kinds: 0.3, foot: [0, 0.3] },
     pot: { keep: 0.6, kinds: 0, foot: [-1, 0] },
   },
@@ -57,7 +57,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.r * coatHue, coatBloom);
 diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, ${v(COAT.luma)})), diffuseColor.rgb, uCoat.x) * mix(vec3(1.0), coatKind, uCoat.y) * mix(${n(COAT.plant[0])}, ${n(COAT.plant[1])}, coatLot.y);
 float coatLump = ${(['x', 'y', 'z'] as const).map((axis, i) => `sin(vMirage.${axis} * uCoatReach.z * ${n(lump.waves[i] ?? 1)} + coatLot.z * ${n(lump.stir[i] ?? 1)})`).join(' * ')};
 diffuseColor.rgb *= mix(1.0, (mix(${n(inner.base)}, ${n(inner.deep.base)}, uCoatReach.w) + mix(${n(inner.gain)}, ${n(inner.deep.gain)}, uCoatReach.w) * leafSent.y) / (0.4 + 0.6 * leafSent.y), coatNear) * mix(vec3(1.0), mix(${v(lump.sunny)}, ${v(lump.shade)}, ${step([-lump.reach, lump.reach], 'coatLump')}), coatNear);
-diffuseColor.rgb *= mix(${v(under.dark)}, vec3(1.0), max(1.0 - uLeafRound, smoothstep(${n(under.from)}, ${n(under.to)}, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));
+diffuseColor.rgb *= mix(mix(${v(under.dark)}, ${v(under.deep)}, uCoatReach.w), vec3(1.0), max(1.0 - uLeafRound, smoothstep(${n(under.from)}, ${n(under.to)}, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));
 diffuseColor.rgb *= mix(${v(COAT.foot)}, vec3(1.0), smoothstep(uCoat.z, uCoat.w, vCoat.x));`,
   through: `diffuseColor.rgb * ${v(through.colour.map((part) => +(part * through.gain).toFixed(3)))} * ${step([through.from, through.to], 'leafSent.y')}`,
 } as const;

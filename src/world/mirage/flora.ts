@@ -10,7 +10,7 @@ import type { Facing } from './facing.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { COAT_GLSL, coatOf, coatReachOf } from './flora-coat.ts';
 import { LEAF_CUT, LEVEL_GLSL, LEVEL_NAMES, levelCuts, levelHues, shapeLevels } from './flora-levels.ts';
-import { NEEDLE_GLSL, needleEven } from './flora-needles.ts';
+import { NEEDLE_GLSL, needleEven, TUFT_GLSL, tuftOf } from './flora-needles.ts';
 import { potKit } from './flora-pot.ts';
 import { WILD_GLSL, type WildGlsl, type WildName } from './flora-wild.ts';
 import { glslNumber } from './glsl.ts';
@@ -53,12 +53,12 @@ interface Crown {
 }
 
 export const LEAF_LIGHT = {
-  green: { sun: [0.7, 0.93, 1], cap: [0.1, 0.25], lift: 1.3 },
-  needle: { sun: [0.84, 0.96, 0.9], cap: [0.16, 0.38], lift: 1.6 },
+  green: { sun: [0.66, 0.93, 1.3], cap: [0.1, 0.25], lift: 1.3 },
+  needle: { sun: [0.73, 0.92, 1.28], cap: [0.14, 0.38], lift: 1.6 },
   bright: { sun: [1, 1, 1], cap: [1, 2], lift: 1.4 },
   dry: { sun: [0.72, 0.73, 0.7], cap: [0.13, 0.28], lift: 1 },
   vine: { sun: [0.84, 0.98, 1], cap: [0.18, 0.4], lift: 1.2 },
-  wood: { sun: [0.86, 0.94, 1], cap: [0.08, 0.2], lift: 1 },
+  wood: { sun: [0.76, 0.9, 1.2], cap: [0.08, 0.2], lift: 1 },
 } as const;
 
 export const FLORA = {
@@ -72,9 +72,9 @@ export const FLORA = {
   trunk: { pixels: [1.4, 1], limb: [0.7, 1.3], limbRadius: 0.04, gather: [0.1, 0.22] },
   sizes: [0.7, 1.6],
   species: {
-    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], shade: 640, tint: [0.77, 0.89, 0.87], glow: 0.36, sway: 0.05, alone: 0.5, light: 'needle', needles: true, crown: { base: 6.6, away: [150, 500], sink: [0.15, 0.35], thick: [0.45, 0.45] }, trunk: [0.15, 5], bark: [0.74, 0.76, 0.82] },
+    umbrella: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [70, 220, 640, 1500], shade: 640, tint: [0.77, 0.89, 0.87], glow: 0.36, sway: 0.05, alone: 0.5, light: 'needle', needles: true, crown: { base: 6.6, away: [150, 500], sink: [0.15, 0.35], thick: [0.45, 0.45] }, trunk: [0.15, 5], bark: [0.68, 0.75, 0.9] },
     cypress: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [55, 170, 560, 1500], shade: 560, tint: [0.78, 0.68, 0.66], glow: 0.3, sway: 0.05, alone: 0.55, light: 'green' },
-    olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], shade: 420, tint: [0.73, 0.73, 0.51], glow: 0.42, sway: 0.04, alone: 0.5, light: 'green', needles: true, fine: [0.47, 0.52, 0.42], trunk: [0.15, 1.2], bark: [0.8, 0.76, 0.68] },
+    olive: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [42, 130, 420, 1100], shade: 420, tint: [0.73, 0.73, 0.51], glow: 0.42, sway: 0.04, alone: 0.5, light: 'green', needles: true, fine: [0.47, 0.52, 0.42], trunk: [0.15, 1.2], bark: [0.68, 0.7, 0.72] },
     vine: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [12, 34, 100, 340], shade: 34, tint: [1.34, 1.12, 1.6], glow: 0.8, sway: 0.03, alone: 0.86, light: 'vine', wild: 'vine', bark: [0.6, 0.5, 0.41] },
     bougain: { folder: 'flora', shared: 'flora', sheets: ['leaf', 'wood'], reach: [24, 64, 170, 460], shade: 64, tint: [0.88, 0.8, 0.86], glow: 0.4, sway: 0.03, alone: 0.55, light: 'bright', wild: 'flowers' },
     agave: { folder: 'flora', shared: 'flora', sheets: ['leaf'], reach: [14, 36, 90, 220], shade: 36, tint: [0.72, 0.76, 0.54], glow: 0.16, sway: 0, alone: 0.7, light: 'green' },
@@ -139,16 +139,22 @@ const NO_TRUNK: Pair = [0, 1], LEVEL_CROWN: Crown = { base: 0, away: [150, 500],
 const wildOf = ({ wild }: Growth): WildGlsl | null => (wild === undefined ? null : wild === 'vine' ? VINE_LEAVES : WILD_GLSL[wild]);
 
 export const LEAF_SHEEN = { sun: [0.15, 0.16], sky: [0.12, 0.14] } as const;
-export const LEAF_BODY = { relief: [0.7, 0.95], wrap: 0.32, least: 0.05, spread: { share: 0.24, fall: 1.25 }, against: { share: 0.5, rim: 2.6 } } as const;
+export const LEAF_BODY = { relief: [0.7, 0.95], wrap: 0.2, least: 0.05, card: { bush: 0.5, tree: 0.9, calm: [45, 150], gives: 0.75, sharp: 2.5, thin: 0.000001 }, spread: { share: 0.08, fall: 1.25 }, against: { share: 0.16, rim: 5 } } as const;
 
-export const LEAF_WAY = `if (uLeafRound > 0.5) {
-  vec3 leafOut = normalize(vNormal), leafLean = leafOut + (normal - nonPerturbedNormal) * mix(${LEAF_BODY.relief.map(glslNumber).join(', ')}, uTurn);
+const { card } = LEAF_BODY;
+
+export const leafWay = (share: string, calm: string): string => `if (uLeafRound > 0.5) {
+  vec3 leafOut = normalize(vNormal), leafFace = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+  leafFace /= max(length(leafFace), ${glslNumber(card.thin)});
+  float leafOwn = ${share} * (1.0 - smoothstep(${calm}, length(vViewPosition)));
+  vec3 leafLean = leafOut * (1.0 - ${glslNumber(card.gives)} * leafOwn) + leafFace * clamp(dot(leafFace, leafOut) * ${glslNumber(card.sharp)}, -1.0, 1.0) * leafOwn + (normal - nonPerturbedNormal) * mix(${LEAF_BODY.relief.map(glslNumber).join(', ')}, uTurn);
 #if NUM_DIR_LIGHTS > 0
   leafLean += directionalLights[0].direction * ${glslNumber(LEAF_BODY.wrap)} * (1.0 - uTurn);
 #endif
   nonPerturbedNormal = leafOut;
   normal = leafLean / max(length(leafLean), ${glslNumber(LEAF_BODY.least)});
 }`;
+export const LEAF_WAY = leafWay(`mix(${glslNumber(card.bush)}, ${glslNumber(card.tree)}, uCoatReach.w)`, `max(uCoatReach.x, ${glslNumber(card.calm[0])}), max(uCoatReach.y, ${glslNumber(card.calm[1])})`);
 
 export const leafRound = (name: SpeciesName): { value: number } => ({ value: FLORA.species[name].light === 'dry' ? 0 : 1 });
 
@@ -170,6 +176,9 @@ reflectedLight.directSpecular *= mix(${LEAF_SHEEN.sun.map(glslNumber).join(', ')
 #endif`, LEAF_SHOWN = `float leafPeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), leafOver = max(leafPeak - uLeafLight.y, 0.0), leafRoom = uLeafLight.z - uLeafLight.y;
 outgoingLight *= mix((leafPeak - leafOver + leafRoom * (1.0 - exp(-leafOver / leafRoom))) / max(leafPeak, 0.0001), 1.0, uTurn);`;
 
+export const LEAF_SPECKLED = `${LEAF_SHOWN}
+outgoingLight *= mix(leafSpeck, 1.0, uTurn);`;
+
 function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: MirageUniforms): THREE.MeshStandardMaterial {
   const growth: Growth = FLORA.species[name], { glow, sway, alone, trunk } = growth, leafy = sheet === 'leaf', tint = leafy ? growth.fine ?? growth.tint : growth.bark ?? growth.tint, wild = wildOf(growth), needles = leafy && growth.needles === true, crown = growth.crown ?? (needles ? LEVEL_CROWN : undefined), { sun, cap, lift } = LEAF_LIGHT[leafy ? growth.light : 'wood'], thickens = !leafy && trunk !== undefined;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.78 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha, alphaToCoverage: true } : {}) }), shared, `flora-${sheet}-${name}`, {
@@ -180,11 +189,11 @@ function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: Mi
     lean: true,
     fade: 'detail',
     lit: [LEAF_LIT, leafy && wild ? wild.lit : ''],
-    shown: LEAF_SHOWN,
-    ...(leafy ? { normal: LEAF_WAY, cutout: [NEEDLE_GLSL.held, wild ? wild.cut : '', LEVEL_GLSL.cut(`${LEAF_LEVEL} / ${LAST_LEVEL}`), needles ? NEEDLE_GLSL.cut : ''] } : {}),
+    shown: leafy ? LEAF_SPECKLED : LEAF_SHOWN,
+    ...(leafy ? { normal: LEAF_WAY, cutout: [NEEDLE_GLSL.held, wild ? wild.cut : '', LEVEL_GLSL.cut(`${LEAF_LEVEL} / ${LAST_LEVEL}`), needles ? NEEDLE_GLSL.cut : wild ? '' : TUFT_GLSL.cut] } : {}),
     uniforms: {
       ...(crown ? crownUniforms(crown) : {}), ...unevenUniforms(name), uTrunk: { value: new THREE.Vector2(...(trunk ?? NO_TRUNK)) }, uLevelCut: levelCuts(name), uLevelHue: levelHues(name), uSway: { value: sway },
-      uCoat: coatOf(name), uCoatReach: coatReachOf(name), uNeedleEven: needleEven(name), uLeafRound: leafRound(name), uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow }, uLeafSun: { value: new THREE.Vector3(...sun) }, uLeafLight: { value: new THREE.Vector4(leafy ? alone : 1, ...cap, lift) },
+      uCoat: coatOf(name), uCoatReach: coatReachOf(name), uNeedleEven: needleEven(name), uTuft: tuftOf(name), uLeafRound: leafRound(name), uPlantTint: { value: new THREE.Vector3(...tint) }, uPlantGlow: { value: glow }, uLeafSun: { value: new THREE.Vector3(...sun) }, uLeafLight: { value: new THREE.Vector4(leafy ? alone : 1, ...cap, lift) },
     },
     vertex: {
       declare: `${SWAY}\n${leafy ? COAT_GLSL.vertexPars : ''}\n${crown ? CROWN_PARS : ''}\n${wild ? '' : UNEVEN_GLSL.declare}\n${thickens ? TRUNK_PARS : wild && !leafy ? 'uniform float uTall;' : ''}\n${wild ? wild.declare : ''}`,
@@ -193,10 +202,10 @@ vLeaf = vec4(aGrow, color.r, color.b, leafAlone + 2.0 * floor(color.a * ${LAST_L
 float swayAt = dot(vMirage.xz, vec2(0.23, 0.31)) + aGrow * 6.0;
 transformed.xz += uSway * color.g * color.g * vec2(sin(uTime * 1.3 + swayAt), cos(uTime * 1.1 + swayAt * 1.4)) * (1.0 + 0.5 * sin(uTime * 5.1 + swayAt * 9.0) * color.b);`],
     },
-    declare: `varying vec4 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec4 uLeafLight; uniform float uLeafRound;\n${leafy ? COAT_GLSL.pars : ''}\n${leafy && wild ? wild.pars : ''}\n${needles ? NEEDLE_GLSL.pars : ''}\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+    declare: `varying vec4 vLeaf; uniform vec3 uPlantTint; uniform float uPlantGlow; uniform vec3 uLeafSun; uniform vec4 uLeafLight; uniform float uLeafRound;\n${leafy ? COAT_GLSL.pars : ''}\n${leafy && wild ? wild.pars : ''}\n${needles ? NEEDLE_GLSL.pars : leafy && !wild ? TUFT_GLSL.pars : ''}\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
     fragment: [`${leafy ? LEVEL_GLSL.hue : ''}
 vec3 leafSent = clamp(vLeaf.xyz, 0.0, 1.0);
-diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), leafSent.x) * (0.4 + 0.6 * leafSent.y);`, leafy && wild ? wild.tone : '', needles ? NEEDLE_GLSL.tone : '', leafy ? `${COAT_GLSL.body}
+diffuseColor.rgb *= uPlantTint * mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.12, 0.94), leafSent.x) * (0.4 + 0.6 * leafSent.y);`, leafy && wild ? wild.tone : '', needles ? NEEDLE_GLSL.tone : leafy && !wild ? TUFT_GLSL.tone : '', leafy ? `${COAT_GLSL.body}
 ${LEAF_THROUGH}` : ''],
   });
 }

@@ -18,9 +18,10 @@ type Tone = readonly [number, number, number];
 
 export const SEA_MARKS = {
   name: 'sea-marks',
-  gates: { along: [SKY.splashes - 84, SKY.splashes - 50, SKY.splashes - 16], clear: 2.6 },
-  buoys: { along: [SKY.splashes + 20, SKY.splashes + 66, SKY.splashes + 112, SKY.splashes + 158, SKY.slipFrom - 12], clear: 2.3 },
-  beads: { from: SKY.splashes - 84, to: SKY.slipFrom - 12, apart: 8.5, clear: 2.3 },
+  gates: { along: [SKY.splashes - 30], clear: 2.6 },
+  buoys: { along: [SKY.splashes + 40, SKY.splashes + 112, SKY.slipFrom - 12], clear: 2.3 },
+  beads: { from: SKY.slipFrom - 84, to: SKY.slipFrom - 12, apart: 3.2, clear: 2.3 },
+  room: 3.2,
   lean: 0.062,
   sway: { roll: [0.045, 1.35, 0], pitch: [0.038, 1.08, 1.7], heave: [0.1, 0.96, 3.1], key: [0.173, 0.317], spread: Math.PI * 14 },
   slim: 0.62,
@@ -46,7 +47,7 @@ const SIDES = [1, -1] as const;
 export function planMarks(track: Track): readonly SeaMark[] {
   const line = seaLine(track), { gates, buoys, beads } = SEA_MARKS, taken = [...gates.along, ...buoys.along];
   const pairs = (places: readonly number[], clear: number, kindOf: (side: 1 | -1) => MarkKind): SeaMark[] => places.flatMap((along) => SIDES.map((side): SeaMark => ({ kind: kindOf(side), along, side, ...besideLine(line, along, side * (channelHalf(along) + clear)) })));
-  const strung = Array.from({ length: Math.floor((beads.to - beads.from) / beads.apart) + 1 }, (_, i) => beads.from + i * beads.apart).filter((along) => taken.every((at) => Math.abs(at - along) > beads.apart / 2));
+  const strung = Array.from({ length: Math.floor((beads.to - beads.from) / beads.apart) + 1 }, (_, i) => beads.from + i * beads.apart).filter((along) => taken.every((at) => Math.abs(at - along) > SEA_MARKS.room));
   return [...pairs(gates.along, gates.clear, () => 'cross'), ...pairs(buoys.along, buoys.clear, (side) => (side > 0 ? 'can' : 'cone')), ...pairs(strung, beads.clear, () => 'bead')];
 }
 

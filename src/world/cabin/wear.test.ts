@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FOLD_GLSL, GLOVE_DECLARE, GLOVE_HIDE, GLOVE_RELIEF, GLOVE_SURFACE, GLOVE_VERTEX, WAVE_GLSL, WEAR, WEAR_DECLARE, WEAR_SHINE, WEAR_SURFACE, wearVertex, wearWave } from './wear.ts';
+import { RIM } from './rim.ts';
+import { TRIM } from './trim.ts';
 
 const vertex = wearVertex({ nap: 'isNap', sleeve: 'isSleeve', leather: 'isLeather', stitch: 'isStitch', metal: 'isMetal', vinyl: 'isVinyl' });
 const texts = { declare: WEAR_DECLARE, surface: WEAR_SURFACE, shine: WEAR_SHINE, vertex: vertex.declare, shape: vertex.shape, gloveDeclare: GLOVE_DECLARE, glove: GLOVE_SURFACE, gloveVertex: GLOVE_VERTEX.declare, gloveShape: GLOVE_VERTEX.shape };
@@ -70,7 +72,7 @@ test('what the shaders add to the main program carries its own names, each once'
 test('the wear costs arithmetic only and fades before it is finer than the picture', () => {
   for (const [name, text] of Object.entries(texts)) assert.doesNotMatch(text, /texture/, name);
   for (const text of [WEAR_SURFACE, GLOVE_SURFACE]) assert.ok(text.includes('dFdx(') && text.includes('dFdy(') && !text.slice(0, text.indexOf('dFdy(')).includes('if ('));
-  for (const [from, to] of [WEAR.fine.gone, WEAR.dash.pucker.gone, WEAR.glove.crack.gone, WEAR.sleeve.knit.gone, WEAR.sleeve.rib.gone, WEAR.sleeve.yarn.gone, WEAR.vinyl.gone]) assert.ok(from > 0 && to > from && to < 0.5);
+  for (const [from, to] of [WEAR.fine.gone, WEAR.dash.pucker.gone, WEAR.glove.crack.gone, WEAR.sleeve.knit.gone, WEAR.sleeve.rib.gone, WEAR.sleeve.yarn.gone, WEAR.vinyl.gone, WEAR.dash.grain.gone]) assert.ok(from > 0 && to > from && to < 0.5);
 });
 
 test('the sleeve moves away from the middle of the arm, so points that lie together stay together', () => {
@@ -106,25 +108,46 @@ test('the glove is darkest where it presses on the rim and where the sleeve cove
 });
 
 test('only the light hide of the glove is lifted out of its creases, never the red thread or the black patches', () => {
-  const { hue, green, least, lift, luma } = WEAR.glove.hide, ramp = (from: number, to: number, at: number): number => Math.min(Math.max((at - from) / (to - from), 0), 1);
+  const { hue, green, least, lift, luma, yellow } = WEAR.glove.hide, ramp = (from: number, to: number, at: number): number => Math.min(Math.max((at - from) / (to - from), 0), 1);
   const beige = ([r, g, b]: readonly [number, number, number]): number => ramp(hue[0], hue[1], (r - b) / r) * (1 - ramp(hue[2], hue[3], (r - b) / r)) * ramp(green[0], green[1], g / r);
   assert.ok(beige([0.45, 0.38, 0.25]) > 0.9);
   for (const colour of [[0.6, 0.05, 0.03], [0.05, 0.05, 0.053], [0.2, 0.06, 0.055]] as const) assert.ok(beige(colour) < 0.05, colour.join());
   assert.ok(least > 0 && lift > 0 && lift < 1 && luma > 0 && GLOVE_HIDE.includes('pow(max('));
+  assert.ok(yellow.from[0] > hue[1] && yellow.from[1] > yellow.from[0] && yellow.calm < 0.7 && GLOVE_HIDE.indexOf('vec3(wearLuma)') < GLOVE_HIDE.indexOf('diffuseColor.rgb *= '), 'only the ochre of the palm is calmed, the light hide keeps its colour');
 });
 
 test('metal shines unevenly but never brighter than before, and everything else keeps its shine', () => {
   const { shine: { least, from }, tone: [middle, broad, small] } = WEAR.metal;
   assert.ok(least > 0 && least < 1 && from[0] < from[1]);
   assert.ok(middle + broad + small <= 1.001 && middle - broad - small > 0.3);
-  assert.ok(WEAR_SURFACE.includes('wearShine = 1.0, wearHeld = 0.0;') && WEAR_SURFACE.split('wearShine = ').length === 3);
+  assert.ok(WEAR_SURFACE.includes(`wearShine = 1.0, wearHeld = ${1 / WEAR.held}.0;`) && WEAR_SURFACE.split('wearShine = ').length === 3);
   assert.ok(WEAR_SHINE.includes('reflectedLight.directSpecular *= wearShine / (1.0 + wearHeld * '));
 });
 
-test('sunlight on the tan leather is held back, the brighter the more, and nothing else is', () => {
+test('sunlight is held back everywhere, the brighter the more, and tan leather stays brighter in it than black suede', () => {
   const { sunlit } = WEAR.leather, lit = (light: number): number => light / (1 + light / sunlit);
   assert.ok(sunlit > 0.04 && sunlit < 0.3 && WEAR_SURFACE.includes(`wearHeld = ${1 / sunlit}.0;`));
-  assert.ok(WEAR_SURFACE.includes('wearHeld = 0.0;') && WEAR_SURFACE.split('wearHeld = ').length === 3);
+  assert.ok(WEAR.held < WEAR.suede.sunlit && WEAR.suede.sunlit < sunlit && WEAR.black.bright <= 0.3 && WEAR_SURFACE.includes(`wearHeld = ${1 / WEAR.suede.sunlit};`) && WEAR_SURFACE.split('wearHeld = ').length === 5);
   for (let light = 0; light < 2; light += 0.01) assert.ok(lit(light + 0.01) > lit(light) && lit(light) < sunlit);
   for (const kind of ['directDiffuse', 'directSpecular']) assert.ok(WEAR_SHINE.includes(`wearHeld * dot(reflectedLight.${kind}, `));
+});
+
+test('the rim is polished where the hands slide, and nowhere on the dash', () => {
+  const { deep, wide, turn, spread, tone, rough } = WEAR.polish, shine = (turned: number): number => Math.exp(-(((Math.abs(turned) - turn) / spread) ** 2));
+  assert.ok(shine(turn) === 1 && shine(0) < 0.01 && shine(Math.PI * 0.8) < 0.01);
+  assert.ok(deep < -WEAR.dash.behind && wide < RIM.radius / 4 && tone < 0.5 && rough > 0.3);
+  assert.ok(WEAR_SURFACE.indexOf('float polished = clamp(') > WEAR_SURFACE.indexOf('float wearCrack = '));
+});
+
+test('the tips of the fingers are darker than the back of the hand and never black', () => {
+  const { tip, soft, relief } = WEAR.glove;
+  assert.ok(tip.from[0] < tip.from[1] && tip.from[1] < RIM.radius && Math.min(...tip.colour) > 0.4 && Math.max(...tip.colour) < 0.75);
+  assert.ok(soft < 0.5 && relief > 1, 'the seams of the picture stay visible');
+});
+
+test('black trim stays dark in the sun, tan leather and pale buttons take all of it', () => {
+  const { sun, nap, tan, pale } = WEAR.black, [red, , blue] = TRIM.leather.colour;
+  assert.ok(sun > 0.15 && sun < nap && nap < 0.7 && tan[0] < tan[1] && pale[0] < pale[1]);
+  assert.ok((red - blue) / red > tan[1] && pale[0] > 0.1);
+  assert.ok(WEAR_SURFACE.includes('float wearSun = mix(') && WEAR_SHINE.indexOf('directDiffuse *= wearSun;') < WEAR_SHINE.indexOf('directDiffuse /= '));
 });

@@ -56,7 +56,7 @@ test('the black edge, the wipers and the drops count as part of the car, the dot
     const text = printFragment(side);
     assert.doesNotMatch(text, /NaN|undefined|pointLights/);
     assert.ok(!text.includes(dots) && glassFragment(panes, side).includes(dots));
-    assert.ok(text.includes(`if (solid < ${GLASS.solid}) discard;`) && text.includes('max(black, blade)') && text.includes('waterAt(at, wiped, since)'));
+    assert.ok(text.includes(`if (solid < ${GLASS.solid}) discard;`) && text.includes('max(max(black, blade), push)') && text.includes('waterAt(at, wiped, since)'));
   }
 });
 
@@ -103,7 +103,8 @@ test('the view of the driver has fewer drops than the edges of the glass', () =>
 
 test('only the windscreen has wipers, and no loop over the lamps declares a number twice', () => {
   const screen = glassFragment(panes, false), side = glassFragment(panes, true);
-  assert.ok(screen.includes('leftArc = wiperAt(') && !side.includes('leftArc = wiperAt('));
+  assert.ok(screen.includes('Wiper leftArc = wiperAt(') && !side.includes('leftArc = wiperAt('));
+  assert.ok(screen.includes('rightArc = wiperAt(') && screen.includes('pushing') && !side.includes('pushing'));
   for (const text of [screen, side]) {
     assert.doesNotMatch(text, /NaN|undefined/);
     const loop = text.split('#pragma unroll_loop_start')[1]?.split('#pragma unroll_loop_end')[0] ?? '';

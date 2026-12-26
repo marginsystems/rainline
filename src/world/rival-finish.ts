@@ -19,7 +19,8 @@ export const RIVAL_FINISH = {
   grime: { most: 0.4, limit: 0.85, low: { height: [0.12, 0.5], share: 0.85 }, uneven: { tall: 0.07, along: [6.3, 2.9], lean: 2.2 }, back: 0.75, streaks: { broad: [3, 30], fine: [11, 90], share: 0.45, sharp: [0.25, 0.75], range: [0.35, 1.65], fade: [0.004, 0.011] }, onLight: { dark: 0.45, from: 0.12, to: 0.35 } },
   road: 0.45,
   well: { from: 0.04, to: 0.32, dark: 0.74, deep: [0.02, 0.13], open: 0.4 },
-  bar: { pitch: 0.05, gap: [0.72, 0.88], floor: 0.1, fade: [0.3, 0.7] },
+  bar: { pitch: 0.05, gap: [0.72, 0.88], floor: 0.1, fade: [0.3, 0.7], tint: 0.3 },
+  red: { core: [0.045, 0.028], lens: [0.08, 0.05] },
   pane: { most: 0.96 },
   lacquer: { Paint: { roughness: 0.22, coat: 0.09 }, Graphite: { roughness: 0.2, coat: 0.14 }, Glass: { roughness: 0.1, coat: 0.12 } },
 } as const;
@@ -68,7 +69,7 @@ export interface RivalStyle {
   readonly drawn: readonly string[];
 }
 
-const { seams, marks: marked, gap, skirt, hem, crease, grime, well, bar, pane } = RIVAL_FINISH, { streaks, onLight } = grime, { dust } = WEAR;
+const { seams, marks: marked, gap, skirt, hem, crease, grime, well, bar, red, pane } = RIVAL_FINISH, { streaks, onLight } = grime, { dust } = WEAR;
 const LACQUERS: Readonly<Record<string, { readonly roughness: number; readonly coat: number }>> = RIVAL_FINISH.lacquer;
 
 export function lacquer(material: THREE.MeshStandardMaterial, style: Pick<RivalStyle, 'pane' | 'parts'>): boolean {
@@ -191,15 +192,42 @@ export const WELL: Dressing = {
   surface: `coatShade *= 1.0 - ${glsl(well.dark)} * smoothstep(${glsl(well.from)}, ${glsl(well.to)}, vLift) * mix(1.0, ${glsl(well.open)}, smoothstep(${list(well.deep)}, -vRest.x));`,
 };
 
-export const LIGHT_BAR: Dressing = {
+export const STAYS_RED: Dressing = {
+  ...CLEAR,
+  key: 'stays-red',
+  parts: ['stays-red'],
+  declare: 'uniform vec2 uReddest;',
+  uniforms: { uReddest: { value: new THREE.Vector2(...red.lens) } },
+  finish: `
+gl_FragColor.gb = min(gl_FragColor.gb, gl_FragColor.r * uReddest);`,
+};
+
+const redLamp = (base: Dressing, most: readonly [number, number]): Dressing => ({
+  ...base,
+  ...withPart(base, 'stays-red'),
+  key: `${base.key}-stays-red`,
+  declare: `${base.declare}\n${STAYS_RED.declare}`,
+  uniforms: { ...base.uniforms, uReddest: { value: new THREE.Vector2(...most) } },
+  finish: `${base.finish ?? ''}${STAYS_RED.finish ?? ''}`,
+});
+
+const lightBar = (cuts: number): Dressing => ({
   ...CLEAR,
   key: 'light-bar',
   parts: ['light-bar'],
+  declare: 'uniform float uBarCuts;',
+  uniforms: { uBarCuts: { value: cuts } },
   surface: `
 float barPlace = abs(vRest.x) / ${glsl(bar.pitch)};
 float barLit = mix(${glsl(bar.floor)}, 1.0, 1.0 - smoothstep(${list(bar.gap)}, abs(fract(barPlace) - 0.5) * 2.0));
-totalEmissiveRadiance *= mix(barLit, ${glsl(Number((bar.floor + (1 - bar.floor) * (bar.gap[0] + bar.gap[1]) / 2).toFixed(3)))}, smoothstep(${list(bar.fade)}, fwidth(barPlace)));`,
-};
+diffuseColor.rgb *= ${glsl(bar.tint)};
+totalEmissiveRadiance *= mix(1.0, mix(barLit, ${glsl(Number((bar.floor + (1 - bar.floor) * (bar.gap[0] + bar.gap[1]) / 2).toFixed(3)))}, smoothstep(${list(bar.fade)}, fwidth(barPlace))), uBarCuts);`,
+});
+
+export const LIGHT_BAR = lightBar(1);
+export const RED_BAR = redLamp(LIGHT_BAR, red.core);
+export const RED_RING = redLamp(lightBar(0), red.core);
+export const RED_LENS = redLamp(LENS, red.lens);
 
 export const PANE: Dressing = {
   ...BARE,
@@ -218,7 +246,7 @@ const COLD_BAY = createBayUniforms();
 
 const DRESSINGS: Readonly<Record<string, Dressing>> = {
   Bay: bayDressing(COLD_BAY), BayGlass: paneDressing(COLD_BAY),
-  Accent: CARBON, Taillight: LENS, BrakeLens: LENS, TailCore: CLEAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR,
+  Accent: CARBON, Taillight: RED_LENS, BrakeLens: RED_LENS, TailCore: RED_BAR, ReverseLight: CLEAR, Optic: CLEAR, Headlight: CLEAR,
   Caliper: CLEAR, Bumper: CLEAR, TipHousing: HOUSING, TipMetal: HOUSING, Soot: CLEAR, Slat: SLAT, Undertray: UNDERTRAY,
   Glass: PANE, Tyre: rubber(WELL), Rim: WELL, Lip: WELL, BrakeRotor: rotor(WELL),
 };
@@ -245,7 +273,7 @@ const PONENTE: RivalStyle = {
     Rim: { colour: 0xb6babf, metalness: 0.6, roughness: 0.27, clearcoat: 0.5 },
     BrakeRotor: { colour: 0x9b9b9e, metalness: 0.75, roughness: 0.34 },
   },
-  dressings: { TailCore: LIGHT_BAR },
+  dressings: {},
   side: [
     [[-0.127, 0.2], [-0.195, 0.28], [-0.263, 0.36], [-0.327, 0.44], [-0.386, 0.52], [-0.441, 0.6], [-0.493, 0.68], [-0.541, 0.76], [-0.584, 0.84], [-0.602, 0.88]],
     [[0.722, 0.215], [0.757, 0.3], [0.793, 0.4], [0.822, 0.5], [0.85, 0.6], [0.861, 0.66], [0.868, 0.76]],
@@ -274,6 +302,7 @@ const LIBECCIO: RivalStyle = {
   lamp: 0.75,
   pane: 0.56,
   finishes: { Rim: { colour: 0x98734f, metalness: 0.68, roughness: 0.3, clearcoat: 0.4 } },
+  dressings: { TailCore: RED_RING },
 };
 
 const OSTRO: RivalStyle = {

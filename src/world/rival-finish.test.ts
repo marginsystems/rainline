@@ -11,7 +11,7 @@ import { createPaintShop } from './car-paint.ts';
 import { openPack } from './mirage/pack.ts';
 import { CAR_SEAMS, SEAM_ROOM } from './car-seams.ts';
 import { WEAR } from './car-wear.ts';
-import { coatsFor, dressingsFor, lacquer, LIGHT_BAR, PANE, RIVAL_FINISH, rivalPaint, styleOf, WELL, type RivalCut } from './rival-finish.ts';
+import { coatsFor, dressingsFor, lacquer, LIGHT_BAR, PANE, RED_BAR, RED_LENS, RED_RING, RIVAL_FINISH, rivalPaint, STAYS_RED, styleOf, WELL, type RivalCut } from './rival-finish.ts';
 import { FLEET } from './rival-fleet.ts';
 import { RIVAL_PACK, type RivalNote } from './rival-pack.ts';
 
@@ -199,7 +199,8 @@ test('every finish of a rival fits the current shader', () => {
     assert.equal(pick('Rim'), WELL);
     assert.equal(pick('Glass'), PANE);
   }
-  assert.equal(dressingsFor(styleOf('ponente'), dressing)('TailCore'), LIGHT_BAR);
+  for (const id of ['ponente', 'ostro']) assert.equal(dressingsFor(styleOf(id), dressing)('TailCore'), RED_BAR);
+  assert.equal(dressingsFor(styleOf('libeccio'), dressing)('TailCore'), RED_RING);
 });
 
 test('a rival carries road dirt low on its body and shade along its gaps, by day only, and both leave the roof clean', () => {
@@ -274,4 +275,20 @@ test('from afar the segments of the light bar melt into its mean light instead o
   }
   assert.ok(Math.abs(sum / steps - mean) < 0.002, `${sum / steps} ${mean}`);
   assert.ok(LIGHT_BAR.surface.includes(String(mean)));
+});
+
+test('the lamps of a rival stay red under a bright sky instead of turning pink', () => {
+  const { core, lens } = RIVAL_FINISH.red;
+  for (const [lamp, most] of [[RED_BAR, core], [RED_RING, core], [RED_LENS, lens]] as const) {
+    const source = coatFragment(fragmentShader, lamp);
+    assert.ok(source.lastIndexOf('gl_FragColor.gb = min(gl_FragColor.gb, gl_FragColor.r * uReddest);') > source.indexOf('#include <opaque_fragment>'), lamp.key);
+    assert.deepEqual(lamp.uniforms['uReddest']?.value.toArray(), [...most]);
+    assert.ok(most[1] < most[0] && most[0] < 0.25 && lamp.parts?.at(-1) === STAYS_RED.key);
+  }
+  assert.ok(core[0] < lens[0]);
+});
+
+test('round lamps share the shader of the light bar without its segments', () => {
+  assert.deepEqual([RED_RING.key, RED_RING.surface, RED_RING.finish], [RED_BAR.key, RED_BAR.surface, RED_BAR.finish]);
+  assert.deepEqual([RED_RING, RED_BAR].map(({ uniforms }) => uniforms['uBarCuts']?.value), [0, 1]);
 });

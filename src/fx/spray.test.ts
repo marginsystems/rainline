@@ -26,12 +26,28 @@ test('the player gets the thick spray and the rivals share a lighter one', () =>
   assert.equal(new Set([...running, ...bursts].flat().map(({ material }) => material)).size, 4);
 });
 
-test('every source of the sheets throws drops, the mist is long and thin and never thick, and the texts are whole', () => {
+test('every source of the sheets throws drops, the mist hangs in round soft puffs that grow and are never thick, and the texts are whole', () => {
   assert.equal(SPRAY.sources.length, SOURCE_COUNT);
   assert.equal(SPRAY.sources.at(-1), 1);
   for (let source = 0; source < SOURCE_COUNT; source++) assert.match(DROP_VERTEX, new RegExp(`struck\\([^)]*\\b${source}\\b`));
-  assert.ok(SPRAY.mist.long[0] > 2 && Math.max(SPRAY.mist.opacity, SPRAY.mist.burstOpacity) < 0.4);
+  const { mist } = SPRAY;
+  assert.equal(mist.sources.length, SOURCE_COUNT);
+  assert.equal(mist.sources.at(-1), 1);
+  for (const shares of [SPRAY.sources, mist.sources]) for (let i = 1; i < shares.length; i++) assert.ok((shares[i] ?? 0) > (shares[i - 1] ?? 1));
+  assert.ok(mist.high[0] < 1 && mist.high[1] < 2 && mist.tail > 1);
+  for (const part of [mist.beside, mist.astern]) assert.ok(part.high <= 1 && part.opacity < 0.8 && part.wide >= 1);
+  assert.ok(mist.long[1] < 1.5 && mist.grows[0] > mist.wide[1] && Math.max(mist.opacity, mist.burstOpacity) < 0.4);
+  assert.ok(Math.max(...mist.lit.shade) < 0.85 && Math.max(...mist.lit.sun) < 1.3 && mist.lit.shade[2] > mist.lit.shade[0] && mist.lit.sun[0] > mist.lit.sun[2]);
   assert.ok(SPRAY.mist.wash.opacity < 0.5 && SPRAY.mist.wash.wide > 1.5 && SPRAY.mist.wash.long < 0.5);
   assert.match(MIST_VERTEX, /made\.hard = -1\.0/);
   for (const text of [DROP_VERTEX, DROP_FRAGMENT, MIST_VERTEX, MIST_FRAGMENT]) assert.doesNotMatch(text, /undefined|NaN|\[object/);
+});
+
+test('the spray stays cheap: most of it is drops, the large puffs of mist are few', () => {
+  const { drops, mist } = SPRAY;
+  for (const [flying, hanging] of [[drops.count, mist.count], [drops.burst, mist.burst]] as const) {
+    assert.ok(flying[0] <= 12250 && hanging[0] <= 262);
+    assert.ok(flying[1] <= flying[0] / 3 && hanging[1] <= hanging[0] / 3);
+    assert.ok(hanging[0] < flying[0] / 40);
+  }
 });

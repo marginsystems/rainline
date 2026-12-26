@@ -7,26 +7,27 @@ import { OPENINGS, openingsGlsl, type Pane } from './openings.ts';
 import { restingPalms, TOUCH_GLSL } from './touch.ts';
 
 export const CABIN_LIGHT = {
-  fill: { night: 1.5, day: 2.8 },
+  fill: { night: 1.05, day: 2.4 },
   bounce: { night: 0.7, day: 0.4 },
-  gain: { sun: { night: 1, day: 3.8 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
+  gain: { sun: { night: 1, day: 2 }, lamp: { night: 8, day: 2 }, tame: 2, pale: { sun: 0.3, lamp: 0.5 } },
   street: { front: [0.128, 0.184, 0.233], side: [0.072, 0.067, 0.063], tunnel: [0.062, 0.048, 0.034] },
   passing: { deep: 0.47, metres: [31, 13.7], apart: 9 },
   spread: { at: [0.34, -0.23, -1.1], face: [0, 1, 0], most: 3, even: 0.34, lean: 0.4, from: [0, 0.55, 0.835], deep: 0.55, floor: -0.72, sill: -0.3 },
   depth: { least: 0.4, from: [0.1, 0.9] },
   falls: { ahead: [0.34, 0.66], above: [-0.08, 0.04], windows: 0.36, bounce: 0.42, sun: 0.4 },
+  roof: { above: [0.1, 0.16], near: [0.3, 0.48] },
   calm: { share: 0.45, day: [1.07, 1, 0.88], night: [0.97, 1, 1.05] },
   inner: { low: 0.16, high: 0.9, way: [-0.45, 0.55] },
   chrome: { day: [1.05, 1.14], night: [1.18, 1.42] },
   shaded: [0.012, 0.075],
-  relief: [0.3, 0.7],
+  relief: [0.16, 0.84],
   nap: 0.5,
   felt: { sun: 0.08, sky: 0.3 },
   glint: 0.55,
   aside: 2.8,
   unseen: 0.0002,
   glow: { soft: 0.03, wrap: 0.25 },
-  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.4, below: [-0.42, -0.27] },
+  dial: { at: [0, -0.312, -0.93], face: [0, 0.29, 0.957], colour: [1, 0.78, 0.52], strength: 0.62, below: [-0.42, -0.27] },
   screen: { at: [0.355, -0.298, -0.745], face: [-0.106, 0.292, 0.95], colour: [0.42, 0.46, 0.5] },
   lamp: { share: 0.16, reach: 40, fade: 22, least: 1.5 },
 } as const;
@@ -113,7 +114,7 @@ export function cabinLights(chunk: string): string {
 export const paneWay = ({ outward, middle }: Pane): THREE.Vector3 => outward.clone().add(middle.clone().normalize()).normalize();
 
 function fillGlsl(panes: readonly Pane[], nap: string | undefined): string {
-  const [flat, steep] = CABIN_LIGHT.relief, { dial, screen, spread, falls, felt, inner, calm } = CABIN_LIGHT, { shine, rough } = OPENINGS.soft;
+  const [flat, steep] = CABIN_LIGHT.relief, { dial, screen, spread, falls, felt, inner, calm, roof } = CABIN_LIGHT, { shine, rough } = OPENINGS.soft;
   const facing = (normal: string, way: string): string => `(${glsl(flat)} + ${glsl(steep)} * max(dot(${normal}, ${way}), 0.0))`;
   const fills = panes.map((pane, i) => {
     const way = vector(paneWay(pane).toArray());
@@ -127,6 +128,7 @@ cabinFill += (cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y + uCabinSky[0] * 
 cabinFill = mix(cabinFill, uCabinCalm * dot(cabinFill, ${LUMA}), ${glsl(calm.share)});
 float cabinKept = cabinBesideHands(vCabinPlace, cabinNormal);
 cabinFill *= cabinKept;
+cabinFill *= mix(1.0, smoothstep(${pair(roof.near)}, vViewPosition.z), smoothstep(${pair(roof.above)}, vCabinPlace.y));
 if (uCabinGauge.x > 0.0) cabinFill += uCabinGauge * cabinGlow(cabinNormal, ${vector(dial.at)}, ${vector(dial.face)}) * smoothstep(${pair(dial.below)}, vCabinPlace.y) + uCabinGauge.x * ${vector(screen.colour)} * cabinGlow(cabinNormal, ${vector(screen.at)}, ${vector(screen.face)});
 #if defined( RE_IndirectDiffuse )
   irradiance *= min(dot(vCabinShare, vec3(1.0)), 1.0);
@@ -170,7 +172,8 @@ float cabinSeen(vec3 way, float soft){
 }
 float cabinSun(vec3 way){
   vec3 local = cabinWay(way);
-  float seen = cabinSeen(local, ${glsl(sun)});
+  float seen = cabinSeen(local, ${glsl(sun)}), known = max3(cabinWanted);
+  if (known > 0.0) seen = max(seen, known * cabinBehind(vCabinPlace, local, ${glsl(sun)}));
   if (seen > 0.0) seen *= mix(${glsl(CABIN_LIGHT.falls.sun)}, 1.0, cabinReach) * cabinRim(vCabinPlace, local, ${glsl(sun)}) * cabinPastHands(vCabinPlace, local, ${glsl(sun)});
   return seen;
 }

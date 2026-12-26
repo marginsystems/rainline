@@ -1,3 +1,4 @@
+import { fireOnTown } from './facade-fire.ts';
 import { BAY_GLSL, BAY_PARS, TOWN_BAYS } from './town-bays.ts';
 import { glslNumber as n, glslVector as v, glslVectors } from './glsl.ts';
 import { DAY } from './sky.ts';
@@ -237,6 +238,7 @@ float townFaint = smoothstep(${n(faint.from)}, ${n(faint.to)}, length(vViewPosit
 vec2 townAcrossX = dFdx(vMapUv) * ${n(faint.wider)}, townAcrossY = dFdy(vMapUv) * ${n(faint.wider)};
 if (townFaint > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2DGradEXT(map, vMapUv, townAcrossX, townAcrossY).rgb, townFaint);
 vec3 townRaw = mix(diffuseColor.rgb, ${v(blind.tone)}, townBlind), townBlaze = totalEmissiveRadiance / max(townRaw, vec3(${n(edge.least)}));
+${fireOnTown(TOWN_SHADE.low, TOWN_SHADE.tall)}
 float townLuma = dot(townRaw, ${v(TOWN_SKIN.luma)}), townRuddy = smoothstep(${pair(shutters.ruddy)}, townRaw.r / max(townRaw.b, ${n(edge.least)}));
 float townFit = clamp((1.0 - townTone.r) * (1.0 - townTone.b), 0.0, 1.0);
 ${WALLS}

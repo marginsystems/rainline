@@ -30,11 +30,12 @@ test('lit rooms gather in places without making the whole tower brighter', () =>
   assert.ok(share[1] > share[0] * 8);
 });
 
-test('a tower gets darker and emptier towards its top, in its walls, its glass and its windows', () => {
+test('a tower gets darker and emptier towards its top, in its walls and its glass, while a room that is lit up there still stands out', () => {
   const { thin, sinks } = RHYTHM, { rise, left } = FACADE_LIGHT.tower;
-  for (const [low, high] of [thin.share, thin.level, thin.mirror]) assert.ok(low > 1 && high < low * 0.62);
+  for (const [low, high] of [thin.share, thin.mirror]) assert.ok(low > 1 && high < low * 0.62);
+  assert.ok(thin.level[1] < thin.level[0] * 0.85, 'fewer rooms are lit up there, but a lit one still stands out against the dark wall');
   assert.ok(rise[0] < 20 && rise[1] > 100 && left[0] < left[1] && left[1] < left[2] && left[2] < 0.7, 'the top is a cool dark blue');
-  assert.ok(sinks.away[0] > 100 && sinks.away[1] > sinks.away[0] * 3 && sinks.lamps > 0.5 && sinks.wall > 0.5);
+  assert.ok(sinks.away[0] > 100 && sinks.away[1] > sinks.away[0] * 3 && sinks.lamps > sinks.wall * 1.4 && sinks.lamps < 2 && sinks.wall > 0.5);
 });
 
 test('a bright room is held back as a whole, so the things in it keep their contrast', () => {

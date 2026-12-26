@@ -7,9 +7,9 @@ import type { LandmarkMaker } from './landmarks.ts';
 
 export const BALLOONS = {
   fleet: [
-    { centre: [-78, 43, -235], scale: 1, colour: 0xd1391c, trim: 0xffae31, phase: 0.3 },
-    { centre: [-108, 44, -178], scale: 1.08, colour: 0x086781, trim: 0xe26625, phase: 2.4 },
-    { centre: [-135, 37, -118], scale: 0.92, colour: 0xf38b14, trim: 0x922c1f, phase: 4.7 },
+    { centre: [-70, 34, -240], scale: 0.86, colour: 0xd1391c, trim: 0xffae31, phase: 0.3 },
+    { centre: [-128, 84, -168], scale: 1.1, colour: 0x086781, trim: 0xe26625, phase: 2.4 },
+    { centre: [-262, 60, -205], scale: 0.94, colour: 0xf38b14, trim: 0x922c1f, phase: 4.7 },
     { centre: [62, 75, 106], scale: 1.08, colour: 0xba3727, trim: 0x125770, phase: 1.6 },
     { centre: [-32, 59, 113], scale: 1, colour: 0x156c6e, trim: 0xffb732, phase: 3.8 },
   ],

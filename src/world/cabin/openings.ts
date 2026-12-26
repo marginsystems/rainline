@@ -11,6 +11,7 @@ export const OPENINGS = {
   rim: { radius: 0.178, half: 0.015, hub: 0.062, clear: [0.02, 0.055], touch: 0.002 },
   dash: { hood: -0.187, bend: 2.9, pad: -0.226, back: -0.813, fall: 0.16, under: [0.006, 0.02] },
   soft: { sun: 0.01, lamp: 0.11, shine: 0.03, rough: 0.6 },
+  behind: { roof: [0.25, 0.2], shelf: [0, 0.62], half: [0.76, 0.66], graze: [0.12, 0.3], head: { at: [0.03, 0.015, 0.06], radius: 0.104 }, seats: { deep: 0.23, round: 0.05, backs: [[0.01, 0.23, -0.13], [0.68, 0.24, -0.1]], rest: [0.68, 0.115, 0.085] } },
 } as const;
 
 export type PaneName = 'front' | 'left' | 'right';
@@ -52,6 +53,23 @@ export function overDash(at: THREE.Vector3, way: THREE.Vector3, soft: number): n
   return 1 - smoothstep(...under, rise - fall * Math.max(back - at.z, 0)) * (1 - smoothstep(-blur, blur, at.z + way.z * reach - back));
 }
 
+const seatEdge = (x: number, y: number, [middle, half, top]: readonly [number, number, number]): number => {
+  const { round } = OPENINGS.behind.seats, aside = Math.abs(x - middle) - half + round, above = y - top + round;
+  return Math.hypot(Math.max(aside, 0), Math.max(above, 0)) + Math.min(Math.max(aside, above), 0) - round;
+};
+
+export function fromBehind(at: THREE.Vector3, way: THREE.Vector3, soft: number): number {
+  const { roof, shelf, half, graze, head, seats } = OPENINGS.behind;
+  if (way.z <= graze[0]) return 0;
+  const reach = (deep: number): number => Math.max(deep - at.z, 0) / way.z, blurred = (far: number): number => OPENINGS.blur + soft * far;
+  const under = reach(roof[1]), over = reach(shelf[1]), seat = reach(seats.deep), x = at.x + way.x * seat, y = at.y + way.y * seat;
+  const open = Math.min(roof[0] - at.y - way.y * under, at.y + way.y * over - shelf[0], half[0] - Math.abs(at.x + way.x * under - OPENINGS.middle), half[1] - Math.abs(at.x + way.x * over - OPENINGS.middle));
+  const [hx, hy, hz] = head.at, to = new THREE.Vector3(hx, hy, hz).sub(at), near = Math.max(to.dot(way), 0), past = to.addScaledVector(way, -near).length() - head.radius;
+  const clear = Math.min(past, ...seats.backs.map((back) => seatEdge(x, y, back)), seatEdge(x, y, seats.rest));
+  const wide = blurred(over), tight = blurred(seat);
+  return smoothstep(-wide, wide, open) * smoothstep(-tight, tight, clear) * smoothstep(...graze, way.z);
+}
+
 export function throughGlass(panes: readonly Pane[], at: THREE.Vector3, way: THREE.Vector3, soft: number): number {
   return clamp(panes.reduce((sum, pane) => sum + throughPane(pane, at, way, soft), 0), 0, 1);
 }
@@ -82,7 +100,7 @@ export function panesOf(scene: THREE.Object3D): readonly Pane[] {
 }
 
 export function openingsGlsl(panes: readonly Pane[], wheel: { readonly at: THREE.Vector3; readonly axis: THREE.Vector3 }): string {
-  const { rim, dash, least } = OPENINGS, away = `(climb < 0.0 ? min(climb, -${glsl(least)}) : max(climb, ${glsl(least)}))`;
+  const { rim, dash, least, behind: { roof, shelf, half, graze, head, seats } } = OPENINGS, away = `(climb < 0.0 ? min(climb, -${glsl(least)}) : max(climb, ${glsl(least)}))`;
   const call = ({ outward, level, edges }: Pane): string => `cabinPane(at, way, soft, ${vector(outward.toArray())}, ${glsl(level)}, ${edges.map((edge) => vector(edge.toArray())).join(', ')})`;
   return `
 float cabinPane(vec3 at, vec3 way, float soft, vec3 outward, float level, vec4 a, vec4 b, vec4 c, vec4 d){
@@ -104,6 +122,20 @@ float cabinDash(vec3 at, vec3 way, float soft){
   if (rise <= 0.0) return 1.0;
   float reach = rise / max(way.y, ${glsl(least)}), blur = ${glsl(OPENINGS.blur)} + soft * reach;
   return 1.0 - smoothstep(${pair(dash.under)}, rise - ${glsl(dash.fall)} * max(${glsl(dash.back)} - at.z, 0.0)) * (1.0 - smoothstep(-blur, blur, at.z + way.z * reach - ${glsl(dash.back)}));
+}
+float cabinSeat(vec2 at, vec3 seat){
+  vec2 past = vec2(abs(at.x - seat.x) - seat.y, at.y - seat.z) + ${glsl(seats.round)};
+  return length(max(past, 0.0)) + min(max(past.x, past.y), 0.0) - ${glsl(seats.round)};
+}
+float cabinBehind(vec3 at, vec3 way, float soft){
+  if (way.z <= ${glsl(graze[0])}) return 0.0;
+  vec3 reach = max(vec3(${glsl(roof[1])}, ${glsl(shelf[1])}, ${glsl(seats.deep)}) - at.z, 0.0) / way.z;
+  vec2 under = at.xy + way.xy * reach.x, over = at.xy + way.xy * reach.y, seat = at.xy + way.xy * reach.z, blur = ${glsl(OPENINGS.blur)} + soft * reach.yz;
+  float open = min(min(${glsl(roof[0])} - under.y, over.y - ${glsl(shelf[0])}), min(${glsl(half[0])} - abs(under.x - ${glsl(OPENINGS.middle)}), ${glsl(half[1])} - abs(over.x - ${glsl(OPENINGS.middle)})));
+  vec3 head = ${vector(head.at)} - at;
+  float clear = length(head - way * max(dot(head, way), 0.0)) - ${glsl(head.radius)};
+  clear = min(clear, min(min(${seats.backs.map((back) => `cabinSeat(seat, ${vector(back)})`).join(', ')}), cabinSeat(seat, ${vector(seats.rest)})));
+  return smoothstep(-blur.x, blur.x, open) * smoothstep(-blur.y, blur.y, clear) * smoothstep(${pair(graze)}, way.z);
 }
 float cabinRim(vec3 at, vec3 way, float soft){
   vec3 middle = ${vector(wheel.at.toArray())}, axis = ${vector(wheel.axis.toArray())};

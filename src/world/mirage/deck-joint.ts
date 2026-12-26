@@ -5,10 +5,10 @@ export const DECK_JOINT = {
   rim: 0.009,
   comb: { middle: 0.16, reach: 0.052, tooth: 0.105, gap: 0.008, mean: 0.3 },
   bolts: { rows: [0.05, 0.27], every: 0.32, radius: 0.017, ring: 1.7 },
-  steel: { colour: [0.185, 0.18, 0.172], metal: 0.6, rough: [0.46, 0.68], glow: 0.42 },
-  rust: { colour: [0.105, 0.045, 0.018], from: [0.4, 0.82], most: 0.78, bleeds: 0.22, bled: [1, 0.72, 0.46] },
-  worn: { metres: [0.05, 1.25], ragged: 0.95, dark: 0.2, chips: [0.6, 0.76], chipped: 0.34, rough: 0.05 },
-  rubber: { across: [2.6, 7.1], along: [0.055, 0.12], from: [0.44, 0.74], lane: 24, near: 5, least: 0.34, dark: 0.5, smooth: 0.05 },
+  steel: { colour: [0.094, 0.103, 0.116], metal: 0.6, rough: [0.46, 0.68], glow: 0.25 },
+  rust: { colour: [0.082, 0.046, 0.027], from: [0.5, 0.95], most: 0.5, bleeds: 0.2, bled: [1, 0.86, 0.72] },
+  worn: { metres: [0.05, 1.25], ragged: 0.95, dark: 0.14, chips: [0.25, 0.7], chipped: 0.2, rough: 0.05 },
+  rubber: { lane: 0.6, band: 1.4, near: 6, least: 0.3, dark: 0.32, smooth: 0.05 },
 } as const;
 
 export interface JointStep {
@@ -32,8 +32,8 @@ export const jointWear = (step: JointStep | null): string => `${placed(step)}
 float joinRun = mix(vDeck.y, vDeck.x, joinBack), joinSoft = max(mix(fwidth(vEdge), deckSoft.y, joinBack), 0.0005), joinLong = mix(deckSoft.y, deckSoft.x, joinBack);
 float joinOn = clamp((${n(wide)} - joinOff) / joinSoft + 0.5, 0.0, 1.0), wornOff = joinOff - ${n(wide)} + (deckNoise(vDeck * vec2(2.3, 1.1)) - 0.5) * ${n(worn.ragged)};
 float deckWorn = (1.0 - smoothstep(${worn.metres.map(n).join(', ')}, wornOff)) * (1.0 - joinOn);
-float deckChips = smoothstep(${worn.chips.map(n).join(', ')}, mix(deckNoise(vDeck * vec2(8.7, 6.1)), 0.5, smoothstep(0.02, 0.12, deckSoft.y))) * deckWorn;
-float deckRubber = smoothstep(${rubber.from.map(n).join(', ')}, deckNoise(vec2(vDeck.x * ${n(rubber.across[0])}, vDeck.y * ${n(rubber.along[0])})) * 0.6 + deckCloud(vec2(vDeck.x * ${n(rubber.across[1])} + 9.0, vDeck.y * ${n(rubber.along[1])}), vec2(deckSoft.x * ${n(rubber.across[1])}, 0.0)) * 0.4) * exp(-vDeck.x * vDeck.x / ${n(rubber.lane)}) * mix(${n(rubber.least)}, 1.0, exp(-max(joinOff, 0.0) / ${n(rubber.near)})) * (1.0 - joinOn);
+float deckChips = smoothstep(${worn.chips.map(n).join(', ')}, broomNear) * deckWorn;
+float deckRubber = clamp(broomLane * ${n(rubber.lane)} + max(broomBand, 0.0) * ${n(rubber.band)}, 0.0, 1.0) * mix(${n(rubber.least)}, 1.0, exp(-max(joinOff, 0.0) / ${n(rubber.near)})) * (1.0 - joinOn);
 diffuseColor.rgb *= (1.0 - deckWorn * ${n(worn.dark)}) * (1.0 - deckChips * ${n(worn.chipped)}) * (1.0 - deckRubber * ${n(rubber.dark)});
 diffuseColor.rgb *= mix(vec3(1.0), ${v(rust.bled)}, exp(-max(joinOff - ${n(wide)}, 0.0) / ${n(rust.bleeds)}) * smoothstep(0.4, 0.75, deckNoise(vec2(joinRun * 2.9, 1.7))) * (1.0 - joinOn) * 0.8);
 roughnessFactor = clamp(roughnessFactor + deckChips * ${n(worn.rough)} - deckRubber * ${n(rubber.smooth)}, 0.34, 1.0);`;

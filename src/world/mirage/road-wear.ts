@@ -5,7 +5,7 @@ import { GORE, SKY } from '../../../sim/mirage/sky-way.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { flatFill } from './day-fill.ts';
-import { BLAZE } from './finish.ts';
+import { BAKE, BLAZE } from './finish.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
 export const ROAD_LINE = { reach: [-12, 48], step: 6, corner: [0.0012, 0.0075], easy: 0.16, landing: { from: -4, full: 6, until: 26, gone: 72 }, blend: 12 } as const;
@@ -53,6 +53,7 @@ export const ROAD_WEAR = {
     sheen: { curve: 4, calm: 0.85, near: [0.42, 0.5], far: [1.1, 0.9], polish: { fresh: 0.12, rubber: 0.4, oil: 0.3, patch: 0.4 }, gain: [1.6, 1.2], away: 0.45 },
   },
   film: { wide: 0.34, pool: 0.32, small: 0.18, broad: 0.12, track: 0.3, rubber: 0.05, sealed: 0.15, patch: 0.06, edge: 0.16, edgeAt: [3.9, 0.8], runsOff: [SKY.parts - 18, SKY.parts - 6, GORE.meets - 9, GORE.meets + 1], crown: 0.07, from: [-0.07, 0.2], share: 0.9, dark: 0.38, damp: 0.14 },
+  night: { tone: [0.64, 0.74, 0.84], held: 0.8, stones: 0.28 },
   hue: { warm: [1.6, 2.6], cool: 0.6 },
   slow: [0.3, 1],
   fire: { size: 0.02, least: 0.012, gain: 0.06, soft: 1.1 },
@@ -66,8 +67,9 @@ export const PAINT_WEAR = {
   thin: { from: [0.52, 0.94], share: 0.55 },
   dirt: { run: 17, colour: [0.56, 0.52, 0.46], share: 0.62 },
   rim: { wide: 0.13, dark: 0.3 },
-  night: 0.64,
-  kept: 1,
+  night: { tone: 0.56, held: 0.6 },
+  stones: { wide: 0.17, across: 13, along: 5, spread: 4.4, seen: [0.006, 0.024], rim: 0.24, ragged: 1.2, from: [0.75, 1.75], share: 0.5, pits: 0.12 },
+  kept: 0.65,
 } as const;
 
 export interface RoadLine {
@@ -90,7 +92,7 @@ export function planRoadLine(track: Track): (station: number) => RoadLine {
   };
 }
 
-const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, film, hue, slow, fire, drains, goal } = ROAD_WEAR;
+const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, film, night: dark, hue, slow, fire, drains, goal } = ROAD_WEAR;
 export const GOAL_SQUARE = goal.half * 2 / goal.across;
 const goalHalf = [goal.half, goal.rows * GOAL_SQUARE / 2] as const;
 const laidOver = (size: readonly [number, number], least: number): string => `(textureLod(map, wearAt / ${v(size)}, log2(max(max(wearSoft.x * ${n(SOFT_GRAIN.texels / size[0])}, wearSoft.y * ${n(SOFT_GRAIN.texels / size[1])}), ${n(Number((least * SOFT_GRAIN.texels / size[0]).toFixed(2)))}))).g / ${n(grain.middle)} - 1.0)`;
@@ -239,7 +241,8 @@ export const ROAD_WET_BODY = `if (uWetness > 0.0) {
   float filmed = (resurfacing - 0.5) * ${n(film.wide)} + (drainage - 0.5) * ${n(film.pool)} + (aggregate - 0.5) * ${n(film.small)} + broad * ${n(film.broad)} + tracked * ${n(film.track)} + rubbered * ${n(film.rubber)} - sealed * ${n(film.sealed)} - patched * ${n(film.patch)} + exp(-edgeAway * edgeAway) * (1.0 - edgeOpen) * ${n(film.edge)} - ${n(film.crown)};
   float wetBand = smoothstep(${film.from.map(n).join(', ')}, mix(filmed, ${n(far.film)}, wearFar)) * ${n(film.share)} * uWetness;
   puddle = max(puddle, wetBand);
-  diffuseColor.rgb *= (1.0 - wetBand * ${n(film.dark)}) * (1.0 - ${n(film.damp)} * uWetness);
+  diffuseColor.rgb *= (1.0 - wetBand * ${n(film.dark)}) * (1.0 - ${n(film.damp)} * uWetness) * max(1.0 + stones * ${n(dark.stones)} * (1.0 - wetBand), 0.2);
+  diffuseColor.rgb *= mix(vec3(1.0), ${v(dark.tone)} / (1.0 + dot(vBakeNight.rgb * vBakeNight.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${n(BAKE.nightRange * dark.held)}), uWetness);
   roughnessFactor = mix(roughnessFactor, wetRoughness, wetBand);
   normal = normalize(mix(normal, nonPerturbedNormal, wetBand * 0.9));
   mirageShine.y *= (1.0 - mix(${n(shine.damp)} * uWetness, 1.0, puddle) * uMirror * ${n(shine.wet)}) * mix(1.0, ${n(shine.night)}, uWetness);
@@ -259,7 +262,7 @@ export const FIRE_ON_ROAD = `if (uBlaze.r > 0.0) {
   totalEmissiveRadiance += fireShine / (1.0 + max(fireShine.r, max(fireShine.g, fireShine.b)) * ${n(fire.soft)});
 }`;
 
-const { runs, worn, thin, dirt, rim, night, kept } = PAINT_WEAR;
+const { runs, worn, thin, dirt, rim, night, stones: lineStones, kept } = PAINT_WEAR;
 const along = (metres: number, seed: string): string => `wearRun(vStation.x / ${n(metres)}, ${seed})`;
 
 export const PAINT_WEAR_PARS = WEAR_NOISE;
@@ -268,6 +271,13 @@ export const PAINT_WEAR_BODY = `float paintSoft = max(fwidth(vPaintAcross), 0.03
 float paintEaten = (max(paintLong * ${n(worn.long)} + ${along(runs[1], '5.0 + paintSide')} * ${n(worn.short)} - ${n(worn.from)}, 0.0) * ${n(worn.gain)} + ${along(runs[2], '9.0 + paintSide')} * ${n(worn.ragged)}) * (1.0 - uTurn * ${n(kept)});
 float paintLeft = smoothstep(-paintSoft, paintSoft, edgeDistance - paintEaten) * (1.0 - smoothstep(${thin.from.map(n).join(', ')}, paintLong) * ${n(thin.share)} * (0.6 + 0.4 * flecks) * (1.0 - uTurn * ${n(kept)}));
 float paintRim = (1.0 - smoothstep(0.0, ${n(rim.wide)}, edgeDistance - paintEaten)) * min(1.0, ${n(rim.wide)} / paintSoft);
-diffuseColor.rgb *= mix(vec3(1.0), ${v(dirt.colour)}, ${along(dirt.run, '21.0')} * ${n(dirt.share)}) * (1.0 - paintRim * ${n(rim.dark)}) * mix(1.0, ${n(night)}, uTurn);
+diffuseColor.rgb *= mix(vec3(1.0), ${v(dirt.colour)}, ${along(dirt.run, '21.0')} * ${n(dirt.share)}) * (1.0 - paintRim * ${n(rim.dark)}) * mix(1.0, ${n(night.tone)} / (1.0 + dot(vBakeNight.rgb * vBakeNight.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${n(BAKE.nightRange * night.held)}), uTurn);
 diffuseColor.a *= paintLeft;
+if (uWetness * uStreaks > 0.0) {
+  vec2 paintCell = vec2(vPaintAcross * ${n(lineStones.across)}, vStation.x * ${n(lineStones.along)}), paintFine = fwidth(paintCell);
+  stoneSeen = uWetness * (1.0 - smoothstep(${lineStones.seen.map(n).join(', ')}, paintSoft * ${n(lineStones.wide)}));
+  stones = (mix(flecks, filteredRoadNoise(paintCell, max(paintFine.x, paintFine.y)), paintRush) - 0.5) * ${n(lineStones.spread)} * stoneSeen;
+  diffuseColor.rgb *= 1.0 - clamp(-stones * ${n(lineStones.pits)}, 0.0, 0.4);
+  diffuseColor.a *= 1.0 - smoothstep(${lineStones.from.map(n).join(', ')}, stones + (1.0 - smoothstep(0.0, ${n(lineStones.rim)}, edgeDistance)) * ${n(lineStones.ragged)}) * ${n(lineStones.share)} * stoneSeen;
+}
 roadLamps = uTurn;`;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { OPENINGS, openingsGlsl, overDash, panesOf, paneThrough, throughGlass, throughPane } from './openings.ts';
+import { fromBehind, OPENINGS, openingsGlsl, overDash, panesOf, paneThrough, throughGlass, throughPane } from './openings.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const flank = (place: (x: number) => number) => [at(place(-0.59), -0.2, -1.06), at(place(-0.59), -0.2, 0.36), at(place(-0.43), 0.17, 0.43), at(place(-0.43), 0.15, -0.47)] as const;
@@ -74,11 +74,35 @@ test('the shade of the dashboard moves up the cabin without a jump', () => {
   assert.ok(lit > 100 && dark > 100, `${lit} lit, ${dark} dark`);
 });
 
+test('a sun behind the car reaches the dashboard past the seats, and the driver, the roof and the shelf throw their shade on it', () => {
+  const low = towards(-0.06, 0.32, 0.95), face = (x: number): THREE.Vector3 => at(x, -0.31, -0.85);
+  for (const x of [-0.15, 0.4, 0.95]) assert.ok(fromBehind(face(x), low, sun) > 0.95, `${x}`);
+  for (const x of [0.09, 0.72]) assert.ok(fromBehind(face(x), low, sun) < 0.05, `${x}`);
+  assert.equal(fromBehind(at(0.4, -0.24, -1.4), towards(0, 0.5, 0.85), sun), 0);
+  assert.equal(fromBehind(face(0.4), towards(0, 0.02, 1), sun), 0);
+  assert.equal(fromBehind(face(0.4), towards(0, 0.4, -0.9), sun), 0);
+});
+
+test('the patch of sun moves over the cabin without a jump while the car turns', () => {
+  for (const spot of [hand, at(-0.18, -0.2, -0.6), at(0.4, -0.31, -0.85), at(0.09, -0.31, -0.85)]) {
+    let last = Number.NaN, lit = 0, dark = 0;
+    for (let turn = -Math.PI; turn < Math.PI; turn += 0.002) {
+      const share = fromBehind(spot, towards(Math.sin(turn), 0.38, Math.cos(turn)), sun);
+      if (Number.isFinite(last)) assert.ok(Math.abs(share - last) < 0.2, `${turn}: ${last} to ${share}`);
+      if (share > 0.99) lit++;
+      if (share < 0.01) dark++;
+      last = share;
+    }
+    assert.ok(lit > 40 && dark > 1000, `${spot.toArray()}: ${lit} lit, ${dark} dark`);
+  }
+});
+
 test('the shader carries the same windows, the dashboard and the wheel', () => {
   const text = openingsGlsl([front, left, left], { at: at(0, -0.305, -0.62), axis: at(0, 0.4067, 0.9135) });
   assert.equal(text.split('cabinPane(at, way, soft').length, 4);
   for (let i = 0; i < 3; i++) assert.ok(text.includes(`if (wanted[ ${i} ] > 0.0) open[ ${i} ] = cabinPane(at, way, soft`));
   assert.match(text, /vec3\(0\.0, -0\.305, -0\.62\)/);
   assert.match(text, /float cabinDash\(vec3 at, vec3 way, float soft\)/);
+  assert.match(text, /float cabinBehind\(vec3 at, vec3 way, float soft\)/);
   assert.doesNotMatch(text, /NaN|undefined/);
 });

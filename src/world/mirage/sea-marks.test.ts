@@ -14,9 +14,9 @@ const track = buildTrack(MIRAGE_COAST), line = seaLine(track), marks = planMarks
 test('the marks come in pairs, one left and one right of the way, and lead from the air down to the mouth of the ramp', () => {
   for (let i = 0; i < marks.length; i += 2) assert.ok(marks[i]?.along === marks[i + 1]?.along && marks[i]?.side === 1 && marks[i + 1]?.side === -1);
   const gates = of('cross').map(({ along }) => along), buoys = of('can', 'cone').map(({ along }) => along);
-  assert.equal(gates.length, 6);
+  assert.equal(gates.length, 2);
   assert.ok(Math.min(...gates) > SKY.crosses && Math.max(...gates) < SKY.splashes);
-  assert.ok(buoys.length >= 8 && buoys.length <= 10 && Math.min(...buoys) > SKY.splashes);
+  assert.ok(buoys.length === 6 && Math.min(...buoys) > SKY.splashes);
   assert.ok(Math.max(...buoys) < SKY.slipFrom && Math.max(...buoys) > SKY.slipFrom - 25);
 });
 
@@ -29,7 +29,8 @@ test('red cans stand on the left and green cones on the right, as at the mouth o
 
 test('a string of small floats ties the marks together and keeps clear of them', () => {
   const beads = of('bead'), left = beads.filter(({ side }) => side === 1);
-  assert.ok(left.length > 20 && left.length < 40);
+  assert.ok(left.length > 15 && left.length < 40);
+  assert.ok(Math.min(...beads.map(({ along }) => along)) > SKY.slipFrom - 90, 'the open bay stays free of floats');
   for (const bead of beads) for (const mark of of('cross', 'can', 'cone')) assert.ok(Math.hypot(bead.x - mark.x, bead.z - mark.z) > 3, `${bead.along} ${mark.along}`);
 });
 

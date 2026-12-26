@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { POINT_SCALE } from '../../render/point-size.ts';
 import { surfaceMaps, surfaceUrl, tiledTexture } from '../surfaces.ts';
+import { FIRE_END, FIRE_START, fireOnWall } from './facade-fire.ts';
 import { FACADE_HOURS, FACADE_LIGHT, facadeLit, MIRROR_GLSL, span } from './facade-light.ts';
 import { glassShare, meanGlow, meanLevel, STYLE_NAMES, STYLES, styleIndex, styleList, type FacadeStyle, type LampLevels } from './facade-styles.ts';
 import { FLIGHT_SHADE, RHYTHM, TOWER_FLIGHT, TOWER_GLSL, TOWER_KIND, TOWER_PLAN, TOWER_SINKS, TOWER_SKIN, WHOLE_LEVEL } from './facade-rhythm.ts';
@@ -34,7 +35,7 @@ export const FACADE = {
   crisp: [0.25, 0.82],
   office: { from: -4.3, span: 4.4, curve: 2, gain: 3.1, room: 0.32, busy: [0.05, 2.6], runs: [0.35, 0.9], own: [0.5, 1], lean: 0.42, used: 0.93 },
   home: { from: -4.3, span: 4.6, curve: 2, gain: 3, room: 0.3, taken: 1, used: 0.86 },
-  held: { shop: 3.4, near: 2.05, far: 0.95, melted: 0.9, thick: 0.72 },
+  held: { shop: 3.4, near: 2.6, far: 0.95, melted: 0.9, thick: 0.72 },
   near: { more: 1.5, gain: 2.3, tint: [1, 0.82, 0.55], office: 0.6 },
   mood: { house: [0.6, 1.4], stack: [0.4, 1.6], storeys: [4, 5], most: 1.9 },
   whole: { share: 0.08, from: -4.1, span: 3.1, curve: 1 },
@@ -110,7 +111,8 @@ float inBox(vec2 p, vec2 low, vec2 high, vec2 soft){
   return a.x * a.y;
 }`;
 
-const FRAGMENT = `diffuseColor.rgb *= ${calmScan(WEAR.calm)};
+const FRAGMENT = `${FIRE_START}
+diffuseColor.rgb *= ${calmScan(WEAR.calm)};
 if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
   float seed = vTag.x, beside = step(${glsl(FACADE.nearTag / 2)}, vTag.z);
   bool shop = vTag.y > ${glsl(FACADE.shopStyle - 0.5)};
@@ -317,7 +319,9 @@ if (abs(vFace.y) < 0.5 && vTag.z > ${glsl(FACADE.plainTag / 2)}) {
     totalEmissiveRadiance += diffuseColor.rgb * (1.0 - facadeGlass) * ${vec(FLOOD.colour)} * mix(${glsl(FLOOD.melted)}, exp(-apart * apart / (beam * beam)), crisp) * (1.0 - exp(-climbs / ${glsl(FLOOD.base)})) * exp(-climbs / ${glsl(FLOOD.fall)}) * nightfall;
   }
   totalEmissiveRadiance += diffuseColor.rgb * ${vec(FACADE.wash)} * beside * exp(-max(vMirage.y - 2.0, 0.0) * 0.13) * (1.0 - uBaked);
-}`;
+  ${fireOnWall(`mix(${glsl(mirror.pane)}, ${glsl(mirror.glass)}, office)`)}
+}
+${FIRE_END}`;
 
 export function facadeMaterial(shared: MirageUniforms, key: string, options: FinishOptions): THREE.MeshStandardMaterial {
   const maps = surfaceMaps('concrete', 1 / 4);

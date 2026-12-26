@@ -6,7 +6,7 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { BAKE, BLAZE, createMirageUniforms, finish, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, THIN_AIR, type FinishOptions } from './finish.ts';
+import { BAKE, BLAZE, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
@@ -197,4 +197,13 @@ test('a finish never holds on to a picture that only another one of its family r
   const picture = new THREE.Texture(), [first, second] = familyOf('painted', { declare: 'uniform sampler2D tOwn;', uniforms: { tOwn: { value: picture } }, fragment: 'diffuseColor.rgb *= texture2D(tOwn, vec2(0.5)).rgb;' }, { fragment: 'diffuseColor.rgb *= 0.5;' });
   assert.equal(first?.uniforms.tOwn?.value, picture);
   assert.equal(second?.uniforms.tOwn?.value, null);
+});
+
+test('a wide smooth surface can ask for a limit that keeps the colour of a strong lamp', () => {
+  const warm = [40, 25.6, 12.8] as const, cap = 0.8, peak = Math.max(...warm), held = warm.map((part) => part * cap / Math.max(cap, peak)), cut = warm.map((part) => Math.min(part, cap));
+  assert.deepEqual(cut, [cap, cap, cap], 'cut channel by channel, the middle of a warm glint turns pale');
+  held.forEach((part, k) => assert.ok(Math.abs(part - cap * (warm[k] ?? 0) / peak) < 1e-9));
+  const plain = shaderOf({ fragment: 'diffuseColor.rgb *= 0.5;' }).fragmentShader, kept = shaderOf({ fragment: 'diffuseColor.rgb *= 0.5;', keepsHue: true }).fragmentShader;
+  assert.ok(plain.includes(GLINT.channels('0.8')) && !plain.includes(GLINT.hue('0.8')));
+  assert.ok(kept.includes(GLINT.hue('0.8')) && !kept.includes(GLINT.channels('0.8')));
 });

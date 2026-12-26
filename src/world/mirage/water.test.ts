@@ -8,7 +8,7 @@ import { DAY_SKY } from './day-sky.ts';
 import { hazeAt } from './finish.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
-import { bedDepth, depthAt, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waveSlopes } from './water.ts';
+import { bedDepth, depthAt, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waterDefines, wavePixels, waveTile } from './water.ts';
 import { MIRAGE_SKY } from './sky.ts';
 
 test('the sea bed falls away from the quay without a step', () => {
@@ -17,9 +17,24 @@ test('the sea bed falls away from the quay without a step', () => {
   assert.equal(depth(-60), LAND.seaLevel - LAND.seabed);
 });
 
-test('the planned and the real shore travel side by side in one map', () => {
-  assert.deepEqual([...shoreMaps(Uint8Array.of(1, 2, 3), Uint8Array.of(7, 8, 9))], [1, 7, 2, 8, 3, 9]);
+test('the planned shore, the real one and the way to it travel side by side in one map', () => {
+  const maps = shoreMaps(Uint8Array.of(1, 2, 3, 4), Uint8Array.of(7, 8, 9, 6));
+  assert.deepEqual([0, 1, 2, 3].map((i) => [maps[i * 4], maps[i * 4 + 1]]), [[1, 7], [2, 8], [3, 9], [4, 6]]);
+  assert.ok([0, 1, 2, 3].every((i) => maps[i * 4 + 2] === 255));
   assert.throws(() => shoreMaps(new Uint8Array(4), new Uint8Array(9)));
+});
+
+test('gusts and calms change the open sea by day only, and gently in tone', () => {
+  const { force, body, sky } = WATER.gust;
+  assert.ok(force.day[1] > force.day[0] * 2 && force.day[1] < 1.3);
+  for (const [calm, blown] of [body.day, sky]) assert.ok(calm > blown && calm / blown < 1.6);
+  assert.ok(FRAGMENT.includes('breeze, open), uCoastal);') && FRAGMENT.includes('uCoastal * open);'));
+});
+
+test('the sea turns from sand over green to a deep blue, and none of it is loud', () => {
+  const { sea, blue, green, sand, weed } = WATER.coast.colours, bright = (colour: readonly number[]): number => Math.max(...colour);
+  assert.ok(bright(sand) > bright(green) && bright(green) > bright(sea) && bright(weed) < bright(green) && bright(sand) < 0.2);
+  assert.ok(blue[2] > blue[1] * 1.5 && sand[1] / sand[0] < 3.2);
 });
 
 test('the shore map gives the depth of the water in metres at any place', () => {
@@ -65,7 +80,7 @@ test('the water knows the block of the quay that stands in it', () => {
 });
 
 test('the waves run with one wind', () => {
-  const slopes = waveSlopes(64), wind = [Math.cos(WATER.windAngle), Math.sin(WATER.windAngle)] as const;
+  const { slopes } = waveTile(WATER.waveTexture), wind = [Math.cos(WATER.windAngle), Math.sin(WATER.windAngle)] as const;
   let along = 0, across = 0;
   for (let i = 0; i < slopes.length; i += 2) {
     const x = slopes[i] ?? 0, z = slopes[i + 1] ?? 0;
@@ -73,6 +88,44 @@ test('the waves run with one wind', () => {
     across += (z * wind[0] - x * wind[1]) ** 2;
   }
   assert.ok(along > across * 2, `${along} ${across}`);
+});
+
+test('the waves stand up to narrow crests over wide troughs, and their slopes are the slopes of their heights', () => {
+  const size = 128, { slopes, heights } = waveTile(size), step = Math.PI * 2 / size, mean = heights.reduce((sum, height) => sum + height, 0) / heights.length;
+  let square = 0, cube = 0;
+  for (const height of heights) {
+    square += (height - mean) ** 2 / heights.length;
+    cube += (height - mean) ** 3 / heights.length;
+  }
+  assert.ok(cube / square ** 1.5 > 0.12, String(cube / square ** 1.5));
+  for (let i = 0; i < size * size; i += 131) {
+    const row = Math.floor(i / size), column = i % size, at = (c: number): number => heights[row * size + ((c + size) % size)] ?? 0;
+    assert.ok(Math.abs((slopes[i * 2] ?? 0) - (at(column + 1) - at(column - 1)) / (2 * step)) < 1e-3);
+  }
+});
+
+test('one picture holds the slopes and the heights of the waves, with room above the highest crest', () => {
+  const pixels = wavePixels(64), channel = (k: number): number[] => Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4 + k] ?? 0);
+  for (const k of [0, 1, 2]) {
+    const values = channel(k);
+    assert.ok(Math.min(...values) < 90 && Math.max(...values) > 165);
+    assert.ok(values.filter((value) => value === 0 || value === 255).length < values.length / 200);
+  }
+});
+
+test('only the sea around the camera stands up, by day, and the far view keeps its calm', () => {
+  const { metres, waves, least, reach, body, hidden, sky } = WATER.near;
+  assert.ok(metres[0] >= 20 && metres[1] <= 120 && least < 1 && reach < 2);
+  assert.equal(waves.length, WATER.layers.length);
+  assert.ok(waves.every((gain) => gain >= 1 && gain < 3));
+  assert.ok(body.trough < 0.5 && body.crest > 1 && body.least < 0.5);
+  assert.ok(hidden > 0 && hidden < 0.12);
+  assert.ok(sky.colour[0] < sky.colour[1] / 2 && sky.colour[1] < sky.colour[2] && sky.share > 0.6 && sky.share < 1);
+  assert.match(FRAGMENT, /normal = normalize\(normal \+ view \* max\([^;]*\) \* 2\.0 \* close\);/);
+  assert.match(FRAGMENT, /float close = \(1\.0 - smoothstep\([^)]*away\)\) \* uCoastal;/);
+  const inside = FRAGMENT.slice(FRAGMENT.indexOf('float heaveAt('), FRAGMENT.indexOf('vec2 swellAt('));
+  assert.ok(inside.includes('textureLod(') && !inside.includes('texture2D('));
+  assert.deepEqual([waterDefines({ touch: false }), waterDefines({ touch: true })], [{ LEANS: '' }, {}]);
 });
 
 test('the glitter of the sun is held below white and the shader holds plain numbers only', () => {

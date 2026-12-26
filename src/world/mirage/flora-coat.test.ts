@@ -57,10 +57,19 @@ test('inside a crown the leaves go from sunny to shaded in soft patches wider th
   assert.ok(paleness(sunny) > 0.2 && sunny[0] > sunny[2] && shade[2] >= shade[0], 'the sunny patches are warmer');
 });
 
-test('leaves that look down are darker, and none is black', () => {
-  const { from, to, dark } = COAT.under;
+test('leaves that look down are darker, those of a tree darkest, and none is black', () => {
+  const { from, to, dark, deep } = COAT.under;
   assert.ok(from < 0 && to > 0 && to < 1 && dark.every((part) => part > 0.4 && part < 0.8));
-  assert.ok(COAT_GLSL.body.includes('dot(nonPerturbedNormal,'));
+  assert.ok(deep.every((part, i) => part > 0.15 && part < (dark[i] ?? 0) * 0.6));
+  assert.ok(COAT_GLSL.body.includes('dot(nonPerturbedNormal,') && COAT_GLSL.body.includes('uCoatReach.w), vec3(1.0), max('));
+});
+
+test('trees are a dull olive: more than half of the colour of their picture is gone, and neighbours differ in all four kinds', () => {
+  const { umbrella, olive, cypress } = species;
+  for (const { keep } of [umbrella, olive, cypress]) assert.ok(keep < 0.45);
+  assert.ok(umbrella.kinds > 0.7 && umbrella.kinds < 1, 'a dry pine is brownish and not dead');
+  const pine = (kind: Tone): number[] => coated([0.12, 0.135, 0.06], umbrella.keep, kind, umbrella.kinds), warmth = [kinds.olive, kinds.sage, kinds.khaki, kinds.brown].map((kind) => { const [red = 0, , blue = 0] = pine(kind); return red / blue; });
+  assert.ok(Math.max(...warmth) / Math.min(...warmth) > 1.4);
 });
 
 test('the foot is darker and browner than the crown', () => {

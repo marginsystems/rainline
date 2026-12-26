@@ -13,18 +13,23 @@ export const JET = {
   box: [0.36, 3.6],
   long: [1.15, 3.3],
   steps: 26,
-  core: { radius: 0.1, pinch: 0.34, fall: 1.05, colour: [1, 0.9, 0.72], gain: 15 },
-  cells: { metres: 0.3, longer: 0.2, wide: 0.062, slim: 0.72, fall: 1.25 },
-  sheath: { radius: 0.125, spreads: 0.035, fall: 0.85, colour: [0.32, 0.55, 1], gain: 2.1 },
-  tongue: { radius: 0.13, spreads: 0.055, from: [0.25, 1.1], fall: 1.25, colour: [1, 0.44, 0.13], gain: 3.4, noise: [7.5, 2.1, 15], ragged: [0.32, 0.72] },
-  mouth: { metres: 0.09, gain: 1.6 },
-  day: 0.6,
+  fray: { scale: [8.5, 2.7, 17], most: 0.62, near: 0.2, far: 1.5, until: 1.2 },
+  sway: { metres: 0.035, beats: [23, 19], along: [2.1, 1.7] },
+  cells: { metres: 0.42, longer: 0.1, first: 0.62, ahead: 0.16, behind: 0.34, shuts: [0.3, 0.5] },
+  heart: { radius: 0.069, slim: [0.9, 1.8, 0.3], fall: 1.15, colour: [1, 0.83, 0.56], gain: 18 },
+  gas: { radius: 0.112, bulge: 0.3, spreads: 0.018, fall: 1, least: 0.5, colour: [1, 0.45, 0.17], gain: 5.2 },
+  skin: { radius: 0.118, spreads: 0.03, fall: 0.3, colour: [0.34, 0.62, 0.9], gain: 2.4 },
+  tail: { radius: 0.1, spreads: 0.045, from: [0.2, 0.95], fall: 0.85, ragged: [0.28, 0.8], colour: [1, 0.38, 0.11], gain: 7.6 },
+  mouth: { metres: 0.08, radius: 0.1, gain: 1.3 },
+  room: [0.24, 0.35],
+  end: [2.7, 3.5],
+  day: 0.45,
   flicker: [0.06, 41],
   order: 2.2,
   least: 0.01,
 } as const;
 
-const { core, cells, sheath, tongue, mouth } = JET, pair = (values: readonly number[]): string => values.map(number).join(', '), [side, deep] = JET.box;
+const { fray, sway, cells, heart, gas, skin, tail, mouth } = JET, pair = (values: readonly number[]): string => values.map(number).join(', '), [side, deep] = JET.box;
 
 const VERTEX = `${CRAFT_GLSL}
 varying vec3 vLocal;
@@ -54,17 +59,22 @@ float jetNoise(vec3 at){
   return mix(mix(mid.x, mid.y, part.x), mix(mid.z, mid.w, part.x), part.y);
 }
 vec3 jetAt(vec3 at, float power){
-  float down = max(-at.z, 0.0), r = length(at.xy), reach = mix(${pair(JET.long)}, power) / ${number(JET.long[1])};
-  float share = down / reach, cell = ${number(cells.metres)} * (0.8 + 0.4 * power) * (1.0 + share * ${number(cells.longer)}), phase = fract(down / cell), taper = 1.0 - abs(phase * 2.0 - 1.0);
-  float jet = ${number(core.radius)} * (1.0 - ${number(core.pinch)} * (0.5 - 0.5 * cos(phase * 6.2831853)) * exp(-share / ${number(cells.fall)}));
-  float shell = exp(-pow(max(r / jet, 0.0), 4.0)) * exp(-share / ${number(core.fall)});
-  float stone = exp(-pow(max(r / (${number(cells.wide)} * (1.0 - ${number(cells.slim)} * (1.0 - taper))), 0.0), 2.0)) * smoothstep(0.1, 0.75, taper) * exp(-share / ${number(cells.fall)});
-  float blue = exp(-pow(max(r / (${number(sheath.radius)} + ${number(sheath.spreads)} * down), 0.0), 2.0)) * exp(-share / ${number(sheath.fall)});
-  float torn = jetNoise(vec3(at.xy * ${number(tongue.noise[0])}, down * ${number(tongue.noise[1])} - uClock * ${number(tongue.noise[2])}));
-  float wide = ${number(tongue.radius)} + ${number(tongue.spreads)} * down;
-  float lick = exp(-pow(max(r / wide, 0.0), 2.0)) * smoothstep(${pair(tongue.from)}, share) * exp(-share / ${number(tongue.fall)}) * smoothstep(${pair(tongue.ragged)}, torn + 0.35 * exp(-pow(max(r / (wide * 0.5), 0.0), 2.0)));
-  float glare = exp(-down / ${number(mouth.metres)}) * exp(-pow(max(r / ${number(core.radius)}, 0.0), 6.0)) * ${number(mouth.gain)};
-  return ${vector(core.colour)} * (stone * ${number(core.gain)} + shell * 1.6 + glare) + ${vector(sheath.colour)} * blue * ${number(sheath.gain)} + ${vector(tongue.colour)} * lick * ${number(tongue.gain)};
+  float down = max(-at.z, 0.0), share = down * ${number(JET.long[1])} / mix(${pair(JET.long)}, power), bent = min(share, ${number(fray.until)});
+  at.xy += ${number(sway.metres)} * bent * bent * vec2(sin(uClock * ${number(sway.beats[0])} - down * ${number(sway.along[0])}), cos(uClock * ${number(sway.beats[1])} - down * ${number(sway.along[1])}));
+  float torn = jetNoise(vec3(at.xy * ${number(fray.scale[0])}, down * ${number(fray.scale[1])} - uClock * ${number(fray.scale[2])}));
+  float from = length(at.xy), r = from * (1.0 + ${number(fray.most)} * (torn - 0.5) * (${number(fray.near)} + ${number(fray.far)} * bent));
+  float cell = ${number(cells.metres)} * (0.8 + 0.4 * power) * (1.0 + share * ${number(cells.longer)}), phase = fract(down / cell + ${number(1 - cells.first)}) - 0.5, after = max(phase, 0.0), before = max(-phase, 0.0);
+  float knot = exp(-pow(max(before / ${number(cells.ahead)}, 0.0), 2.0) - after / ${number(cells.behind)}) * (1.0 - smoothstep(${pair(cells.shuts)}, after));
+  float slim = ${number(heart.radius)} * max(1.0 - ${number(heart.slim[0])} * before - ${number(heart.slim[1])} * after, ${number(heart.slim[2])});
+  float hot = exp(-pow(max(r / slim, 0.0), 2.0) - share / ${number(heart.fall)}) * knot * smoothstep(0.0, 0.35, down / cell);
+  float wide = ${number(gas.radius)} * (1.0 + ${number(gas.bulge)} * (0.5 + 0.5 * cos(phase * 6.2831853)) * exp(-share)) + ${number(gas.spreads)} * down;
+  float gas = exp(-pow(max(r / wide, 0.0), 3.0) - share / ${number(gas.fall)}) * mix(${number(gas.least)}, 1.0, knot);
+  float blue = exp(-pow(max(r / (${number(skin.radius)} + ${number(skin.spreads)} * down), 0.0), 2.0) - share / ${number(skin.fall)});
+  float loose = ${number(tail.radius)} + ${number(tail.spreads)} * down;
+  float lick = exp(-pow(max(r / loose, 0.0), 2.0) - share / ${number(tail.fall)}) * smoothstep(${pair(tail.from)}, share) * smoothstep(${pair(tail.ragged)}, torn + 0.3 * exp(-4.0 * pow(max(from / loose, 0.0), 2.0)));
+  float glare = exp(-down / ${number(mouth.metres)} - pow(max(from / ${number(mouth.radius)}, 0.0), 6.0)) * ${number(mouth.gain)};
+  vec3 light = ${vector(heart.colour)} * (hot * ${number(heart.gain)} + glare) + ${vector(gas.colour)} * gas * ${number(gas.gain)} + ${vector(skin.colour)} * blue * ${number(skin.gain)} + ${vector(tail.colour)} * lick * ${number(tail.gain)};
+  return light * (1.0 - smoothstep(${pair(JET.room)}, from)) * (1.0 - smoothstep(${pair(JET.end)}, down));
 }
 void main(){
   if (vPower < ${number(JET.least)}) discard;

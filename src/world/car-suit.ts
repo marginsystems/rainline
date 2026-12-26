@@ -3,7 +3,7 @@ import { BARE, bounceLine, SPILL, SPINNING, TUCK, type Dressing } from './car-co
 import { CARBON, LENS, PLASTIC } from './car-rear.ts';
 import { lacquered } from './race-paint.ts';
 import type { WearKind } from './rival-damage.ts';
-import { lettered, LIGHT_BAR, PANE, WELL } from './rival-finish.ts';
+import { lettered, LIGHT_BAR, PANE, STAYS_RED, WELL } from './rival-finish.ts';
 import { TYRE } from './tyre-squash.ts';
 import { createWheelSpin, discShade, drilled, FORGED, rotor, rubber, SPIN, spunHaze, spunSpokes } from './wheel-spin.ts';
 
@@ -69,7 +69,7 @@ export interface CarSuits {
 
 export function carSuits(paint: Dressing, race: Dressing, worn: Dressing): CarSuits {
   const still = createWheelSpin(), brake = rotor(BARE);
-  const clear = suit('clear', [PANE], { wears: ['glass', 'lamp'] }), lacquer = lacquered(race, suit('lacquer', [CARBON, LENS, PLASTIC, worn, LIGHT_BAR], { wears: ['plain', 'lamp'] })), cover = suit('cover', [lettered(BARE, paint, BLANK)], { wears: ['plain'] });
+  const clear = suit('clear', [PANE], { wears: ['glass', 'lamp'] }), lacquer = lacquered(race, suit('lacquer', [CARBON, LENS, PLASTIC, worn, LIGHT_BAR, STAYS_RED], { wears: ['plain', 'lamp'] })), cover = suit('cover', [lettered(BARE, paint, BLANK)], { wears: ['plain'] });
   const raw = suit('raw', [WELL, brake, drilled(BARE, still)], { wears: ['plain'] }), bare = suit('bare', [WELL, brake], { wears: ['plain'] }), tyre = suit('tyre', [WELL, rubber(BARE)], { spins: true, tucks: false });
   const wheel = suit('wheel', [discShade(BARE), WELL, spunSpokes(BARE, still, NO_SPOKES), spunHaze(BARE, still, NO_SPOKES)], { tucks: false });
   return {

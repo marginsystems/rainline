@@ -15,6 +15,7 @@ import { keepDry } from './cabin/dry.ts';
 import { Gauges } from './cabin/gauges.ts';
 import { Bodywork, createHull, createLining } from './cabin/hull.ts';
 import { CabinLight } from './cabin/light.ts';
+import { MirrorGlass } from './cabin/mirror.ts';
 import { panesOf } from './cabin/openings.ts';
 import { lengthenPillars } from './cabin/pillar-foot.ts';
 import { cabinPictures } from './cabin/pictures.ts';
@@ -27,7 +28,6 @@ import { paintById } from './car-model.ts';
 export const COCKPIT = {
   url: 'models/cockpit.glb',
   font: '700 100px "Barlow Condensed"',
-  mirrorTint: 0.86,
   order: { solid: -20, glass: 50, print: 51 },
   near: [0.3, 0.9],
   pauseMs: 60,
@@ -89,7 +89,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
   const wheel = part(scene, 'Wheel'), panes = panesOf(scene), marks = sheetMarks(first('Trim').material);
   const light = new CabinLight(panes, { at: wheel.position.clone(), axis: new THREE.Vector3(0, 0, 1).applyQuaternion(wheel.quaternion) });
   const driver = new Driver(scene), gauges = new Gauges(), bonnet = new Bonnet(), glass = new Windscreen(panes, light.uniforms), bodywork = new Bodywork(), hull = createHull();
-  const coats = createCoats(light, marks, pictures, gauges.lamps, driver.hands), mirror = new THREE.MeshBasicMaterial({ name: 'MirrorGlass', map: stage.rearView.target.texture, color: new THREE.Color().setScalar(COCKPIT.mirrorTint), fog: false });
+  const coats = createCoats(light, marks, pictures, gauges.lamps, driver.hands), mirror = new MirrorGlass(stage.rearView.target.texture);
   light.uniforms.uCabinHands.value = driver.palms;
   light.coat(gauges.material, gauges.dress);
   const wear = (name: string, dress: (mesh: Dressed) => THREE.Material): void => looks.get(name)?.forEach((mesh) => { mesh.material = dress(mesh); });
@@ -100,7 +100,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
   wear('Body', () => bonnet.material);
   wear('MirrorGlass', ({ geometry }) => {
     geometry.setAttribute('uv', mirrorCoordinates(geometry.getAttribute('position')));
-    return mirror;
+    return mirror.fit(geometry);
   });
   const prints = [...(looks.get('Windscreen') ?? []).map((mesh) => glass.fit(mesh, false)), ...(looks.get('SideWindow') ?? []).map((mesh) => glass.fit(mesh, true))];
   const meshes = [...looks.values()].flat();
@@ -154,6 +154,7 @@ export async function loadCockpit(stage: CabinStage): Promise<Cockpit> {
       night = next;
       light.setNight(next);
       gauges.setNight(next);
+      mirror.setNight(next);
     },
     setPaint(id) {
       bonnet.spray(paintById(id));

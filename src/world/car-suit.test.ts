@@ -104,7 +104,7 @@ test('the numbers of a part travel in its uniforms: road light, lamp glow, shade
     assert.deepEqual(own(name).suit, [...numbers], name);
     assert.equal(numbers[0], ROAD_LIGHT[name] ?? 0, name);
   }
-  assert.deepEqual(['Shell', 'Accent', 'Taillight', 'Bumper', 'Graphite'].map((name) => own(name).look), [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 1, 0], [0, 0, 0, 1, 0]]);
+  assert.deepEqual(['Shell', 'Accent', 'Taillight', 'Bumper', 'Graphite'].map((name) => own(name).look), [[0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 1, 0, 0], [0, 0, 0, 1, 0, 0]]);
   assert.deepEqual([own('Tyre').look, own('BrakeRotor').look], [[0, 1], [0, 1, 0]]);
 });
 

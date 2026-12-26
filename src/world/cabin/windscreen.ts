@@ -64,6 +64,38 @@ void main(){
 
 const PIVOTS = WIPERS.pivots.map((x, i) => `wiperAt(at, vec2(${glsl(x)}, ${glsl(WIPERS.low)}), ${glsl(i === 0 ? -1 : 1)})`);
 
+const { blade: BLADE, arm: ARM, joint: JOINT, rise: RISE, sheen: SHEEN, push: PUSH, reach: [LOW, HIGH], sweep: SWEEP, moving: MOVING } = WIPERS;
+
+const WIPER_GLSL = `struct Wiper { float inside; float since; float blade; float sheen; float push; float across; float key; };
+Wiper wiperAt(vec2 at, vec2 pivot, float turn){
+  vec2 from = at - pivot;
+  float far = length(from), lean = uWiper.x * ${glsl(SWEEP)}, past = far - ${glsl(BLADE.middle)}, aside = (${glsl(BLADE.bow)} * past - ${glsl(BLADE.lean)}) * past;
+  float place = (atan(max(from.y, -1.0), from.x * turn) - aside / max(far, ${glsl(LOW)})) / ${glsl(SWEEP)};
+  float inside = smoothstep(${glsl(LOW)} - 0.004, ${glsl(LOW)} + 0.004, far) * (1.0 - smoothstep(${glsl(HIGH)} - 0.004, ${glsl(HIGH)} + 0.004, far)) * step(0.0, place) * (1.0 - smoothstep(0.985, 1.0, place));
+  float up = acos(clamp(1.0 - 2.0 * place, -1.0, 1.0)) * ${glsl(MOVING / 2 / Math.PI)}, down = ${glsl(MOVING)} - up;
+  float since = uWiper.z >= down ? uWiper.z - down : uWiper.z >= up ? uWiper.z - up : uWiper.z + 1.0 - down;
+  if (uWiper.z <= 0.0) return Wiper(inside, since * ${glsl(WIPERS.seconds)}, 0.0, 0.0, 0.0, 0.0, 0.0);
+  vec2 along = vec2(cos(lean) * turn, sin(lean));
+  vec2 over = vec2(-along.y, along.x) * turn;
+  float reach = dot(from, along), off = dot(from, over), gap = off - aside, print = max(fwidth(off), 0.0001);
+  float lift = dot(vec2(${glsl(RISE.aside[0])} + ${glsl(RISE.aside[1])} * at.y, ${glsl(RISE.up[0])} + ${glsl(RISE.up[1])} * at.y), over) * smoothstep(0.0, ${glsl(RISE.from)}, uWiper.x);
+  float soft = 0.5 * (uWiper.y * far * ${glsl(SWEEP * WIPERS.shutter)} + print), ends = smoothstep(0.0, ${glsl(BLADE.end)}, reach - ${glsl(LOW)}) * smoothstep(0.0, ${glsl(BLADE.end)}, ${glsl(HIGH)} - reach);
+  float shape = smoothstep(0.0, ${glsl(BLADE.taper[0])}, reach - ${glsl(LOW)}) * smoothstep(0.0, ${glsl(BLADE.taper[1])}, ${glsl(HIGH)} - reach);
+  float thick = max(mix(${glsl(BLADE.tip)}, ${glsl(BLADE.thick)}, shape), 0.5 * print), tall = lift * mix(${pair(BLADE.tall)}, shape);
+  float stretch = clamp(reach / ${glsl(ARM.reach)}, 0.0, 1.0), stem = max(mix(${pair(ARM.thick)}, stretch), 0.5 * print), bar = off - lift * mix(${pair(ARM.tall)}, stretch), side = lift * ${glsl(ARM.body)};
+  float body = gap - clamp(gap, min(tall, 0.0), max(tall, 0.0));
+  bar -= clamp(bar, min(side, 0.0), max(side, 0.0));
+  float rubber = (1.0 - smoothstep(thick - soft, thick + soft, abs(body))) * ends;
+  float rod = (1.0 - smoothstep(stem - soft, stem + soft, abs(bar))) * step(0.0, reach) * (1.0 - smoothstep(${glsl(ARM.reach)}, ${glsl(ARM.reach + BLADE.end)}, reach));
+  float joint = (1.0 - smoothstep(${glsl(JOINT.thick)} - soft, ${glsl(JOINT.thick)} + soft, abs(body))) * (1.0 - smoothstep(${glsl(JOINT.long - JOINT.soft)}, ${glsl(JOINT.long + JOINT.soft)}, abs(reach - ${glsl(BLADE.middle)})));
+  float onRod = bar / stem - ${glsl(SHEEN.arm[0])}, onBlade = (gap - tall) / thick - ${glsl(SHEEN.blade[0])};
+  float sheen = max(rod * exp(-onRod * onRod * ${glsl(SHEEN.arm[1])}), ${glsl(SHEEN.blade[2])} * rubber * exp(-onBlade * onBlade * ${glsl(SHEEN.blade[1])}));
+  float key = glassNoise(vec2(reach * ${glsl(PUSH.turns)} - uWiper.z * ${glsl(PUSH.flow)}, pivot.x * 31.0 + 7.0)), bead = ${glsl(PUSH.thick)} * mix(${glsl(1 - PUSH.uneven)}, ${glsl(1 + PUSH.uneven)}, key), thin = max(bead, 0.6 * print);
+  float across = (gap * (uWiper.z < ${glsl(MOVING / 2)} ? 1.0 : -1.0) - thick - soft * 0.5 - thin * 0.7) / thin, blur = min(print / thin, 0.9);
+  float push = (1.0 - smoothstep(1.0 - blur, 1.0 + blur, abs(across))) * (bead / thin) * ends * smoothstep(${pair(PUSH.pace)}, uWiper.y);
+  return Wiper(inside, since * ${glsl(WIPERS.seconds)}, max(max(rubber, rod), joint), sheen, push, across, key);
+}`;
+
 const pane = (side: boolean): typeof GLASS.side | typeof GLASS.front => side ? GLASS.side : GLASS.front;
 
 const { band } = GLASS;
@@ -86,17 +118,7 @@ float glassNoise(vec2 p){
   return mix(mix(glassHash(home), glassHash(home + vec2(1.0, 0.0)), ease.x), mix(glassHash(home + vec2(0.0, 1.0)), glassHash(home + vec2(1.0, 1.0)), ease.x), ease.y);
 }
 ${WATER_GLSL}
-vec3 wiperAt(vec2 at, vec2 pivot, float turn){
-  vec2 from = at - pivot;
-  float far = length(from), share = atan(max(from.y, -1.0), from.x * turn) / ${glsl(WIPERS.sweep)}, print = max(fwidth(far), 0.0001);
-  float inside = smoothstep(${glsl(WIPERS.reach[0])} - 0.004, ${glsl(WIPERS.reach[0])} + 0.004, far) * (1.0 - smoothstep(${glsl(WIPERS.reach[1])} - 0.004, ${glsl(WIPERS.reach[1])} + 0.004, far)) * step(0.0, share) * (1.0 - smoothstep(0.985, 1.0, share));
-  float gap = abs(share - uWiper.x) * ${glsl(WIPERS.sweep)} * far, wide = ${glsl(WIPERS.blade)} + uWiper.y * far * ${glsl(WIPERS.shutter * WIPERS.sweep)};
-  float reached = smoothstep(0.02, 0.03, far) * (1.0 - smoothstep(${glsl(WIPERS.reach[1])}, ${glsl(WIPERS.reach[1] + 0.006)}, far));
-  float blade = (1.0 - smoothstep(wide * 0.6, wide + print, gap)) * min(1.0, ${glsl(WIPERS.blade * 1.5)} / wide) * reached;
-  float up = acos(clamp(1.0 - 2.0 * share, -1.0, 1.0)) * ${glsl(WIPERS.moving / 2 / Math.PI)}, down = ${glsl(WIPERS.moving)} - up;
-  float since = uWiper.z >= down ? uWiper.z - down : uWiper.z >= up ? uWiper.z - up : uWiper.z + 1.0 - down;
-  return vec3(inside, blade, since * ${glsl(WIPERS.seconds)});
-}
+${WIPER_GLSL}
 Water waterAt(vec2 at, float wiped, float since){
   float density = uGlassRain.x * mix(1.0, min(since * ${glsl(WIPERS.refill)}, ${glsl(WIPERS.most)}), wiped), fine = 0.5 * (fwidth(at.x) + fwidth(at.y));
   ${side ? `Water water = wetAt(at.yx, 0.0, vec2(1.0, 0.0), density, fine);
@@ -119,14 +141,14 @@ function opening(side: boolean): string {
 void main(){
   vec2 at = vec2((vGlass.x - 0.5) * mix(${pair(wide)}, vGlass.y), vGlass.y * ${glsl(tall)});
   float black = blackAt(at);
-  ${side ? 'vec3 leftArc = vec3(0.0), rightArc = vec3(0.0);' : `vec3 leftArc = ${PIVOTS[0]}, rightArc = ${PIVOTS[1]};`}
-  float wiped = max(leftArc.x, rightArc.x), since = leftArc.x > rightArc.x ? leftArc.z : rightArc.z, blade = max(leftArc.y, rightArc.y) * step(0.0001, uWiper.z);`;
+  ${side ? 'float wiped = 0.0, since = 0.0, blade = 0.0, push = 0.0;' : `Wiper leftArc = ${PIVOTS[0]}, rightArc = ${PIVOTS[1]};
+  float wiped = max(leftArc.inside, rightArc.inside), since = leftArc.inside > rightArc.inside ? leftArc.since : rightArc.since, blade = max(leftArc.blade, rightArc.blade), push = max(leftArc.push, rightArc.push) * (1.0 - blade);`}`;
 }
 
 export const printFragment = (side: boolean): string => `
 #include <common>
 ${surface(side, false)}${opening(side)}
-  float solid = max(black, blade);
+  float solid = max(max(black, blade), push);
   if (uGlassRain.x > 0.0) {
     Water water = waterAt(at, wiped, since);
     solid = max(solid, water.solid * (1.0 - water.streak));
@@ -162,8 +184,9 @@ ${surface(side, true)}${DROPS_GLSL}${opening(side)}
       sunlight *= receiveShadow ? getShadow( directionalShadowMap[ 0 ], sunShadow.shadowMapSize, sunShadow.shadowIntensity, sunShadow.shadowBias, sunShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
     #endif
   #endif
-  float arcs = ${side ? '0.0' : `glassNoise(vec2(length(at - vec2(${glsl(WIPERS.pivots[0])}, ${glsl(WIPERS.low)})) * 230.0, 3.0)) * leftArc.x + glassNoise(vec2(length(at - vec2(${glsl(WIPERS.pivots[1])}, ${glsl(WIPERS.low)})) * 230.0, 9.0)) * rightArc.x`};
+  float arcs = ${side ? '0.0' : `glassNoise(vec2(length(at - vec2(${glsl(WIPERS.pivots[0])}, ${glsl(WIPERS.low)})) * 230.0, 3.0)) * leftArc.inside + glassNoise(vec2(length(at - vec2(${glsl(WIPERS.pivots[1])}, ${glsl(WIPERS.low)})) * 230.0, 9.0)) * rightArc.inside`};
   float film = ${glsl(dust.least)} + 0.42 * glassNoise(at * vec2(7.0, 11.0)) + 0.24 * glassNoise(at * vec2(31.0, 23.0) + 5.0) + 0.3 * arcs * (1.0 - smoothstep(0.35, 0.9, fwidth(at.y) * 230.0)) + 0.35 * (1.0 - wiped) * smoothstep(0.2, 0.9, glassNoise(at * 4.0 + 17.0));
+  film *= mix(1.0, ${glsl(WIPERS.clears.film)}, wiped * (1.0 - min(since * ${glsl(WIPERS.clears.rate)}, ${glsl(WIPERS.clears.share)})) * min(uGlassRain.x, 1.0));
   float sunward = max(dot(way, sunWay), 0.0);
   added += sunlight * film * (${glsl(dust.near)} * pow(max(sunward, 0.0), ${glsl(dust.wide)}) + ${glsl(dust.core)} * pow(max(sunward, 0.0), ${glsl(dust.tight)}));
   #if NUM_POINT_LIGHTS > 0
@@ -198,8 +221,17 @@ ${surface(side, true)}${DROPS_GLSL}${opening(side)}
       wet = water.solid * light.a;
     }
   }
+  vec3 metal = vec3(0.0);${side ? '' : `
+  if (push > 0.0) {
+    Wiper pushing = leftArc;
+    if (rightArc.push > leftArc.push) pushing = rightArc;
+    vec4 light = dropLight(Water(vec2(pushing.across * 0.6, 0.35), ${glsl(PUSH.up)}, min(abs(pushing.across), 1.0), push, pushing.key, 0.5, 1.0), way, glow * ${glsl(shine.glow)} + uGlassSky * ${glsl(shine.sky)});
+    added = mix(added, light.rgb * ${glsl(PUSH.bright)}, push);
+    wet = mix(wet, light.a, push);
+  }
+  if (blade > 0.0) metal = max(leftArc.sheen, rightArc.sheen) * (uGlassSky * ${glsl(SHEEN.sky)} + glow * ${glsl(SHEEN.glow)} + ${vector(shine.street.map((part) => part * SHEEN.street))} * uGlassRain.w);`}
   float hidden = max(black, blade), cover = 1.0 - (1.0 - hidden) * (1.0 - tint) * ${glsl(1 - GLASS.clear)} * (1.0 - wet);
-  gl_FragColor = vec4(added * (1.0 - hidden) + ${glsl(band.black)} * hidden * (1.0 + 4.0 * uGlassSky), cover);
+  gl_FragColor = vec4(added * (1.0 - hidden) + ${glsl(band.black)} * hidden * (1.0 + 4.0 * uGlassSky) + metal * (1.0 - black), cover);
 }`;
 }
 

@@ -68,6 +68,7 @@ export const RIVAL_LOOK = {
   brakeRate: 18,
   plain: { color: 0x0b0c0e, roughness: 0.5 },
   finishes: { TipMetal: { colour: 0xcecbc7, metalness: 0.95, roughness: 0.24 } },
+  lampByDay: 0.55,
   glint: 2,
   sunGlint: 1.5,
   shadowOrder: -4,
@@ -329,7 +330,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
   let setCraftGlint: ReturnType<typeof softenGlints> | null = null, craftFitting: Promise<void> | null = null;
 
   const glow = (car: RivalCar, daylight: number): void => {
-    const gain = lerp(TAIL_LAMP.night, TAIL_LAMP.day, daylight) * car.lamp, levels: Readonly<Record<string, number>> = {
+    const gain = lerp(TAIL_LAMP.night, TAIL_LAMP.day * RIVAL_LOOK.lampByDay, daylight) * car.lamp, levels: Readonly<Record<string, number>> = {
       TailCore: (TAIL_LAMP.core + TAIL_LAMP.coreBrake * car.brake) * gain, Taillight: (TAIL_LAMP.lens + TAIL_LAMP.lensBrake * car.brake) * gain, BrakeLens: CAR_LOOK.brakeEmissive * car.brake, ReverseLight: 0,
     };
     for (const [name, level] of Object.entries(levels)) {

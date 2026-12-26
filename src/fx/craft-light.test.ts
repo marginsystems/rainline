@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { RIVAL_WAY } from '../../sim/mirage/rival-way.ts';
 import { CHASE } from '../camera/chase-camera.ts';
+import { CRAFT_PLACES } from '../world/craft-pose.ts';
 import { CLEAR_GLSL, CRAFT_GLSL, CRAFT_LIGHT, craftUniforms, drawFor, HASH_GLSL, HOLDS_WATER } from './craft-light.ts';
 import { createCraftTrail, TRAIL } from './craft-trail.ts';
 import { createSeaTextures } from './sea-textures.ts';
@@ -26,6 +27,14 @@ test('one material serves every craft: the mesh says whose trail it draws, and w
   mesh.onBeforeRender(renderer, new THREE.Scene(), new THREE.Camera(), mesh.geometry, material, new THREE.Group());
   assert.deepEqual([uniforms.uBody.value, uniforms.uTall.value, own.value, material.uniformsNeedUpdate, mesh.frustumCulled], [2, 512, 0, true, false]);
   assert.equal(uniforms.uTrail.value.length, TRAIL.bodies);
+});
+
+test('the own spray thins out before the body of the car, from the sills to the roof and back to the end of the jet, and stays thick at the floats', () => {
+  const { body } = CRAFT_LIGHT, [half, tall, long] = body.half, float = CRAFT_PLACES.sponsonNose;
+  assert.ok(body.least < 0.15 && body.up + tall >= 1.25 && body.up - tall > float[1] + 0.2);
+  assert.ok(half > 0.85 && half + body.soft < float[0] && long - body.back > 2 && long - body.back + body.soft < 2.6);
+  assert.ok(long + body.back > -CRAFT_PLACES.nozzle[2] && long + body.back + body.soft < 0.5 - CRAFT_PLACES.nozzle[2]);
+  assert.ok(body.step < half && body.step * body.steps > 2);
 });
 
 test('a boat breaks through the spray of the others: nothing of theirs lies on its body or between it and the camera behind it, and what flies high above the sea leaves it alone', () => {

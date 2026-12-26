@@ -55,13 +55,14 @@ test('a mark is no traffic cone: sky shows through its foot, below its boards an
 
 test('a float is a ball that swims, with its eye on top', () => {
   const top = Math.max(...MARK_SHAPES.bead.map(([, y]) => y)), low = Math.min(...MARK_SHAPES.bead.map(([, y]) => y));
-  assert.ok(low < -0.1 && top > 0.4 && MARK_SHAPES.eye[0][1] < top && Math.abs(hullHalf('bead') - 0.36) < 0.01);
+  assert.ok(low < -0.1 && top > 0.28 && MARK_SHAPES.eye[0][1] < top && Math.abs(hullHalf('bead') - 0.25) < 0.01);
 });
 
 test('no strut is thinner than a hand and its thickness travels with it', () => {
   const zones = markShape('can').getAttribute('_zone'), thin = new Set<number>();
   for (let i = 0; i < zones.count; i++) thin.add(Number(zones.getY(i).toFixed(3)));
-  assert.ok(thin.has(0) && thin.has(MARK_SHAPES.tower.leg) && thin.has(MARK_SHAPES.tower.rail));
+  const carried = (metres: number): number => Number((metres * MARK_SHAPES.size.can).toFixed(3));
+  assert.ok(thin.has(0) && thin.has(carried(MARK_SHAPES.tower.leg)) && thin.has(carried(MARK_SHAPES.tower.rail)));
 });
 
 test('a round body is smooth where its outline bends softly and keeps its hard edges', () => {

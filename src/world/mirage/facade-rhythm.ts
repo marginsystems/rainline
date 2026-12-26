@@ -12,11 +12,11 @@ export const RHYTHM = {
   plant: { share: 0.8, from: 7, among: 9, storeys: 2, slat: 0.44, colour: [0.15, 0.15, 0.152], tone: [0.35, 1.1], melts: [0.2, 0.5], post: 0.09, rails: 3, rail: 0.1, rise: 0.8 },
   group: { share: 0.7, every: [3, 3] },
   heap: { wide: 9, tall: 2.6, over: [0.3, 0.7], share: [0.12, 1.88] },
-  thin: { rise: [12, 112], share: [1.55, 0.8], level: [1.25, 0.74], mirror: [1.3, 0.42] },
-  sinks: { away: [150, 620], lamps: 0.6, wall: 0.72 },
+  thin: { rise: [12, 112], share: [1.55, 0.8], level: [1.45, 1.2], mirror: [1.3, 0.42] },
+  sinks: { away: [150, 620], lamps: 1.7, wall: 0.72 },
   whole: { used: 0.8, team: [0.45, 1.1] },
   flight: { dark: 0.5, wide: 0.07, melts: [0.16, 0.4], idle: 0.26, dim: 0.22, half: 0.5, wall: 0.08 },
-  hold: { average: 0.45, peak: 0.9 },
+  hold: { average: 0.4, peak: 0.5 },
   cord: [0.011, 0.012, 0.015],
 } as const;
 

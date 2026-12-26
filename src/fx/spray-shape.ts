@@ -25,10 +25,10 @@ export interface SpraySource {
 const { sponsonNose, sponsonStern, waterJet } = CRAFT_PLACES, OUTER = sponsonNose[0] + 0.13;
 
 export const SPRAY_SOURCES = {
-  tip: { from: [OUTER, 0.02, sponsonNose[2] - 0.08], to: [OUTER + 0.02, 0.02, -1.7], out: [24, 10], up: [9, 2.6], carry: [0.26, 0.32], bend: 0.8, drag: 4.2, lasts: 0.42, metres: 1.6, opacity: 0.97, round: 0, line: 'sponson' },
-  edge: { from: [0.3, 0.02, 2.5], to: [0.7, 0.02, -1.5], out: [19, 9], up: [2.9, 1.1], carry: [0.28, 0.36], bend: 0.85, drag: 4.8, lasts: 0.42, metres: 1.25, opacity: 0.6, round: 0, line: 'keel' },
-  skirt: { from: [OUTER, 0.02, 1.2], to: [OUTER, 0.02, sponsonStern[2]], out: [24, 11], up: [2.4, 0.6], carry: [0.1, 0.24], bend: 0.8, drag: 4.4, lasts: 0.27, metres: 1.3, opacity: 0.7, round: 0, line: 'sponson' },
-  stern: { from: [waterJet[0] - 0.1, waterJet[1], waterJet[2]], to: [waterJet[0] + 0.1, waterJet[1], waterJet[2]], out: [-2.4, 3.2], up: [2.1, 1.8], carry: [-0.12, -0.1], bend: 1, drag: 1.2, lasts: 0.12, metres: 0.7, opacity: 1, round: 1, line: null },
+  tip: { from: [OUTER, 0.02, sponsonNose[2] - 0.08], to: [OUTER + 0.02, 0.02, -1.7], out: [8.4, 5], up: [9.8, 5.4], carry: [0.5, 0.48], bend: 0.8, drag: 4.6, lasts: 0.52, metres: 1.5, opacity: 0.97, round: 0, line: 'sponson' },
+  edge: { from: [0.3, 0.02, 2.5], to: [0.7, 0.02, -1.5], out: [11.5, 6.5], up: [5, 2.6], carry: [0.36, 0.4], bend: 0.85, drag: 4.8, lasts: 0.44, metres: 1.5, opacity: 0.7, round: 0, line: 'keel' },
+  skirt: { from: [OUTER, 0.02, 1.2], to: [OUTER, 0.02, sponsonStern[2]], out: [10.2, 6], up: [7.4, 4], carry: [0.4, 0.42], bend: 0.8, drag: 4.6, lasts: 0.42, metres: 1.5, opacity: 0.8, round: 0, line: 'sponson' },
+  stern: { from: [waterJet[0] - 0.1, waterJet[1], waterJet[2]], to: [waterJet[0] + 0.1, waterJet[1], waterJet[2]], out: [-3.4, 4.6], up: [11.5, 9.5], carry: [0.02, 0.08], bend: 1, drag: 3, lasts: 0.4, metres: 1.3, opacity: 0.8, round: 0.3, line: null },
 } as const satisfies Readonly<Record<string, SpraySource>>;
 
 export const THROW = {
@@ -36,8 +36,8 @@ export const THROW = {
   runs: [7, 40],
   soft: [0.34, 1],
   turn: { outside: 0.72, up: 0.6 },
-  pulse: { metres: [2.7, 0.8], range: [0.45, 1.5], out: 0.5 },
-  slam: { full: 7, up: 0.95, out: 0.35, more: 0.5 },
+  pulse: { metres: [2.7, 0.8], range: [0.56, 1.34], out: 0.5 },
+  slam: { full: 7, up: 0.6, out: 0.35, more: 0.5 },
   rises: 0.04,
   wets: { full: 0.4, least: 0.5 },
   low: { half: [0.8, 3.6], along: [-5, 5.6], out: [2, 10], up: [1.6, 6.4], carry: [0.3, 0.74], drag: 2.2 },

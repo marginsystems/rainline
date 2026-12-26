@@ -8,22 +8,28 @@ import { SOURCE_COUNT, THROW, THROW_GLSL } from './spray-shape.ts';
 export const SHEET = {
   run: { name: 'craft-sheets', grid: [34, 11], curve: 1.35, order: 2 },
   crown: { name: 'craft-crown', grid: [22, 44], layers: [[1, 1, 1], [0.66, 1.2, 0.55]], order: 2.05, step: [0.05, 0.03], across: 7.2, along: 1.35 },
-  tile: [1.9, 4.6],
-  second: { scale: [2.7, 1.9], shift: [0.37, 0.61], share: 0.38, spread: 1.32 },
-  wear: { from: -0.08, to: 1.06, curve: 0.62, rim: [0.42, 0.34, 0.75], root: 0.16, soft: [0.16, 0.06] },
+  tile: [2.7, 3.3],
+  second: { scale: [2.3, 2.1], shift: [0.37, 0.61], share: 0.4, spread: 1.95, lumps: 0.7 },
+  wear: { from: -0.4, to: 1.04, curve: 0.8, rim: [0.5, 0.3, 0.6], root: 0.42, soft: [0.24, 0.18] },
   even: [0.012, 0.05],
-  thick: { from: 1.1, to: 0.26, curve: 0.5, streaks: [0.42, 1], rim: 0.42, body: [0.26, 1] },
-  ribs: { step: 0.007, high: 2.1, folds: [0.045, 1.5] },
-  tube: { round: 1.15, solid: 0.94, even: 0.6, edge: [0.42, 0.8], white: 0.75 },
+  thick: { from: 1.1, to: 0.26, curve: 0.5, streaks: [0.8, 1], rim: 0.3, body: [0.34, 1] },
+  folds: { step: 0.055, high: [2.2, 2.6], shade: [0.34, 0.8], tile: 2.3, lean: [0.8, -0.6], deep: 0.5, tint: [0.84, 0.95, 1.04], crown: [0.36, 0.42] },
+  tube: { round: 1.15, solid: 0.94, even: 0.6, edge: [0.42, 0.8], white: 0.75, faces: [0.1, 0.5] },
   side: 0.16,
-  haze: { most: 0.24, from: 0.22 },
+  leaves: 0.05,
+  faces: [0.03, 0.2],
+  lumpy: { most: 0.92, by: 0.2 },
+  lands: { high: [0.04, 0.3], from: [0.1, 0.4] },
+  tears: { high: [0.8, 2.1], more: 0.95 },
+  haze: { most: 0.22, from: 0.2 },
   near: [0.55, 2.1],
-  under: [0.02, 0.4, 0.66],
-  crownWear: { from: -0.12, to: 1.06, curve: 0.95, rim: 0.42, ends: 0.55 },
+  under: [0, 0.75, 0.6],
+  crownWear: { from: -0.12, to: 1.06, curve: 0.95, rim: 0.42, ends: 0.55, faces: [0, 0.3], scale: [1.42, 0.8], lumps: [0.24, 0.4], soft: [0.2, 0.1] },
   crownBody: 0.78,
+  light: { onto: 0.86, through: 0.66, dims: 0.72, ahead: [7, 0.95], cavity: [0.4, 1.08], under: 0.66 },
 } as const;
 
-const { run, crown, wear, thick, haze, second, ribs, crownWear, tube } = SHEET, pair = (values: readonly number[]): string => values.map(number).join(', ');
+const { run, crown, wear, thick, haze, second, folds, crownWear, tube, light } = SHEET, pair = (values: readonly number[]): string => values.map(number).join(', ');
 
 const VERTEX = `${THROW_GLSL}
 ${CLEAR_GLSL}
@@ -76,33 +82,57 @@ varying vec4 vWear;
 varying vec3 vPlace;
 varying vec3 vNormal;
 varying vec3 vBeside;
-float threadAt(vec2 at){ return mix(texture2D(tSpray, at).g, texture2D(tSpray, at * ${vector(second.scale)} + ${vector(second.shift)}).g, 0.45); }
+vec3 curtainLit(vec3 normal, vec3 view, float thick, float cavity){
+  float lit = dot(normal, SUN_WAY), ahead = pow(max(dot(-view, SUN_WAY), 0.0), ${number(light.ahead[0])}), open = mix(${pair(light.cavity)}, cavity);
+  float sunny = max(lit, 0.0) * ${number(light.onto)} + max(-lit, 0.0) * ${number(light.through)} * (1.0 - ${number(light.dims)} * thick) + ahead * ${number(light.ahead[1])} * (1.0 - 0.7 * thick);
+  return skyTone() * open * mix(${number(light.under)}, 1.0, normal.y * 0.5 + 0.5) + sunTone() * sunny * open;
+}
 void main(){
   vec3 toEye = cameraPosition - vPlace;
   float away = length(toEye), grown = vSheet.w, shown = vWear.y * smoothstep(${pair(SHEET.near)}, away);
   if (shown < 0.004) discard;
-  vec3 view = toEye / max(away, 0.001), one = texture2D(tSpray, vSheet.xy).rgb, two = texture2D(tSpray, vSheet.xy * ${vector(second.scale)} + ${vector(second.shift)}).rgb;
-  float order = clamp((mix(one.r, two.r, ${number(second.share)}) - 0.5) * ${number(second.spread)} + 0.5, 0.0, 1.0), footprint = sqrt(length(dFdx(vSheet.xy)) * length(dFdy(vSheet.xy)));
+  vec3 view = toEye / max(away, 0.001);
+  float faces = abs(dot(normalize(vNormal), view));
+#ifdef BURST
+  vec2 cloth = vSheet.xy * ${vector(crownWear.scale)}, softs = ${vector(crownWear.soft)}, lumps = ${vector(crownWear.lumps)};
+  shown *= smoothstep(${pair(crownWear.faces)}, faces);
+#else
+  vec2 cloth = vSheet.xy, softs = ${vector(wear.soft)}, lumps = ${vector([second.lumps, SHEET.lumpy.most])};
+  shown *= mix(smoothstep(${pair(SHEET.faces)}, faces), smoothstep(${pair(tube.faces)}, faces), step(0.01, vWear.w));
+#endif
+  vec3 one = texture2D(tSpray, cloth).rgb, two = texture2D(tSpray, cloth * ${vector(second.scale)} + ${vector(second.shift)}).rgb;
+  float order = clamp((mix(mix(one.r, two.r, ${number(second.share)}), mix(one.b, two.b, 0.35), lumps.x) - 0.5) * ${number(second.spread)} + 0.5, 0.0, 1.0), footprint = sqrt(length(dFdx(cloth)) * length(dFdy(cloth)));
 #ifdef BURST
   float rim = 1.0 - smoothstep(0.0, 0.3, vSheet.z), cut = mix(${number(crownWear.from)}, ${number(crownWear.to)}, pow(max(grown, 0.0), ${number(crownWear.curve)})) + rim * ${number(crownWear.rim)} + vWear.z * ${number(crownWear.ends)};
 #else
-  float rim = 1.0 - smoothstep(0.0, ${number(wear.rim[0])}, vSheet.z), root = smoothstep(0.8, 1.0, vSheet.z), around = vWear.w * smoothstep(0.35, 1.0, abs(vSheet.z * 2.0 - 1.0));
-  shown *= mix(smoothstep(0.0, ${number(SHEET.side)}, vSheet.z), 1.0, vWear.w);
-  float cut = mix(${number(wear.from)}, ${number(wear.to)}, pow(max(grown, 0.0), ${number(wear.curve)})) + (rim * (${number(wear.rim[1])} + ${number(wear.rim[2])} * grown) + root * ${number(wear.root)}) * (1.0 - vWear.w) + around * mix(${pair(tube.edge)}, grown) + (1.0 - min(vWear.x, 1.0)) * 0.5;
+  float rim = 1.0 - smoothstep(0.0, ${number(wear.rim[0])}, vSheet.z), root = smoothstep(0.62, 1.0, vSheet.z) * smoothstep(0.0, ${number(SHEET.leaves)}, grown), around = vWear.w * smoothstep(0.35, 1.0, abs(vSheet.z * 2.0 - 1.0));
+  shown *= mix(smoothstep(0.0, ${number(SHEET.side)}, vSheet.z) * (1.0 - smoothstep(${number(1 - SHEET.side * 2)}, 1.0, vSheet.z) * smoothstep(0.0, ${number(SHEET.leaves)}, grown)), 1.0, vWear.w);
+  shown *= mix(1.0, smoothstep(${pair(SHEET.lands.high)}, vPlace.y - SEA), smoothstep(${pair(SHEET.lands.from)}, grown));
+  float cut = mix(${number(wear.from)}, ${number(wear.to)}, pow(max(grown, 0.0), ${number(wear.curve)})) + (rim * (${number(wear.rim[1])} + ${number(wear.rim[2])} * grown) + root * ${number(wear.root)}) * (1.0 - vWear.w) + around * mix(${pair(tube.edge)}, grown) + (1.0 - min(vWear.x, 1.0)) * 0.5 + smoothstep(${pair(SHEET.tears.high)}, vPlace.y - SEA) * ${number(SHEET.tears.more)};
 #endif
-  float soft = mix(${pair(wear.soft)}, grown), film = smoothstep(cut - soft, cut + soft, order), edge = film * (1.0 - smoothstep(cut + soft, cut + soft * 2.5 + 0.12, order));
+  float soft = mix(softs.x, softs.y, grown), film = smoothstep(cut - soft, cut + soft, order), edge = film * (1.0 - smoothstep(cut + soft, cut + soft * 2.5 + 0.12, order));
   film = mix(film, clamp(1.0 - cut, 0.0, 1.0), smoothstep(${pair(SHEET.even)}, footprint));
-  float streaks = mix(one.g, two.g, 0.45), sharp = 1.0 - smoothstep(${pair(SHEET.even)}, footprint), rib = (streaks - threadAt(vSheet.xy + vec2(${number(ribs.step)}, 0.0))) * ${number(ribs.high)} * sharp + (one.b - texture2D(tSpray, vSheet.xy + vec2(${number(ribs.folds[0])}, 0.0)).b) * ${number(ribs.folds[1])}, body = clamp(mix(${number(thick.from)}, ${number(thick.to)}, pow(max(grown, 0.0), ${number(thick.curve)})) * mix(${pair(thick.streaks)}, streaks) * 1.3 + edge * ${number(thick.rim)}, 0.0, 1.0);
+  vec2 fold = (one.b - vec2(texture2D(tSpray, cloth + vec2(${number(folds.step)}, 0.0)).b, texture2D(tSpray, cloth + vec2(0.0, ${number(folds.step)})).b)) * ${vector(folds.high)};
+#ifdef BURST
+  fold *= ${number(folds.crown[0])};
+#endif
+  float streaks = mix(one.g, two.g, 0.45), body = clamp(mix(${number(thick.from)}, ${number(thick.to)}, pow(max(grown, 0.0), ${number(thick.curve)})) * mix(${pair(thick.streaks)}, streaks) * 1.3 + edge * ${number(thick.rim)}, 0.0, 1.0);
   body = max(body, vWear.w * ${number(tube.solid)} * (1.0 - grown * 0.6));
   float mist = ${number(haze.most)} * smoothstep(${number(haze.from)}, 1.0, one.b) * (1.0 - smoothstep(0.55, 1.0, grown)) * smoothstep(0.0, 0.14, grown) * mix(1.0 - rim, 1.0, vWear.w) * (1.0 - vWear.z);
   float alpha = max(film * mix(${pair(thick.body)}, body), mist) * shown;
   if (alpha < 0.004) discard;
   vec3 normal = normalize(vNormal);
   normal = dot(normal, view) < 0.0 ? -normal : normal;
-  normal = normalize(normal + vBeside * (rib + vWear.w * (vSheet.z * 2.0 - 1.0) * ${number(tube.round)}));
+  normal = normalize(normal + vBeside * (fold.x + vWear.w * (vSheet.z * 2.0 - 1.0) * ${number(tube.round)}) + cross(normal, vBeside) * fold.y);
   float deep = mix(${number(SHEET.under[2])}, 1.0, smoothstep(${number(SHEET.under[0])}, ${number(SHEET.under[1])}, vPlace.y - SEA));
-  vec3 colour = veilLit(normal, view, body * film, mix(streaks, 1.0, vWear.w * ${number(tube.even)})) * deep;
-  colour = mix(colour, frothLit(normal, 0.55 + 0.45 * streaks), vWear.w * ${number(tube.white)});
+  float grain = mix(streaks, smoothstep(${pair(folds.shade)}, mix(one.b, two.b, 0.35)), lumps.y * smoothstep(0.0, ${number(SHEET.lumpy.by)}, grown));
+  float shade = smoothstep(${pair(folds.shade)}, texture2D(tSpray, (vPlace.xz + vPlace.y * ${vector(folds.lean)}) / ${number(folds.tile)}).b);
+#ifdef BURST
+  shade = mix(1.0, shade, ${number(folds.crown[1])});
+#endif
+  shade = mix(shade, 1.0, vWear.w * ${number(tube.even)});
+  vec3 colour = curtainLit(normal, view, body * film, mix(grain, 1.0, vWear.w * ${number(tube.even)})) * deep * mix(${number(folds.deep)} * ${vector(folds.tint)}, vec3(1.0), shade);
+  colour = mix(colour, frothLit(normal, 0.55 + 0.45 * grain), vWear.w * ${number(tube.white)});
   gl_FragColor = vec4(throughAir(colour, away) * alpha, alpha);
 }`;
 

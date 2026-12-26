@@ -4,7 +4,9 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
 import { finish, LAMPS, type MirageUniforms } from './finish.ts';
 import { LEVEL_GLSL, levelCuts, levelHues } from './flora-levels.ts';
-import { FLORA, LEAF_WAY, leafRound, type FloraAssets } from './flora.ts';
+import { NEEDLES, raggedEdge } from './flora-needles.ts';
+import { WILD_NOISE } from './flora-wild.ts';
+import { FLORA, LEAF_BODY, leafRound, leafWay, type FloraAssets } from './flora.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import { alongTrack, createHerds, createSpots, measure, patchesOf, shellOf, type HerdPart } from './herd.ts';
 import { CAR_LAMPS } from './lamps.ts';
@@ -17,15 +19,18 @@ export const STREET_TREES = {
   promenade: { from: 662, to: 926, every: 15.5, lateral: 16.2, scale: [1.3, 1.9] },
   hanging: { from: 664, to: 926, every: 11, chance: 0.6, lateral: 14.05, scale: [0.9, 1.35] },
   levels: [{ name: 'near', from: 0, until: 42, step: 2 }, { name: 'mid', from: 42, until: 110, step: 4 }, { name: 'far', from: 110, until: 330, step: 8 }],
-  lamp: { reach: 8.5, colour: [1, 0.66, 0.38], gain: 3.5, through: 0.6, shade: [0.3, 0.7] },
+  lamp: { reach: 7.5, colour: [0.97, 0.95, 0.9], gain: 2.4, through: 0.5, shade: [0.15, 0.85], most: 0.12 },
   middle: { olive: 2.9, bougain: 0.4, cypress: 2.6 },
   dark: { sky: 0.22, passing: 0.4, falls: [0.35, 1] },
   bark: [0.62, 0.58, 0.52],
   leafCalm: 0.5,
+  pale: 0.24,
+  tuft: { metres: 0.3, fine: [0.3, 0.85], tone: [0.35, 1.65] },
+  calm: [60, 160],
   depth: { open: [0.22, 0.95], shade: [0.1, 1.3] },
   lump: { waves: [2.6, 3, 2.3], reach: 0.36, shade: [0.64, 1.22] },
   lot: [0.137, 0.291],
-  leaf: [0.38, 0.43, 0.32],
+  leaf: [0.38, 0.43, 0.36],
   ivy: [0.34, 0.42, 0.22],
   ivyGain: 1.3,
   above: 0.4,
@@ -40,7 +45,13 @@ float lampAway = max(length(lampWay), 0.001), lampFaced = dot(crownOut, lampWay)
 vLamp = (viewMatrix * vec4(lampWay / lampAway, 0.0)).xyz * (lampFaced * lampFaced / (1.0 + lampAway * lampAway / ${glslNumber(streetLamp.reach ** 2)}));`;
 
 const LAMP_LIGHT = `float lampLean = dot(normal, vLamp);
-totalEmissiveRadiance += diffuseColor.rgb * ${glslVector(streetLamp.colour.map((part) => part * streetLamp.gain))} * (max(lampLean, 0.0) + ${glslNumber(streetLamp.through)} * max(-lampLean, 0.0)) * (${glslNumber(streetLamp.shade[0])} + ${glslNumber(streetLamp.shade[1])} * vTone.x);`;
+vec3 lampSent = diffuseColor.rgb * ${glslVector(streetLamp.colour.map((part) => +(part * streetLamp.gain).toFixed(3)))} * (max(lampLean, 0.0) + ${glslNumber(streetLamp.through)} * max(-lampLean, 0.0)) * (${glslNumber(streetLamp.shade[0])} + ${glslNumber(streetLamp.shade[1])} * vTone.x);
+float lampPeak = max(lampSent.r, max(lampSent.g, lampSent.b));
+totalEmissiveRadiance += lampSent * (${glslNumber(streetLamp.most)} * (1.0 - exp(-lampPeak / ${glslNumber(streetLamp.most)})) / max(lampPeak, 0.0001));`;
+
+const { tuft } = STREET_TREES, TUFTS = `vec2 tuftSpot = (vMirage.xz + vMirage.y * ${glslVector(NEEDLES.bunch.slope)}) / ${glslNumber(tuft.metres)};
+float tuftFine = 1.0 - smoothstep(${tuft.fine.map(glslNumber).join(', ')}, length(fwidth(vMirage)) / ${glslNumber(tuft.metres)}), tuftFull = wildNoise(tuftSpot);
+${raggedEdge('tuftFull', 'tuftFine')}`, TUFT_TONE = `mix(1.0, mix(${tuft.tone.map(glslNumber).join(', ')}, tuftFull), tuftFine)`;
 
 const NIGHT_SKY = `float treeNight = smoothstep(${dark.falls.map(glslNumber).join(', ')}, uTurn), treeSky = mix(1.0, ${glslNumber(dark.sky)}, treeNight);
 reflectedLight.directDiffuse *= mix(1.0, ${glslNumber(dark.passing)}, treeNight);
@@ -58,8 +69,8 @@ function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets
   const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf', ivy = leafy && species === 'bougain';
   if (!maps) return null;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha, alphaToCoverage: true } : {}) }), shared, `street-${species}-${sheet}`, {
-    world: 'night', fade: 'metres', vertex: { declare: `${VERTEX}\n${UNEVEN_GLSL.declare}`, body: `${LAMP_VERTEX}\n${SHAPE}` }, lit: NIGHT_SKY, declare: `varying vec2 vTone; varying vec3 vLamp; uniform vec3 uTreeTint; uniform float uTreeCalm; uniform float uLeafRound;\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
-    ...(leafy ? { normal: LEAF_WAY, cutout: LEVEL_GLSL.cut('vTone.y') } : {}),
+    world: 'night', fade: 'metres', vertex: { declare: `${VERTEX}\n${UNEVEN_GLSL.declare}`, body: `${LAMP_VERTEX}\n${SHAPE}` }, lit: NIGHT_SKY, declare: `varying vec2 vTone; varying vec3 vLamp; uniform vec3 uTreeTint; uniform float uTreeCalm; uniform float uLeafRound;\n${leafy ? WILD_NOISE : ''}\n${LEVEL_GLSL.cutPars}\n${LEVEL_GLSL.huePars}`,
+    ...(leafy ? { normal: leafWay(glslNumber(LEAF_BODY.card.tree), STREET_TREES.calm.map(glslNumber).join(', ')), cutout: `${LEVEL_GLSL.cut('vTone.y')}\n${TUFTS}` } : {}),
     uniforms: {
       ...unevenUniforms(species),
       uLevelCut: levelCuts(species),
@@ -71,7 +82,7 @@ function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets
     },
     fragment: `${leafy ? LEVEL_GLSL.hue : ''}
 float leafLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(leafLuma), uTreeCalm) * uTreeTint * mix(${crownDepth.shade.map(glslNumber).join(', ')}, smoothstep(${crownDepth.open.map(glslNumber).join(', ')}, vTone.x)) * mix(${crownLump.shade.map(glslNumber).join(', ')}, smoothstep(${glslNumber(-crownLump.reach)}, ${glslNumber(crownLump.reach)}, sin(vMirage.x * ${glslNumber(crownLump.waves[0])}) * sin(vMirage.y * ${glslNumber(crownLump.waves[1])}) * sin(vMirage.z * ${glslNumber(crownLump.waves[2])})));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(leafLuma), uTreeCalm)${leafy ? ` * ${TUFT_TONE} / (1.0 + leafLuma / ${glslNumber(STREET_TREES.pale)})` : ''} * uTreeTint * mix(${crownDepth.shade.map(glslNumber).join(', ')}, smoothstep(${crownDepth.open.map(glslNumber).join(', ')}, vTone.x)) * mix(${crownLump.shade.map(glslNumber).join(', ')}, smoothstep(${glslNumber(-crownLump.reach)}, ${glslNumber(crownLump.reach)}, sin(vMirage.x * ${glslNumber(crownLump.waves[0])}) * sin(vMirage.y * ${glslNumber(crownLump.waves[1])}) * sin(vMirage.z * ${glslNumber(crownLump.waves[2])})));
 ${LAMP_LIGHT}`,
   });
 }

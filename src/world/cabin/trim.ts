@@ -8,7 +8,7 @@ import { GLOVE_DECLARE, GLOVE_HIDE, GLOVE_RELIEF, GLOVE_SURFACE, GLOVE_VERTEX, W
 export const TRIM = {
   cells: 8,
   widest: 32 / 2176,
-  soft: 2.6,
+  soft: 1.6,
   even: [[0, 1], [0.6, 0.4], [0.6, 0.3], [0.6, 0.35], [0.385, 0.42], [0.71, 0.5], [0, 1], [0, 1]],
   cloth: 1.08,
   loose: 1.6,

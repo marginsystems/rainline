@@ -9,7 +9,7 @@ import { SHUTTER } from '../../render/camera-shutter.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { GROUND } from './ground.ts';
 import { OPENINGS } from './openings.ts';
-import { FIRE_ON_ROAD, GOAL_SQUARE, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_HUE, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
+import { FIRE_ON_ROAD, GOAL_SQUARE, PAINT_WEAR, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_HUE, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), line = planRoadLine(track), stations = Array.from({ length: Math.floor(track.length / 10) }, (_, i) => i * 10);
 const bendAt = (station: number): number => Math.abs(sampleAt(track, Math.round(station / track.spacing)).curvature);
@@ -274,4 +274,21 @@ test('no gutter stays wet where the barrier beside it is gone', () => {
   assert.ok(begins < from && gone > from - 2 && gone < from + 4 && back > gone + 40 && back < until && whole > until && whole < until + 4);
   assert.ok(ROAD_WEAR.verge.from + edgeAt[0] < GROUND.edge);
   assert.ok(ROAD_WET_BODY.includes(`edgeOpen = step(0.0, wearAt.x) * smoothstep(${begins}.0, ${gone}.0, vStation.x)`) && ROAD_WET_BODY.includes('* (1.0 - edgeOpen) * '));
+});
+
+test('the wet road at night is dark cool stone: strong lamp light is held back, faint light is not', () => {
+  const { tone, held, stones } = ROAD_WEAR.night, seen = (light: number): number => light / (1 + light * held);
+  assert.ok(tone[0] < tone[1] && tone[1] < tone[2] && tone[0] > 0.5 && tone[2] < 1 && tone[2] / tone[0] < 1.5);
+  assert.ok(seen(0.05) > 0.045 && seen(2) < 1 && seen(2) > seen(1) && seen(1) > seen(0.5), 'under a lamp the road is still the brighter place');
+  assert.ok(stones > 0 && stones * 3 < 1, 'no stone turns black');
+  assert.ok(ROAD_WET_BODY.includes('vBakeNight.rgb * vBakeNight.rgb') && ROAD_WET_BODY.includes('), uWetness);') && !ROAD_WEAR_BODY.includes('stones'));
+});
+
+test('a line on the wet road is worn paint on stones, not a clean white strip, and strong lamp light does not burn it out', () => {
+  const { night: { tone, held }, stones: { wide, across, along, from, ragged, share, pits }, kept } = PAINT_WEAR;
+  assert.equal(wide, GROUND.lineWidth);
+  assert.ok(across / wide > 6 * along, 'its stones run with the road like those of the asphalt');
+  assert.ok(ragged < from[1] && ragged > from[0], 'the edge breaks up without being eaten away');
+  assert.ok(share < 0.7 && pits < 0.2 && kept <= 1 && tone / (1 + 2 * held) > 0.25, 'the line still leads the way');
+  assert.ok(PAINT_WEAR_BODY.includes('if (uWetness * uStreaks > 0.0) {') && PAINT_WEAR_BODY.includes('max(paintFine.x, paintFine.y)'), 'a dry road and a phone keep their lines, and no stone is finer than a pixel');
 });

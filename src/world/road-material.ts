@@ -47,9 +47,23 @@ export const TAR_SNAKES = {
   roughness: 0.62,
 } as const;
 
+export const STONES = {
+  size: 1.35,
+  shift: [0.37, 0.11],
+  rushed: 0.1,
+  rush: [0.012, 0.045],
+  ground: 3.6,
+  gain: 25,
+  seen: [0.006, 0.024],
+  grit: 0.2,
+  gritRange: [-1, 1.3],
+  still: 0.8,
+  glint: { from: 1.45, gain: 0.009, most: 0.014, film: 0.6, seen: [0.004, 0.013], white: 0.5 },
+} as const;
+
 export const STREAK = {
   probes: 8,
-  lean: [0.15, 0.038],
+  lean: [0.13, 0.029],
   reach: 22,
   rise: 0.64,
   above: 0.6,
@@ -73,7 +87,7 @@ export const LAMP_PULL = { middle: 0.09, curve: 0.5, range: [0.55, 3.6] } as con
 
 export const MIRROR_EDGE = { gone: -0.34, whole: -0.01 } as const;
 
-export const WET_PAINT = { film: [0.25, 0.75], keep: 0.8 } as const;
+export const WET_PAINT = { film: [0.25, 0.75], keep: 0.8, tail: 0.6 } as const;
 
 export const SOFT_GRAIN = { texels: 1024, most: 3.2, rate: 5, flat: 0.29, grit: 0.26 } as const;
 
@@ -83,15 +97,21 @@ export const TAIL_ON_ROAD = {
   behind: 2.05,
   apart: 0.6,
   height: 0.7,
-  wide: [0.17, 0.07],
-  begin: -0.35,
-  fade: 0.5,
+  half: 0.05,
+  side: 0.062,
+  long: [0.44, 0.22],
+  begin: [-0.3, 0.12],
+  fades: 0.45,
   seen: [0.1, 0.6],
-  colour: [1, 0.04, 0.014],
-  gain: 0.085,
-  brakeGain: 0.065,
-  matte: 0.62,
-  broken: 0.9,
+  colour: [1, 0.05, 0.018],
+  gain: 0.55,
+  brakeGain: 0.34,
+  soft: 0.07,
+  plain: { core: 0.15, skirt: 0.055, wider: 0.36, grain: 1.1 },
+  film: 0.45,
+  stones: { from: [2.5, -0.75], spill: 0.42, gain: 0.62, held: 0.5 },
+  rushing: { soft: 0.22, skirt: 0.025, stones: 0.26 },
+  shade: { reach: 0.62, half: [0.7, 1.35], begin: [-0.3, 0], dark: 0.5 },
 } as const;
 
 export const grainSmear = (speed: number): number => Math.abs(speed) * SHUTTER.exposureSeconds * SHUTTER.middle.share / ROAD.tileMetres;
@@ -176,10 +196,12 @@ const STREAK_PARS = `uniform float uGrain;
 uniform float uSmear;
 uniform float uStreaks;`;
 
+const TAIL_PARS = `uniform vec4 uTail;
+uniform float uTailGain;`;
+
 const SOFT_PARS = `
 ${STREAK_PARS}
-uniform vec4 uTail;
-uniform float uTailGain;
+${TAIL_PARS}
 ${WET_MIRROR}`;
 
 const soften = (chunk: string, look: string): string => chunk.replace(look, look.replace('texture2D', 'textureGrad').replace(' )', ', roadAcross, roadAlong )'));
@@ -187,6 +209,21 @@ const soften = (chunk: string, look: string): string => chunk.replace(look, look
 const SOFT_ASPHALT = `vec2 roadStep = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * mix(exp2(uGrain), 1.0, uStreaks), roadAcross = vec2(max(roadStep.x, 0.00001), 0.0), roadAlong = vec2(0.0, max(roadStep.y, uSmear * uStreaks));
 ${soften(THREE.ShaderChunk.map_fragment, 'texture2D( map, vMapUv )')}
 diffuseColor.rgb = diffuse * dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * vec3(${ROAD.hue.join(', ')});`;
+const stonesLaid = (pace: number): string => {
+  const across = glsl(STONES.size), along = glsl(Number((STONES.size * pace).toFixed(4))), at = `vMapUv * vec2(${across}, ${along}) + vec2(${STONES.shift.map(glsl).join(', ')})`;
+  return `textureGrad(map, ${at}, vec2(stoneStep.x * ${across}, 0.0), vec2(0.0, stoneStep.y * ${along})).g - textureLod(map, ${at}, ${glsl(STONES.ground)}).g`;
+};
+export const WET_STONES = `float stones = 0.0, stoneSeen = 0.0, stoneRough = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')});
+if (uWetness * uStreaks > 0.0) {
+  stoneSeen = (1.0 - smoothstep(${STONES.seen.map(glsl).join(', ')}, roadStep.x * ${glsl(ROAD.tileMetres)})) * uWetness;
+  if (stoneSeen > 0.0) {
+    vec2 stoneStep = max(roadStep, vec2(0.00001));
+    float stoneRush = smoothstep(${STONES.rush.map(glsl).join(', ')}, uSmear);
+    if (stoneRush < 1.0) stones += (${stonesLaid(1)}) * (1.0 - stoneRush) * ${glsl(STONES.still)};
+    if (stoneRush > 0.0) stones += (${stonesLaid(STONES.rushed)}) * stoneRush;
+    stones *= stoneSeen * ${glsl(STONES.gain)};
+  }
+}`;
 const SOFT_ROUGHNESS = soften(THREE.ShaderChunk.roughnessmap_fragment, 'texture2D( roughnessMap, vRoughnessMapUv )');
 const SOFT_NORMAL = soften(THREE.ShaderChunk.normal_fragment_maps, 'texture2D( normalMap, vNormalMapUv )');
 
@@ -194,6 +231,8 @@ export interface RoadRush {
   readonly uGrain: THREE.IUniform<number>;
   readonly uSmear: THREE.IUniform<number>;
   readonly uStreaks: THREE.IUniform<number>;
+  readonly uTail: THREE.IUniform<THREE.Vector4>;
+  readonly uTailGain: THREE.IUniform<number>;
 }
 
 export function streakAsphalt(material: THREE.MeshStandardMaterial, rush: RoadRush): void {
@@ -231,7 +270,7 @@ float joinCoverage = 1.0 - smoothstep(0.03, 0.11 + joinWidth, abs(acrossRoad - r
 float pavingJoin = joinCoverage * (1.0 - smoothstep(0.12, 0.42, joinWidth)) * smoothstep(0.24, 0.62, drainage);
 float binder = mix(0.84, 1.12, smoothstep(0.21, 0.79, resurfacing));
 float distanceFilter = smoothstep(${ROAD.rippleFootprint.join(', ')}, roadFootprint);
-${streaked ? SOFT_ASPHALT : '#include <map_fragment>'}
+${streaked ? `${SOFT_ASPHALT}\n${WET_STONES}` : '#include <map_fragment>'}
 diffuseColor.rgb *= binder * mix(1.04, 0.69, damp)
   * (1.0 - wheelPath * 0.07 - puddle * 0.15 - pavingJoin * 0.18)
   * mix(0.93, 1.09, aggregate);`;
@@ -279,20 +318,35 @@ const MIRROR_BLUR = `${MIRROR_BORDER}
   float puddleMip = mix(${ROAD.puddleMip.join(', ')}, distanceFilter);
   float surfaceMip = mix(${ROAD.asphaltMip}, puddleMip, puddle) + uMirrorLevel;`;
 
-const STREAKED = `float roadGrit = clamp(sampledDiffuseColor.g / ${glsl(STREAK.gritMiddle)} - 1.0, ${STREAK.gritRange.map(glsl).join(', ')}) * (1.0 - distanceFilter) * (1.0 - uGrain * ${glsl(SOFT_GRAIN.grit)}) + roadBroken;
+const STREAKED = `float roadGrit = stoneRough * (1.0 - distanceFilter) * (1.0 - uGrain * ${glsl(SOFT_GRAIN.grit)}) + roadBroken;
+  roadGrit = clamp(roadGrit + stones * ${glsl(STONES.grit)}, ${STONES.gritRange.map(glsl).join(', ')});
   vec3 roadSample = wetMirror(roadUv, roadEye, vReflectionCoord.w, puddle, roadGrit);`;
 
-const TAIL_SHEEN = `
+const { stones: tailStones, shade: tailShade, rushing: tailRushing } = TAIL_ON_ROAD;
+
+const tailSheen = (film: string): string => `
 if (uWetness > 0.0) {
   vec2 tailAway = vRoadWorld.xz - uTail.xy, tailWay = cameraPosition.xz - uTail.xy;
   float tailFar = max(length(tailWay), 0.01);
   tailWay /= tailFar;
   vec2 tailSide = vec2(tailWay.y, -tailWay.x);
-  float tailRun = dot(tailAway, tailWay), tailMirror = tailFar * ${glsl(TAIL_ON_ROAD.height)} / max(cameraPosition.y - vRoadWorld.y + ${glsl(TAIL_ON_ROAD.height)}, ${glsl(TAIL_ON_ROAD.height)});
-  float tailApart = ${glsl(TAIL_ON_ROAD.apart)} * abs(dot(tailSide, vec2(uTail.w, -uTail.z))) * (1.0 - clamp(tailRun / tailFar, 0.0, 1.0));
-  float tailWide = (abs(dot(tailAway, tailSide)) - tailApart) / (${glsl(TAIL_ON_ROAD.wide[0])} + max(tailRun, 0.0) * ${glsl(TAIL_ON_ROAD.wide[1])});
-  float tailLight = smoothstep(${glsl(TAIL_ON_ROAD.begin)}, max(tailMirror, 0.1), tailRun) * exp(-tailWide * tailWide - max(tailRun - tailMirror, 0.0) * ${glsl(TAIL_ON_ROAD.fade)}) * smoothstep(${TAIL_ON_ROAD.seen.map(glsl).join(', ')}, -dot(tailWay, uTail.zw));
-  outgoingLight += vec3(${TAIL_ON_ROAD.colour.map(glsl).join(', ')}) * tailLight * mix(${glsl(TAIL_ON_ROAD.matte)}, 1.0, puddle) * uWetness * uTailGain * (1.0 + roadBroken * ${glsl(TAIL_ON_ROAD.broken)});
+  float tailRun = dot(tailAway, tailWay), tailLeft = max(tailFar - tailRun, 0.0), tailOff = abs(dot(tailAway, tailSide)), tailEye = max(cameraPosition.y - vRoadWorld.y, 0.1);
+  float tailGap = ${glsl(TAIL_ON_ROAD.apart)} * abs(dot(tailSide, vec2(uTail.w, -uTail.z))) - tailOff;
+  float tailNear = length(vec3(tailGap, ${glsl(TAIL_ON_ROAD.height)}, tailRun)), tailSight = length(vec3(tailOff, tailEye, tailLeft)), tailRise = ${glsl(TAIL_ON_ROAD.height)} / tailNear + tailEye / tailSight;
+  float tailLean = (tailLeft / tailSight - tailRun / tailNear) / tailRise;
+  vec2 tailMiss = vec2(max(abs(tailGap / tailNear - tailOff / tailSight) - ${glsl(TAIL_ON_ROAD.half)} / tailNear, 0.0) / tailRise / ${glsl(TAIL_ON_ROAD.side)}, tailLean / (tailLean > 0.0 ? ${glsl(TAIL_ON_ROAD.long[0])} : ${glsl(TAIL_ON_ROAD.long[1])}));
+  float tailShown = smoothstep(${TAIL_ON_ROAD.seen.map(glsl).join(', ')}, -dot(tailWay, uTail.zw)), tailLobe = exp(-0.5 * dot(tailMiss, tailMiss)) * smoothstep(${TAIL_ON_ROAD.begin.map(glsl).join(', ')}, tailRun) * tailShown / (1.0 + tailNear * tailNear * ${glsl(TAIL_ON_ROAD.fades)}), tailFirm = pow(max(tailLobe, 0.0), ${glsl(tailStones.spill)});
+  float tailBits = max(stones - mix(${tailStones.from.map(glsl).join(', ')}, tailFirm), 0.0) * ${glsl(tailStones.gain)};
+  float tailRush = smoothstep(${STONES.rush.map(glsl).join(', ')}, uSmear), tailSkirt = pow(max(tailLobe, 0.0), ${glsl(TAIL_ON_ROAD.plain.wider)});
+  float tailLight = mix((tailLobe * ${glsl(TAIL_ON_ROAD.plain.core)} + tailSkirt * ${glsl(TAIL_ON_ROAD.plain.skirt)}) * (1.0 + stoneRough * ${glsl(TAIL_ON_ROAD.plain.grain)}), tailLobe * mix(${glsl(TAIL_ON_ROAD.soft)}, ${glsl(tailRushing.soft)}, tailRush) + tailSkirt * ${glsl(tailRushing.skirt)} * tailRush + tailBits / (1.0 + tailBits * ${glsl(tailStones.held)}) * tailFirm * mix(1.0, ${glsl(tailRushing.stones)}, tailRush), stoneSeen);
+  outgoingLight *= 1.0 - exp(-max(tailRun, 0.0) / ${glsl(tailShade.reach)}) * (1.0 - smoothstep(${tailShade.half.map(glsl).join(', ')}, tailOff)) * smoothstep(${tailShade.begin.map(glsl).join(', ')}, tailRun) * tailShown * ${glsl(tailShade.dark)} * uWetness;
+  outgoingLight += vec3(${TAIL_ON_ROAD.colour.map(glsl).join(', ')}) * tailLight * mix(1.0, ${glsl(TAIL_ON_ROAD.film)}, ${film}) * uWetness * uTailGain * (1.0 + roadBroken);
+}`;
+
+const STONE_GLINTS = `
+if (stoneSeen > 0.0) {
+  vec3 stoneLight = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.002));
+  outgoingLight += mix(stoneLight, vec3(dot(stoneLight, vec3(0.2126, 0.7152, 0.0722))), ${glsl(STONES.glint.white)}) * min(max(stones - ${glsl(STONES.glint.from)}, 0.0) * ${glsl(STONES.glint.gain)}, ${glsl(STONES.glint.most)}) * (1.0 - puddle * ${glsl(STONES.glint.film)}) * (1.0 - smoothstep(${STONES.glint.seen.map(glsl).join(', ')}, roadStep.x * ${glsl(ROAD.tileMetres)}));
 }`;
 
 const roadReflection = (retained: boolean, streaked: boolean): string => `if (uMirror > 0.0) {
@@ -304,7 +358,7 @@ const roadReflection = (retained: boolean, streaked: boolean): string => `if (uM
   if (vReflectionCoord.w > 0.0) {
     outgoingLight += roadMirror * ${streaked ? 'wetShare(roadEye, puddle)' : `roadFresnel * mix(${glsl(STREAK.matte)}, 1.04, puddle)`} * ${retained ? 'max(damp, puddle)' : 'damp'} * uMirror${streaked ? '' : ' * uMirrorGain'} * roadBorder.x * roadBorder.y;
   }
-}${streaked ? TAIL_SHEEN : ''}`;
+}${streaked ? `${STONE_GLINTS}${tailSheen('puddle')}` : ''}`;
 
 const PAINT_MIRROR = `if (uMirror * uWetness > 0.0) {
   float paintFilm = mix(${WET_PAINT.film.join(', ')}, paintWeather);
@@ -350,7 +404,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
   let initialRain = !wornMalibu;
   const worn = wornMalibu ? surfaceMaps('worn_asphalt') : null;
   const wornReady = { value: 0 };
-  const grain: THREE.IUniform<number> = { value: 0 }, smear: THREE.IUniform<number> = { value: 0 }, streaks: THREE.IUniform<number> = { value: 1 }, rush: RoadRush = { uGrain: grain, uSmear: smear, uStreaks: streaks }, tail: THREE.IUniform<THREE.Vector4> = { value: new THREE.Vector4(0, 0, 0, 1) };
+  const grain: THREE.IUniform<number> = { value: 0 }, smear: THREE.IUniform<number> = { value: 0 }, streaks: THREE.IUniform<number> = { value: 1 }, tail: THREE.IUniform<THREE.Vector4> = { value: new THREE.Vector4(0, 0, 0, 1) }, rush: RoadRush = { uGrain: grain, uSmear: smear, uStreaks: streaks, uTail: tail, uTailGain: tailGain };
   const material = new THREE.MeshStandardMaterial({
     ...surfaceMaps('asphalt', wornMalibu ? ROAD.tileMetres / ROAD.scannedTileMetres : 1),
     color: ROAD.tint,
@@ -374,7 +428,7 @@ export function createRoadSurface(reflection: PlanarReflection, laneWidth: numbe
     shader.uniforms['uMirrorGain'] = { value: mirrorGain };
     shader.uniforms['uLaneWidth'] = { value: laneWidth };
     shader.uniforms['uRoadEdge'] = { value: edge };
-    if (streaked) Object.assign(shader.uniforms, rush, { uTail: tail, uTailGain: tailGain, uMirrorStretch: stretchOf(renderer) });
+    if (streaked) Object.assign(shader.uniforms, rush, { uMirrorStretch: stretchOf(renderer) });
     if (worn) {
       shader.uniforms.tWornColour = { value: worn.map };
       shader.uniforms.tWornNormal = { value: worn.normalMap };
@@ -426,7 +480,7 @@ export interface WetPaint {
   readonly rush?: RoadRush;
 }
 
-function mirrorPaint(shader: Parameters<THREE.Material['onBeforeCompile']>[0], renderer: THREE.WebGLRenderer | null, { reflection, wetness, gain }: WetPaint): void {
+function mirrorPaint(shader: Parameters<THREE.Material['onBeforeCompile']>[0], renderer: THREE.WebGLRenderer | null, { reflection, wetness, gain, rush }: WetPaint): void {
   Object.assign(shader.uniforms, {
     tReflection: { value: reflection.target.texture }, uReflectionMatrix: { value: reflection.textureMatrix },
     uWetness: wetness, uMirror: reflection.strength, uMirrorGain: { value: gain }, uMirrorStretch: stretchOf(renderer),
@@ -436,7 +490,7 @@ function mirrorPaint(shader: Parameters<THREE.Material['onBeforeCompile']>[0], r
     .replace('vPaintAcross = uv.x;', 'vPaintAcross = uv.x;\nvRoadWorld = (modelMatrix * paintPosition).xyz;\nvReflectionCoord = uReflectionMatrix * vec4(vRoadWorld, 1.0);');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform sampler2D tReflection;\nuniform float uWetness;\nuniform float uMirror;\nuniform float uMirrorGain;\nvarying vec4 vReflectionCoord;\nvarying vec3 vRoadWorld;\n' + WET_MIRROR)
-    .replace('#include <opaque_fragment>', `${PAINT_MIRROR}\n#include <opaque_fragment>`);
+    .replace('#include <opaque_fragment>', `${PAINT_MIRROR}${rush ? tailSheen(glsl(WET_PAINT.tail)) : ''}\n#include <opaque_fragment>`);
 }
 
 const PAINT_STREAKS = `
@@ -463,7 +517,7 @@ vec4 paintPosition = vec4(transformed, 1.0);
 vPaintWorld = (modelMatrix * paintPosition).xz;
 vPaintAcross = uv.x;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vPaintWorld;\nvarying float vPaintAcross;\n${ROAD_NOISE}${wet?.rush ? `\n${STREAK_PARS}` : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vPaintWorld;\nvarying float vPaintAcross;\n${ROAD_NOISE}${wet?.rush ? `\n${STREAK_PARS}\n${TAIL_PARS}\nfloat stones = 0.0, stoneSeen = 0.0, stoneRough = 0.0;` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float paintFootprint = length(fwidth(vPaintWorld));
 float nearPaint = 1.0 - smoothstep(${ROAD.paintFootprint.join(', ')}, paintFootprint);

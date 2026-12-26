@@ -6,12 +6,13 @@ import { TRAIL, TRAIL_GLSL, type CraftTrail } from './craft-trail.ts';
 import type { SeaTextures } from './sea-textures.ts';
 
 export const CRAFT_LIGHT = {
-  sun: { day: [0.62, 0.515, 0.375], night: [0.03, 0.036, 0.045] },
+  sun: { day: [0.62, 0.53, 0.405], night: [0.03, 0.036, 0.045] },
   sky: { day: [0.262, 0.292, 0.328], night: [0.017, 0.027, 0.05] },
   air: { clear: 70, near: 1.8 },
   froth: { cavity: [0.34, 1], under: 0.72, most: 0.96 },
-  veil: { onto: 0.9, through: 0.7, ahead: [7, 0.95], cavity: [0.4, 1.12], under: 0.7 },
+  veil: { onto: 0.9, through: 0.95, dims: 0.42, ahead: [7, 0.95], cavity: [0.4, 1.12], under: 0.7 },
   clear: { from: 0.04, core: [0.3, 0.72], soft: [0.55, 0.5], until: [0.86, 1], least: 0.1, up: 0.6, behind: [0.45, 0.85] },
+  body: { least: 0.1, rival: 0.34, up: 0.84, back: 0.25, half: [0.92, 0.46, 2.35], soft: 0.34, step: 0.45, steps: 6 },
   swept: { wide: [1.6, 2.1], low: [-2, -1.2], high: [1.5, 2], nose: [2.4, 3.1], tail: [-13, -7] },
 } as const;
 
@@ -56,7 +57,7 @@ export function drawFor(mesh: THREE.Mesh, material: THREE.ShaderMaterial, unifor
   };
 }
 
-const { sun, sky, air, froth, veil, clear, swept } = CRAFT_LIGHT, pair = (values: readonly number[]): string => values.map(number).join(', ');
+const { sun, sky, air, froth, veil, clear, body, swept } = CRAFT_LIGHT, pair = (values: readonly number[]): string => values.map(number).join(', ');
 
 export const LIGHT_GLSL = `uniform float uDaylight;
 uniform vec3 fogColor;
@@ -69,13 +70,14 @@ vec3 throughAir(vec3 colour, float metres){
   return mix(colour, fogColor, 1.0 - exp(-thick * (thick + ${number(air.near)} * uDaylight)));
 }
 float bell(float x, float at, float soft){ float away = (x - at) / soft; return exp(-away * away); }
-vec3 frothLit(vec3 normal, float cavity){
+vec3 frothShaded(vec3 normal, float cavity, float seen){
   float open = mix(${pair(froth.cavity)}, cavity), lit = max(dot(normal, SUN_WAY), 0.0);
-  return skyTone() * open * mix(${number(froth.under)}, 1.0, max(normal.y, 0.0)) + sunTone() * min(lit, ${number(froth.most)}) * mix(open, 1.0, 0.5);
+  return skyTone() * open * mix(${number(froth.under)}, 1.0, max(normal.y, 0.0)) + sunTone() * min(lit, ${number(froth.most)}) * mix(open, 1.0, 0.5) * seen;
 }
+vec3 frothLit(vec3 normal, float cavity){ return frothShaded(normal, cavity, 1.0); }
 vec3 veilLit(vec3 normal, vec3 view, float thick, float cavity){
   float lit = dot(normal, SUN_WAY), ahead = pow(max(dot(-view, SUN_WAY), 0.0), ${number(veil.ahead[0])});
-  float sunny = max(lit, 0.0) * ${number(veil.onto)} + max(-lit, 0.0) * ${number(veil.through)} * (1.0 - 0.6 * thick) + ahead * ${number(veil.ahead[1])} * (1.0 - 0.7 * thick), open = mix(${pair(veil.cavity)}, cavity);
+  float sunny = max(lit, 0.0) * ${number(veil.onto)} + max(-lit, 0.0) * ${number(veil.through)} * (1.0 - ${number(veil.dims)} * thick) + ahead * ${number(veil.ahead[1])} * (1.0 - 0.7 * thick), open = mix(${pair(veil.cavity)}, cavity);
   return skyTone() * open * mix(${number(veil.under)}, 1.0, normal.y * 0.5 + 0.5) + sunTone() * sunny * open;
 }`;
 
@@ -101,13 +103,25 @@ float sweptAway(vec3 place){
   }
   return left;
 }
+float overBody(vec3 place, vec4 car){
+  vec2 way = vec2(sin(car.w), cos(car.w));
+  vec3 away = place - cameraPosition, ray = away * ${number(body.step)} / max(length(away), 0.01), from = place - car.xyz;
+  float over = 0.0;
+  for (int i = 1; i <= ${body.steps}; i++) {
+    vec3 on = from + ray * float(i);
+    vec3 beyond = max(abs(vec3(dot(on.xz, vec2(way.y, -way.x)), on.y - ${number(body.up)}, dot(on.xz, way) + ${number(body.back)})) - ${vector(body.half)}, 0.0);
+    over = max(over, 1.0 - smoothstep(0.0, ${number(body.soft)}, length(beyond)));
+  }
+  return over;
+}
 float clearView(vec3 place){
-  if (uOwn < 0.5) return sweptAway(place);
   vec4 car = trailAt(0, 0);
+  float bare = mix(1.0, mix(${number(body.rival)}, ${number(body.least)}, uOwn), overBody(place, car));
+  if (uOwn < 0.5) return bare * sweptAway(place);
   vec3 line = car.xyz + vec3(0.0, ${number(clear.up)}, 0.0) - cameraPosition, away = place - cameraPosition;
   float share = dot(away, line) / max(dot(line, line), 0.01), off = length(away - line * share), wide = mix(${pair(clear.core)}, share);
   float inside = (1.0 - smoothstep(wide, wide + mix(${pair(clear.soft)}, share), off)) * smoothstep(0.0, ${number(clear.from)}, share) * (1.0 - smoothstep(${pair(clear.until)}, share));
-  return mix(1.0, ${number(clear.least)}, inside * smoothstep(${pair(clear.behind)}, dot(normalize(line.xz), vec2(sin(car.w), cos(car.w))))) * sweptAway(place);
+  return bare * mix(1.0, ${number(clear.least)}, inside * smoothstep(${pair(clear.behind)}, dot(normalize(line.xz), vec2(sin(car.w), cos(car.w))))) * sweptAway(place);
 }`;
 
 export const CRAFT_GLSL = `${TRAIL_GLSL}\n${LIGHT_GLSL}`;

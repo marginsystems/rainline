@@ -24,7 +24,7 @@ export const GAUGES = {
   face: { day: 0.05, night: 0.13, colour: [0.94, 0.94, 1.22], rough: 0.72 },
   paper: { tone: [0.62, 0.54, 0.44], down: 0.13, edge: [0.62, 1.08], dark: 0.3 },
   glass: { dome: 0.46, soft: 0.1, least: 0.07, bent: 4, most: 0.16 },
-  screen: { day: 0.42, night: 0.3, rough: 0.16, veil: { least: 0.012, most: 0.04, across: [0.62, -0.78], edge: [-0.4, 0.5] } },
+  screen: { day: 0.42, night: 0.3, rough: 0.1, veil: { least: 0.012, most: 0.04, across: [0.62, -0.78], edge: [-0.4, 0.5] } },
   figures: { day: 0.48, night: 0.42, colour: [1, 0.93, 0.8] },
   needle: { day: 0.12, night: 0.5 },
   speed: { at: [0, 0.02], size: [0.215, 0.35] },

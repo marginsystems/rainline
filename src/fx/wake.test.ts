@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FLOAT } from '../../sim/mirage/craft.ts';
+import { CRAFT_PLACES } from '../world/craft-pose.ts';
 import { craftUniforms } from './craft-light.ts';
 import { createCraftTrail, TRAIL } from './craft-trail.ts';
 import { createSeaTextures } from './sea-textures.ts';
@@ -37,6 +38,24 @@ test('close to the stern the foam is closed, further back it opens', () => {
   assert.equal(wakes.length, TRAIL.bodies);
   assert.ok(wakes.every(({ renderOrder }) => renderOrder < 0));
   for (const text of Object.values(WAKE_SHADERS)) assert.doesNotMatch(text, /undefined|NaN|\[object/);
+});
+
+test('the froth behind the boat stands in billows: they begin behind the sponsons, only ever rise above the sea, are shaded blue-green in their folds and sink within some seconds', () => {
+  const { billow, lace } = WAKE;
+  assert.ok(billow.rises[0] * FLOAT.speed >= -CRAFT_PLACES.sponsonStern[2] && billow.rises[0] < billow.rises[1]);
+  assert.ok(billow.floor > 0 && billow.high * (1 - billow.floor) > 0.2 && billow.high * (1 - billow.floor) < 0.5);
+  assert.match(WAKE_SHADERS.vertex, /max\(textureLod\(tSpray,/);
+  assert.ok(billow.tint[0] < billow.tint[1] && billow.tint[1] < billow.tint[2] && billow.pale > billow.tint[2]);
+  assert.ok(Math.exp(-4 / billow.lasts) < 0.05);
+  assert.ok(lace.soft.every((soft) => soft > 0.25 && soft < 0.6));
+});
+
+test('the low sun gives the froth a lit side and a shadow behind every billow, with three reads of the spray sheet', () => {
+  const { casts, pale, tint, reach } = WAKE.billow, { fragment } = WAKE_SHADERS;
+  assert.ok(casts.least < 0.3 && casts.metres > reach * 4 && casts.over[0] < 0 && casts.over[1] > 0);
+  assert.ok(pale < 0.9 && Math.max(...tint) < pale);
+  assert.ok(fragment.includes('frothShaded(normal, cavity, lies)'));
+  assert.equal(fragment.split(/texture(?:2D|Lod)\(tSpray/).length - 1, 3);
 });
 
 test('the near side of a bow wave hides its far side, and no two wakes lie at one height', () => {

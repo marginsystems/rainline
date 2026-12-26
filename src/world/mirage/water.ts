@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
+import { holdsLess, ownDevice, type Device } from '../../render/small-pictures.ts';
 import { drawnOutside } from '../cabin/dry.ts';
 import { seededRandom } from '../random.ts';
+import { planFleet } from './anchorages.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { hazeAt, type MirageUniforms } from './finish.ts';
-import { HULL_MAP, hullMap, planFleet } from './fleet.ts';
 import { coarseLocator, groundAt, inHeadland, LAND, overWater } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
+import { HULL_MAP, hullMap } from './hull-map.ts';
 import { PROBE_PARS } from './probes.ts';
+import { offShore, SEA_WEATHER, seaWeather } from './sea-weather.ts';
 import { handOver } from './sky.ts';
 
 export const WATER = {
@@ -21,6 +24,8 @@ export const WATER = {
   windAngle: 0.7,
   windSpread: 0.95,
   slopeRange: 3.2,
+  heightRange: 1,
+  peaked: { share: 0.3, passes: 3 },
   shoreTexture: 288,
   shoreHalf: 620,
   shoreDepth: 16,
@@ -28,9 +33,18 @@ export const WATER = {
   shoreRise: [0, -3.6, -6.4, -9.5, -20, LAND.seabed],
   layers: [[61, -0.021, -0.017, 0.74, 0], [19.7, -0.044, -0.036, 0.8, 0.42], [6.1, -0.086, -0.071, 0.52, -0.37], [1.9, -0.17, -0.12, 0.34, 0.86]],
   chop: 0.112,
-  gust: { metres: [260, 96], pace: [0.004, 0.011], mip: 3, level: [0.41, 0.6], force: { night: [0.58, 1.2], day: [0.7, 1.1] }, body: [1.06, 0.9], sky: [1, 0.92] },
+  near: {
+    metres: [24, 110], waves: [1, 1.85, 2.35, 2.5], felt: [0.3, 1, 1, 0.6], least: 0.72, rough: 1.3, lean: 0.13, reach: 1.4, lift: 0.04, hidden: 0.05, sky: { colour: [0.22, 0.45, 0.62], press: 1.8, share: 0.78 },
+    height: 0.115, body: { trough: 0.48, crest: 1.66, from: [-1.1, 1.3], sunny: 1.3, above: [0.26, 0.66], least: 0.3 }, thin: { from: [0.5, 2.4], faces: [0.02, 0.4], colour: [0.012, 0.1, 0.096], shade: 0.6, against: 1.6, sharp: 3 },
+  },
+  gust: { metres: [260, 96], pace: [0.004, 0.011], mip: 3, level: [0.41, 0.6], force: { night: [0.58, 1.2], day: [0.3, 1.14] }, body: { night: [1.06, 0.9], day: [1.2, 0.84] }, sky: [1.12, 0.92] },
+  weather: { drift: 0.6, wide: [12, 60], mean: 0.55, far: 0.45, stir: 0.3, lee: [0.476, 0.952], swell: 0.6, bend: 1.6 },
+  coast: {
+    shelf: [6, 62], sand: [3, 20], ragged: [9, 5, 4], weed: { from: [0.1, 0.8], broad: 0.6, bare: 0.6, share: 0.75 }, blend: [-1, 1.2],
+    colours: { sea: [0.006, 0.047, 0.056], blue: [0.0045, 0.036, 0.062], green: [0.012, 0.08, 0.085], sand: [0.048, 0.138, 0.13], weed: [0.008, 0.045, 0.045] },
+  },
   lee: { metres: [3, 80], force: { night: 0.84, day: 0.4 }, swell: 0.2 },
-  calm: { coarse: 1.6, unseen: { perMetre: 28.6, share: 0.109 }, smear: [0.02, 0.5], tint: [0.7, 0.73, 0.74] },
+  calm: { coarse: 1.6, unseen: { perMetre: 28.6, share: 0.109 }, smear: [0.02, 0.5], tint: [0.7, 0.73, 0.74], open: 1.8, glare: { from: 0.46, press: 0.9 } },
   reach: { least: 0.9, slack: 1.25, ahead: 3, heading: [0.2, 1.7], hull: [6, 13], tall: [1.8, 5], wall: [8, 17] },
   shade: { gone: [2.5, 9], heights: [0.6, 1.7], soft: [-0.6, 0.9], steep: 0.24, body: 0.46, contact: [-0.3, 1.5], dark: 0.5 },
   line: { from: 0.06, wide: 0.42, lace: [1.7, 0.83], tears: [0.4, 0.62], gain: { night: 0.74, day: 0.14 } },
@@ -65,29 +79,64 @@ export const WATER_MOODS = {
   night: { deep: [0.0022, 0.005, 0.0095], shallow: [0.004, 0.009, 0.013], foam: [0.035, 0.042, 0.052], sun: [0.05, 0.06, 0.08], coastal: 0, clear: 0.32 },
 } as const satisfies Record<string, WaterMood>;
 
-export function waveSlopes(size: number): Float32Array {
-  const random = seededRandom(909), slopes = new Float32Array(size * size * 2), step = Math.PI * 2 / size;
+export interface WaveTile {
+  readonly slopes: Float32Array;
+  readonly heights: Float32Array;
+}
+
+const wrapped = (field: Float32Array, size: number, x: number, z: number): number => {
+  const column = Math.floor(x), row = Math.floor(z), across = x - column, along = z - row, m = size - 1, at = (r: number, c: number): number => field[(r & m) * size + (c & m)] ?? 0;
+  return lerp(lerp(at(row, column), at(row, column + 1), across), lerp(at(row + 1, column), at(row + 1, column + 1), across), along);
+};
+
+export function waveTile(size: number): WaveTile {
+  const random = seededRandom(909), cells = size * size, high = new Float32Array(cells), pullX = new Float32Array(cells), pullZ = new Float32Array(cells), cosines = new Float32Array(size), sines = new Float32Array(size), step = Math.PI * 2 / size;
+  let sum = 0;
   for (let wave = 0; wave < WATER.waveCount; wave++) {
     const spin = WATER.windAngle + (random() + random() + random() - 1.5) * WATER.windSpread, reach = 1.5 + WATER.waveReach * random() ** 2;
     const kx = Math.round(Math.cos(spin) * reach), kz = Math.round(Math.sin(spin) * reach), k = Math.hypot(kx, kz);
     if (k < 1) continue;
-    const steep = k ** (1 - WATER.waveFalloff) / k, phase = random() * Math.PI * 2;
-    for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
-      const slope = steep * Math.cos((kx * column + kz * row) * step + phase), i = (row * size + column) * 2;
-      slopes[i] = (slopes[i] ?? 0) + slope * kx;
-      slopes[i + 1] = (slopes[i + 1] ?? 0) + slope * kz;
+    const tall = k ** (1 - WATER.waveFalloff) / k, phase = random() * Math.PI * 2;
+    sum += (tall * k) ** 2 / 2;
+    for (let column = 0; column < size; column++) {
+      cosines[column] = Math.cos(kx * column * step + phase) * tall;
+      sines[column] = Math.sin(kx * column * step + phase) * tall;
+    }
+    for (let row = 0; row < size; row++) {
+      const c = Math.cos(kz * row * step), s = Math.sin(kz * row * step);
+      for (let column = 0; column < size; column++) {
+        const i = row * size + column, cosine = (cosines[column] ?? 0) * c - (sines[column] ?? 0) * s;
+        high[i] = (high[i] ?? 0) + (sines[column] ?? 0) * c + (cosines[column] ?? 0) * s;
+        pullX[i] = (pullX[i] ?? 0) + cosine * kx / k;
+        pullZ[i] = (pullZ[i] ?? 0) + cosine * kz / k;
+      }
     }
   }
-  let sum = 0;
-  for (const slope of slopes) sum += slope * slope;
-  const scale = 1 / Math.sqrt(sum / (size * size));
-  return slopes.map((slope) => slope * scale);
+  const { share, passes } = WATER.peaked, even = 1 / Math.sqrt(sum), pull = share * even / step, heights = new Float32Array(cells), slopes = new Float32Array(cells * 2);
+  for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
+    let x = column, z = row;
+    for (let pass = 0; pass < passes; pass++) [x, z] = [column - pull * wrapped(pullX, size, x, z), row - pull * wrapped(pullZ, size, x, z)];
+    heights[row * size + column] = wrapped(high, size, x, z) * even;
+  }
+  let steep = 0;
+  for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
+    const i = row * size + column, m = size - 1, at = (r: number, c: number): number => heights[(r & m) * size + (c & m)] ?? 0, x = (at(row, column + 1) - at(row, column - 1)) / (2 * step), z = (at(row + 1, column) - at(row - 1, column)) / (2 * step);
+    slopes[i * 2] = x;
+    slopes[i * 2 + 1] = z;
+    steep += x * x + z * z;
+  }
+  const scale = 1 / Math.sqrt(steep / cells);
+  return { slopes: slopes.map((slope) => slope * scale), heights: heights.map((height) => height * scale) };
+}
+
+export function wavePixels(size: number): Uint8Array<ArrayBuffer> {
+  const { slopes, heights } = waveTile(size), pixels = new Uint8Array(size * size * 4), byte = (value: number, range: number): number => Math.round(clamp(value / range * 0.5 + 0.5, 0, 1) * 255);
+  for (let i = 0; i < size * size; i++) pixels.set([byte(slopes[i * 2] ?? 0, WATER.slopeRange), byte(slopes[i * 2 + 1] ?? 0, WATER.slopeRange), byte(heights[i] ?? 0, WATER.heightRange), 255], i * 4);
+  return pixels;
 }
 
 function waveTexture(): THREE.DataTexture {
-  const size = WATER.waveTexture, slopes = waveSlopes(size), pixels = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) for (let k = 0; k < 2; k++) pixels[i * 4 + k] = Math.round(clamp((slopes[i * 2 + k] ?? 0) / WATER.slopeRange * 0.5 + 0.5, 0, 1) * 255);
-  const texture = new THREE.DataTexture(pixels, size, size);
+  const size = WATER.waveTexture, texture = new THREE.DataTexture(wavePixels(size), size, size);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -129,19 +178,31 @@ export function depthAt(shore: Uint8Array, x: number, z: number): number {
 
 export function shoreMaps(planned: Uint8Array, real: Uint8Array): Uint8Array<ArrayBuffer> {
   if (planned.length !== real.length) throw new Error('The two shore maps have different sizes');
-  const both = new Uint8Array(planned.length * 2);
-  planned.forEach((depth, i) => both.set([depth, real[i] ?? 0], i * 2));
-  return both;
+  const size = Math.round(Math.sqrt(real.length)), away = offShore(real, size, WATER.shoreHalf * 2 / size), all = new Uint8Array(planned.length * 4);
+  planned.forEach((depth, i) => all.set([depth, real[i] ?? 0, away[i] ?? 0, 255], i * 4));
+  return all;
 }
 
 function shoreTexture(track: Track, real: Uint8Array): THREE.DataTexture {
-  const size = WATER.shoreTexture, texture = new THREE.DataTexture(shoreMaps(plannedShore(track, real), real), size, size, THREE.RGFormat);
+  const size = WATER.shoreTexture, texture = new THREE.DataTexture(shoreMaps(plannedShore(track, real), real), size, size);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
 
+function weatherTexture(): THREE.DataTexture {
+  const texture = new THREE.DataTexture(seaWeather(WATER.windAngle), SEA_WEATHER.size, SEA_WEATHER.size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = WATER.sharp;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+const tint = (colour: readonly number[]): string => `vec3(${colour.map(glsl).join(', ')})`;
 
 function hullTexture(track: Track, shore: Uint8Array): { readonly texture: THREE.DataTexture; readonly at: THREE.Vector3 } {
   const { pixels, at } = hullMap(planFleet(track, shore)), texture = new THREE.DataTexture(pixels, HULL_MAP.size, HULL_MAP.size, THREE.RedFormat);
@@ -171,7 +232,7 @@ export const FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
 uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uMirrorLevel; uniform float uTime;
 uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk; uniform float uTurn; uniform float uShade; uniform vec3 uDayWay;
-uniform sampler2D tHulls; uniform vec3 uHullsAt; uniform float uHullInset; uniform float uHullReach; uniform vec4 uQuayAt; uniform vec2 uQuayWay;
+uniform sampler2D tWeather; uniform sampler2D tHulls; uniform vec3 uHullsAt; uniform float uHullInset; uniform float uHullReach; uniform vec4 uQuayAt; uniform vec2 uQuayWay;
 ${PROBE_PARS}
 varying vec3 vPlace;
 const vec2 WIND = vec2(${glsl(Math.cos(WATER.windAngle))}, ${glsl(Math.sin(WATER.windAngle))});
@@ -193,12 +254,15 @@ float gustAt(vec2 p, float footprint){
   float blown = textureLod(tWaves, q, mip).x * 0.6 + textureLod(tWaves, q.yx * 0.43 + uTime * vec2(0.0, ${glsl(WATER.gust.pace[1])}), mip).y * 0.4;
   return smoothstep(${WATER.gust.level.map(glsl).join(', ')}, blown);
 }
-vec2 slopeAt(vec2 p, float footprint){
-  vec2 slope = vec2(0.0);
-${WATER.layers.map(([metres, driftX, driftZ, weight, turn]) => `  { vec2 q = mat2(${glsl(Math.cos(turn))}, ${glsl(Math.sin(turn))}, ${glsl(-Math.sin(turn))}, ${glsl(Math.cos(turn))}) * p / ${glsl(metres)} + uTime * vec2(${glsl(driftX)}, ${glsl(driftZ)});
-    vec2 wave = (texture2D(tWaves, q).xy * 2.0 - 1.0) * ${glsl(WATER.slopeRange * weight)};
-    slope += vec2(wave.x * ${glsl(Math.cos(turn))} + wave.y * ${glsl(Math.sin(turn))}, -wave.x * ${glsl(Math.sin(turn))} + wave.y * ${glsl(Math.cos(turn))}) * (1.0 - smoothstep(${glsl(metres * 0.03)}, ${glsl(metres * 0.4)}, footprint)); }`).join('\n')}
-  return slope * ${glsl(WATER.chop)};
+${WATER.layers.map(([metres, driftX, driftZ, , turn], i) => `vec2 layer${i}(vec2 p){ return vec2(${glsl(Math.cos(turn))} * p.x - ${glsl(Math.sin(turn))} * p.y, ${glsl(Math.sin(turn))} * p.x + ${glsl(Math.cos(turn))} * p.y) / ${glsl(metres)} + uTime * vec2(${glsl(driftX)}, ${glsl(driftZ)}); }`).join('\n')}
+vec3 wavesAt(vec2 p, vec2 bend, float footprint, float close){
+  vec3 sum = vec3(0.0);
+${WATER.layers.map(([metres, , , weight, turn], i) => `  { vec3 wave = (texture2D(tWaves, layer${i}(${metres > 10 ? 'p + bend' : 'p'})).xyz * 2.0 - 1.0) * vec3(vec2(${glsl(WATER.slopeRange)}), ${glsl(WATER.heightRange * metres / (Math.PI * 2) * (WATER.near.felt[i] ?? 1))}) * mix(1.0, ${glsl(WATER.near.waves[i] ?? 1)}, close) * ${glsl(weight)};
+    sum += vec3(wave.x * ${glsl(Math.cos(turn))} + wave.y * ${glsl(Math.sin(turn))}, -wave.x * ${glsl(Math.sin(turn))} + wave.y * ${glsl(Math.cos(turn))}, wave.z) * (1.0 - smoothstep(${glsl(metres * 0.03)}, ${glsl(metres * 0.4)}, footprint)); }`).join('\n')}
+  return sum * ${glsl(WATER.chop)};
+}
+float heaveAt(vec2 p, float footprint){
+  return (${WATER.layers.slice(0, 2).map(([metres, , , weight], i) => `(textureLod(tWaves, layer${i}(p), max(log2(max(footprint, 0.0001) * ${glsl(WATER.waveTexture / metres)}), 0.0)).z * 2.0 - 1.0) * ${glsl(WATER.heightRange * metres / (Math.PI * 2) * weight * WATER.chop * (WATER.near.waves[i] ?? 1))}`).join(' + ')});
 }
 vec2 swellAt(vec2 p, float footprint){
   vec2 slope = vec2(0.0);
@@ -216,18 +280,30 @@ void main(){
   vec3 view = toEye / away;
   vec2 stepX = dFdx(vPlace.xz), stepY = dFdy(vPlace.xz);
   float footprint = max(length(stepX), length(stepY)), grain = max(min(length(stepX), length(stepY)), footprint / ${glsl(WATER.sharp)});
-  float hull = hullAway(vPlace.xz), quay = quayAway(vPlace.xz), gust = gustAt(vPlace.xz, footprint), seen = 1.0 - smoothstep(${WATER.shade.gone.map(glsl).join(', ')}, footprint);
+  float hull = hullAway(vPlace.xz), quay = quayAway(vPlace.xz), open = smoothstep(${WATER.lee.metres.map(glsl).join(', ')}, quay), gust = gustAt(vPlace.xz, footprint), seen = 1.0 - smoothstep(${WATER.shade.gone.map(glsl).join(', ')}, footprint);
+  vec4 bed = (texture2D(tWeather, vPlace.xz / ${glsl(SEA_WEATHER.metres)}) - 0.5) * ${glsl(SEA_WEATHER.held)};
+  float breeze = clamp(texture2D(tWeather, (vPlace.xz - WIND * uTime * ${glsl(WATER.weather.drift)}) / ${glsl(SEA_WEATHER.metres)}).r + (gust - 0.5) * ${glsl(WATER.weather.stir)}, 0.0, 1.0);
+  breeze = mix(${glsl(WATER.weather.mean)}, breeze, mix(1.0, ${glsl(WATER.weather.far)}, smoothstep(${WATER.weather.wide.map(glsl).join(', ')}, footprint)));
+  gust = mix(gust, mix(mix(${WATER.weather.lee.map(glsl).join(', ')}, gust), breeze, open), uCoastal);
   vec2 blows = mix(vec2(${WATER.gust.force.night.map(glsl).join(', ')}), vec2(${WATER.gust.force.day.map(glsl).join(', ')}), uCoastal);
-  float open = smoothstep(${WATER.lee.metres.map(glsl).join(', ')}, quay), force = mix(blows.x, blows.y, gust) * mix(mix(${glsl(WATER.lee.force.night)}, ${glsl(WATER.lee.force.day)}, uCoastal), 1.0, open);
-  vec2 slope = slopeAt(vPlace.xz, mix(grain, max(grain, footprint * ${glsl(WATER.calm.coarse)}), uCoastal)) * force;
-  if (uCoastal > 0.0) slope += swellAt(vPlace.xz, footprint) * uCoastal * mix(${glsl(WATER.lee.swell)}, 1.0, open);
+  float force = mix(blows.x, blows.y, gust) * mix(mix(${glsl(WATER.lee.force.night)}, ${glsl(WATER.lee.force.day)}, uCoastal), 1.0, open);
+  float close = (1.0 - smoothstep(${WATER.near.metres.map(glsl).join(', ')}, away)) * uCoastal;
+  force = mix(force, max(force, ${glsl(WATER.near.least)} * mix(${glsl(WATER.lee.force.day)}, 1.0, open)), close);
+  vec2 bend = bed.ba * ${glsl(WATER.weather.bend)} * uCoastal, spot = vPlace.xz;
+#ifdef LEANS
+  if (close > 0.0) spot += clamp(view.xz / max(view.y, ${glsl(WATER.near.lean)}) * heaveAt(spot + bend, grain) * force, -${glsl(WATER.near.reach)}, ${glsl(WATER.near.reach)}) * close;
+#endif
+  vec3 waves = wavesAt(spot, bend, mix(grain, max(grain, footprint * ${glsl(WATER.calm.coarse)}), uCoastal), close) * force;
+  vec2 slope = waves.xy;
+  if (uCoastal > 0.0) slope += swellAt(vPlace.xz, footprint) * uCoastal * mix(${glsl(WATER.lee.swell)}, 1.0, open) * mix(${glsl(WATER.weather.swell)}, 1.0, gust);
   float sunSeen = mix(1.0, probeSun(vPlace, uDusk), uProbed);
   vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
-  float unseen = clamp(log2(max(footprint, 0.001) * ${glsl(WATER.calm.unseen.perMetre)}) * ${glsl(WATER.calm.unseen.share)}, 0.0, 1.0), rough = ${glsl(WATER.chop)} * force * mix(1.0, sqrt(unseen), uCoastal);
+  normal = normalize(normal + view * max(${glsl(WATER.near.hidden)} - dot(normal, view), 0.0) * 2.0 * close);
+  float unseen = clamp(log2(max(footprint, 0.001) * ${glsl(WATER.calm.unseen.perMetre)}) * ${glsl(WATER.calm.unseen.share)}, 0.0, 1.0), rough = ${glsl(WATER.chop)} * force * mix(1.0, ${glsl(WATER.near.rough)}, close) * mix(1.0, sqrt(unseen), uCoastal);
   float facing = clamp(dot(normal, view), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(max(1.0 - facing, 0.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * pow(max(rough, 0.0), 1.5));
   vec3 way = reflect(-view, normal);
-  way.y = abs(way.y) + 0.01;
+  way.y = abs(way.y) + 0.01 + ${glsl(WATER.near.lift)} * close;
   vec2 goes = normalize(way.xz + vec2(0.0001));
   float meets = quayMeets(vPlace.xz, goes), nearHull = 1.0 - smoothstep(${WATER.reach.hull.map(glsl).join(', ')}, hull);
   float reach = mix(min(meets + ${glsl(WATER.reach.least)}, ${glsl(WATER.reachMetres)}), ${glsl(WATER.reachMetres)}, smoothstep(${WATER.reach.wall.map(glsl).join(', ')}, way.y * meets));
@@ -237,21 +313,33 @@ void main(){
   }
   float least = max((cameraPosition.y - vPlace.y) * ((away + reach) / max(away, ${glsl(WATER.farShore)}) - 1.0) / reach, 0.0) + ${glsl(WATER.least)};
   float far = smoothstep(20.0, 420.0, away);
-  float smear = mix(mix(${WATER.smear.map(glsl).join(', ')}, far), ${glsl(WATER.calm.smear[0])} + ${glsl(WATER.calm.smear[1])} * rough, uCoastal), mip = max(0.0, mix(${WATER.mips.map(glsl).join(', ')}, far) + uMirrorLevel);
+  float smear = mix(mix(${WATER.smear.map(glsl).join(', ')}, far), (${glsl(WATER.calm.smear[0])} + ${glsl(WATER.calm.smear[1])} * rough) * mix(1.0, ${glsl(WATER.calm.open)}, open), uCoastal), mip = max(0.0, mix(${WATER.mips.map(glsl).join(', ')}, far) + uMirrorLevel);
   vec3 sky = mirrored(way, reach, least, mip) * 0.34;
   sky += (mirrored(way + vec3(0.0, smear, 0.0), reach, least, mip) + mirrored(way - vec3(0.0, smear, 0.0) * 0.7, reach, least, mip)) * 0.21;
   sky += (mirrored(way + vec3(0.0, smear * 2.6, 0.0), reach, least, mip + 0.8) + mirrored(way + vec3(0.0, smear * 4.6, 0.0), reach, least, mip + 1.2)) * 0.12;
-  sky = mix(uSkyLow, sky, uMirrorOn) * mix(${WATER.gust.sky.map(glsl).join(', ')}, gust * uCoastal) * mix(vec3(1.0), vec3(${WATER.calm.tint.map(glsl).join(', ')}), uCoastal);
+  sky = mix(uSkyLow, sky, uMirrorOn) * mix(1.0, mix(${WATER.gust.sky.map(glsl).join(', ')}, gust), uCoastal) * mix(vec3(1.0), vec3(${WATER.calm.tint.map(glsl).join(', ')}), uCoastal);
+  sky /= 1.0 + max(dot(sky, vec3(0.2126, 0.7152, 0.0722)) - ${glsl(WATER.calm.glare.from)}, 0.0) * ${glsl(WATER.calm.glare.press)} * uCoastal * open;
+  float glare = dot(sky, vec3(0.2126, 0.7152, 0.0722));
+  sky = mix(sky, ${tint(WATER.near.sky.colour)} * glare / (1.0 + glare * ${glsl(WATER.near.sky.press)}), close * ${glsl(WATER.near.sky.share)});
   vec2 sunStep = uSunWay.xz / max(uSunWay.y, ${glsl(WATER.shade.steep)});
   float shaded = seen - seen * (${WATER.shade.heights.map((metres) => `smoothstep(${WATER.shade.soft.map(glsl).join(', ')}, hullAway(vPlace.xz + sunStep * ${glsl(metres)}))`).join(' + ')}) * ${glsl(1 / WATER.shade.heights.length)};
   vec2 shoreAt = vPlace.xz / ${glsl(WATER.shoreHalf * 2)} + 0.5;
   float inside = step(0.0, shoreAt.x) * step(shoreAt.x, 1.0) * step(0.0, shoreAt.y) * step(shoreAt.y, 1.0);
-  vec2 shores = texture2D(tShore, shoreAt).rg;
+  vec3 shores = texture2D(tShore, shoreAt).rgb;
   float depth = mix(1.0, mix(shores.r, shores.g, uCoastal), inside) * ${glsl(WATER.shoreDepth)};
   vec3 body = mix(uShallow, uDeep, 1.0 - exp(-max(depth, 0.0) * uClear));
   body = mix(body, ${`vec3(${WATER.sand.colour.map(glsl).join(', ')})`}, uCoastal * (1.0 - smoothstep(0.0, ${glsl(WATER.sand.deep)}, depth)) * ${glsl(WATER.sand.share)});
-  body *= (0.86 + 0.95 * clamp(dot(slope, WIND) * 1.5, -0.4, 0.6)) * mix(${WATER.gust.body.map(glsl).join(', ')}, gust);
+  float off = mix(1.0, shores.b, inside) * ${glsl(SEA_WEATHER.shore)} + bed.g * ${glsl(WATER.coast.ragged[2])}, near = 1.0 - smoothstep(${WATER.coast.shelf.map(glsl).join(', ')}, off + bed.b * ${glsl(WATER.coast.ragged[0])}), sand = 1.0 - smoothstep(${WATER.coast.sand.map(glsl).join(', ')}, off + bed.b * ${glsl(WATER.coast.ragged[1])});
+  float weed = smoothstep(${WATER.coast.weed.from.map(glsl).join(', ')}, bed.g + bed.b * ${glsl(WATER.coast.weed.broad)}) * near * (1.0 - sand * ${glsl(WATER.coast.weed.bare)}) * ${glsl(WATER.coast.weed.share)};
+  vec3 coast = mix(mix(${tint(WATER.coast.colours.sea)}, ${tint(WATER.coast.colours.blue)}, smoothstep(${WATER.coast.blend.map(glsl).join(', ')}, bed.b)), ${tint(WATER.coast.colours.green)}, near);
+  body = mix(body, mix(mix(coast, ${tint(WATER.coast.colours.sand)}, sand), ${tint(WATER.coast.colours.weed)}, weed), uCoastal * open);
+  body *= (0.86 + 0.95 * clamp(dot(slope, WIND) * 1.5, -0.4, 0.6)) * mix(mix(${WATER.gust.body.night.map(glsl).join(', ')}, gust), mix(${WATER.gust.body.day.map(glsl).join(', ')}, gust), uCoastal);
   body *= (1.0 - ${glsl(WATER.shade.body)} * shaded * sunSeen) * mix(1.0, mix(${glsl(WATER.shade.dark)}, 1.0, smoothstep(${WATER.shade.contact.map(glsl).join(', ')}, min(hull, quay))), seen);
+  if (close > 0.0) {
+    float high = waves.z / ${glsl(WATER.near.height)}, faces = dot(view.xz, -slope), shows = close * mix(1.0, ${glsl(WATER.near.body.least)}, smoothstep(${WATER.near.body.above.map(glsl).join(', ')}, view.y));
+    body *= mix(1.0, mix(${glsl(WATER.near.body.trough)}, ${glsl(WATER.near.body.crest)}, smoothstep(${WATER.near.body.from.map(glsl).join(', ')}, high)) * (1.0 + ${glsl(WATER.near.body.sunny)} * clamp(-dot(slope, uSunWay.xz), -0.4, 0.6) * sunSeen), shows);
+    body += ${tint(WATER.near.thin.colour)} * smoothstep(${WATER.near.thin.from.map(glsl).join(', ')}, high) * smoothstep(${WATER.near.thin.faces.map(glsl).join(', ')}, faces) * (${glsl(WATER.near.thin.shade)} + ${glsl(WATER.near.thin.against)} * pow(max(dot(-view, uSunWay), 0.0), ${glsl(WATER.near.thin.sharp)}) * sunSeen) * shows;
+  }
   vec3 half3 = normalize(view + uSunWay);
   float glint = pow(max(dot(normal, half3), 0.0), 420.0) * 26.0 + pow(max(dot(normal, half3), 0.0), 70.0) * 0.55;
   float sunPart = min(glint, 9.0) * (0.02 + fresnel);
@@ -299,15 +387,17 @@ export interface WaterView {
   update(night: number, dusk: number, sunWay: THREE.Vector3): void;
 }
 
+export const waterDefines = (on: Device = ownDevice()): Record<string, string> => (holdsLess(on) ? {} : { LEANS: '' });
+
 export function buildWater(track: Track, mirror: PlanarReflection, shared: MirageUniforms, shore: Uint8Array): WaterView {
   const colour = (): THREE.IUniform<THREE.Color> => ({ value: new THREE.Color() }), hulls = hullTexture(track, shore), block = quayBlock(track);
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     tWaves: { value: waveTexture() }, tShore: { value: shoreTexture(track, shore) }, tMirror: { value: mirror.target.texture }, uMirror: { value: mirror.textureMatrix }, uMirrorLevel: mirror.level, uTime: shared.uTime, uDusk: shared.uDusk, uTurn: shared.uTurn, uShade: shared.uShade, uDayWay: shared.uDayWay, tProbe: shared.tProbe, uProbed: shared.uProbed, uProbeTint: shared.uProbeTint,
     uDeep: colour(), uShallow: colour(), uFoam: colour(), uSunColour: colour(), uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uMirrorOn: { value: 1 }, uSkyLow: colour(), uCoastal: { value: 1 }, uClear: { value: 0 },
-    tHulls: { value: hulls.texture }, uHullsAt: { value: hulls.at }, uHullInset: { value: HULL_MAP.inset }, uHullReach: { value: HULL_MAP.reach }, uQuayAt: { value: new THREE.Vector4(...block.at) }, uQuayWay: { value: new THREE.Vector2(...block.way) },
+    tWeather: { value: weatherTexture() }, tHulls: { value: hulls.texture }, uHullsAt: { value: hulls.at }, uHullInset: { value: HULL_MAP.inset }, uHullReach: { value: HULL_MAP.reach }, uQuayAt: { value: new THREE.Vector4(...block.at) }, uQuayWay: { value: new THREE.Vector2(...block.way) },
   };
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true });
+  const material = new THREE.ShaderMaterial({ uniforms, defines: waterDefines(), vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true });
   drawnOutside(material);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WATER.size, WATER.size, 24, 24).rotateX(-Math.PI / 2), material);
   mesh.name = 'Mirage bay';

@@ -3,6 +3,7 @@ import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces,
 import { CLOUD_SHADE_GLSL } from './cloud-shade.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blanks, FAMILIES, gathered, KIND, oneOf, whole, type Family, type Text } from './finish-kin.ts';
+import { launchLight, lightFall } from './launch-light.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
@@ -144,15 +145,17 @@ const SLIM_VERTEX = `#ifdef USE_INSTANCING
 const CLOUDED = 'if (uCloud.y > 0.0) { float clouded = mix(1.0, cloudSun(vMirage, uDayWay) / uCloud.x, uCloud.y); reflectedLight.directDiffuse *= clouded; reflectedLight.directSpecular *= clouded; }';
 const UNIFORM_GLSL = 'uniform vec3 uSunWay; uniform vec3 uDayWay; uniform float uOutdoor; uniform float uIndoor; uniform float uShade; uniform float uFront; uniform float uFlipMetres; uniform float uTime; uniform vec3 uBlaze; uniform vec3 uBlazeAt; uniform vec2 uCloud;' + `\n${CLOUD_SHADE_GLSL}`;
 
+const blazeFall = `mix(vec3(1.0 / ${lightFall('blazeWay', BLAZE.reach)}), ${launchLight('blazeWay')}, uTurn)`;
+
 const BLAZE_LIGHT = `if (uBlaze.r > 0.0) {
   vec3 blazeWay = uBlazeAt - vMirage;
-  totalEmissiveRadiance += diffuseColor.rgb * uBlaze * max(dot(normal, normalize((viewMatrix * vec4(blazeWay, 0.0)).xyz)), 0.0) / (1.0 + dot(blazeWay, blazeWay) / ${glsl(BLAZE.reach ** 2)});
+  totalEmissiveRadiance += diffuseColor.rgb * uBlaze * max(dot(normal, normalize((viewMatrix * vec4(blazeWay, 0.0)).xyz)), 0.0) * ${blazeFall};
 }`;
 
 const LEAF_BLAZE = `if (uBlaze.r > 0.0) {
   vec3 blazeWay = uBlazeAt - vMirage, blazeLeaf = mix(nonPerturbedNormal, normal, ${glsl(BLAZE.leaf.relief)});
   float blazeFaced = dot(blazeLeaf, (viewMatrix * vec4(normalize(blazeWay), 0.0)).xyz) / max(length(blazeLeaf), 0.05);
-  totalEmissiveRadiance += diffuseColor.rgb * uBlaze * ${glsl(BLAZE.leaf.gain)} * max((blazeFaced + ${glsl(BLAZE.leaf.wrap)}) / ${glsl(1 + BLAZE.leaf.wrap)}, 0.0) / (1.0 + dot(blazeWay, blazeWay) / ${glsl(BLAZE.reach ** 2)});
+  totalEmissiveRadiance += diffuseColor.rgb * uBlaze * ${glsl(BLAZE.leaf.gain)} * max((blazeFaced + ${glsl(BLAZE.leaf.wrap)}) / ${glsl(1 + BLAZE.leaf.wrap)}, 0.0) * ${blazeFall};
 }`;
 
 export const BLAZE_SKY = `vec3 blazeSky(vec3 dir, float cloud){
@@ -241,12 +244,18 @@ export interface FinishOptions {
   readonly lit?: Text;
   readonly occluded?: Text;
   readonly shown?: string;
+  readonly keepsHue?: boolean;
   readonly carry?: string;
   readonly fragment?: Text;
   readonly normal?: Text;
   readonly declare?: string;
   readonly uniforms?: Readonly<Record<string, THREE.IUniform>>;
 }
+
+export const GLINT = {
+  channels: (cap: string): string => `reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${cap}));`,
+  hue: (cap: string): string => `reflectedLight.directSpecular *= ${cap} / max(${cap}, max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b)));`,
+} as const;
 
 const recipes = new Map<string, string>(), families = new Map<Family, Map<string, FinishOptions>>(), viewport = new THREE.Vector4();
 
@@ -384,7 +393,7 @@ ${CLOUDED}
 #if defined( RE_IndirectSpecular )
   radiance *= ${air('uIndoor * 2.0')};
 #endif
-reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${cap}));
+${pick((one) => (one.keepsHue ? GLINT.hue(cap) : GLINT.channels(cap)))}
 ${apart ? pick((one) => `${baked(one)}\n${probed(one)}\n${whole(one.lit ?? '')}`) : `${pick(baked)}\n${pick(probed)}\n${pick((one) => one.lit)}`}`)
       .replace('#include <aomap_fragment>', `${pick((one) => one.occluded)}
 #include <aomap_fragment>`)
