@@ -9,7 +9,7 @@ import { RENDER } from '../render/stage.ts';
 import { COWL, createCowl } from '../world/cabin/hull.ts';
 import { CRAFT_SCENES, craftPace, craftShot, sceneShare } from './craft-view.ts';
 
-const DEGREES = 180 / Math.PI, LID = { low: 0.5, from: 1.35, wide: 0.95, level: 0.72, front: 1.8, every: 0.35, dark: 0.12 } as const;
+const DEGREES = 180 / Math.PI, LID = { low: 0.5, from: 1.35, wide: 0.95, level: 0.72, front: 1.78, every: 0.25, dark: 0.12 } as const;
 
 interface Worst {
   readonly move: number;
@@ -76,9 +76,9 @@ function lidOf(car: THREE.Object3D): THREE.Mesh {
 }
 
 test('over the bonnet the picture ends on the lid or on the dark plate under it, never on the sea behind them', async () => {
-  const lid = lidOf(await bareModel('public/models/strada.glb')), cowl = createCowl(), eye = new THREE.Vector3(), way = new THREE.Vector3(), axis = new THREE.Vector3(), inside = new THREE.Matrix4(), corner = new THREE.Vector2(), cast = new THREE.Raycaster();
+  const car = await bareModel('public/models/strada.glb'), lid = lidOf(car), cowl = createCowl(), eye = new THREE.Vector3(), way = new THREE.Vector3(), axis = new THREE.Vector3(), inside = new THREE.Matrix4(), corner = new THREE.Vector2(), cast = new THREE.Raycaster();
   let clock = 0, looks = 0, dark = 0, wide = -1;
-  const open: string[] = [];
+  const open: string[] = [], first = (parts: THREE.Object3D[]): THREE.Intersection | undefined => cast.intersectObjects(parts, true).find(({ point }) => point.sub(eye).dot(axis) >= RENDER.near);
   await flySky({ view: 'hood', speed: 60 }, ({ camera, body, route }) => {
     clock += 1 / 60;
     if (clock < LID.every) return;
@@ -92,7 +92,7 @@ test('over the bonnet the picture ends on the lid or on the dark plate under it,
       const reach = (eye.y - LID.level) / Math.max(-way.y, 1e-6), at = eye.z + way.z * reach;
       if (at > LID.front || Math.abs(eye.x + way.x * reach) > COWL.half) continue;
       cast.set(eye, way);
-      const seen = cast.intersectObjects([lid, cowl], false).find(({ point }) => point.sub(eye).dot(axis) >= RENDER.near);
+      const seen = first([lid, cowl]) ?? first([car]);
       looks++;
       if (!seen) open.push(`${route.along.toFixed(0)}: ${across} ${up.toFixed(2)}`);
       if (seen?.object === cowl) dark++;

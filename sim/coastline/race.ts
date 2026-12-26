@@ -23,7 +23,7 @@ export function raceDrive(car: CarState, input: CarInput, dt: number, wetness: n
   });
 }
 
-const RIG = { maxTiltRate: 3.2, substeps: 2, wallHeight: 2, wallStep: 2, maxClimb: 16, flightSettle: 3.2, flightCentre: 0.5, reliefSink: -0.5, railAlign: 9, railScrape: 1.8, railImpact: 0.7, deckTumble: 2.2, sinkRate: 7, yawShare: 0.25, impactBias: 0.45, spinDelta: 1.2, knockTurn: 0.12 } as const;
+const RIG = { maxTiltRate: 3.2, substeps: 2, wallHeight: 2, wallStep: 2, maxClimb: 24, flightSettle: 3.2, flightCentre: 0.5, reliefSink: -0.5, stops: [0.3, 1], railAlign: 9, railScrape: 1.8, railImpact: 0.7, deckTumble: 2.2, sinkRate: 7, yawShare: 0.25, impactBias: 0.45, spinDelta: 1.2, knockTurn: 0.12 } as const;
 const spec = vehicleBodySpec('supercar');
 const visualTrack = [0.896, 0.896, 0.929, 0.929] as const;
 const ready = import('@dimforge/rapier3d-deterministic-compat').then(async ({ default: api }) => {
@@ -107,6 +107,14 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
     body.setLinvel({ x: car.vx, y: climb, z: car.vz }, true);
   }
 
+  function bottomOut(circuit: Track, index: number, dt: number): void {
+    const at = body.translation(), going = body.linvel(), road = wheelSurface(circuit, index, at.x, at.z), under = road - at.y;
+    if (under <= RIG.stops[0] || under >= RIG.stops[1]) return;
+    const climb = clamp((wheelSurface(circuit, index, at.x + going.x * dt, at.z + going.z * dt) - road) / dt, -RIG.maxClimb, RIG.maxClimb);
+    body.setTranslation({ x: at.x, y: road - RIG.stops[0], z: at.z }, true);
+    body.setLinvel({ x: going.x, y: Math.max(going.y, climb), z: going.z }, true);
+  }
+
   function step(car: CarState, input: CarInput, circuit: Track, dt: number, wetness: number, fixtures?: Fixtures): void {
     const frame = car.structure ??= createChassis('supercar');
     frame.speedBefore = car.wallContact ? Math.max(car.forwardSpeed, frame.speedBefore) : car.forwardSpeed;
@@ -146,14 +154,14 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
         const upSafe = Math.max(0.55, upW.y);
         const surface = wheelSurface(circuit, car.trackIndex, mx, mz);
         const height = my - surface;
-        const climb = circuit.relief ? clamp((wheelSurface(circuit, car.trackIndex, mx + lv.x * subDt, mz + lv.z * subDt) - surface) / subDt, -RIG.maxClimb, RIG.maxClimb) : 0;
+        const climb = circuit.relief ? (wheelSurface(circuit, car.trackIndex, mx + lv.x * subDt, mz + lv.z * subDt) - surface) / subDt : 0;
         const dist = height >= (circuit.relief ? RIG.reliefSink : -0.12) && height <= spec.maxRay * upSafe ? height / upSafe : null;
         if (dist !== null) {
           const comp = clamp(spec.restLen - dist, 0, spec.maxComp);
           if (comp > 0) {
             grounded++;
             comps[i] = comp;
-            const vComp = wheelCompressionSpeed(lv, av, mountRel, nx, ny, nz) + climb;
+            const vComp = wheelCompressionSpeed(lv, av, mountRel, nx, ny, nz, climb);
             const dampScale = vComp >= 0 ? VEHICLE_PHYS.bumpDampScale : VEHICLE_PHYS.reboundDampScale;
             const force = clamp(spec.springK * comp + spec.dampC * dampScale * vComp, 0, spec.mass * VEHICLE_PHYS.maxSuspForcePerKg);
             const imp = clamp(force * subDt, 0, maxImpulse);
@@ -252,6 +260,7 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
       }
     }
     if (circuit.relief) {
+      if (!overGap(circuit.relief, car.progress)) bottomOut(circuit, car.trackIndex, dt);
       const at = body.translation(), going = body.linvel();
       const flight = ride.grounded ? null : wasAirborne ? ride.flight : launch(circuit.relief, car.progress, car.speed, at.y, going.y, VEHICLE_PHYS.earthGravity);
       if (flight && !ride.flight) body.setLinvel({ x: going.x, y: flight.climb, z: going.z }, true);

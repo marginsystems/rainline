@@ -32,6 +32,7 @@ export const VEHICLE_PHYS = {
   maxDownforceG: 0.55,
   antiRollShare: 0.62,
   maxSuspForcePerKg: 34,
+  maxWheelTravelSpeed: 8,
   wheelOffsetMin: -0.09,
   wheelOffsetMax: 0.14,
   impactDetectDelta: 1.8,
@@ -132,11 +133,11 @@ export function rotateVecByQuat(v: Vec3XYZ, q: QuatXYZW): Vec3XYZ {
   };
 }
 
-export function wheelCompressionSpeed(lv: Vec3XYZ, av: Vec3XYZ, mountRel: Vec3XYZ, nx: number, ny: number, nz: number): number {
+export function wheelCompressionSpeed(lv: Vec3XYZ, av: Vec3XYZ, mountRel: Vec3XYZ, nx: number, ny: number, nz: number, climb = 0): number {
   const vmx = lv.x + av.y * mountRel.z - av.z * mountRel.y;
   const vmy = lv.y + av.z * mountRel.x - av.x * mountRel.z;
   const vmz = lv.z + av.x * mountRel.y - av.y * mountRel.x;
-  return clamp(-(vmx * nx + vmy * ny + vmz * nz), -8, 8);
+  return clamp(climb - (vmx * nx + vmy * ny + vmz * nz), -VEHICLE_PHYS.maxWheelTravelSpeed, VEHICLE_PHYS.maxWheelTravelSpeed);
 }
 
 export function groundedDownforceImpulse(mass: number, vx: number, vz: number, upY: number, subDt: number): number {

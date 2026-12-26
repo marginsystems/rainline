@@ -17,7 +17,7 @@ export const HULL = {
 
 export const LINING = { from: -1.3, to: 1.02, low: 0.3, sides: 0.6, front: 0.72, roof: { half: 1, high: 1.45, from: -0.7, to: 0.62 }, colour: 0x050505, order: -19 } as const;
 
-export const COWL = { at: 1.7, half: 0.7, low: 0.2, top: 0.735 } as const;
+export const COWL = { at: 1.7, half: 0.7, low: 0.2, top: 0.742 } as const;
 
 const RING = 6;
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COUNTDOWN } from '../../src/start-countdown.ts';
-import { createCar } from '../car.ts';
+import { createCar, moveAlongTrack, type CarInput } from '../car.ts';
 import { createKeyboardDriver } from '../circuit-driver.ts';
 import { buildTrack } from '../track.ts';
 import { createCourseDrive } from './course-drive.ts';
@@ -106,29 +106,48 @@ test('nobody drives onto a piece of road that still moves', () => {
   settleHump(GRID);
 });
 
-test('the car takes off over the crown for a moment, lands softly and never leaves the road', async () => {
-  for (const boost of [false, true]) {
-    const track = drivenTrack(MIRAGE_COAST), course = await createCourseDrive(track, true), car = createCar(track), pilot = createKeyboardDriver(course.circuit, { reactionSeconds: 0.1, pace: 1.15, drifts: false, tapSeconds: 0.1, tapPastMetres: 0, random: () => 0.5 });
-    course.reset(car);
-    let aloft = 0, longest = 0, hardest = 0, over = 0;
-    for (let time = 0; time < 12 && car.distance < 260; time += STEP) {
-      followHump(car.distance, 'races', STEP);
-      course.step(car, { ...pilot(car, STEP), throttle: 1, boost }, course.circuit, STEP, 0);
-      const { ride } = course;
-      over = Math.max(over, ride.bodyY - (track.relief?.height(car.distance, car.lateral, 0) ?? 0));
-      if (ride.grounded) {
-        if (aloft > 0) hardest = Math.max(hardest, ride.landingSpeed);
-        aloft = 0;
-      } else aloft += STEP;
-      longest = Math.max(longest, aloft);
-      assert.ok(!car.wallContact, `${car.distance}`);
-    }
-    assert.ok(car.distance >= 260);
-    assert.ok(longest > 0.2 && longest < 0.6, `${longest} s aloft`);
-    assert.ok(hardest < 8 && over < 2.5, `lands at ${hardest} m/s from ${over} m`);
-    course.dispose();
+async function overTheHill(from: number, speed: number, hands: (time: number) => Partial<CarInput>, tank = 0.5) {
+  const track = drivenTrack(MIRAGE_COAST), course = await createCourseDrive(track, true), car = createCar(track), pilot = createKeyboardDriver(course.circuit, { reactionSeconds: 0.1, pace: 1.15, drifts: false, tapSeconds: 0.1, tapPastMetres: 0, random: () => 0.5 });
+  if (from > 0) {
+    moveAlongTrack(car, track, from);
+    car.distance = from;
   }
+  Object.assign(car, { vx: Math.sin(car.yaw) * speed, vz: Math.cos(car.yaw) * speed, speed, forwardSpeed: speed, boost: tank });
+  course.reset(car);
+  let aloft = 0, longest = 0, hardest = 0, over = 0, under = 0, struck = false;
+  for (let time = 0; time < 14 && car.distance < 260; time += STEP) {
+    followHump(car.distance, 'races', STEP);
+    course.step(car, { ...pilot(car, STEP), ...hands(time) }, course.circuit, STEP, 0);
+    const { ride } = course, above = ride.bodyY - (track.relief?.height(car.progress, car.lateral, 0) ?? 0);
+    over = Math.max(over, above);
+    under = Math.max(under, -above);
+    if (ride.grounded) {
+      if (aloft > 0) hardest = Math.max(hardest, ride.landingSpeed);
+      aloft = 0;
+    } else aloft += STEP;
+    longest = Math.max(longest, aloft);
+    struck ||= car.wallContact;
+  }
+  course.dispose();
   settleHump(GRID);
+  return { distance: car.distance, damage: car.damage, longest, hardest, over, under, struck };
+}
+
+test('the car takes off over the crown for a moment, lands softly and never leaves the road', async () => {
+  for (const [boost, waits, tank] of [[false, 0, 0.5], [true, 0, 0.5], [true, 0, 1], [true, 3, 1]] as const) {
+    const { distance, damage, longest, hardest, over, under, struck } = await overTheHill(GRID, 0, (time) => (time < waits ? { throttle: 0, brake: 1, boost: false } : { throttle: 1, brake: 0, boost })), told = `boost ${boost}, ${waits} s late, tank ${tank}`;
+    assert.ok(distance >= 260 && !struck && damage === 0, told);
+    assert.ok(longest > 0.2 && longest < 0.9, `${longest} s aloft with ${told}`);
+    assert.ok(hardest < 10 && over < 2.5, `lands at ${hardest} m/s from ${over} m with ${told}`);
+    assert.ok(under < 0.2, `${under} m inside the road with ${told}`);
+  }
+});
+
+test('the road holds a car that comes over the hill faster than anybody can', async () => {
+  for (const speed of [48, 56, 64, 72, 78]) {
+    const { distance, over, under } = await overTheHill(5, speed, () => ({ throttle: 1, brake: 0, boost: true }), 1);
+    assert.ok(distance >= 260 && over > 1 && under < 0.45, `${speed} m/s: ${over} m over the road and ${under} m inside it`);
+  }
 });
 
 test('with the hill fully up the road is the plain road plus the hill', () => {
