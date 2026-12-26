@@ -1,0 +1,10 @@
+const root = process.env.ROOT;
+const { createCourseDrive } = await import(`${root}/sim/mirage/course-drive.ts`);
+const { drivenTrack } = await import(`${root}/sim/mirage/swell.ts`);
+const { MIRAGE_COAST } = await import(`${root}/sim/mirage/course.ts`);
+const { createRivals } = await import(`${root}/sim/mirage/rivals.ts`);
+const { createCar } = await import(`${root}/sim/car.ts`);
+const { seededRandom } = await import(`${root}/src/world/random.ts`);
+const track = drivenTrack(MIRAGE_COAST);
+console.log(Object.keys(await import(`${root}/sim/mirage/rivals.ts`)).join(' '));
+console.log(createRivals.toString().slice(0, 300));

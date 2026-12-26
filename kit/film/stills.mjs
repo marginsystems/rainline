@@ -20,7 +20,7 @@ let id = 0; const waiting = new Map(), errors = new Set();
 socket.onmessage = (event) => { const m = JSON.parse(event.data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') errors.add(m.params.exceptionDetails.exception?.description?.slice(0, 300)); else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.add(m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)); };
 const send = (method, params = {}) => new Promise((done) => { const n = ++id; waiting.set(n, done); socket.send(JSON.stringify({ id: n, method, params })); });
 const evaluate = async (expression) => { const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (m.error || m.result?.exceptionDetails) throw new Error(JSON.stringify(m.error ?? m.result.exceptionDetails).slice(0, 500)); return m.result.result.value; };
-await send('Page.enable'); await send('Runtime.enable'); await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
+await send('Page.enable'); await send('Runtime.enable'); await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
 const TURN = 0.0045 * 180 / Math.PI;
 const aimed = (shot) => {
   const keys = shot.aim; if (!keys) return () => [];
@@ -45,6 +45,8 @@ const take = async (shot) => {
   const takes = [...shot.at].sort((a, b) => a - b).map((t) => Math.round(t * FPS)), last = takes.at(-1), storage = { 'rainline.quality': process.env.QUALITY ?? shot.quality ?? 'ultra', 'rainline.audio': JSON.stringify({ volume: 1, muted: false }), 'rainline.radio': 'off', ...(shot.storage ?? {}) };
   if (script) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
   script = (await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(storage)})) localStorage.setItem(k, v);\n${process.env.MEMORY ? `Object.defineProperty(navigator, 'deviceMemory', { get: () => ${process.env.MEMORY} });` : ''}\n${inject.replace('SECONDS', String((last + 2) / FPS))}` })).result.identifier;
+  const [wide, high, dense] = shot.size ?? [W, H, scale];
+  await send('Emulation.setDeviceMetricsOverride', { width: wide, height: high, deviceScaleFactor: dense ?? scale, mobile: false });
   const began = Date.now();
   await send('Page.navigate', { url: `${base}?${shot.query}` });
   let ready = false;

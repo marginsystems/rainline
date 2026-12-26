@@ -1,0 +1,194 @@
+{
+ "folder": "footage",
+ "run": "film-",
+ "card": 2.1,
+ "preset": "slow",
+ "rate": "18M",
+ "loud": -14,
+ "captions": [
+  {
+   "card": "claim.png",
+   "from": 0,
+   "to": 1.66,
+   "in": 0,
+   "out": 0.14
+  },
+  {
+   "text": "The road rises\nat the start",
+   "from": 4.3,
+   "to": 6.8,
+   "in": 0.2,
+   "out": 0.2
+  },
+  {
+   "text": "The road drops down\nin front of you",
+   "from": 8.8,
+   "to": 10.8,
+   "in": 0.2,
+   "out": 0.2
+  },
+  {
+   "text": "Go left and your car\nturns into a plane",
+   "from": 12.2,
+   "to": 15.0,
+   "in": 0.2,
+   "out": 0.2
+  },
+  {
+   "text": "Then a speedboat",
+   "from": 20.4,
+   "to": 22.2,
+   "in": 0.2,
+   "out": 0.2
+  },
+  {
+   "text": "And a car again",
+   "from": 22.9,
+   "to": 24.45,
+   "in": 0.2,
+   "out": 0.15
+  },
+  {
+   "text": "From the driver's seat",
+   "from": 24.7,
+   "to": 26.7,
+   "in": 0.15,
+   "out": 0.2
+  },
+  {
+   "text": "Or go right\nand jump the bridge",
+   "from": 27.7,
+   "to": 30.2,
+   "in": 0.2,
+   "out": 0.2
+  },
+  {
+   "text": "The last bend\ncurls up into a wall",
+   "from": 31.5,
+   "to": 35.0,
+   "in": 0.2,
+   "out": 0.2
+  }
+ ],
+ "cuts": [
+  [
+   "wings",
+   6.2,
+   10.2
+  ],
+  [
+   "start",
+   1.5,
+   4.4
+  ],
+  [
+   "start",
+   6.6,
+   8.2
+  ],
+  [
+   "draw",
+   5.79,
+   15.29
+  ],
+  [
+   "splash",
+   1.1,
+   4.1
+  ],
+  [
+   "boats",
+   2.2,
+   3.7
+  ],
+  [
+   "land",
+   2.4,
+   4.4
+  ],
+  [
+   "seat",
+   6.8,
+   9.3
+  ],
+  [
+   "jumpb",
+   6.07,
+   9.57
+  ],
+  [
+   "bank",
+   0.9,
+   8.5
+  ]
+ ],
+ "windows": {
+  "wings": [
+   [
+    5.9,
+    10.6
+   ]
+  ],
+  "draw": [
+   [
+    4.6,
+    16.2
+   ]
+  ],
+  "splash": [
+   [
+    1.1,
+    5.0
+   ]
+  ],
+  "boats": [
+   [
+    0.9,
+    5.4
+   ]
+  ],
+  "land": [
+   [
+    0.8,
+    5.6
+   ]
+  ],
+  "seat": [
+   [
+    1.0,
+    9.4
+   ]
+  ],
+  "jumpb": [
+   [
+    5.7,
+    10.4
+   ]
+  ],
+  "bank": [
+   [
+    0.9,
+    8.8
+   ]
+  ],
+  "start": [
+   [
+    0.3,
+    9.6
+   ]
+  ],
+  "startseat": [
+   [
+    0.3,
+    9.0
+   ]
+  ]
+ },
+ "opening": {
+  "still": 1.6,
+  "grow": 0.8,
+  "rate": 8,
+  "small": 0.75,
+  "top": 0.25
+ }
+}

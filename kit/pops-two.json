@@ -1,0 +1,27 @@
+[
+ {
+  "name": "start",
+  "query": "track=mirage&capture=lap&at=20&kmh=70&pace=0.45&race=0&view=chase&sound=1",
+  "seconds": 20
+ },
+ {
+  "name": "fork",
+  "query": "track=mirage&capture=lap&at=980&kmh=70&pace=0.45&race=0&view=chase&sound=1&route=sky",
+  "seconds": 24
+ },
+ {
+  "name": "coast",
+  "query": "track=mirage&capture=lap&at=2130&kmh=70&pace=0.45&race=0&view=chase&sound=1",
+  "seconds": 24
+ },
+ {
+  "name": "city",
+  "query": "track=mirage&capture=lap&at=690&kmh=70&pace=0.45&race=0&view=chase&sound=1",
+  "seconds": 24
+ },
+ {
+  "name": "coastlap",
+  "query": "track=mirage&capture=lap&at=2130&kmh=70&pace=0.45&race=0&view=chase&sound=1&laps=3",
+  "seconds": 24
+ }
+]

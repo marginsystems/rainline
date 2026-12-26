@@ -1,0 +1,39 @@
+name: Cut
+on:
+  push:
+    branches: [claude/cut-on-github]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cut:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            film
+            src/styles/fonts
+      - run: |
+          (curl -sSfL -o /tmp/ffmpeg https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64 && chmod +x /tmp/ffmpeg && sudo mv /tmp/ffmpeg /usr/local/bin/ffmpeg) &
+          pip install --quiet --break-system-packages numpy &
+          mkdir -p footage; for run in $(cat film/run.txt); do gh run download $run --repo ${{ github.repository }} -p "film-*" -D "part-$run"; cp -R "part-$run/." footage/; done
+          for folder in footage/film-*,*; do [ -d "$folder" ] || continue; for f in "$folder"/*; do n=$(basename "$f"); n=${n%.*}; mkdir -p "footage/film-$n"; cp -n "$f" "footage/film-$n/" || true; done; done
+          CHROME=/usr/bin/google-chrome node film/cards/render.mjs "$PWD/film/cards" "$PWD/film/plan.json"
+          wait
+          du -sh footage/*; ls -la film/cards
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          python3 film/cut.py film/plan.json rainline.mp4
+          ffmpeg -v error -y -i rainline.mp4 -vf "fps=2,scale=640:-1,tile=5x13" -frames:v 1 -q:v 3 sheet.jpg
+          ls -la rainline.mp4 sheet.jpg game.f32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cut
+          path: |
+            rainline.mp4
+            game.f32
+            sheet.jpg
+          compression-level: 0

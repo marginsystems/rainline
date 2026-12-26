@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const [, , base, shotsFile, only = '', out = 'out'] = process.argv, mac = process.platform === 'darwin';
@@ -8,8 +8,9 @@ const shots = JSON.parse(readFileSync(shotsFile, 'utf8')).filter((s) => !only ||
 const port = 9900 + Math.floor(Math.random() * 90), profile = mkdtempSync(join(tmpdir(), 'rainline-stills-'));
 mkdirSync(out, { recursive: true });
 const flags = mac ? ['--use-angle=metal', '--enable-gpu'] : [`--use-angle=${process.env.ANGLE ?? 'swiftshader'}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
-const chrome = spawn(process.env.CHROME ?? (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'), ['--headless=new', '--mute-audio', ...flags, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--force-color-profile=srgb', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROME ?? (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'), ['--headless=new', '--mute-audio', ...flags, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--force-color-profile=srgb', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: ['ignore', 'ignore', openSync(join(profile, 'chrome.log'), 'w')] });
 process.on('exit', () => chrome.kill('SIGKILL'));
+const why = (where) => { const log = join(profile, 'chrome.log'); console.log('BROKE', where); if (existsSync(log)) for (const line of readFileSync(log, 'utf8').split('\n').filter((l) => /Assertion|GPU process|gpu_process|context lost|CONTEXT_LOST|exit_code|Abort/i.test(l)).slice(-12)) console.log('CHROME', line.slice(0, 300)); };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 let target;
 for (let i = 0; i < 150 && !target; i++) { await sleep(200); try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
@@ -18,7 +19,7 @@ let id = 0; const waiting = new Map(), errors = new Set();
 socket.onmessage = (event) => { const m = JSON.parse(event.data); if (m.id) { waiting.get(m.id)?.(m); waiting.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') errors.add(m.params.exceptionDetails.exception?.description?.slice(0, 300)); else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.add(m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)); };
 const send = (method, params = {}) => new Promise((done) => { const n = ++id; waiting.set(n, done); socket.send(JSON.stringify({ id: n, method, params })); });
 const evaluate = async (expression) => { const m = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (m.error || m.result?.exceptionDetails) throw new Error(JSON.stringify(m.error ?? m.result.exceptionDetails).slice(0, 500)); return m.result.result.value; };
-await send('Page.enable'); await send('Runtime.enable'); await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
+await send('Page.enable'); await send('Runtime.enable'); await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: scale, mobile: false });
 
 const watch = `window.__pops = (() => {
   const canvas = document.querySelector('#game'), w = 640, h = 360, t = 20, cols = w / t, rows = h / t, small = new OffscreenCanvas(w, h), ctx = small.getContext('2d', { willReadFrequently: true });
@@ -50,12 +51,13 @@ const watch = `window.__pops = (() => {
     },
   };
 })(); true`;
-let script;
+let script, hooked = false;
 for (const shot of shots) {
   errors.clear();
   const last = Math.round(shot.seconds * FPS), storage = { 'rainline.quality': process.env.QUALITY ?? shot.quality ?? 'ultra', 'rainline.audio': JSON.stringify({ volume: 1, muted: false }), 'rainline.radio': 'off' };
   if (script) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
-  script = (await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(storage)})) localStorage.setItem(k, v);\n${inject.replace('SECONDS', String((last + 2) / FPS)).replace('animate(1000 / FPS); done();', 'animate(1000 / FPS); window.__pops?.grab(); done();')}` })).result.identifier;
+  script = (await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(storage)})) localStorage.setItem(k, v);\n${inject.replace('SECONDS', String((last + 2) / FPS)).replace(/(animate\(1000 \/ FPS[^;]*\);) done\(\);/, (all, run) => { hooked = true; return run + ' window.__pops?.grab(); done();'; })}` })).result.identifier;
+  if (!hooked) { console.log('POPS', shot.name, 'NOT MEASURED: the picture hook did not fit inject.js'); process.exit(1); }
   const began = Date.now();
   await send('Page.navigate', { url: `${base}?${shot.query}` });
   let ready = false;
@@ -65,7 +67,7 @@ for (const shot of shots) {
   await evaluate(watch);
   await evaluate('window.__film.begin()');
   const loaded = Date.now(), warmUp = 60;
-  for (let i = 0; i <= last; i++) await evaluate(`(async () => { window.__film.blind = false; await window.__film.step([]); if (${i} >= ${warmUp}) await window.__pops.take(${i}); })()`);
+  for (let i = 0; i <= last; i++) try { await evaluate(`(async () => { window.__film.blind = false; await window.__film.step([]); if (${i} >= ${warmUp}) await window.__pops.take(${i}); })()`); } catch (error) { why(`${shot.name} frame ${i}`); throw error; }
   console.log('PROOF', shot.name, JSON.stringify(await evaluate('window.__pops.proof()')));
   const found = await evaluate('window.__pops.found'), sum = found.reduce((all, f) => all + f.score, 0);
   console.log('POPS', shot.name, `frames ${last + 1}, seconds per frame ${((Date.now() - loaded) / 1000 / (last + 1)).toFixed(3)}, jumps ${found.length}, over 20: ${found.filter((f) => f.score > 20).length}, over 60: ${found.filter((f) => f.score > 60).length}, sum ${sum.toFixed(0)}, background sum ${found.reduce((all, f) => all + f.upper, 0).toFixed(0)}, background over 10: ${found.filter((f) => f.upper > 10).length}, over 30: ${found.filter((f) => f.upper > 30).length}, over 100: ${found.filter((f) => f.upper > 100).length}`);

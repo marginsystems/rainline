@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:BC;src:url('../../src/styles/fonts/barlow-condensed-800.woff2');font-weight:800}
+@font-face{font-family:BC;src:url('../../src/styles/fonts/barlow-condensed-600.woff2');font-weight:600}
+*{margin:0;box-sizing:border-box}html,body{width:1920px;height:1080px;background:transparent;font-family:BC;color:#fff;overflow:hidden}
+.card{position:absolute;inset:0;display:none}
+body[data-card=end] .end,body[data-card=built] .built,body[data-card=hook] .hook,body[data-card=second] .second,body[data-card=claim] .claim,body[data-card=made] .made,body[data-card=tab] .tab,body[data-card=note] .note{display:block}
+.end h1{position:absolute;left:0;right:0;top:330px;text-align:center;font-weight:800;font-size:196px;letter-spacing:-1px;line-height:1}
+.end p{position:absolute;left:0;right:0;top:536px;text-align:center;font-weight:600;font-size:62px;opacity:.96}
+.end .url{top:622px;font-size:62px;font-weight:800;opacity:1}
+.built div{position:absolute;left:0;right:0;top:800px;display:flex;justify-content:center;align-items:center;gap:26px;font-weight:600;font-size:46px}
+.built svg{width:62px;height:62px;fill:#fff}
+.claim p{position:absolute;left:0;right:0;top:52px;text-align:center;font-weight:800;font-size:104px;letter-spacing:-.5px;line-height:1}
+.tab{background:#0e0e0e}
+.tab .bar{position:absolute;left:0;top:0;width:1920px;height:108px;background:#2b2b2c;border-radius:22px 22px 0 0;overflow:hidden;font-family:'Liberation Sans',Arial,sans-serif;color:#e9e9e9}
+.tab .dot{position:absolute;top:19px;width:16px;height:16px;border-radius:50%;background:#5d5d5f}
+.tab .page{position:absolute;left:132px;top:9px;width:330px;height:45px;background:#3f3f41;border-radius:12px 12px 0 0;font-size:21px;line-height:45px;padding-left:52px}
+.tab .page svg{position:absolute;left:18px;top:11px;width:23px;height:23px}
+.tab .page i{position:absolute;right:16px;top:0;font-style:normal;color:#b9b9b9}
+.tab .row{position:absolute;left:0;right:0;top:54px;height:54px;background:#3f3f41}
+.tab .field{position:absolute;left:150px;right:150px;top:8px;height:38px;border-radius:19px;background:#29292a;font-size:22px;line-height:38px;padding-left:54px;letter-spacing:.2px}
+.tab .field svg{position:absolute;left:22px;top:10px;width:16px;height:18px}
+.tab .row b{position:absolute;top:7px;font-weight:400;font-size:27px;line-height:40px;color:#c9c9c9}
+.note p{position:absolute;left:84px;top:150px;font-weight:800;font-size:80px;line-height:1.0;letter-spacing:-.3px;white-space:pre-line;text-shadow:0 0 60px rgba(0,0,0,.55),0 0 26px rgba(0,0,0,.6),0 3px 10px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.7)}
+.hook p,.second p,.made p{position:absolute;left:84px;top:150px;font-weight:800;font-size:92px;line-height:1.0;text-shadow:0 2px 26px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.55)}
+</style></head><body>
+<div class="card end"><h1>Rainline</h1><p>Free and open source. Runs in your browser.</p></div>
+<div class="card built"><div><svg viewBox="64 64 384 384"><rect x="103.685" y="79.639" width="336.635" height="32.005"/><rect x="71.68" y="143.816" width="288.545" height="32.005"/><rect x="103.685" y="207.993" width="192.363" height="32.005"/><rect x="151.775" y="272.002" width="176.277" height="32.005"/><rect x="215.952" y="336.179" width="96.182" height="32.005"/><rect x="264.043" y="400.356" width="32.005" height="32.005"/></svg><span>Built with the Mergestorm software factory</span></div></div>
+<div class="card note"><p></p></div>
+<div class="card hook"><p>Made with Claude Opus 5.6.</p></div>
+<div class="card second"><p>This runs in a browser tab.<br>Made with Claude Opus 5.6.</p></div>
+<div class="card claim"><p>This runs in a browser tab.</p></div>
+<div class="card made"><p>Made with Claude Opus 5.6.</p></div>
+<div class="card tab"><div class="bar"><div class="dot" style="left:26px"></div><div class="dot" style="left:54px"></div><div class="dot" style="left:82px"></div><div class="page"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="10" fill="#0b0e15"/>
+  <g stroke="#9aa6b2" stroke-width="2" stroke-linecap="round" opacity="0.55">
+    <path d="M14 6l-4 14M30 4l-4 14M50 8l-4 14M58 30l-4 14M8 38l-4 14"/>
+  </g>
+  <path d="M19 52l7-36h12.5c6.5 0 10 3.4 8.9 9-0.8 4-3.6 6.6-7.6 7.5L46 52h-8.3l-5.6-18.6h-3.6L25 52z M29.7 27.4h5.6c2.6 0 4.3-1.3 4.7-3.5 0.4-2-0.8-3.2-3.3-3.2h-5.7z" fill="#eef1f5"/>
+  <path d="M12 58h40" stroke="#ffb648" stroke-width="3" stroke-linecap="round"/>
+</svg><span>Rainline</span><i>&#215;</i></div><div class="row"><b style="left:28px">&#8592;</b><b style="left:72px">&#8594;</b><b style="left:112px;font-size:25px">&#8635;</b><div class="field"><svg viewBox="0 0 16 18"><rect x="1" y="8" width="14" height="10" rx="2" fill="#c9c9c9"/><path d="M4 8V5.5a4 4 0 0 1 8 0V8" fill="none" stroke="#c9c9c9" stroke-width="2"/></svg>rainline.openwebarcade.com</div></div></div></div>
+</body></html>

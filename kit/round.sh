@@ -2,6 +2,10 @@
 S=$(cd "$(dirname "$0")" && pwd)
 name=$1; tree=$2; shots=$3; parts=$4; jumps=$5
 [ -n "$name" ] && [ -d "$tree" ] && [ -f "$shots" ] && [ -n "$parts" ] || { echo "use: round.sh <name> <worktree> <shots.json> '\"a,b\",\"c,d\"'"; exit 2; }
+python3 -c "
+import json, sys
+silent = [shot['name'] for shot in json.load(open('$shots')) if 'sound=1' not in shot['query']]
+if silent: sys.exit('no sound=1 in the query, these would never load: ' + ', '.join(silent))" || exit 2
 cd "$tree" || exit 2
 yml=$S/round-$name.yml
 cat > "$yml" <<YML
@@ -38,7 +42,7 @@ jobs:
       - run: |
           node film/serve.mjs dist 5199 &
           sleep 2
-          W=1920 H=1080 node film/stills.mjs http://localhost:5199/ film/shots.json "\${{ matrix.shots }}"
+          W=1920 H=1080 SCALE=${SCALE:-1} node film/stills.mjs http://localhost:5199/ film/shots.json "\${{ matrix.shots }}"
       - run: echo "id=\$(echo '\${{ matrix.shots }}' | cut -d, -f1)" >> "\$GITHUB_OUTPUT"
         id: part
         if: always()
@@ -124,7 +128,8 @@ YML
           mkdir -p out
           node film/serve.mjs dist 5199 &
           sleep 2
-          node film/film.mjs http://localhost:5199/ film/clips.json "\${{ matrix.shot }}" 1 out
+          for turn in 1 2 3; do echo "take \$turn"; node film/film.mjs http://localhost:5199/ film/clips.json "\${{ matrix.shot }}" 1 out && break; done
+          [ "\$(stat -f %z "out/\${{ matrix.shot }}.wav")" -gt 44 ]
           ffmpeg -nostdin -v error -y -i "out/\${{ matrix.shot }}.mkv" -i "out/\${{ matrix.shot }}.wav" -c:v libx264 -preset slow -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest "out/\${{ matrix.shot }}.mp4"
           rm "out/\${{ matrix.shot }}.mkv"
           ls -la out
@@ -182,15 +187,35 @@ YML
         if: always()
         with: { name: jumps-after, path: out, compression-level: 0 }
 YML
+[ -n "$TRACE" ] && cat >> "$yml" <<YML
+  trace:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: film }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: |
+          node film/serve.mjs dist 5199 &
+          sleep 2
+          FROM=${FROM:-205} W=960 H=540 node film/gltrace.mjs http://localhost:5199/ film/pops.json $TRACE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: trace, path: out, compression-level: 0 }
+YML
 export GIT_INDEX_FILE=$S/round-$name.index
 git read-tree HEAD && git add -A -- . ':!film' ':!out' 2>/dev/null
-git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/pops.json"),film/pops.json"
-git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/cost.json"),film/cost.json"
-git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/clips.json"),film/clips.json"
-for f in stills.mjs serve.mjs inject.js pops.mjs still.mjs film.mjs mem.mjs speed.mjs; do git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/film/$f"),film/$f"; done
+[ -n "$TUNE" ] && for f in $(cd "$TUNE" && find src sim -type f 2>/dev/null); do git update-index --add --cacheinfo "100644,$(git hash-object -w "$TUNE/$f"),$f"; done
+git update-index --add --cacheinfo "100644,$(git hash-object -w "${POPSFILE:-$S/pops.json}"),film/pops.json"
+git update-index --add --cacheinfo "100644,$(git hash-object -w "${COSTFILE:-$S/cost.json}"),film/cost.json"
+git update-index --add --cacheinfo "100644,$(git hash-object -w "${CLIPSFILE:-$S/clips.json}"),film/clips.json"
+for f in stills.mjs serve.mjs inject.js pops.mjs still.mjs film.mjs mem.mjs speed.mjs gltrace.mjs; do git update-index --add --cacheinfo "100644,$(git hash-object -w "$S/film/$f"),film/$f"; done
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$shots"),film/shots.json"
 git update-index --add --cacheinfo "100644,$(git hash-object -w "$yml"),.github/workflows/look-$name.yml"
 made=$(git commit-tree "$(git write-tree)" -p HEAD -m "Look $name"); unset GIT_INDEX_FILE
 for i in 1 2 3; do git -c http.postBuffer=524288000 -c http.version=HTTP/1.1 push -q -f origin "$made:refs/heads/claude/$name-look-on-github" && break; sleep 5; done
+[ -n "$NOID" ] && { echo "pushed $made"; exit 0; }
 for i in 1 2 3 4 5 6 7 8; do sleep 4; run=$(gh run list -R marginsystems/rainline -b "claude/$name-look-on-github" -L 5 --json databaseId,headSha --jq ".[]|select(.headSha==\"$made\")|.databaseId"); [ -n "$run" ] && break; done
 echo "run $run"

@@ -1,0 +1,356 @@
+[
+ {
+  "name": "wings",
+  "query": "track=mirage&capture=lap&sound=1&pace=1.15&race=1&view=chase&traffic=0&route=sky&at=1110&kmh=130&lead=70",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    5.9,
+    10.6
+   ]
+  ],
+  "aim": [
+   [
+    4.0,
+    14,
+    -2
+   ],
+   [
+    6.0,
+    34,
+    -3
+   ],
+   [
+    6.9,
+    64,
+    -5
+   ],
+   [
+    7.9,
+    54,
+    -5
+   ],
+   [
+    9.0,
+    26,
+    -4
+   ],
+   [
+    10.6,
+    0,
+    -3
+   ]
+  ],
+  "slow": [
+   [
+    6.65,
+    1
+   ],
+   [
+    6.92,
+    0.36
+   ],
+   [
+    8.0,
+    0.36
+   ],
+   [
+    8.5,
+    1
+   ]
+  ]
+ },
+ {
+  "name": "draw",
+  "query": "track=mirage&capture=lap&sound=1&race=1&traffic=0&pace=1.1&view=chase&route=sky&at=1010&kmh=165&lead=70",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    4.6,
+    16.2
+   ]
+  ],
+  "aim": [
+   [
+    0,
+    0,
+    0
+   ]
+  ]
+ },
+ {
+  "name": "splash",
+  "query": "track=mirage&capture=lap&sound=1&pace=1.15&race=1&view=chase&traffic=0&route=sky&at=1640&kmh=215",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    1.1,
+    5.0
+   ]
+  ],
+  "aim": [
+   [
+    0.0,
+    20,
+    -3
+   ],
+   [
+    1.1,
+    46,
+    -6
+   ],
+   [
+    2.3,
+    74,
+    -4
+   ],
+   [
+    3.2,
+    58,
+    -4
+   ],
+   [
+    5.0,
+    14,
+    -3
+   ]
+  ],
+  "slow": [
+   [
+    1.95,
+    1
+   ],
+   [
+    2.2,
+    0.4
+   ],
+   [
+    2.9,
+    0.4
+   ],
+   [
+    3.3,
+    1
+   ]
+  ]
+ },
+ {
+  "name": "boats",
+  "query": "track=mirage&capture=lap&sound=1&race=1&traffic=0&pace=1.1&view=chase&route=sky&at=1786&kmh=178",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    0.9,
+    5.4
+   ]
+  ],
+  "aim": [
+   [
+    0,
+    50,
+    -4
+   ],
+   [
+    2.6,
+    46,
+    -4
+   ],
+   [
+    4.0,
+    18,
+    -3
+   ],
+   [
+    5.4,
+    0,
+    -2
+   ]
+  ]
+ },
+ {
+  "name": "land",
+  "query": "track=mirage&capture=lap&sound=1&pace=1.15&race=1&view=chase&traffic=0&route=sky&at=1900&kmh=165&lead=70",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    0.8,
+    5.6
+   ]
+  ],
+  "aim": [
+   [
+    0.0,
+    30,
+    -4
+   ],
+   [
+    1.8,
+    52,
+    -7
+   ],
+   [
+    2.6,
+    44,
+    -6
+   ],
+   [
+    5.6,
+    0,
+    -3
+   ]
+  ],
+  "slow": [
+   [
+    1.75,
+    1
+   ],
+   [
+    1.95,
+    0.45
+   ],
+   [
+    2.9,
+    0.45
+   ],
+   [
+    3.3,
+    1
+   ]
+  ]
+ },
+ {
+  "name": "seat",
+  "query": "track=mirage&capture=lap&sound=1&pace=1.15&race=1&view=cockpit&traffic=0&route=sky&at=1300&kmh=205",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    1.0,
+    9.4
+   ]
+  ],
+  "aim": [
+   [
+    0.0,
+    0,
+    0
+   ]
+  ]
+ },
+ {
+  "name": "jumpb",
+  "query": "track=mirage&capture=lap&sound=1&race=1&traffic=0&pace=1.15&view=chase&at=1110&kmh=130&lead=24",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    5.7,
+    10.4
+   ]
+  ],
+  "aim": [
+   [
+    5.2,
+    6,
+    0
+   ],
+   [
+    6.4,
+    14,
+    4
+   ],
+   [
+    8.0,
+    24,
+    8
+   ],
+   [
+    10.4,
+    8,
+    0
+   ]
+  ]
+ },
+ {
+  "name": "bank",
+  "query": "track=mirage&capture=lap&sound=1&pace=1.15&race=1&view=far&traffic=0&at=2170&kmh=185&lead=70&laps=3",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    0.9,
+    8.8
+   ]
+  ],
+  "aim": [
+   [
+    0.0,
+    10,
+    -8
+   ],
+   [
+    1.6,
+    20,
+    -11
+   ],
+   [
+    3.0,
+    16,
+    -9
+   ],
+   [
+    5.0,
+    4,
+    -5
+   ],
+   [
+    7.4,
+    0,
+    -3
+   ]
+  ]
+ },
+ {
+  "name": "start",
+  "query": "track=mirage&capture=lap&count=1&sound=1&race=1&traffic=0&pace=1.15&view=chase",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    0.3,
+    9.6
+   ]
+  ],
+  "aim": [
+   [
+    0,
+    0,
+    0
+   ]
+  ]
+ },
+ {
+  "name": "startseat",
+  "query": "track=mirage&capture=lap&count=1&sound=1&race=1&traffic=0&pace=1.15&view=cockpit",
+  "settle": 20000,
+  "css": ".lap > :not(.place){display:none!important} .callouts{visibility:hidden!important} .jump-guide,.rival-gap{display:none!important}",
+  "windows": [
+   [
+    0.3,
+    9.0
+   ]
+  ],
+  "aim": [
+   [
+    0,
+    0,
+    0
+   ]
+  ]
+ }
+]
