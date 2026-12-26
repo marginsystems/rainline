@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { heave, swing, type Arm, type HeavePose } from './heave.ts';
+import { heave, type HeavePose } from './heave.ts';
 import type { Triple } from './solid.ts';
 
 export interface HeavingSpec {
@@ -9,7 +9,6 @@ export interface HeavingSpec {
   readonly drop: number;
   readonly lock: number;
   readonly over?: number;
-  readonly arm?: Arm;
 }
 
 export interface HeavingLayer {
@@ -88,12 +87,11 @@ export function buildHeaving(specs: readonly HeavingSpec[], layers: readonly Hea
         whole.visible = still > past;
         whole.geometry.setDrawRange(from, (ends[still - 1] ?? 0) - from);
       }
-      specs.forEach(({ pivot, drop, over, arm }, i) => {
+      specs.forEach(({ pivot, drop, over }, i) => {
         const phase = i < still ? 1 : phaseOf(i), moving = i >= still && phase > 0, axis = axes[i], matrix = places[i];
         moves[i] = moving;
         if (moving && axis && matrix) {
-          if (arm) swing(phase, arm, pose);
-          else heave(phase, drop, pose, over);
+          heave(phase, drop, pose, over);
           matrix.makeRotationAxis(axis, pose.tilt);
           away.makeTranslation(-pivot[0], -pivot[1], -pivot[2]);
           matrix.multiply(away);

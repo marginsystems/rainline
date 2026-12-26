@@ -35,13 +35,13 @@ test('a pass is called once, with the new place, and side by side does not flick
   assert.deepEqual([calls.place, said.length], [4, 0]);
   apart(40, 20, -4);
   step();
-  assert.deepEqual([calls.place, said], [3, ['Overtake  up to 3rd']]);
+  assert.deepEqual([calls.place, said], [3, ['Overtake, up to 3rd']]);
   apart(40, 20, 4);
   step();
-  assert.deepEqual([calls.place, said.at(-1)], [4, 'Passed  down to 4th']);
+  assert.deepEqual([calls.place, said.at(-1)], [4, 'Passed, down to 4th']);
   apart(-9, -9, -9);
   step();
-  assert.deepEqual([calls.place, said.at(-1)], [1, 'Overtake  in the lead']);
+  assert.deepEqual([calls.place, said.at(-1)], [1, 'Overtake, in the lead']);
 });
 
 test('no place is called out while the car is under water, but it counts, and a spun rival still pays', () => {
@@ -52,7 +52,7 @@ test('no place is called out while the car is under water, but it counts, and a 
   apart(40, -30, -30);
   assert.deepEqual([calls.step(view, STEP).call, calls.place], [null, 2]);
   apart(40, 20, 6);
-  assert.equal(calls.step({ ...view, sunk: false }, STEP).call?.text, 'Passed  down to 4th');
+  assert.equal(calls.step({ ...view, sunk: false }, STEP).call?.text, 'Passed, down to 4th');
   assert.equal(calls.step({ ...view, contacts: { ...QUIET, spun: [rival] } }, STEP).points, ROAD_CALLS.spunPoints);
 });
 
@@ -144,10 +144,10 @@ test('places that change while the ways are apart count at once and are told tog
   drive(ROAD_CALLS.meets - 0.2, { ...view, way: 'bridge', aloft: false });
   assert.deepEqual(said, []);
   drive(1, { ...view, way: 'bridge', aloft: false });
-  assert.deepEqual(said, ['Overtake  up to 2nd']);
+  assert.deepEqual(said, ['Overtake, up to 2nd']);
   apart(40, 9, -9);
   drive(0.1, { ...view, way: 'bridge', aloft: false });
-  assert.deepEqual(said.at(-1), 'Passed  down to 3rd');
+  assert.deepEqual(said.at(-1), 'Passed, down to 3rd');
 });
 
 test('a rival on the other way gives no slipstream, and neither does one in the air', () => {

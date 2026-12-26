@@ -657,6 +657,7 @@ async function boot(): Promise<void> {
       brakeLevel: active.carVisual.brakeLevel ?? 0,
       ...venueDetail(tierAt(governor.level)),
     });
+    if (active.venue.jolt) camera.shake(active.venue.jolt);
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);
     emit(dt, driving, exposedRain, roadMoisture);

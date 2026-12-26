@@ -62,6 +62,7 @@ export interface Venue {
   readonly rainDensity: number;
   readonly terrain: Terrain;
   readonly voices?: readonly FarVoice[];
+  readonly jolt?: number;
   update(view: VenueView): number;
   dispose?(): void;
 }

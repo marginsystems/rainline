@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frontPhase, type Wave } from '../../../sim/mirage/world.ts';
-import { goneShare, heave, HEAVE, lateBy, leadStation, risen, settledAt, sinking, swing, SWING, swung } from './heave.ts';
+import { goneShare, heave, HEAVE, lateBy, leadStation, risen, settledAt, sinking } from './heave.ts';
 
 test('a section comes up slowly, passes its place a little and settles on it', () => {
   const pose = { up: 0, tilt: 0 }, drop = 12, ups = Array.from({ length: 401 }, (_, i) => heave(i / 400, drop, pose).up), steps = ups.slice(1).map((up, i) => up - (ups[i] ?? 0));
@@ -25,30 +25,6 @@ test('every wave closes just before the leading car: in place 30 m ahead of it, 
     assert.ok(frontPhase(wave, wave.trigger - ahead + 0.5, ahead, at, lateBy(wave, at)) < 0.03);
   }
   assert.equal(leadStation(HEAVE.waves.deck, HEAVE.waves.deck.until, 0), 0);
-});
-
-test('the arm comes up from the deep, swings past its height a little and stands still on it', () => {
-  const tip = { high: 8.5, share: 1 }, hinge = { high: 0, share: 0 }, middle = { high: 2.6, share: 0.5 }, deep = -9, heights = (point: typeof tip): number[] => Array.from({ length: 1001 }, (_, i) => swung(i / 1000, point, deep));
-  for (const point of [tip, middle, hinge]) {
-    const all = heights(point), last = all.at(-1) ?? Number.NaN;
-    assert.equal(all[0], deep);
-    assert.ok(Math.abs(last - point.high) < 1e-9 && Math.max(...all) <= point.high * (1 + SWING.over) + 1e-9, `${last}`);
-    all.slice(1).forEach((high, i) => assert.ok(Math.abs(high - (all[i] ?? 0)) < 0.08, `${i}`));
-  }
-  const rises = heights(tip), up = rises.findIndex((high) => high > 0.5) / 1000, done = rises.findIndex((high) => high > 8) / 1000, { trigger, rate, flipMetres } = SWING.wave;
-  assert.ok(trigger + up * flipMetres / rate > 1205 && (done - up) * flipMetres / rate > 40, `from ${up} to ${done}`);
-});
-
-test('a piece of the arm keeps both ends on the line of the whole arm, and its ram follows upright', () => {
-  const arm = { near: { high: 4, share: 0.6 }, far: { high: 5.4, share: 0.72 }, metres: 9.3, deep: -9, carries: 1 }, pose = { up: 0, tilt: 0 };
-  for (let phase = 0; phase <= 1; phase += 0.02) {
-    swing(phase, arm, pose);
-    const from = arm.near.high + pose.up, slope = Math.atan2(arm.far.high - arm.near.high, arm.metres) - pose.tilt, to = from + Math.hypot(arm.metres, arm.far.high - arm.near.high) * Math.sin(slope);
-    assert.ok(Math.abs(from - swung(phase, arm.near, arm.deep)) < 1e-9 && Math.abs(to - swung(phase, arm.far, arm.deep)) < 0.03, `${phase}: ${from} ${to}`);
-    swing(phase, { ...arm, carries: 0.6 }, pose);
-    assert.ok(Math.abs(pose.up - (swung(phase, arm.far, arm.deep) - arm.far.high) * 0.6) < 1e-9 && pose.tilt === 0);
-  }
-  assert.deepEqual(swing(1, arm, pose), { up: 0, tilt: 0 });
 });
 
 test('at its end a wave goes dark first and then sinks without a jump, so nothing is left to take away', () => {

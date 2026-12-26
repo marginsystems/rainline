@@ -61,6 +61,7 @@ export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive 
     road: ground.road,
     overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing, distant, ...landmarks.overlays],
     voices: [...landmarks.voices, ...RIVAL_VOICES.all],
+    get jolt() { return landmarks.jolt; },
     rainColour: MIRAGE.rainColour,
     get rainAmount() { return MIRAGE.rainAmount * night; },
     rainDensity: MIRAGE.rainDensity,

@@ -111,8 +111,8 @@ export function createRoadCalls() {
       const place = placeNow(), met = owed && rivals.every(({ seat }) => (together[seat] ?? 0) >= rules.meets), from = met ? told : seen ? before : place;
       if (met) owed = false;
       if (met || seen || sunk) told = place;
-      if (!sunk && place < from) say({ text: place === 1 ? 'Overtake  in the lead' : `Overtake  up to ${placeText(place)}`, tone: place === 1 ? 'best' : 'good' }, rules.weight.place);
-      else if (!sunk && place > from) say({ text: `Passed  down to ${placeText(place)}`, tone: 'bad' }, rules.weight.place);
+      if (!sunk && place < from) say({ text: place === 1 ? 'Overtake, in the lead' : `Overtake, up to ${placeText(place)}`, tone: place === 1 ? 'best' : 'good' }, rules.weight.place);
+      else if (!sunk && place > from) say({ text: `Passed, down to ${placeText(place)}`, tone: 'bad' }, rules.weight.place);
 
       if (push > rules.hitFrom) {
         if (traffic) traffic.nearMissStreak = 0;

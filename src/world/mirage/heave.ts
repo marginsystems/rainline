@@ -16,35 +16,12 @@ export const HEAVE = {
   },
 } as const;
 
-export const SWING = {
-  wave: { ...SKY_WAVES.fork, flipMetres: 146 },
-  lag: 0.08,
-  surfaces: 0.26,
-  stands: 0.88,
-  low: -0.2,
-  over: 0.035,
-  wakes: [46, 34],
-} as const;
-
 export interface HeavePose {
   up: number;
   tilt: number;
 }
 
-export interface ArmPoint {
-  readonly high: number;
-  readonly share: number;
-}
-
-export interface Arm {
-  readonly near: ArmPoint;
-  readonly far: ArmPoint;
-  readonly metres: number;
-  readonly deep: number;
-  readonly carries: number;
-}
-
-const ease = (share: number): number => share * share * share * (share * (share * 6 - 15) + 10);
+export const ease = (share: number): number => share * share * share * (share * (share * 6 - 15) + 10);
 
 export function heave(phase: number, drop: number, into: HeavePose, over: number = HEAVE.over): HeavePose {
   const { arrives, tilt } = HEAVE;
@@ -58,20 +35,6 @@ export function heave(phase: number, drop: number, into: HeavePose, over: number
     into.up = over * (1 + Math.cos(Math.PI * (phase - arrives) / (1 - arrives))) / 2;
     into.tilt = 0;
   }
-  return into;
-}
-
-export function swung(phase: number, { high, share }: ArmPoint, deep: number): number {
-  const { lag, surfaces, stands, low, over } = SWING, at = clamp((phase - lag * share) / (1 - lag), 0, 1);
-  if (at < surfaces) return lerp(deep, high * low, ease(at / surfaces));
-  if (at < stands) return high * lerp(low, 1 + over, (1 - Math.cos(Math.PI * (at - surfaces) / (stands - surfaces))) / 2);
-  return high * (1 + over * (1 + Math.cos(Math.PI * (at - stands) / (1 - stands))) / 2);
-}
-
-export function swing(phase: number, { near, far, metres, deep, carries }: Arm, into: HeavePose): HeavePose {
-  const from = swung(phase, near, deep), to = swung(phase, far, deep);
-  into.up = carries < 1 ? (to - far.high) * carries : from - near.high;
-  into.tilt = carries < 1 ? 0 : Math.atan2(far.high - near.high, metres) - Math.atan2(to - from, metres);
   return into;
 }
 

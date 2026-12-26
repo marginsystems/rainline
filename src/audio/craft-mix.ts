@@ -2,6 +2,7 @@ import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import type { CraftKind, CraftParts } from '../../sim/mirage/craft.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import { slamWeight } from '../camera/road-moments.ts';
+import { DRAWBRIDGE } from '../world/mirage/draw-plan.ts';
 import { HEAVE, settledAt } from '../world/mirage/heave.ts';
 import type { LoopSound, ShotSound } from './sounds.ts';
 import type { CourseSound } from './surroundings.ts';
@@ -26,7 +27,7 @@ export const CRAFT_SOUND = {
   servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9 } },
   rise: { gain: 1.5, reach: 95, fades: [12, 24], rate: [0.9, 1.06] },
   pour: { gain: 0.62, late: 10, fades: [22, 74] },
-  waves: { fork: { ...HEAVE.waves.deck, last: 1330 }, slip: { ...HEAVE.waves.slip, last: 2265 } },
+  waves: { fork: { ...HEAVE.waves.deck, last: 1322 }, slip: { ...HEAVE.waves.slip, last: 2265 } },
   lock: { gain: 1.1, early: 4, reach: 170 },
   clank: { every: 9.1, gain: 0.34, rate: [0.6, 0.74], turns: 0.618, pan: 0.16 },
   latch: { gain: { wheels: 0.42, tail: 0.36, wings: 0.68, jet: 0.32, hull: 0.62 }, open: { wheels: 1.12, tail: 1.2, wings: 0.94, jet: 1.28, hull: 0.96 }, shut: 0.86, side: { wheels: 0, tail: 0.12, wings: -0.12, jet: 0.05, hull: 0 }, jump: 0.5 },
@@ -59,6 +60,7 @@ export const createCraftMix = (): CraftMix => ({
 const WAVE_NAMES = ['fork', 'slip'] as const;
 type WaveName = (typeof WAVE_NAMES)[number];
 export const waveDone = (name: WaveName): number => settledAt(CRAFT_SOUND.waves[name], CRAFT_SOUND.waves[name].last);
+export const locksAt = (name: WaveName): number => (name === 'fork' ? DRAWBRIDGE.falls[1] : waveDone(name) - CRAFT_SOUND.lock.early);
 
 export function sectionsLocked(name: WaveName, led: number): number {
   const { trigger, rate, flipMetres, from, last } = CRAFT_SOUND.waves[name], { every } = CRAFT_SOUND.clank;
@@ -139,7 +141,7 @@ export function createCraftEvents(): CraftEvents {
     step(course, play, passing, led = ledBy(course)) {
       const { latch, lock, clank, splash: big, slam, towers, bite, longest } = CRAFT_SOUND, { craft } = course, moved = course.station - station, near = moved > 0 && moved <= longest, crossed = (mark: number): boolean => near && station < mark && course.station >= mark;
       if (Math.abs(moved) <= longest && led - front <= longest) for (const name of WAVE_NAMES) {
-        const mark = waveDone(name) - lock.early, carries = lock.reach / (lock.reach + awayAt(name, course.station, led)), section = sectionsLocked(name, led);
+        const mark = locksAt(name), carries = lock.reach / (lock.reach + awayAt(name, course.station, led)), section = sectionsLocked(name, led);
         if (section > sectionsLocked(name, front)) play('craft-latch', clank.gain * carries, lerp(...clank.rate, section * clank.turns % 1), section % 2 === 0 ? clank.pan : -clank.pan);
         if (front < mark && led >= mark) play('craft-lock', lock.gain * carries, 1, 0);
       }

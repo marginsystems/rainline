@@ -21,7 +21,6 @@ export interface WaveRise {
   readonly stations: readonly number[];
   readonly specs: readonly HeavingSpec[];
   readonly layers: readonly HeavingLayer[];
-  readonly arm?: { readonly from: number; readonly wave: Wave };
   readonly followers?: readonly Follower[];
   readonly lamps?: readonly DeckLamp[];
   readonly pours?: Pours;
@@ -52,8 +51,8 @@ export function glowing(mesh: THREE.Mesh): void {
   mesh.layers.enable(WATER_LAYER);
 }
 
-export function raiseWave({ shared, clock, wave, stations, specs, layers, arm, followers = [], lamps = [], pours }: WaveRise): Landmark & { readonly follow: (view: LandmarkView) => void } {
-  const group = new THREE.Group(), deck = buildHeaving(specs, layers), rises = [deck, ...followers.map(({ share, layers: own }) => buildHeaving(specs.map((spec) => ({ ...spec, drop: spec.drop * share, ...(spec.arm && { arm: { ...spec.arm, carries: share } }) })), own))], glow = lamps.length > 0 ? buildDeckLamps(lamps, clock) : null;
+export function raiseWave({ shared, clock, wave, stations, specs, layers, followers = [], lamps = [], pours }: WaveRise): Landmark & { readonly follow: (view: LandmarkView) => void } {
+  const group = new THREE.Group(), deck = buildHeaving(specs, layers), rises = [deck, ...followers.map(({ share, layers: own }) => buildHeaving(specs.map((spec) => ({ ...spec, drop: spec.drop * share })), own))], glow = lamps.length > 0 ? buildDeckLamps(lamps, clock) : null;
   const water = pours ? pourSkin(shared, 'pour') : null, falls = pours && water ? buildHeaving(specs, [{ name: 'pour', material: water.material, parts: pours.parts, dress: glowing, lasts: POUR.lasts }]) : null;
   if (falls) rises.push(falls);
   for (const rise of rises) group.add(rise.group);
@@ -61,7 +60,6 @@ export function raiseWave({ shared, clock, wave, stations, specs, layers, arm, f
   const follow = ({ station, route, night }: LandmarkView): void => {
     const ahead = route?.split ?? 0, sunk = HEAVE.goes.drop * goneShare(wave, station), phaseOf = (i: number): number => {
       const at = stations[i] ?? 0;
-      if (arm && i >= arm.from) return frontPhase(arm.wave, station, ahead, arm.wave.from);
       return frontPhase(wave, station, ahead, at, lateBy(wave, at));
     };
     clock.uStation.value = leadStation(wave, station, ahead);

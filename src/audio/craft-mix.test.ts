@@ -6,9 +6,10 @@ import { SKY } from '../../sim/mirage/sky-way.ts';
 import { drivenTrack } from '../../sim/mirage/swell.ts';
 import { SKY_WAVES } from '../../sim/mirage/world.ts';
 import { flySky } from '../../test/sky-run.ts';
-import { HEAVE, settledAt, SWING } from '../world/mirage/heave.ts';
+import { drawPose } from '../world/mirage/draw-plan.ts';
+import { HEAVE, settledAt } from '../world/mirage/heave.ts';
 import { rampSections, slipSections } from '../world/mirage/way-deck.ts';
-import { CRAFT_LOOPS, CRAFT_SOUND, createCraftEvents, createCraftMix, createWaveFront, mixCraft, partsMoving, sectionsLocked, waveDone, type CraftLoop } from './craft-mix.ts';
+import { CRAFT_LOOPS, CRAFT_SOUND, createCraftEvents, createCraftMix, createWaveFront, locksAt, mixCraft, partsMoving, sectionsLocked, waveDone, type CraftLoop } from './craft-mix.ts';
 import { surroundMix, type CourseSound } from './surroundings.ts';
 
 const GROUND = { flying: false, seconds: 0, share: 0, landed: 0 } as const;
@@ -109,7 +110,7 @@ test('the road is heard rising in front of the car that leads, softer from farth
     const alone = hear(name, () => 0), behind = hear(name, () => 60);
     for (const [heard, lead] of [[alone, 0], [behind, 60]] as const) {
       assert.ok(Math.abs(begins(heard) + lead - SKY_WAVES[name].trigger) < 1, `${name} begins at ${begins(heard)} with ${lead} ahead`);
-      assert.ok(Math.abs(locked(heard) + lead + CRAFT_SOUND.lock.early - waveDone(name)) < 1, `${name} locks at ${locked(heard)} with ${lead} ahead`);
+      assert.ok(Math.abs(locked(heard) + lead - locksAt(name)) < 1, `${name} locks at ${locked(heard)} with ${lead} ahead`);
       assert.equal(heard.at(-1)?.locks, 1);
       assert.equal(heard.at(-1)?.rise, 0);
     }
@@ -118,10 +119,10 @@ test('the road is heard rising in front of the car that leads, softer from farth
 });
 
 test('the lock falls when the last piece of each deck comes to rest', () => {
-  const main = drivenTrack(MIRAGE_COAST);
-  for (const [name, rests] of [['fork', settledAt(SWING.wave, SWING.wave.from)], ['slip', settledAt(HEAVE.waves.slip, slipSections(main).at(-1)?.main ?? Number.NaN)]] as const) {
-    assert.ok(Math.abs(rests - waveDone(name)) < 5, `${name} rests at ${rests} and is heard at ${waveDone(name)}`);
-  }
+  const main = drivenTrack(MIRAGE_COAST), pose = { up: 0, open: 0 }, lock = locksAt('fork');
+  assert.ok(drawPose(lock - 1, pose).open > 0 && drawPose(lock, pose).open === 0, `the leaf is not at rest at ${lock}`);
+  const slip = settledAt(HEAVE.waves.slip, slipSections(main).at(-1)?.main ?? Number.NaN);
+  assert.ok(Math.abs(slip - locksAt('slip')) < 5, `slip rests at ${slip} and is heard at ${locksAt('slip')}`);
 });
 
 test('every section of both decks locks with a clank of its own, in step with the picture', () => {
