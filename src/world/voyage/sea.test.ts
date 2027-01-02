@@ -232,3 +232,29 @@ test('the whale and her calf cross close to the craft and never touch it', () =>
   }
   assert.ok(closest > 4 && closest < 9, `the whale comes ${closest.toFixed(1)} m near the craft`);
 });
+
+test('buildSea starts all independent picture fetches in parallel instead of waiting across waterfalls', async () => {
+  const asked: string[] = [], release: (() => void)[] = [];
+  let held = true;
+  const steps = buildSea({
+    path,
+    light: true,
+    uniforms: createVoyageUniforms(),
+    picture: (url) => {
+      asked.push(url);
+      if (!held) return Promise.resolve(new THREE.Texture());
+      return new Promise((resolve) => { release.push(() => resolve(new THREE.Texture())); });
+    },
+    environment: () => new THREE.Texture(),
+  });
+  await steps.next();
+  await steps.next();
+  const waiting = steps.next();
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.equal(asked.length, 16);
+  held = false;
+  for (const done of release) done();
+  let step = await waiting;
+  while (!step.done) step = await steps.next();
+  step.value.dispose();
+});

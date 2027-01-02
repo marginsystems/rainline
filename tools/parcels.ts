@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { allOf, keepIn, type Keep } from './kept.ts';
 
 export const PARCELS = {
-  models: /^(small\/)?(models\/(strada|cockpit|helicopter|craft-kit(-light)?|traffic\/[^/]+)|circuit\/axle|voyage\/kit\/forms|mirage\/landmarks\/[^/]+)\.glb$/,
+  models: /^(small\/)?(models\/(strada|cockpit|helicopter|craft-kit(-light)?|traffic\/[^/]+)|circuit\/axle|voyage\/kit\/(forms|voyage-kit(-light)?)|mirage\/(landmarks\/[^/]+|launch\/launch))\.glb$/,
   data: /^(models\/(rival(-[^/]+)?|craft-lids)|mirage\/.+)\.bin$/,
   level: 9,
   bits: { way: 12, other: 16 },

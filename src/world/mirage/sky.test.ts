@@ -9,7 +9,8 @@ import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
 import { DAY_SKY } from './day-sky.ts';
-import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, hazeAloft, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, cliffShade } from './sky.ts';
+import { createMirageUniforms } from './finish.ts';
+import { bayDark, createMirageSky, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, hazeAloft, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, cliffShade } from './sky.ts';
 import { nightAt } from './turning.ts';
 
 test('sky photos ready before the scene supply the first capture without another capture', async () => {
@@ -185,4 +186,70 @@ test('the night grows darker out over the bay, slowly, and the harbour town by d
   assert.equal(bayDark(1420), 1);
   assert.equal(bayDark(until[1]), 0);
   for (let station: number = from[0] - 5; station < until[1] + 5; station++) assert.ok(Math.abs(bayDark(station + 1) - bayDark(station)) * dim < 0.005, `${station}`);
+});
+
+test('the moon photo arrives asynchronously without blocking the sky photos and is still released on dispose', async () => {
+  for (const disposeFirst of [false, true]) {
+    let finishMoon: (texture: THREE.Texture) => void = () => undefined, released = 0;
+    const moonPending = new Promise<THREE.Texture>((resolve) => { finishMoon = resolve; });
+    const photos = loadSkyPhotos((file) => (file === AFTERGLOW.moon ? moonPending : Promise.resolve(Object.assign(new THREE.Texture(), { name: file }))));
+    await photos.loaded;
+    assert.equal(photos.uniforms.uPhotos.value, 1);
+    assert.ok(photos.uniforms.tMoon.value instanceof THREE.DataTexture);
+    if (disposeFirst) photos.dispose();
+    const moon = Object.assign(new THREE.Texture(), { name: AFTERGLOW.moon });
+    moon.addEventListener('dispose', () => { released++; });
+    finishMoon(moon);
+    await moonPending;
+    await Promise.resolve();
+    if (disposeFirst) {
+      assert.equal(released, 1);
+      assert.notEqual(photos.uniforms.tMoon.value, moon);
+    } else {
+      assert.equal(photos.uniforms.tMoon.value, moon);
+      photos.dispose();
+      assert.equal(released, 1);
+    }
+  }
+});
+
+test('only the day sky environment is baked at boot, while dusk, night and afterglow bake on first demand and dispose cleanly', async () => {
+  const seen = new Set<THREE.Texture>(), disposed = new Set<THREE.Texture>();
+  const renderer = {
+    coordinateSystem: THREE.WebGLCoordinateSystem, xr: { enabled: false }, isWebGLRenderer: true, autoClear: true,
+    state: { buffers: { depth: { getReversed: () => false } } },
+    getClearColor: (colour: THREE.Color) => colour, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    setRenderTarget(next: THREE.WebGLCubeRenderTarget | null) {
+      if (!next?.texture.isPMREMTexture || next.texture.name === 'Mixed sky' || seen.has(next.texture)) return;
+      seen.add(next.texture);
+      next.texture.addEventListener('dispose', () => disposed.add(next.texture));
+    },
+    render: () => undefined,
+  } as unknown as THREE.WebGLRenderer;
+  let releasePhotos: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { releasePhotos = resolve; });
+  const photos = loadSkyPhotos(async (file) => {
+    await gate;
+    return Object.assign(new THREE.Texture(), { name: file });
+  });
+  const sky = createMirageSky(new THREE.Scene(), renderer, createMirageUniforms(), false, photos);
+  assert.equal(seen.size, 1);
+  sky.setActive(true);
+  assert.equal(seen.size, 1);
+  sky.setMoment({ station: 0, night: 0, dusk: 1, shelter: 0 });
+  assert.equal(seen.size, 2);
+  sky.setMoment({ station: 0, night: 0, dusk: 1, shelter: 0 });
+  assert.equal(seen.size, 2);
+  sky.setMoment({ station: 700, night: 1, dusk: 1, shelter: 0 });
+  assert.equal(seen.size, 3);
+  sky.setMoment({ station: 1900, night: 0, dusk: 1, shelter: 0 }, 0, 1);
+  assert.equal(seen.size, 4);
+  releasePhotos();
+  await photos.loaded;
+  await Promise.resolve();
+  assert.equal(disposed.size, 4);
+  assert.equal(seen.size, 6);
+  sky.dispose();
+  assert.equal(disposed.size, seen.size);
+  photos.dispose();
 });

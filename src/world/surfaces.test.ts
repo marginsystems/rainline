@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { surfaceUrl } from './surfaces.ts';
+import * as THREE from 'three';
+import { surfaceUrl, tiledTexture } from './surfaces.ts';
 
 test('compressed road scans match JPEG UV orientation, full mip chains and PBR channel transfer', () => {
   const header = { width: 20, height: 24, levels: 40, dfd: 48, keyValues: 56 };
@@ -18,4 +19,15 @@ test('compressed road scans match JPEG UV orientation, full mip chains and PBR c
       assert.ok(keys.includes(Buffer.from('KTXorientation\0ru\0')), url);
     }
   }
+});
+
+test('shared surface textures keep the source version unchanged when reused after upload', (context) => {
+  context.mock.method(THREE.ImageLoader.prototype, 'loadAsync', async () => ({ width: 8, height: 8 }));
+  const first = tiledTexture('textures/stucco_diff.jpg', true, 1, 1);
+  first.needsUpdate = true;
+  const sourceVersion = first.source.version, version = first.version;
+  const second = tiledTexture('textures/stucco_diff.jpg', true, 4, 4);
+  assert.equal(second.source, first.source);
+  assert.equal(second.version, version);
+  assert.equal(second.source.version, sourceVersion);
 });

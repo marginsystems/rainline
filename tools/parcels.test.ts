@@ -50,7 +50,7 @@ function pictureOf({ head, body }: Model, index: number): { readonly kind: strin
 }
 
 test('packing a model keeps every corner, every triangle and every picture', async () => {
-  assert.ok(['models/strada.glb', 'models/craft-kit.glb', 'models/craft-kit-light.glb'].every((name) => shipped.includes(name)) && shipped.length > 10);
+  assert.ok(['models/strada.glb', 'models/craft-kit.glb', 'models/craft-kit-light.glb', 'voyage/kit/voyage-kit.glb', 'voyage/kit/voyage-kit-light.glb', 'mirage/launch/launch.glb'].every((name) => shipped.includes(name)) && shipped.length > 10);
   for (const name of shipped) {
     const file = readFileSync(`public/${name}`), before = openModel(file), after = openModel(await packedOf(name));
     assert.equal(after.head.accessors.length, before.head.accessors.length, name);

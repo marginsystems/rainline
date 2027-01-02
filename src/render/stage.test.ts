@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { bloomThresholdFor, MultisampledScenePass, RENDER, ShadedCopyPass } from './stage.ts';
+import { bloomThresholdFor, createProbePrimer, MultisampledScenePass, RENDER, ShadedCopyPass } from './stage.ts';
 
 test('bloom starts at the tuned threshold at the base exposure', () => {
   assert.equal(bloomThresholdFor(RENDER.exposure), RENDER.bloomThreshold);
@@ -128,4 +128,21 @@ test('a failed warm-up draw restores the clear setting and leaves the full scene
   assert.throws(() => primer.render(renderer as unknown as THREE.WebGLRenderer), /lost/);
   assert.equal(renderer.autoClear, false);
   assert.deepEqual([main.target.width, main.target.height], [1920, 1080]);
+});
+
+test('the reflection probe warms once during opening batches and stays live for quiet arrivals afterwards', () => {
+  const probe = createProbePrimer();
+  let draws = 0;
+  probe.set(() => { draws++; });
+  probe.run(true, false);
+  assert.equal(draws, 0);
+  for (let batch = 0; batch < 15; batch++) probe.run(false, false);
+  assert.equal(draws, 1);
+  probe.run(false, true);
+  probe.run(false, true);
+  assert.equal(draws, 3);
+  probe.set(() => { draws += 10; });
+  probe.run(false, false);
+  probe.run(false, false);
+  assert.equal(draws, 13);
 });

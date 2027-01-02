@@ -47,7 +47,10 @@ async function receive(answer: Response, expected: number, moved: FileReport): P
   return { answer, packed: new Blob(parts, { type: headers.get('content-type') ?? '' }) };
 }
 
+export const LOW_PRIORITY_FILES: ReadonlySet<string> = new Set(['mirage/light.bin', 'mirage/coast/probes.bin']);
+
 export function startPriority(file: string): RequestPriority {
+  if (LOW_PRIORITY_FILES.has(file)) return 'low';
   if (/\.(?:glb|bin)$/.test(file) || /^(?:small\/)?(?:hdr|mirage\/sky)\//.test(file)) return 'auto';
   return 'low';
 }

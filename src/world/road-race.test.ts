@@ -6,7 +6,9 @@ import { VOYAGE } from '../../sim/mirage/voyage.ts';
 import { ROAD_TRAFFIC } from '../../sim/mirage/road-traffic.ts';
 import { openScene } from '../hud/boot-flow.ts';
 import { createWarmUp } from '../render/warm-up.ts';
-import { addToGrid, firstRun, firstTraffic, fitOnce, prepareVoyage, ROAD_RACE, sailsOn, seenLateral, showRivalParticles, sprayOn } from './road-race.ts';
+import { addToGrid, createRoadRace, firstRun, firstTraffic, fitOnce, prepareVoyage, ROAD_RACE, sailsOn, seenLateral, showRivalParticles, sprayOn } from './road-race.ts';
+import type { CourseDrive } from '../../sim/mirage/course-drive.ts';
+import type { ActiveVenue } from '../venue-session.ts';
 
 test('the menu opens with the choice of run only where rivals race, and never while filming', () => {
   assert.deepEqual([firstRun(ROAD_RACE.venue, false), firstRun(ROAD_RACE.venue, true), firstRun('city', false)], ['race', null, null]);
@@ -131,4 +133,99 @@ test('the trip opens once its kit is on the car and stays shut when the kit coul
   await Promise.all(kits.map(({ fit }) => fit()));
   assert.deepEqual(kits.map(({ fitted }) => fitted), [true, true, false]);
   assert.equal(told.mock.callCount(), 1);
+});
+
+function mirageHarness(options: { readonly capture: boolean; readonly search: string; readonly way: 'bridge' | 'sky' | 'voyage'; readonly voyageSucceeds?: boolean }) {
+  let showFirst = (): void => undefined, goCalm = (): void => undefined, voyageLoads = 0, kitFits = 0, voyageReady = false;
+  const firstPicture = new Promise<void>((resolve) => { showFirst = resolve; }), calm = new Promise<void>((resolve) => { goCalm = resolve; });
+  const toasts: (readonly [string, string | undefined])[] = [];
+  const track = { length: 2400, spacing: 2, samples: [{ x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0, s: 0, curvature: 0 }] };
+  const drive = {
+    way: { name: options.way },
+    voyage: null,
+    ways: null,
+    circuit: track,
+    ride: { craft: null, sunk: 0, grounded: true, bodyY: 0 },
+    prime: () => ({ path: {} }),
+    plan: () => undefined,
+  } as unknown as CourseDrive;
+  const active = {
+    info: { id: ROAD_RACE.venue },
+    track,
+    carVisual: {
+      root: new THREE.Object3D(),
+      fitVoyage: async () => { kitFits++; },
+    },
+    venue: {
+      voyage: {
+        get ready() { return voyageReady; },
+        get away() { return false; },
+        async load() {
+          voyageLoads++;
+          if (options.voyageSucceeds !== false) voyageReady = true;
+        },
+      },
+    },
+  } as unknown as ActiveVenue;
+  const race = createRoadRace({
+    stage: {
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      awake: false,
+      firstPicture,
+      calm,
+      settleIn: async () => undefined,
+      hideFromAo: () => undefined,
+      setMovers: () => undefined,
+      arrange: () => undefined,
+    },
+    hud: {
+      toast: (text, tone) => { toasts.push([text, tone]); },
+      setRun: () => undefined,
+      onRun: () => undefined,
+      behindVeil: (run) => run(),
+      setLoading: () => undefined,
+    },
+    capture: options.capture,
+    search: options.search,
+    drive: () => drive,
+    paint: () => 'red',
+    bank: () => undefined,
+    passed: () => undefined,
+  });
+  race.mount(active);
+  return { race, showFirst, goCalm, toasts, counts: () => ({ voyageLoads, kitFits, voyageReady }) };
+}
+
+test('a grid start does not block ready on voyage realms, loads them after firstPicture and calm, and toasts once on failure', async () => {
+  const ok = mirageHarness({ capture: false, search: '?traffic=0&rivals=0', way: 'bridge' });
+  await ok.race.ready();
+  assert.deepEqual(ok.counts(), { voyageLoads: 0, kitFits: 0, voyageReady: false });
+  ok.showFirst();
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.deepEqual(ok.counts(), { voyageLoads: 0, kitFits: 0, voyageReady: false });
+  ok.goCalm();
+  await new Promise((resolve) => { setImmediate(resolve); });
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.deepEqual(ok.counts(), { voyageLoads: 1, kitFits: 1, voyageReady: true });
+  assert.deepEqual(ok.toasts, []);
+
+  const broken = mirageHarness({ capture: false, search: '?traffic=0&rivals=0', way: 'bridge', voyageSucceeds: false });
+  await broken.race.ready();
+  broken.showFirst();
+  broken.goCalm();
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => { setImmediate(resolve); });
+  assert.equal(broken.counts().voyageLoads, ROAD_RACE.tripAttempts);
+  assert.deepEqual(broken.toasts, [['World trip unavailable. Short crossing open.', 'bad']]);
+});
+
+test('off-grid capture on sky or voyage still blocks ready without waiting for calm, while bridge capture stays unblocked', async () => {
+  for (const way of ['sky', 'voyage'] as const) {
+    const offGrid = mirageHarness({ capture: true, search: `?capture=cruise&at=1500&route=${way}`, way });
+    await offGrid.race.ready();
+    assert.deepEqual(offGrid.counts(), { voyageLoads: 1, kitFits: 1, voyageReady: true });
+  }
+  const bridge = mirageHarness({ capture: true, search: '?capture=cruise&at=1500', way: 'bridge' });
+  await bridge.race.ready();
+  assert.deepEqual(bridge.counts(), { voyageLoads: 0, kitFits: 0, voyageReady: false });
 });

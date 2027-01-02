@@ -44,6 +44,21 @@ import { createShadowTwins, createSheets, LampsOf, partsIn, passMaterials, weari
 import { createWarmUp, type Priority, type Report, type Turn } from './warm-up.ts';
 import { drawAlone, type Drawn } from './draw-alone.ts';
 
+export function createProbePrimer() {
+  let view: (() => void) | null = null, primed = false;
+  return {
+    set(next: (() => void) | null): void {
+      view = next;
+      primed = false;
+    },
+    run(uploadOnly: boolean, awake: boolean): void {
+      if (uploadOnly || !view || (!awake && primed)) return;
+      if (!awake) primed = true;
+      view();
+    },
+  };
+}
+
 export function bloomThresholdFor(exposure: number): number {
   return (RENDER.bloomThreshold * RENDER.exposure) / Math.max(exposure, RENDER.minExposure);
 }
@@ -320,7 +335,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   let dropSeconds = 0;
   let awake = false;
   let lightsStale = false;
-  let alsoPrimed: (() => void) | null = null;
+  const alsoPrimed = createProbePrimer();
   const noLights = new THREE.Object3D(), blank = new THREE.Scene(), lamps = new LampsOf(scene), shadowTwins = createShadowTwins(), sheets = createSheets(), links = createLinks(() => renderer.info.programs);
   const compile = async (object: THREE.Object3D, progress?: Report): Promise<void> => {
     const previous = renderer.getRenderTarget(), parts = partsIn(object);
@@ -354,7 +369,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     try {
       drawAlone(scene, parts, () => {
         primer.render(renderer);
-        if (!uploadOnly) alsoPrimed?.();
+        alsoPrimed.run(uploadOnly, awake);
       }, uploadOnly);
     } finally {
       renderer.setRenderTarget(previous);
@@ -522,7 +537,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     arrange: warmUp.arrange,
     forget: warmUp.forget,
     preparePasses,
-    alsoPrime(view) { alsoPrimed = view; },
+    alsoPrime(view) { alsoPrimed.set(view); },
     open: warmUp.open,
     get awake() { return awake; },
     get settling() { return warmUp.busy; },

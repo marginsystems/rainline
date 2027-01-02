@@ -143,15 +143,26 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
 
   const opens = voyageAsked(search), guide = guideFirstLap(search, opens), waits = capture && !startsOnGrid(search);
-  let extended = false, loadingTrip = false;
+  let extended = false, loadingTrip = false, tripLoading: Promise<void> | null = null, tripFailed = false;
   const lapMetres = (length: number): number => lapDistance(length, racing && laps, extended);
   const finishAt = (): number | null => (here && racing && laps ? laps * lapDistance(here.track.length, laps, guide) : null);
   const kit = fitOnce(() => here?.carVisual.fitVoyage?.((part) => stage.settleIn(part, ROAD_ORDER.trip)));
   const prepared = (): boolean => kit.fitted && here?.venue.voyage?.ready === true;
+  const blocks = (): boolean => waits && drive().way.name !== 'bridge';
   const loadVoyage = async (): Promise<void> => {
-    if (!guide && !waits) await stage.calm;
+    if (!blocks()) await stage.calm;
     const trip = drive().prime();
     if (trip && here) await Promise.all([here.venue.voyage?.load(trip), kit.fit()]);
+  };
+  const startVoyage = (): void => {
+    if (!here || tripLoading || prepared() || tripFailed) return;
+    tripLoading = prepareVoyage(loadVoyage, () => !here || prepared()).catch((error: unknown) => {
+      console.error(error);
+    }).then(() => {
+      if (!here || prepared()) return;
+      tripFailed = true;
+      if (guide) hud.toast('World trip unavailable. Short crossing open.', 'bad');
+    }).finally(() => { tripLoading = null; });
   };
   const away = (): boolean => drive().voyage !== null, forkWay = (): ForkWay => (drive().way.name === 'bridge' ? 'bridge' : 'sky');
 
@@ -217,10 +228,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   }
 
   const ready = async (): Promise<void> => {
-    if (here && opens && (guide || (waits && drive().way.name !== 'bridge'))) {
-      const available = await prepareVoyage(loadVoyage, prepared);
-      if (!available && guide) hud.toast('World trip unavailable. Short crossing open.', 'bad');
-    }
+    if (here && opens && blocks()) await prepareVoyage(loadVoyage, prepared);
     await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null]);
   };
 
@@ -286,7 +294,11 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       hiddenFromAo.clear();
       stage.arrange(createRoadOrder(active.track));
       if (here) addToGrid(stage, craftFx.group).catch((error: unknown) => console.error(error));
-      if (here && opens) void stage.firstPicture.then(() => { if (here === active) drive().prime(); });
+      if (here && opens) void stage.firstPicture.then(() => {
+        if (here !== active) return;
+        drive().prime();
+        if (guide) startVoyage();
+      });
       hud.setRun(here && !capture ? run : null);
     },
     finish(): void {
@@ -315,7 +327,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       if (rivals) rivals.group.visible = racing !== null && !gone;
       if (here && opens && running && !guide && !waits && !loadingTrip) {
         loadingTrip = true;
-        void prepareVoyage(loadVoyage, prepared);
+        startVoyage();
       }
       const available = opens && !over && prepared();
       drive().plan(finishAt(), available, guide && available);

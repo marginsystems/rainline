@@ -74,9 +74,7 @@ export function createTools(renderer: THREE.WebGLRenderer, path: VoyagePath, uni
   return {
     path, uniforms, light,
     async picture(url, { colour = false, tiles = true, anisotropy = 4 } = {}) {
-      const texture = await plainTexture(url, colour, tiles);
-      texture.anisotropy = light ? 1 : anisotropy;
-      return texture;
+      return plainTexture(url, colour, tiles, (texture) => { texture.anisotropy = light ? 1 : anisotropy; });
     },
     environment: painter.paint,
     dispose() {

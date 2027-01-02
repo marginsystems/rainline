@@ -12,6 +12,7 @@ test('every file asked for at the start exists once, about as large as the loadi
   });
   assert.deepEqual(wrong, []);
   assert.equal(new Set(START_FILES.map(([url]) => url)).size, START_FILES.length);
+  assert.ok(!START_FILES.some(([url]) => url === 'mirage/fold-light.bin'));
 });
 
 test('only fetch the cars in the opening field, including mixed capture settings', () => {

@@ -89,16 +89,18 @@ function sheet(colour: boolean, repeat: boolean): THREE.Texture {
   return texture;
 }
 
-export async function plainTexture(url: string, colour: boolean, repeat: boolean): Promise<THREE.Texture> {
+export async function plainTexture(url: string, colour: boolean, repeat: boolean, prepare?: (texture: THREE.Texture) => void): Promise<THREE.Texture> {
   const texture = sheet(colour, repeat);
+  prepare?.(texture);
   await fillTexture(texture, url).loaded;
   return texture;
 }
 
 export function openingTextures(fill = fillTexture) {
   const pending: Promise<void>[] = [];
-  const read: typeof plainTexture = async (url, colour, repeat) => {
+  const read: typeof plainTexture = async (url, colour, repeat, prepare) => {
     const texture = sheet(colour, repeat);
+    prepare?.(texture);
     const { loaded, sent } = fill(texture, url);
     const ready = Promise.all([loaded, sent]).then(() => undefined);
     void ready.catch(() => undefined);
@@ -185,7 +187,7 @@ export async function loadLand(read = plainTexture): Promise<LandAssets> {
     Promise.all([fetchParcel(file), MeshoptDecoder.ready]).then(([buffer]) => landGeometry(buffer)),
     read(`${folder}/normal.webp`, false, false),
     read(`${folder}/mask.webp`, false, false),
-    read(FAR_LAND.file, false, false).then(evenly),
+    read(FAR_LAND.file, false, false, evenly),
     loadGround(read),
   ]);
   return { ...shape, normal, mask, far, ground };

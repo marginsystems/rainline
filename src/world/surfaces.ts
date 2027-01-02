@@ -75,7 +75,7 @@ function sharedImageTexture(url: string): THREE.Texture {
     return texture;
   }
   texture.source = shared.first.source;
-  if (shared.first.version > 0) texture.needsUpdate = true;
+  if (shared.first.version > 0) texture.version = shared.first.version;
   shared.others.push(texture);
   return texture;
 }

@@ -81,7 +81,6 @@ export const START_FILES: readonly EarlyFile[] = [
   ['models/traffic/van.glb', 1075],
   ['mirage/coast/probes.bin', 864],
   ['mirage/light.bin', 2430],
-  ['mirage/fold-light.bin', 15671],
   ['textures/guardrail_diff.jpg', 569],
   ['textures/stucco_diff.jpg', 36],
   ['textures/stucco_nor_gl.jpg', 13],

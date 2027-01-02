@@ -5,6 +5,7 @@ import { WAVES, worldAt } from '../../../sim/mirage/world.ts';
 import { lerp, mod } from '../../../sim/math.ts';
 import { drivenTrack } from '../../../sim/mirage/swell.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
+import { yieldWhileLoading } from '../../render/gpu-rest.ts';
 import type { Stage } from '../../render/stage.ts';
 import { RIVAL_VOICES } from '../rival-voices.ts';
 import type { Venue, VenueInfo } from '../venue.ts';
@@ -58,7 +59,7 @@ export async function openingVenue(info: VenueInfo, stage: Stage, car: GridCar |
   const steps = assembleVenue(info, stage, false, car);
   let step = steps.next();
   while (!step.done) {
-    await new Promise<void>((resume) => { setTimeout(resume, 0); });
+    await yieldWhileLoading(0);
     step = steps.next();
   }
   return step.value;
@@ -87,7 +88,11 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const group = new THREE.Group(), home = new THREE.Group(), voyage = createVoyageWorld(stage, VOYAGE_REALMS), distant = new THREE.Group(), settleBridge = settles(bridge.group, home, distant, DISTANT.bridge);
   home.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
   group.add(home, lamps.group, voyage.group);
-  const light = loadLight(home, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
+  const light = loadLight(home, shared), probes = loadProbes(shared);
+  let foldLight: ReturnType<typeof loadFoldLight> | null = null, disposed = false;
+  void stage.firstPicture.then(() => {
+    if (!disposed) foldLight = loadFoldLight(shared);
+  });
   const last = new THREE.Vector3(NaN, 0, NaN), bend = new THREE.Matrix4(), heading = new THREE.Vector3();
   let night = 0;
 
@@ -122,7 +127,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       }
       light.update(shared.uTime.value);
       probes.update(shared.uTime.value);
-      foldLight.update(shared.uTime.value, station, night);
+      foldLight?.update(shared.uTime.value, station, night);
       const afterglow = afterglowAt(route);
       sky.setMoment(moment, view.route?.height, afterglow);
       water.update(moment.night, moment.dusk, sky.glintWay, afterglow);
@@ -154,9 +159,10 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       return moment.shelter;
     },
     dispose() {
+      disposed = true;
       voyage.dispose();
       sky.dispose();
-      foldLight.dispose();
+      foldLight?.dispose();
       shared.tProbe.value.dispose();
       group.traverse((object) => {
         if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
