@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lerp } from '../../sim/math.ts';
+import { canHideEmpty } from '../render/stage.ts';
 import { besideBody, besideCar, bodyBox, type SmokedHull } from './car-box.ts';
 
 export interface ParticleSpawn {
@@ -130,6 +131,7 @@ void main(){
   clear(): void {
     this.alive = 0;
     this.geometry.instanceCount = 0;
+    if (this.object.children.length === 0 && this.object.visible && canHideEmpty(this.object)) this.object.visible = false;
   }
 
   follow(car: number, root: THREE.Matrix4, hull: SmokedHull): void {
@@ -226,6 +228,10 @@ void main(){
     }
     this.alive = write;
     this.geometry.instanceCount = write;
+    if (this.object.children.length === 0) {
+      if (write > 0) this.object.visible = true;
+      else if (this.object.visible && canHideEmpty(this.object)) this.object.visible = false;
+    }
     if (!hadAlive && write === 0) return;
     this.centres.needsUpdate = true;
     this.colours.needsUpdate = true;

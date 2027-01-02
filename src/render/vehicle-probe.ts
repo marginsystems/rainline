@@ -129,6 +129,16 @@ export class VehicleProbe {
     if (seconds === this.interval) return;
     this.interval = seconds;
     this.invalidate();
+    if (seconds <= 0) {
+      for (let i = 0; i < this.looks.length; i++) {
+        this.looks[i]?.dispose();
+        this.looks[i] = null;
+      }
+      PROBE_TWIN.uProbeTwin.value = null;
+      PROBE_TWIN.uProbeShare.value = 0;
+      this.target.dispose();
+      this.clean.release();
+    }
   }
 
   invalidate(): void {
@@ -217,7 +227,10 @@ export class VehicleProbe {
   }
 
   dispose(): void {
-    for (const look of this.looks) look?.dispose();
+    for (let i = 0; i < this.looks.length; i++) {
+      this.looks[i]?.dispose();
+      this.looks[i] = null;
+    }
     this.target.dispose();
     this.clean.dispose();
   }

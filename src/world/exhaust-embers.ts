@@ -89,6 +89,7 @@ export function createExhaustEmbers(outlets: readonly THREE.Object3D[], random: 
       transparent: true,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     }));
     mesh.name = 'ExhaustEmbers';
     mesh.frustumCulled = mesh.visible = false;

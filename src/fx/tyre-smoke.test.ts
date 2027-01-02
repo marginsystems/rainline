@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../sim/math.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
+import { STAGE_AWAKE } from '../render/stage.ts';
 import { CLOUD_SHADE, CLOUD_SHADE_GLSL, cloudSunAt } from '../world/mirage/cloud-shade.ts';
 import { glslNumber } from '../world/mirage/glsl.ts';
 import { FIRE } from '../world/exhaust-backfire.ts';
@@ -585,4 +586,24 @@ test('the smoke thickens and thins as it leaves the tyre, never all at once', ()
 test('seen from behind the car a long slide covers far less of the picture than the first smoke of this game did, dry or wet', () => {
   const runs = Array.from({ length: 12 }, () => 1), mean = (frame: TyreSmokeFrame): number => runs.reduce((sum) => sum + slide(frame, 0.9).cover, 0) / runs.length, dusty = mean(rolling), rainy = mean(soaked);
   assert.ok(dusty < CHASE.before * 0.83 && rainy < CHASE.before * 0.4, `${dusty} dry, ${rainy} wet`);
+});
+
+test('tyre smoke uses single-pass blending, stays visible before wake, and hides when empty after wake', () => {
+  const scene = new THREE.Scene(), smoke = smokeOf();
+  assert.equal(smoke.object.material.forceSinglePass, true);
+  scene.userData[STAGE_AWAKE] = false;
+  scene.add(smoke.object);
+  smoke.update(STEP, rolling);
+  assert.equal(smoke.object.visible, true);
+
+  scene.userData[STAGE_AWAKE] = true;
+  smoke.update(STEP, rolling);
+  assert.equal(smoke.object.visible, false);
+
+  smoke.puff(puffAt(0));
+  smoke.update(STEP, rolling);
+  assert.equal(smoke.object.visible, true);
+
+  smoke.clear();
+  assert.equal(smoke.object.visible, false);
 });

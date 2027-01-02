@@ -75,6 +75,7 @@ export function createRain(colour: readonly [number, number, number], density = 
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     vertexShader: `attribute vec2 aCorner; attribute float aSeed;
 uniform float uTall; uniform float uTime; uniform vec3 uCamera; uniform vec3 uVelocity; uniform float uVelocityShare; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak; uniform float uNight;
 uniform vec3 uDrift;

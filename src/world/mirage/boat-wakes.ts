@@ -133,7 +133,7 @@ export interface BoatWakes {
 
 export function buildWakes(shared: Pick<MirageUniforms, 'uTime'>, textures: Pick<SeaTextures, 'foam' | 'load'> = seaTextures(), courses: readonly Course[] = COURSES): BoatWakes {
   const uDaylight = { value: 1 }, uniforms = { tFoam: { value: textures.foam }, uTime: shared.uTime, uDaylight, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2000 } };
-  const material = new THREE.ShaderMaterial({ name: WAKE.name, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const material = new THREE.ShaderMaterial({ name: WAKE.name, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(wakeGeometry(courses), material);
   const around = ({ centre: [x, z], axes, arms, lasts }: Course): THREE.Sphere => new THREE.Sphere(new THREE.Vector3(x, SEA_LEVEL, z), Math.max(...axes) + (arms.from + arms.spread * lasts) * WAKE.margin + WAKE.edge);
   const [first, ...rest] = courses.map(around);

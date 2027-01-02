@@ -6,7 +6,12 @@ export const UNREFLECTED_LAYER = 1;
 export const WATER_LAYER = 2;
 export const MIRROR_LAYER = 5;
 export const REFLECTION_MSAA_SAMPLES = 4;
-export const COLOR_ONLY_RESOLVE: Pick<THREE.RenderTargetOptions, 'resolveDepthBuffer' | 'resolveStencilBuffer'> = { resolveDepthBuffer: false, resolveStencilBuffer: false };
+export const COLOR_ONLY_RESOLVE: Pick<THREE.RenderTargetOptions, 'resolveDepthBuffer' | 'resolveStencilBuffer' | 'storeMultisampledDepthBuffer' | 'storeMultisampledStencilBuffer'> = {
+  resolveDepthBuffer: false,
+  resolveStencilBuffer: false,
+  storeMultisampledDepthBuffer: false,
+  storeMultisampledStencilBuffer: false,
+};
 
 export class PlanarReflection {
   readonly target: THREE.WebGLRenderTarget;

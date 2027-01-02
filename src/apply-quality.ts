@@ -15,7 +15,9 @@ export function applyQualityTier(stage: Stage, active: ActiveVenue, tier: Qualit
   stage.applyTier(tier);
   active.sky.setShadowMapSize(shadowMapSize(tier));
   active.sky.setClearSkyBlend?.(clearSkyBlend(tier));
-  active.vehicleProbe?.setInterval(vehicleReflectionInterval(tier));
+  const probeInterval = vehicleReflectionInterval(tier);
+  if (probeInterval <= 0) active.carVisual.setReflectionProbe?.(null);
+  active.vehicleProbe?.setInterval(probeInterval);
   active.venue.road.tarSeal.value = Number(tarSeal(tier));
   active.venue.road.streaks.value = Number(shutter(tier));
   starDensity.value = stellarDetail(tier);

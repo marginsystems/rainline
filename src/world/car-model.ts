@@ -461,6 +461,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   );
   glow.position.y = CAR_LOOK.overlayHeight;
   glow.layers.set(UNREFLECTED_LAYER);
+  glow.visible = glow.material.opacity > 0;
 
   const beamMaterial = new THREE.MeshBasicMaterial({
     map: headlightBeamTexture(),
@@ -619,6 +620,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       rain.value = rained ? damp(rain.value, wet, CAR_LOOK.rainRate, dt) : wet;
       rained = true;
       glow.material.opacity = CAR_LOOK.underglowOpacity * form.lamps;
+      glow.visible = glow.material.opacity > 0;
       const showCones = form.lamps > 0 && coneLengthScale > CAR_LOOK.beamHideThreshold;
       for (const cone of cones) {
         cone.visible = showCones;

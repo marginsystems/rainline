@@ -88,7 +88,36 @@ export const RENDER = {
   nitroAberration: 0.0006,
 } as const;
 
-class SceneAoPass extends GTAOPass {
+export const STAGE_AWAKE = 'stageAwake';
+
+export function canHideEmpty(object: THREE.Object3D): boolean {
+  let root: THREE.Object3D = object;
+  while (root.parent) root = root.parent;
+  return root.userData[STAGE_AWAKE] !== false;
+}
+
+export function depthReadNeeded(tier: QualityTier): boolean {
+  return tierShutter(tier) || coastalAirSteps(tier) > 0 || (ambientOcclusion(tier) && exhaustHeat(tier) > 0);
+}
+
+export function useScalarAo(ao: Pick<GTAOPass, 'gtaoRenderTarget' | 'pdRenderTarget' | 'pdMaterial'>): void {
+  ao.gtaoRenderTarget.texture.format = THREE.RedFormat;
+  ao.pdRenderTarget.texture.format = THREE.RedFormat;
+  ao.pdMaterial.defines['SAMPLE_LUMINANCE'] = 'a.r';
+  ao.pdMaterial.needsUpdate = true;
+}
+
+export function renderWithFrozenMatrices(scene: THREE.Scene, draw: () => void): void {
+  scene.updateMatrixWorld();
+  scene.matrixWorldAutoUpdate = false;
+  try {
+    draw();
+  } finally {
+    scene.matrixWorldAutoUpdate = true;
+  }
+}
+
+export class SceneAoPass extends GTAOPass {
   override readonly needsSwap = false;
   override readonly output = GTAOPass.OUTPUT.Off;
   readonly hidden: THREE.Object3D[] = [];
@@ -118,10 +147,11 @@ class SceneAoPass extends GTAOPass {
 export class MultisampledScenePass extends Pass {
   readonly target: THREE.WebGLRenderTarget;
   readonly depth: THREE.DepthTexture;
+  readonly fallbackDepth: THREE.DataTexture;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
-
   private readonly label: 'scene' | 'warm-up';
+  private depthRead: boolean;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number, label: 'scene' | 'warm-up' = 'scene') {
     super();
@@ -129,14 +159,51 @@ export class MultisampledScenePass extends Pass {
     this.scene = scene;
     this.camera = camera;
     this.needsSwap = false;
+    const readsDepth = label === 'scene';
+    this.depthRead = readsDepth;
     this.depth = new THREE.DepthTexture(2, 2);
-    this.target = new THREE.WebGLRenderTarget(2, 2, { depthTexture: this.depth, resolveStencilBuffer: false, type: THREE.HalfFloatType, samples, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.fallbackDepth = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.fallbackDepth.minFilter = THREE.NearestFilter;
+    this.fallbackDepth.magFilter = THREE.NearestFilter;
+    this.fallbackDepth.needsUpdate = true;
+    this.target = new THREE.WebGLRenderTarget(2, 2, {
+      depthTexture: readsDepth ? this.depth : null,
+      resolveDepthBuffer: readsDepth,
+      resolveStencilBuffer: false,
+      storeMultisampledDepthBuffer: readsDepth,
+      storeMultisampledStencilBuffer: false,
+      type: THREE.HalfFloatType,
+      samples,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+    });
   }
 
   setSamples(samples: number): void {
     if (this.target.samples === samples) return;
     this.target.samples = samples;
     this.target.dispose();
+  }
+
+  setDepthRead(needed: boolean): THREE.Texture {
+    if (needed !== this.depthRead) {
+      this.depthRead = needed;
+      if (needed) {
+        this.target.depthTexture = this.depth;
+        this.target.resolveDepthBuffer = true;
+        this.target.storeMultisampledDepthBuffer = true;
+        this.target.storeMultisampledStencilBuffer = false;
+        this.target.dispose();
+      } else {
+        this.target.depthTexture = null;
+        this.target.resolveDepthBuffer = false;
+        this.target.storeMultisampledDepthBuffer = false;
+        this.target.storeMultisampledStencilBuffer = false;
+        this.depth.dispose();
+        this.target.dispose();
+      }
+    }
+    return needed ? this.depth : this.fallbackDepth;
   }
 
   override setSize(width: number, height: number): void {
@@ -158,6 +225,8 @@ export class MultisampledScenePass extends Pass {
   }
 
   override dispose(): void {
+    this.depth.dispose();
+    this.fallbackDepth.dispose();
     this.target.dispose();
   }
 }
@@ -189,7 +258,7 @@ void main(){
   if(uShade > 0.0){
     vec4 clip = vec4(vec3(vUv, texture2D(tDeep, vUv).x) * 2.0 - 1.0, 1.0);
     float high = dot(uHigh, clip) / max(dot(uWhole, clip), 0.000001);
-    gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rgb, uShade * smoothstep(${RENDER.aoBehindSmoke.map((alpha) => alpha.toFixed(2)).join(', ')}, gl_FragColor.a) * smoothstep(uSea - ${RENDER.aoUnderSea.toFixed(2)}, uSea, high));
+    gl_FragColor.rgb *= mix(vec3(1.0), texture2D(tShade, vUv).rrr, uShade * smoothstep(${RENDER.aoBehindSmoke.map((alpha) => alpha.toFixed(2)).join(', ')}, gl_FragColor.a) * smoothstep(uSea - ${RENDER.aoUnderSea.toFixed(2)}, uSea, high));
   }
 }`,
       depthTest: false,
@@ -268,7 +337,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   THREE.ShaderChunk.shadowmap_pars_fragment = stableShadowReceivers(THREE.ShaderChunk.shadowmap_pars_fragment);
   THREE.ShaderChunk.opaque_fragment = holdSurfaceLight(THREE.ShaderChunk.opaque_fragment);
   lendCloseViews();
-  const renderer = openGraphics(() => new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
+  const renderer = openGraphics(() => new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }));
   recoverGraphics(canvas, stuck);
   renderer.debug.checkShaderErrors = checksShaders;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -281,6 +350,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   const sharpener = openPictureDesk(renderer, () => document.body.dataset['scene'] === 'shown', rest);
 
   const scene = new THREE.Scene();
+  scene.userData[STAGE_AWAKE] = false;
   const camera = new THREE.PerspectiveCamera(60, 1, RENDER.near, RENDER.far);
   camera.layers.enable(REFLECTED_LAYER);
   camera.layers.enable(UNREFLECTED_LAYER);
@@ -295,7 +365,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   const rearView = new RearView();
   const inside = new InsideView();
   const timing: ((ms: number) => void)[] = [], pictureMs = (): Promise<number> => new Promise((resolve) => { timing.push(resolve); }), firstPicture = pictureMs();
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType }));
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false }));
   const scenePass = new MultisampledScenePass(scene, camera, supportedSamples(msaaSamples(tier), sampleCounts));
   const primer = new MultisampledScenePass(scene, camera, scenePass.target.samples, 'warm-up');
   primer.setSize(RENDER.primeSize, RENDER.primeSize);
@@ -304,6 +374,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   ao.blendIntensity = RENDER.aoIntensity;
   ao.updateGtaoMaterial({ radius: 1.8, distanceExponent: 1.4, thickness: 1.6, scale: 1.25, samples: RENDER.aoSamples, screenSpaceRadius: false });
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: RENDER.aoDenoiseSamples });
+  if (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')) useScalarAo(ao);
   clearsNearby(ao.gtaoMaterial, inside);
   composer.addPass(ao);
   composer.addPass(new ShadedCopyPass(scenePass.target.texture, ao, camera, waterReflection));
@@ -319,8 +390,12 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   const motion = new PixelMotionPass(shutter, scenePass.depth, camera.near, camera.far, scenePass.target.texture);
   composer.addPass(motion);
   const lens = new ShaderPass(new THREE.ShaderMaterial(createLensShader(heat, motion, air)));
+  lens.material.depthTest = false;
+  lens.material.depthWrite = false;
   composer.addPass(lens);
   const output = coastGradedOutput();
+  output.material.depthTest = false;
+  output.material.depthWrite = false;
   gradeWorldOutput(output.material);
   const smoothing = smoothOutput(output.material), unweave = unweaveOutput(output.material, SMOOTH_READ, shutter.screenSize);
   composer.addPass(output);
@@ -442,6 +517,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     renderer.setSize(width, height, false);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
+    if (!ambientOcclusion(tier)) ao.setSize(1, 1);
     if (!morphologicalAA(tier)) morphology?.setSize(1, 1);
     if (!tierShutter(tier)) motion.setSize(1, 1);
     renderer.getDrawingBufferSize(shutter.screenSize);
@@ -460,6 +536,9 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     const samples = supportedSamples(msaaSamples(next), sampleCounts);
     scenePass.setSamples(samples);
     primer.setSamples(samples);
+    const depthTexture = scenePass.setDepthRead(depthReadNeeded(next));
+    if (motion.uniforms['uHeatDepth']) motion.uniforms['uHeatDepth'].value = depthTexture;
+    if (lens.uniforms['uHeatDepth']) lens.uniforms['uHeatDepth'].value = depthTexture;
     ao.enabled = ambientOcclusion(next);
     bloom.enabled = tierBloom(next);
     motion.enabled = inside.blurs = tierShutter(next);
@@ -541,7 +620,10 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     open: warmUp.open,
     get awake() { return awake; },
     get settling() { return warmUp.busy; },
-    wake() { awake = true; },
+    wake() {
+      awake = true;
+      scene.userData[STAGE_AWAKE] = true;
+    },
     followUp: warmUp.wake,
     calm: warmUp.calm,
     pictureMs,
@@ -552,20 +634,24 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
       if (!awake) return;
       warmUp.catchUp();
       sharpener.step(deltaSeconds);
-      camera.updateMatrixWorld();
       gradeSeconds = (gradeSeconds + deltaSeconds) % GRADE.grainSeedWrapSeconds;
       setLensUniform(LENS_TIME, gradeSeconds);
       dropSeconds += deltaSeconds;
       setLensUniform(LENS_DROP_SECONDS, dropSeconds);
       freshLights();
-      drawViews();
-      waterReflection.enabled = false;
-      reflection.enabled = true;
-      air.update(camera, coastalSun, coastalAirSteps(tier));
       const exposure = renderer.toneMappingExposure;
-      renderer.toneMappingExposure = inside.exposed(exposure);
-      composer.render(deltaSeconds);
-      renderer.toneMappingExposure = exposure;
+      renderWithFrozenMatrices(scene, () => {
+        try {
+          drawViews();
+          waterReflection.enabled = false;
+          reflection.enabled = true;
+          air.update(camera, coastalSun, coastalAirSteps(tier));
+          renderer.toneMappingExposure = inside.exposed(exposure);
+          composer.render(deltaSeconds);
+        } finally {
+          renderer.toneMappingExposure = exposure;
+        }
+      });
       const asked = timing.splice(0), from = performance.now();
       if (asked.length > 0) void rest().then(() => { for (const tell of asked) tell(performance.now() - from); });
     },

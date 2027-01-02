@@ -20,6 +20,9 @@ test('a look around the car is copied side by side into a picture of the same si
   assert.equal(cube.wash(renderer, from), washed);
   assert.equal(washed.type, THREE.HalfFloatType);
   assert.ok(washed.isRenderTargetTexture);
+  cube.release();
+  assert.equal(cube.wash(renderer, from), washed);
+  assert.equal(drawn.length, SIDES * 3);
 });
 
 test('a glint too bright to store never reaches the blur, which would spread it as black over the paint', () => {

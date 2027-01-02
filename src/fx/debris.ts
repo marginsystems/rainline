@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lerp } from '../../sim/math.ts';
+import { canHideEmpty } from '../render/stage.ts';
 import type { FloorAt } from './debris-floor.ts';
 import { shardGeometry, shardMaterial, shardUnderside } from './shards.ts';
 import type { BentRoad, RoadBend } from './tyre-smoke.ts';
@@ -101,6 +102,7 @@ export class Debris {
       });
     }
     this.object.count = this.pieces.length;
+    this.object.visible = true;
     this.recolour();
     this.object.instanceMatrix.needsUpdate = true;
   }
@@ -110,7 +112,10 @@ export class Debris {
   }
 
   update(dt: number): void {
-    if (this.pieces.length === 0) return;
+    if (this.pieces.length === 0) {
+      if (this.object.visible && canHideEmpty(this.object)) this.object.visible = false;
+      return;
+    }
     if (this.clearing) {
       this.shrink = Math.max(0, this.shrink - dt / DEBRIS.clearSeconds);
       if (this.shrink === 0) {
@@ -237,5 +242,6 @@ export class Debris {
     this.shrink = 1;
     this.clearing = false;
     this.object.count = 0;
+    if (this.object.visible && canHideEmpty(this.object)) this.object.visible = false;
   }
 }

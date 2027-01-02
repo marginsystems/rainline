@@ -224,3 +224,38 @@ test('a side can be drawn ahead of time without a trace in the reflection or in 
   probe.update(0, 0, 0, 0, mirror);
   assert.deepEqual([observed.length, developed.length], [1 + SIDES, 1]);
 });
+
+test('disabling the probe disposes its cube targets and clears uProbeTwin, and re-enabling recaptures cleanly', () => {
+  const renderer: THREE.WebGLRenderer = Object.create(THREE.WebGLRenderer.prototype);
+  Object.assign(renderer, {
+    shadowMap: { enabled: true, needsUpdate: true },
+    getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    setRenderTarget: () => {}, clear: () => {}, render: () => {},
+  });
+  let disposedLooks = 0;
+  const looks: THREE.WebGLCubeRenderTarget[] = [];
+  const prefilter = (_: THREE.CubeTexture, into: THREE.WebGLCubeRenderTarget | null): THREE.WebGLCubeRenderTarget => {
+    if (into) return into;
+    const look = new THREE.WebGLCubeRenderTarget(4);
+    look.addEventListener('dispose', () => { disposedLooks++; });
+    looks.push(look);
+    return look;
+  };
+  const probe = new VehicleProbe(renderer, new THREE.Scene(), new THREE.Group(), new THREE.Mesh(), prefilter), mirror = { value: 1 };
+  probe.setInterval(0.4);
+  for (let frame = 0; frame < 60; frame++) probe.update(frame * 0.9, 0, 0, frame * STEP, mirror);
+  assert.equal(looks.length, 2);
+  assert.ok(PROBE_TWIN.uProbeTwin.value !== null);
+
+  probe.setInterval(0);
+  assert.equal(disposedLooks, 2);
+  assert.equal(PROBE_TWIN.uProbeTwin.value, null);
+  assert.equal(PROBE_TWIN.uProbeShare.value, 0);
+  assert.equal(probe.update(0, 0, 0, 2, mirror), null);
+
+  probe.setInterval(0.8);
+  const rebuilt = probe.update(10, 0, 0, 3, mirror);
+  assert.ok(rebuilt !== null);
+  assert.equal(looks.length, 3);
+  assert.equal(rebuilt, looks[2]?.texture);
+});

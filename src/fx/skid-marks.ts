@@ -63,6 +63,7 @@ export class SkidMarks {
   private readonly colours: THREE.BufferAttribute;
   private readonly trails: Trail[] = [];
   private next = 0;
+  private drawn = 0;
 
   constructor(wheels: number) {
     const geometry = new THREE.BufferGeometry();
@@ -76,7 +77,8 @@ export class SkidMarks {
     geometry.setAttribute('color', this.colours);
     geometry.setAttribute('aAcross', new THREE.BufferAttribute(Float32Array.from({ length: SKID.segments * 4 }, (_, corner) => corner % 2), 1));
     geometry.setIndex(indices);
-    this.material = new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    geometry.setDrawRange(0, 0);
+    this.material = new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
     this.material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${RUBBER.vertex}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAcross = aAcross;\nvRoad = position.xz;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${RUBBER.fragment}`).replace('#include <color_fragment>', `#include <color_fragment>\n${RUBBER.shade}`);
@@ -99,6 +101,8 @@ export class SkidMarks {
     this.positions.needsUpdate = true;
     this.colours.needsUpdate = true;
     this.next = 0;
+    this.drawn = 0;
+    this.object.geometry.setDrawRange(0, 0);
     for (let i = 0; i < this.trails.length; i++) this.lift(i);
   }
 
@@ -132,6 +136,10 @@ export class SkidMarks {
     const leftX = x + sideX, leftZ = z + sideZ, rightX = x - sideX, rightZ = z - sideZ;
     const i = this.next;
     this.next = (this.next + 1) % SKID.segments;
+    if (this.drawn < SKID.segments) {
+      this.drawn++;
+      this.object.geometry.setDrawRange(0, this.drawn * 6);
+    }
     const p = this.positions.array;
     const pBase = i * 12;
     p[pBase] = startLeftX;

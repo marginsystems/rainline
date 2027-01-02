@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { CHASE_VIEW, NATIVE_HEIGHT_PIXELS, pixelsAcross } from '../render/pixel-footprint.ts';
+import { STAGE_AWAKE } from '../render/stage.ts';
 import { LANDING } from './landing.ts';
 import { burst, PARTICLE, Particles, type ParticleSpawn } from './particles.ts';
 
@@ -141,4 +142,34 @@ test('sparks of a moving car run on with it, sparks of a standing one spread whe
   thrown.length = 0;
   burst(pool, 0, 0, 0, 40, 4, [1, 1, 1]);
   assert.ok(thrown.every(({ vx, vz }) => Math.hypot(vx, vz) <= 4 * Math.SQRT2));
+});
+
+test('leaf particle pools stay visible before wake, hide when empty after wake, and never hide a parent with children', () => {
+  const scene = new THREE.Scene();
+  scene.userData[STAGE_AWAKE] = false;
+  const sparks = new Particles({ capacity: 4, map: new THREE.Texture(), additive: true, gravity: 9, drag: 0.4 });
+  const smoke = new Particles({ capacity: 4, map: new THREE.Texture(), additive: false, gravity: -1, drag: 1 });
+  const child = new THREE.Mesh();
+  smoke.object.add(child);
+  scene.add(sparks.object, smoke.object);
+
+  sparks.update(1 / 60);
+  smoke.update(1 / 60);
+  assert.equal(sparks.object.visible, true);
+  assert.equal(smoke.object.visible, true);
+
+  scene.userData[STAGE_AWAKE] = true;
+  sparks.update(1 / 60);
+  smoke.update(1 / 60);
+  assert.equal(sparks.object.visible, false);
+  assert.equal(smoke.object.visible, true);
+
+  sparks.spawn({ x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, life: 0.5, startSize: 0.1, endSize: 0.1, colour: [1, 1, 1], alpha: 1 });
+  sparks.update(1 / 60);
+  assert.equal(sparks.object.visible, true);
+
+  sparks.clear();
+  smoke.clear();
+  assert.equal(sparks.object.visible, false);
+  assert.equal(smoke.object.visible, true);
 });

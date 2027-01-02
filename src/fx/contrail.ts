@@ -115,7 +115,7 @@ export function threadGeometry(rows: number = TRAIL.samples): THREE.BufferGeomet
 }
 
 function build(uniforms: CraftUniforms, geometry: THREE.BufferGeometry, name: string, vertexShader: string, fragmentShader: string, order: number): THREE.Mesh[] {
-  const material = new THREE.ShaderMaterial({ name, uniforms: { ...uniforms }, vertexShader, fragmentShader, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });
+  const material = new THREE.ShaderMaterial({ name, uniforms: { ...uniforms }, vertexShader, fragmentShader, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   return Array.from({ length: TRAIL.bodies }, (_, body) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `${name}-${body}`;

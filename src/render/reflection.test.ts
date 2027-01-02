@@ -12,6 +12,10 @@ test('the multisampled reflection resolves only its colour, because nothing read
   assert.equal(reflection.target.samples, REFLECTION_MSAA_SAMPLES);
   assert.equal(reflection.target.resolveDepthBuffer, false);
   assert.equal(reflection.target.resolveStencilBuffer, false);
+  assert.equal(reflection.target.storeMultisampledDepthBuffer, false);
+  assert.equal(reflection.target.storeMultisampledStencilBuffer, false);
+  assert.equal(COLOR_ONLY_RESOLVE.storeMultisampledDepthBuffer, false);
+  assert.equal(COLOR_ONLY_RESOLVE.storeMultisampledStencilBuffer, false);
   assert.equal(reflection.target.depthBuffer, true);
 });
 

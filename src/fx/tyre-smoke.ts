@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
+import { canHideEmpty } from '../render/stage.ts';
 import { CLOUD_SHADE_GLSL, cloudSunAt } from '../world/mirage/cloud-shade.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
 import { DUSK } from '../world/mirage/sky.ts';
@@ -398,7 +399,7 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
     const worn = outlineCorners(PUFF_OUTLINES.worn[cell] ?? edges);
     return outlineCorners(edges).flatMap((corner, i) => [...corner, ...worn[i] ?? corner]);
   })) }, uTail: { value: new THREE.Vector3() }, uDark: { value: 1 }, uGlow: { value: 0 } };
-  const object = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ name: 'tyre smoke', uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, side: THREE.DoubleSide, ...HOLDS_SHAPE, ...CLEARS_SHADE }));
+  const object = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ name: 'tyre smoke', uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...HOLDS_SHAPE, ...CLEARS_SHADE }));
   object.name = 'tyre smoke';
   object.frustumCulled = false;
   object.renderOrder = TYRE_SMOKE.order;
@@ -466,7 +467,10 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
       run = (run + Math.hypot(vx, vz) * dt) % (1 / billow.along);
       wetness = wet === undefined ? dark : smoothstep(...soaked.over, wet);
       follow(0, car, carHull('player'));
-      if (puffs.length === 0) return;
+      if (puffs.length === 0) {
+        if (object.visible && canHideEmpty(object)) object.visible = false;
+        return;
+      }
       const climbs = uniforms.uCars.value.map(roadUnder);
       let kept = 0;
       for (const puff of puffs) {
@@ -519,6 +523,8 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
         trails.setXYZW(into, puff.run, billow.along / Math.max(1 - billow.keeps * Math.exp(-TYRE_SMOKE.drag * age), billow.piled), (puff.x - puff.bornX) * puff.way[1] - (puff.z - puff.bornZ) * puff.way[0], puff.across + age * billow.boils);
       });
       geometry.instanceCount = laid + kept;
+      if (laid + kept > 0) object.visible = true;
+      else if (object.visible && canHideEmpty(object)) object.visible = false;
       for (const attribute of bends ? [places, looks, froms, flows, trails, ups] : [places, looks, froms, flows, trails]) {
         attribute.clearUpdateRanges();
         attribute.addUpdateRange(0, (laid + kept) * attribute.itemSize);
@@ -531,6 +537,7 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
     clear() {
       puffs.length = laid = 0;
       geometry.instanceCount = 0;
+      if (object.visible && canHideEmpty(object)) object.visible = false;
     },
   };
 }

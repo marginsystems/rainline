@@ -105,7 +105,7 @@ export function buildFlame(shared: MirageUniforms, padY: number, order: number):
   geometry.instanceCount = 3;
   const own = { uTime: { value: 0 }, uLength: { value: 1 }, uBurn: { value: 0 }, uSplash: { value: 0 }, uFlameWide: { value: 1 } };
   const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...own, uTurn: shared.uTurn, uFrom: { value: from }, uAlong: { value: along }, uPadY: { value: padY } };
-  const material = new THREE.ShaderMaterial({ name: 'launch flame', uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });
+  const material = new THREE.ShaderMaterial({ name: 'launch flame', uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'launch flame';
   mesh.frustumCulled = false;

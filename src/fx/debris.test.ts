@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import { foldContact } from '../../sim/mirage/fold-ride.ts';
 import { buildTrack, frameAlong } from '../../sim/track.ts';
+import { STAGE_AWAKE } from '../render/stage.ts';
 import { foldRoad } from '../world/mirage/fold-pose.ts';
 import { DEBRIS, Debris } from './debris.ts';
 import { SHARD } from './shards.ts';
@@ -115,4 +116,23 @@ test('on the road that curls up into a wall the pieces fly up it with the car an
       assert.ok(near && near.along < 1 && near.stands > 0 && near.stands < HIGHEST, `${station}: ${JSON.stringify(near)}`);
     }
   }
+});
+
+test('empty debris stays visible during boot warm-up and hides once the stage is awake', () => {
+  const scene = new THREE.Scene(), debris = new Debris();
+  scene.userData[STAGE_AWAKE] = false;
+  scene.add(debris.object);
+  debris.update(1 / 60);
+  assert.equal(debris.object.visible, true);
+
+  scene.userData[STAGE_AWAKE] = true;
+  debris.update(1 / 60);
+  assert.equal(debris.object.visible, false);
+
+  debris.spawn(0, 0.5, 0, 1, 0, 8, 2, [new THREE.Color(0xff0000)]);
+  assert.equal(debris.object.visible, true);
+
+  debris.clear();
+  for (let i = 0; i < 20; i++) debris.update(DEBRIS.clearSeconds / 10);
+  assert.equal(debris.object.visible, false);
 });

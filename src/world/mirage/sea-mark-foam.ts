@@ -90,7 +90,7 @@ export interface MarkFoam {
 
 export function buildMarkFoam(floats: readonly MarkFloat[], shared: Pick<MirageUniforms, 'uTime'>, textures: Pick<SeaTextures, 'foam' | 'load'>): MarkFoam {
   const uDaylight = { value: 1 }, uniforms = { tFoam: { value: textures.foam }, uTime: shared.uTime, uDaylight, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2000 } };
-  const material = new THREE.ShaderMaterial({ name: MARK_FOAM.name, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const material = new THREE.ShaderMaterial({ name: MARK_FOAM.name, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(foamGeometry(floats), material);
   let asked = false;
   mesh.name = MARK_FOAM.name;

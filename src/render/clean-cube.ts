@@ -18,6 +18,7 @@ void main() {
 
 export interface CleanCube {
   wash(renderer: THREE.WebGLRenderer, from: THREE.CubeTexture): THREE.CubeTexture;
+  release(): void;
   dispose(): void;
 }
 
@@ -31,7 +32,12 @@ export function createCleanCube(size: number): CleanCube {
       camera.update(renderer, box);
       return target.texture;
     },
+    release() {
+      tFrom.value = null;
+      target.dispose();
+    },
     dispose() {
+      tFrom.value = null;
       target.dispose();
       box.geometry.dispose();
       material.dispose();

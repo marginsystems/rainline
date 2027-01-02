@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { bloomThresholdFor, createProbePrimer, MultisampledScenePass, RENDER, ShadedCopyPass } from './stage.ts';
+import { tierAt } from './quality.ts';
+import { bloomThresholdFor, canHideEmpty, createProbePrimer, depthReadNeeded, MultisampledScenePass, RENDER, renderWithFrozenMatrices, SceneAoPass, ShadedCopyPass, STAGE_AWAKE, useScalarAo } from './stage.ts';
 
 test('bloom starts at the tuned threshold at the base exposure', () => {
   assert.equal(bloomThresholdFor(RENDER.exposure), RENDER.bloomThreshold);
@@ -145,4 +146,100 @@ test('the reflection probe warms once during opening batches and stays live for 
   probe.run(false, false);
   probe.run(false, false);
   assert.equal(draws, 13);
+});
+
+test('depth reads are required only on tiers 0 and 1, and off on tiers 2 through 4', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map((level) => depthReadNeeded(tierAt(level))), [true, true, false, false, false]);
+});
+
+test('primer skips depth attachment and store, while scene pass toggles depth reads cleanly with a white 1x1 fallback', () => {
+  const scene = new THREE.Scene(), camera = new THREE.Camera();
+  const primer = new MultisampledScenePass(scene, camera, 4, 'warm-up');
+  assert.equal(primer.target.depthTexture, null);
+  assert.equal(primer.target.resolveDepthBuffer, false);
+  assert.equal(primer.target.resolveStencilBuffer, false);
+  assert.equal(primer.target.storeMultisampledDepthBuffer, false);
+  assert.equal(primer.target.storeMultisampledStencilBuffer, false);
+
+  const main = new MultisampledScenePass(scene, camera, 4);
+  assert.equal(main.target.depthTexture, main.depth);
+  assert.equal(main.target.resolveDepthBuffer, true);
+  assert.equal(main.target.storeMultisampledDepthBuffer, true);
+  assert.equal(main.target.storeMultisampledStencilBuffer, false);
+
+  let depthDisposals = 0, targetDisposals = 0;
+  main.depth.addEventListener('dispose', () => { depthDisposals++; });
+  main.target.addEventListener('dispose', () => { targetDisposals++; });
+
+  const fallback = main.setDepthRead(false);
+  assert.equal(fallback, main.fallbackDepth);
+  assert.equal(fallback.minFilter, THREE.NearestFilter);
+  assert.equal(fallback.magFilter, THREE.NearestFilter);
+  assert.equal(main.target.depthTexture, null);
+  assert.equal(main.target.resolveDepthBuffer, false);
+  assert.equal(main.target.storeMultisampledDepthBuffer, false);
+  assert.equal(main.target.storeMultisampledStencilBuffer, false);
+  assert.deepEqual([depthDisposals, targetDisposals], [1, 1]);
+
+  assert.equal(main.setDepthRead(false), main.fallbackDepth);
+  assert.deepEqual([depthDisposals, targetDisposals], [1, 1]);
+
+  const restored = main.setDepthRead(true);
+  assert.equal(restored, main.depth);
+  assert.equal(main.target.depthTexture, main.depth);
+  assert.equal(main.target.resolveDepthBuffer, true);
+  assert.equal(main.target.storeMultisampledDepthBuffer, true);
+  assert.equal(main.target.storeMultisampledStencilBuffer, false);
+  assert.deepEqual([depthDisposals, targetDisposals], [1, 2]);
+});
+
+test('scalar AO uses RedFormat on both GTAO and denoise targets, updates SAMPLE_LUMINANCE, shrinks to 2x2 when disabled, and reads .rrr in ShadedCopyPass', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const ao = new SceneAoPass(scene, camera, 100, 100);
+  useScalarAo(ao);
+  assert.equal(ao.gtaoRenderTarget.texture.format, THREE.RedFormat);
+  assert.equal(ao.pdRenderTarget.texture.format, THREE.RedFormat);
+  assert.equal(ao.pdMaterial.defines['SAMPLE_LUMINANCE'], 'a.r');
+  ao.setSize(1, 1);
+  assert.deepEqual([ao.gtaoRenderTarget.width, ao.gtaoRenderTarget.height, ao.pdRenderTarget.width, ao.pdRenderTarget.height], [2, 2, 2, 2]);
+  const normalTarget: unknown = Reflect.get(ao, 'normalRenderTarget');
+  if (normalTarget instanceof THREE.WebGLRenderTarget) assert.deepEqual([normalTarget.width, normalTarget.height], [2, 2]);
+
+  const copy = new ShadedCopyPass(new THREE.Texture(), ao, camera, DRY), target = new THREE.WebGLRenderTarget(4, 4);
+  let shader = '';
+  const renderer = { setRenderTarget: () => undefined, render: ({ material }: { readonly material: THREE.ShaderMaterial }) => { shader = material.fragmentShader; } };
+  copy.render(renderer as unknown as THREE.WebGLRenderer, target, target);
+  assert.ok(shader.includes('texture2D(tShade, vUv).rrr'));
+});
+
+test('renderWithFrozenMatrices updates scene matrices once and always restores matrixWorldAutoUpdate', () => {
+  const scene = new THREE.Scene();
+  let updates = 0;
+  const original = scene.updateMatrixWorld.bind(scene);
+  scene.updateMatrixWorld = (force?: boolean) => {
+    updates++;
+    original(force);
+  };
+  let autoInside = true;
+  renderWithFrozenMatrices(scene, () => { autoInside = scene.matrixWorldAutoUpdate; });
+  assert.deepEqual([updates, autoInside, scene.matrixWorldAutoUpdate], [1, false, true]);
+
+  assert.throws(() => {
+    renderWithFrozenMatrices(scene, () => {
+      assert.equal(scene.matrixWorldAutoUpdate, false);
+      throw new Error('boom');
+    });
+  }, /boom/);
+  assert.equal(scene.matrixWorldAutoUpdate, true);
+});
+
+test('empty-instance hiding waits until the stage scene is awake', () => {
+  const scene = new THREE.Scene(), parent = new THREE.Group(), leaf = new THREE.Mesh();
+  parent.add(leaf);
+  scene.add(parent);
+  scene.userData[STAGE_AWAKE] = false;
+  assert.equal(canHideEmpty(leaf), false);
+  scene.userData[STAGE_AWAKE] = true;
+  assert.equal(canHideEmpty(leaf), true);
+  assert.equal(canHideEmpty(new THREE.Mesh()), true);
 });

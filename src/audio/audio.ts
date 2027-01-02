@@ -9,7 +9,9 @@ import { createRoadEvents, engineInAir, heardAt, NO_SURROUND, SURROUND, surround
 import { CRAFT_LOOPS, createCraftEvents, createCraftMix, createWaveFront, MACHINE_LOOPS, mixCraft } from './craft-mix.ts';
 import { createTripEvents, createTripMix, mixTrip, VOYAGE_LOOPS, type TripMix } from './voyage-mix.ts';
 import { voyageAsked } from '../road-route.ts';
+import { readStorage } from '../page.ts';
 import { between } from '../world/random.ts';
+import { chooseVenue, VENUE_STORAGE_KEY, type VenueId } from '../world/venue.ts';
 import { START_SOUNDS, engineMix, LOOP_SOUNDS, soundUrls, type LoopSound, type ShotSound, type SoundName, TRIP_MARK, TRIP_SOUNDS } from './sounds.ts';
 
 export const MIX = {
@@ -121,12 +123,70 @@ interface RadioRequest {
 
 const SILENCE: readonly FarVoice[] = [];
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+const DEFERRED_PREFIXES: readonly string[] = ['meme-', 'police-'];
+const DEFERRED_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['wanted-up', 'chase-escaped']);
 const OPEN_AIR: ReadonlySet<ShotSound> = new Set<ShotSound>(['thunder-1', 'thunder-2', 'coastal-gulls']);
 const PANEL_SOUNDS: ReadonlySet<ShotSound> = new Set<ShotSound>(['ui-hover', 'ui-click', 'ui-start', 'countdown-beep', 'countdown-go', 'lap-complete', 'best-lap', 'score-bank', 'combo-up', 'drift-fail', 'radio-static-1', 'radio-static-2']);
 const FLYING_LOOPS: ReadonlySet<LoopSound> = new Set<LoopSound>(['craft-jet-loop', 'craft-air-loop']), SAILING_LOOPS: ReadonlySet<LoopSound> = new Set<LoopSound>(['craft-boat-loop', 'craft-water-loop', 'craft-spray-loop']);
 const ENGINE_LAYERS: readonly LoopSound[] = LOOP_SOUNDS.filter((name) => name.startsWith('engine'));
 
 const heardCraft = (name: LoopSound, { air, boat }: TripMix): number => (FLYING_LOOPS.has(name) ? air : SAILING_LOOPS.has(name) ? boat : 1);
+
+export function isDeferredSound(name: SoundName): boolean {
+  return DEFERRED_SOUNDS.has(name) || DEFERRED_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+export function bootSounds(venue: VenueId): readonly SoundName[] {
+  return venue === 'mirage' ? START_SOUNDS.filter((name) => !isDeferredSound(name)) : START_SOUNDS;
+}
+
+export interface RecoverableContext {
+  readonly state: string;
+  suspend(): Promise<void>;
+  resume(): Promise<void>;
+  addEventListener(type: string, listener: () => void): void;
+}
+
+export interface AudioEventSource {
+  addEventListener(type: string, listener: () => void, options?: AddEventListenerOptions): void;
+}
+
+export interface AudioDocument extends AudioEventSource {
+  readonly hidden: boolean;
+}
+
+export function attachAudioLifecycle(
+  context: RecoverableContext,
+  syncRadio: (paused: boolean) => void,
+  isHeld: () => boolean,
+  doc: AudioDocument = document,
+  win: AudioEventSource = window,
+  onPageHide?: () => void,
+): (forcePause?: boolean) => void {
+  let tornDown = false;
+  const settle = (forcePause = false): void => {
+    const paused = forcePause || tornDown || doc.hidden || isHeld();
+    void (paused ? context.suspend() : context.resume()).catch(() => undefined);
+    syncRadio(paused);
+  };
+  const recover = (): void => {
+    if (!doc.hidden && !isHeld() && context.state !== 'running' && context.state !== 'closed') settle();
+  };
+  doc.addEventListener('visibilitychange', () => settle());
+  win.addEventListener('pagehide', () => {
+    tornDown = true;
+    onPageHide?.();
+    settle(true);
+  });
+  win.addEventListener('pageshow', () => {
+    tornDown = false;
+    settle();
+  });
+  context.addEventListener('statechange', recover);
+  win.addEventListener('pointerdown', recover, { passive: true });
+  win.addEventListener('keydown', recover, { passive: true });
+  return settle;
+}
 
 export function musicDuckGain(boosting: boolean, pursuit: number): number {
   const duck = (boosting ? MIX.nitroMusicDuck : 0) + clamp01(pursuit) * MIX.pursuitMusicDuck;
@@ -141,16 +201,22 @@ export function engineToneGain(shelter: number, boosting: boolean, racing: boole
 
 export function createAudio(): GameAudio {
   const buffers = new Map<SoundName, AudioBuffer>();
+  const loading = new Map<SoundName, Promise<boolean>>();
   const loops = new Map<LoopSound, LoopVoice>();
   const availableLoops: LoopSound[] = [];
   const lastPlayed = new Map<ShotSound, number>();
   let rig: Rig | null = null;
+  let settleRig: ((forcePause?: boolean) => void) | null = null;
+  let localSounds: readonly string[] = [];
   let loaded = false;
+  let sirenFailed = false;
   let volume = 1;
   const silent = soundLocked(window.location.search);
   let muted = silent;
   let held = false;
+  let pageEpoch = 0;
   let radioWanted: RadioRequest | null = null;
+  const venue = chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY));
   const travels = voyageAsked(window.location.search), tripMix = createTripMix(), tripEvents = createTripEvents();
   let tripDue: number | null = null;
   const events = createRoadEvents(), craftEvents = createCraftEvents(), craft = createCraftMix(), frontOf = createWaveFront(), earPlace = new THREE.Vector3(), earRight = new THREE.Vector3();
@@ -169,9 +235,20 @@ export function createAudio(): GameAudio {
     return null;
   }
 
-  async function load(context: AudioContext, name: SoundName, local: readonly string[]): Promise<void> {
+  async function decodeSound(context: AudioContext, name: SoundName, local: readonly string[]): Promise<boolean> {
     const decoded = await decodeUrls(context, soundUrls(name, local));
-    if (decoded) buffers.set(name, decoded);
+    if (!decoded) return false;
+    buffers.set(name, decoded);
+    return true;
+  }
+
+  function load(context: AudioContext, name: SoundName, local: readonly string[]): Promise<boolean> {
+    if (buffers.has(name)) return Promise.resolve(true);
+    const pending = loading.get(name);
+    if (pending) return pending;
+    const decoding = decodeSound(context, name, local).finally(() => loading.delete(name));
+    loading.set(name, decoding);
+    return decoding;
   }
 
   function startBuffer(active: Rig, buffer: AudioBuffer, bus: GainNode, loop: boolean): LoopVoice {
@@ -199,14 +276,8 @@ export function createAudio(): GameAudio {
     voice.source.playbackRate.setTargetAtTime(rate, now, MIX.smoothing);
   }
 
-  function settle(context: AudioContext): void {
-    const paused = document.hidden || held;
-    void (paused ? context.suspend() : context.resume());
-    if (rig) syncPlayer(rig.player, radioWanted?.track ?? null, paused);
-  }
-
   async function bootTrip(active: Rig): Promise<void> {
-    const localSounds = (await localAssets()).sounds;
+    localSounds = (await localAssets()).sounds;
     await Promise.all(TRIP_SOUNDS.map((name) => load(active.context, name, localSounds)));
     for (const name of VOYAGE_LOOPS) {
       const voice = startLoop(active, name, active.ambience);
@@ -224,8 +295,8 @@ export function createAudio(): GameAudio {
   }
 
   async function boot(active: Rig): Promise<void> {
-    const localSounds = (await localAssets()).sounds;
-    await Promise.all(START_SOUNDS.map((name) => load(active.context, name, localSounds)));
+    localSounds = (await localAssets()).sounds;
+    await Promise.all(bootSounds(venue).map((name) => load(active.context, name, localSounds)));
     availableLoops.length = 0;
     for (const name of LOOP_SOUNDS) {
       if (name.startsWith(FAR.mark) || name.startsWith(TRIP_MARK)) continue;
@@ -242,7 +313,18 @@ export function createAudio(): GameAudio {
 
   function play(name: ShotSound, shotVolume = 1, rate = 1, pan = 0): void {
     const buffer = buffers.get(name);
-    if (!rig || !buffer) return;
+    if (!rig) return;
+    if (!buffer) {
+      if (isDeferredSound(name)) {
+        const { context } = rig;
+        const ready = loading.get(name) ?? localAssets().then(({ sounds }) => load(context, name, sounds));
+        const epoch = pageEpoch;
+        void ready.then((ok) => {
+          if (ok && rig && epoch === pageEpoch && !document.hidden && !held) play(name, shotVolume, rate, pan);
+        });
+      }
+      return;
+    }
     const now = rig.context.currentTime;
     if (now - (lastPlayed.get(name) ?? -1) < MIX.shotMinGap) return;
     lastPlayed.set(name, now);
@@ -286,7 +368,7 @@ export function createAudio(): GameAudio {
   function unlock(): void {
     if (silent) return;
     if (rig) {
-      settle(rig.context);
+      settleRig?.();
       return;
     }
     const context = new AudioContext();
@@ -328,8 +410,8 @@ export function createAudio(): GameAudio {
     context.createMediaElementSource(player).connect(radioFilter).connect(music);
 
     rig = { context, sfx, engine, engineTone, ambience, music, player, radioFilter, master, tunnel, panel, roadside, far: createFarVoices(context, master, (name) => buffers.get(name)) };
-    document.addEventListener('visibilitychange', () => settle(context));
-    settle(context);
+    settleRig = attachAudioLifecycle(context, (paused) => { if (rig) syncPlayer(rig.player, radioWanted?.track ?? null, paused); }, () => held, document, window, () => { pageEpoch += 1; });
+    settleRig();
     void boot(rig);
   }
 
@@ -377,6 +459,17 @@ export function createAudio(): GameAudio {
       setLoop('scrape-loop', frame.wallContact ? craft.own * MIX.scrape * clamp01(frame.speed / MIX.scrapeSpeedRef) : 0, 0.8 + speed01 * 0.5);
       setLoop('nitro-loop', frame.boosting ? MIX.nitro * trip.nitro : 0, MIX.nitroBaseRate + speed01 * MIX.nitroSpeedRate);
       const pursuit = clamp01(frame.pursuit ?? 0);
+      if (pursuit > 0.01 && !sirenFailed && !loops.has('police-siren-loop') && !loading.has('police-siren-loop')) {
+        void load(rig.context, 'police-siren-loop', localSounds).then((ok) => {
+          if (!ok) {
+            sirenFailed = true;
+            return;
+          }
+          if (!rig || loops.has('police-siren-loop')) return;
+          const voice = startLoop(rig, 'police-siren-loop', rig.sfx);
+          if (voice) loops.set('police-siren-loop', voice);
+        });
+      }
       setLoop('police-siren-loop', pursuit > 0.01 ? MIX.siren * pursuit : 0, 0.94 + pursuit * 0.14);
       rig.tunnel.set(shelter);
       const now = rig.context.currentTime;
@@ -400,7 +493,7 @@ export function createAudio(): GameAudio {
     hold(next) {
       if (next === held) return;
       held = next;
-      if (rig) settle(rig.context);
+      settleRig?.();
     },
   };
 }
